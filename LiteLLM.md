@@ -207,9 +207,9 @@ Skills are folders containing a `SKILL.md` that LiteLLM stores in its database a
 LiteLLM-hosted registry requires a database-backed server, which the reference stack above already provides
 (`DATABASE_URL` + the `litellm-db` service). Skill IDs are prefixed `litellm_skill_`.
 
-OpenClient manages skills from Settings → Skills: load the registry, upload a skill as a `.zip` (the archive must
-contain a single top-level folder with `SKILL.md` at its root), enable or disable individual skills, and delete them.
-Enabled skills ride along on every chat completion as a `container` payload:
+OpenClient manages skills from Settings → Skills → Manage Skills: load the registry, upload a skill as a `.zip` (the
+archive must contain a single top-level folder with `SKILL.md` at its root), enable or disable individual skills, and
+delete them. Enabled skills ride along on every chat completion as a `container` payload:
 
 ```bash
 curl http://localhost:4000/chat/completions \
@@ -223,8 +223,9 @@ curl http://localhost:4000/chat/completions \
 ```
 
 LiteLLM converts each enabled skill into a tool, injects its `SKILL.md` into the system prompt, and executes any
-sandboxed code server-side. Files the sandbox produces come back as `_litellm_generated_files` on the completion and
-are attached to the message in OpenClient like generated images.
+sandboxed code server-side. The sandbox loop only runs on complete responses, so OpenClient requests skill-enabled
+chats with `stream: false` and re-emits the result as chunks. Files the sandbox produces come back as
+`_litellm_generated_files` on the completion and are attached to the message in OpenClient like generated images.
 
 Direct API access (what OpenClient calls under the hood):
 

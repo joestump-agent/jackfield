@@ -22,7 +22,11 @@ nonisolated struct AgentCompletionAccumulator {
     mutating func append(_ chunk: ChatCompletionStreamResponse) throws -> ChatCompletionStreamResponse.Delta? {
         responseId = responseId ?? chunk.id
         if let files = chunk.litellmGeneratedFiles, !files.isEmpty {
-            litellmGeneratedFiles = files
+            var merged = litellmGeneratedFiles ?? []
+            for file in files where !merged.contains(where: { $0.name == file.name }) {
+                merged.append(file)
+            }
+            litellmGeneratedFiles = merged
         }
         if let usage = chunk.usage {
             self.usage = .init(

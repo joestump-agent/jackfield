@@ -11,13 +11,18 @@ import PDFKit
 
 nonisolated struct PDFTextExtractor: Sendable {
     static func extract(from data: Data, maximumPages: Int = 20, maximumCharacters: Int = 100_000) -> String {
-        guard let document = PDFDocument(data: data) else { return "" }
         var text = ""
-        for pageIndex in 0..<min(document.pageCount, maximumPages) {
-            guard let pageText = document.page(at: pageIndex)?.string else { continue }
-            let remaining = maximumCharacters - text.count
-            guard remaining > 0 else { break }
-            text += String(pageText.prefix(remaining)) + "\n"
+        if let document = PDFDocument(data: data) {
+            for pageIndex in 0..<min(document.pageCount, maximumPages) {
+                guard let pageText = document.page(at: pageIndex)?.string else { continue }
+                let remaining = maximumCharacters - text.count
+                guard remaining > 0 else { break }
+                text += String(pageText.prefix(remaining)) + "\n"
+            }
+        }
+        if text.isEmpty, let plainText = String(data: data, encoding: .utf8) {
+            // Text-based documents (CSV, JSON, Markdown, plain text) carry their content directly.
+            return String(plainText.prefix(maximumCharacters))
         }
         return text
     }

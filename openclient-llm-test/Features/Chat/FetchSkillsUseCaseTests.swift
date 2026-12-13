@@ -28,6 +28,60 @@ final class FetchSkillsUseCaseTests: XCTestCase {
         XCTAssertEqual(repository.requestedLimit, 100)
     }
 
+    func test_execute_paginatesUntilHasMoreIsFalse() async {
+        // Given
+        let repository = MockSkillsRepository()
+        repository.listResults = [
+            .success(SkillsListResponse(
+                data: [makeSkill(id: "litellm_skill_a")],
+                firstId: "litellm_skill_a", lastId: "litellm_skill_a", hasMore: true
+            )),
+            .success(SkillsListResponse(
+                data: [makeSkill(id: "litellm_skill_b")],
+                firstId: "litellm_skill_b", lastId: "litellm_skill_b", hasMore: false
+            ))
+        ]
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = "https://example.com"
+        let sut = FetchSkillsUseCase(repository: repository, settingsManager: settings)
+
+        // When
+        let result = await sut.execute()
+
+        // Then
+        XCTAssertEqual(result.skills.map(\.id), ["litellm_skill_a", "litellm_skill_b"])
+        XCTAssertEqual(repository.requestedAfterIds, [nil, "litellm_skill_a"])
+        XCTAssertEqual(repository.fetchCallCount, 2)
+    }
+
+    func test_execute_paginationStopsWhenLastIdRepeats() async {
+        // Given
+        let repository = MockSkillsRepository()
+        repository.listResults = [
+            .success(SkillsListResponse(
+                data: [makeSkill(id: "litellm_skill_a")],
+                firstId: "litellm_skill_a", lastId: "litellm_skill_a", hasMore: true
+            )),
+            .success(SkillsListResponse(
+                data: [makeSkill(id: "litellm_skill_a")],
+                firstId: "litellm_skill_a", lastId: "litellm_skill_a", hasMore: true
+            ))
+        ]
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = "https://example.com"
+        let sut = FetchSkillsUseCase(repository: repository, settingsManager: settings)
+
+        // When
+        let result = await sut.execute()
+
+        // Then
+        // The second page repeats the first cursor, so pagination stops after fetching it and
+        // the duplicated skill is deduplicated by ID.
+        XCTAssertEqual(repository.fetchCallCount, 2)
+        XCTAssertEqual(repository.requestedAfterIds, [nil, "litellm_skill_a"])
+        XCTAssertEqual(result.skills.map(\.id), ["litellm_skill_a"])
+    }
+
     func test_execute_withoutServerURL_returnsEmptyResult() async {
         // Given
         let repository = MockSkillsRepository()
@@ -140,6 +194,7 @@ final class FetchSkillsUseCaseTests: XCTestCase {
 // Safety: Only used within serialized @MainActor test methods.
 private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked Sendable {
     var listResult: Result<SkillsListResponse, Error>?
+    var listResults: [Result<SkillsListResponse, Error>] = []
     var listError: Error?
     var createResult: Result<SkillInfo, Error> = .success(
         SkillInfo(
@@ -157,6 +212,7 @@ private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked S
     var deleteError: Error?
     private(set) var fetchCallCount = 0
     private(set) var requestedLimit: Int?
+    private(set) var requestedAfterIds: [String?] = []
     private(set) var createdDisplayTitle: String?
     private(set) var createdFile: MultipartFileData?
     private(set) var deletedSkillIds: [String] = []
@@ -164,7 +220,11 @@ private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked S
     func fetchSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse {
         fetchCallCount += 1
         requestedLimit = limit
+        requestedAfterIds.append(afterId)
         if let listError { throw listError }
+        if !listResults.isEmpty {
+            return try listResults.removeFirst().get()
+        }
         return try listResult?.get() ?? SkillsListResponse(data: [])
     }
 

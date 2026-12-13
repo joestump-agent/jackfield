@@ -162,10 +162,9 @@ extension SettingsManager {
         let legacyURL = defaults.string(forKey: LegacyKeys.serverBaseURL)
         let legacyKey = defaults.string(forKey: LegacyKeys.apiKey)
         guard legacyURL != nil || legacyKey != nil else { return }
-        let didMigrate = keychainManager.setServerConfiguration(
-            serverBaseURL: legacyURL ?? keychainManager.getServerBaseURL(),
-            apiKey: legacyKey ?? keychainManager.getAPIKey()
-        )
+        let baseURL = legacyURL ?? keychainManager.getServerBaseURL()
+        let apiKey = legacyKey ?? keychainManager.getAPIKey()
+        let didMigrate = keychainManager.setServerConfiguration(serverBaseURL: baseURL, apiKey: apiKey)
         guard didMigrate else { return }
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)

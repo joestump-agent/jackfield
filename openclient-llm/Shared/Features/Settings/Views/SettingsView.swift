@@ -31,6 +31,7 @@ struct SettingsView: View {
     @State private var showResetAlert = false
     @State var mcpServerSheet: MCPServerInfo?
     @State var isPersonalBearerTokenVisible = false
+    @State var isShowingSkills = false
     @State var isShowingSkillFileImporter = false
     @State var presentedWebURL: WebDestination?
     @State private var canShowMemoryTip = false
@@ -333,6 +334,12 @@ private extension SettingsView {
             }
         )) {
             personalMCPServerEditorContent
+        }
+        .sheet(isPresented: $isShowingSkills) {
+            skillsSheet(loadedState)
+#if os(macOS)
+                .frame(width: 700, height: 500)
+#endif
         }
     }
 

@@ -122,6 +122,13 @@ struct ChatRepository: ChatRepositoryProtocol {
         parameters: ModelParameters
     ) -> AsyncThrowingStream<StreamChunk, Error> {
         LogManager.info("streamMessage model=\(model) messages=\(messages.count)")
+        if skillContainer != nil {
+            // LiteLLM only runs the skills sandbox loop on complete responses, so skill-enabled
+            // chats buffer one completion and re-emit it as stream chunks.
+            return bufferedStreamMessage(
+                messages: messages, model: model, parameters: parameters
+            )
+        }
         let request = ChatCompletionRequest(
             model: LLMModel.serverWireID(for: model),
             messages: buildCompletionMessages(messages),
@@ -186,6 +193,74 @@ struct ChatRepository: ChatRepositoryProtocol {
 extension ChatRepository {
     var skillContainer: SkillContainer? {
         enabledSkillIds.isEmpty ? nil : SkillContainer(skillIds: enabledSkillIds)
+    }
+
+    private func bufferedStreamMessage(
+        messages: [ChatMessage],
+        model: String,
+        parameters: ModelParameters
+    ) -> AsyncThrowingStream<StreamChunk, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    try Task.checkCancellation()
+                    let request = ChatCompletionRequest(
+                        model: LLMModel.serverWireID(for: model),
+                        messages: buildCompletionMessages(messages),
+                        stream: false,
+                        temperature: parameters.temperature,
+                        maxTokens: parameters.maxTokens,
+                        topP: parameters.topP,
+                        streamOptions: nil,
+                        modalities: responseModalities,
+                        tools: nil,
+                        toolChoice: nil,
+                        container: skillContainer
+                    )
+                    let response: ChatCompletionResponse = try await apiClient.request(
+                        endpoint: "chat/completions",
+                        method: .post,
+                        body: request,
+                        timeoutInterval: requestTimeoutInterval
+                    )
+                    try Task.checkCancellation()
+                    await yieldBufferedStreamChunks(response, continuation: continuation)
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
+    private func yieldBufferedStreamChunks(
+        _ response: ChatCompletionResponse,
+        continuation: AsyncThrowingStream<StreamChunk, Error>.Continuation
+    ) async {
+        let choice = response.choices.first
+        if let reasoning = choice?.message.reasoningContent, !reasoning.isEmpty {
+            continuation.yield(.reasoning(reasoning))
+        }
+        if let content = choice?.message.content, !content.isEmpty {
+            continuation.yield(.token(content))
+        }
+        for item in choice?.message.images ?? [] {
+            guard let image = try? GeneratedImageDecoder.decode(dataURL: item.imageUrl.url) else { continue }
+            continuation.yield(.image(image.data))
+        }
+        if let usage = response.usage {
+            continuation.yield(.usage(TokenUsage(
+                promptTokens: usage.promptTokens ?? 0,
+                completionTokens: usage.completionTokens ?? 0,
+                totalTokens: usage.totalTokens ?? 0
+            )))
+        }
+        if let files = response.litellmGeneratedFiles, !files.isEmpty {
+            continuation.yield(.generatedFiles(files))
+        }
     }
 
     private func runStream(

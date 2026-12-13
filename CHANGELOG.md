@@ -24,6 +24,18 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
 - iCloud synchronization now includes personal MCP server configurations and their per-server deletion tombstones, alongside conversations, memory, and prompt templates.
 
+### Changed
+
+- The Skills settings section now opens a dedicated management sheet, keeping the main Settings screen compact like the MCP servers and Tools sections.
+- Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
+- Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
+- Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
+
+### Fixed
+
+- Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
+- A final agent response containing only generated files completes the turn without an extra follow-up request.
+
 ### Security
 
 - OpenClient checks downloaded model files against the hashes from the selected release before installation.

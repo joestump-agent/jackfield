@@ -203,4 +203,60 @@ extension ChatViewModelTests {
         XCTAssertNotNil(repository.skillContainer)
         XCTAssertEqual(repository.skillContainer?.skills.map(\.skillId), ["litellm_skill_a", "litellm_skill_b"])
     }
+
+    func test_makeChatRepository_withoutSkills_omitsEnabledSkillIds() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.enabledSkillIds = ["litellm_skill_a"]
+        let sutWithSettings = ChatViewModel(fetchModelsUseCase: mockFetchModels, settingsManager: settings)
+
+        sutWithSettings.send(.viewAppeared)
+        await waitUntil {
+            if case .loaded = sutWithSettings.state { return true }
+            return false
+        }
+
+        // When
+        let repository = sutWithSettings.makeChatRepository(chatID: UUID(), includesSkills: false)
+
+        // Then
+        XCTAssertTrue(repository.enabledSkillIds.isEmpty)
+        XCTAssertNil(repository.skillContainer)
+    }
+
+    func test_skillGeneratedFileAttachment_sniffsMimeTypeFromContent() throws {
+        // Given
+        let pngData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let sutWithAttachment = ChatViewModel(fetchModelsUseCase: mockFetchModels)
+        let file = SkillGeneratedFile(
+            name: "chart.bin", mimeType: "application/octet-stream",
+            contentBase64: pngData.base64EncodedString()
+        )
+
+        // When
+        let attachment = try XCTUnwrap(
+            sutWithAttachment.skillGeneratedFileAttachment(file, state: ChatViewModel.LoadedState())
+        )
+
+        // Then
+        XCTAssertEqual(attachment.mimeType, "image/png")
+        XCTAssertEqual(attachment.type, .image)
+    }
+
+    func test_skillGeneratedFileAttachment_oversizedFile_isSkipped() throws {
+        // Given
+        let oversizedData = Data(repeating: 0x41, count: SkillGeneratedFile.maximumBytes + 1)
+        let sutWithAttachment = ChatViewModel(fetchModelsUseCase: mockFetchModels)
+        let file = SkillGeneratedFile(
+            name: "huge.bin", mimeType: nil, contentBase64: oversizedData.base64EncodedString()
+        )
+
+        // When
+        let attachment = sutWithAttachment.skillGeneratedFileAttachment(
+            file, state: ChatViewModel.LoadedState()
+        )
+
+        // Then
+        XCTAssertNil(attachment)
+    }
 }

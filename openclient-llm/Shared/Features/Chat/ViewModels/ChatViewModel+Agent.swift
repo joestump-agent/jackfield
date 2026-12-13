@@ -89,9 +89,12 @@ extension ChatViewModel {
         let modelID = context.modelId
         let generatesImages = context.selectedModel.supportsNativeImageGeneration
             || registry.definitions.contains { ["generate_image", "edit_image"].contains($0.function.name) }
+        // Skill-enabled rounds buffer one completion while LiteLLM runs the sandbox loop
+        // server-side, so they get the same generous execution budget as image generation.
+        let hasSkills = !settingsManager.getEnabledSkillIds().isEmpty
         return AgentToolContext(
             toolRegistry: registry,
-            additionalExecutionTime: generatesImages ? .seconds(600) : .zero,
+            additionalExecutionTime: (generatesImages || hasSkills) ? .seconds(600) : .zero,
             isConfigurationCurrent: { [weak self, settingsManager] in
                 guard local else { return settingsManager.getMCPAuthorizationScope() == scope }
                 guard let self, self.isActiveStream(assistantID), case .loaded(let current) = self.state,

@@ -13,11 +13,12 @@ nonisolated extension AgentStreamUseCase {
         _ choice: ChatCompletionResponse.Choice,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation,
         delay: Duration,
-        hasStreamedText: Bool = false
+        hasStreamedText: Bool = false,
+        hasGeneratedFiles: Bool = false
     ) async throws -> Bool {
         let content = choice.message.content ?? ""
         let reasoning = choice.message.reasoningContent
-        guard hasPresentableFinalContent(choice) else { return true }
+        guard hasPresentableFinalContent(choice) || hasGeneratedFiles else { return true }
         guard try yieldNativeImages(choice, continuation: continuation) else { return false }
         guard !hasStreamedText else { return false }
         if let reasoning, !reasoning.isEmpty {

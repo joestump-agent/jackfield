@@ -152,6 +152,15 @@ description: "Use when changing OpenClient SwiftUI visuals, interaction feedback
 - Applying changed headers clears the saved/connection status. A failed save retains the draft and the existing persistence
   error/retry presentation. Editing server configuration cancels checks and rejects their stale completions.
 
+## Skills
+
+- The Settings Skills section stays compact: a status row, a refresh action, and one destination row that opens the
+  management sheet, matching the MCP servers and Tools patterns instead of listing every discovered skill inline.
+- The sheet is a native shared NavigationStack with the skill list, an upload action, and Refresh/Done toolbar items.
+  Each row shows the skill name and description with an enable toggle and a delete action.
+- Reuse the section's loading, empty, and failed presentations inside the sheet, and keep the upload progress state
+  visible on the upload row while a .zip archive is being sent.
+
 ## Visible States
 
 - New or materially changed primary surfaces must distinguish loading, unavailable, empty, and failed states rather than
