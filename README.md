@@ -6,7 +6,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0-blue?style=flat-square" alt="License" />
-  <img src="https://img.shields.io/badge/Platform-iOS%2026.6+%20|%20iPadOS%2026.6+%20|%20macOS%2026.6+-blue?style=flat-square" alt="iOS 26.6+, iPadOS 26.6+, macOS 26.6+" />
+  <img src="https://img.shields.io/badge/Platform-iOS%2026.5+%20|%20iPadOS%2026.5+%20|%20macOS%2026.6+-blue?style=flat-square" alt="iOS 26.5+, iPadOS 26.5+, macOS 26.6+" />
   <img src="https://img.shields.io/badge/Swift-6+-orange?style=flat-square&logo=swift" alt="Swift" />
   <img src="https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat-square" alt="Version 1.8.0" />
 </p>
@@ -170,7 +170,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full project tree and layer respo
 ### Requirements
 
 - Xcode 26+
-- iOS 26.6+ / iPadOS 26.6+ / macOS 26.6+
+- iOS 26.5+ / iPadOS 26.5+ / macOS 26.6+
 - For offline chat, Apple Intelligence must be available or a compatible MLX model must be installed on a supported Apple silicon device.
 
 For server chat, choose one of the following:

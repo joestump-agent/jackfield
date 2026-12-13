@@ -142,7 +142,7 @@ deterministically; persist and verify local then cloud output; and apply deletio
   durable per-item deletion metadata. Built-in templates are not cloud user data.
 - Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport
   and authentication preferences travel inside the configuration payload; server credentials stay in the Keychain and
-  never sync.
+  never sync. Each device removes its own credentials when a server deletion reaches it.
 - The profile is a singleton resolved by modification metadata and `UserProfileDeletion.json`. Unsafe automatic choices
   remain conflicts.
 - Equal modification values with different content are deterministic conflicts; the losing valid representation is

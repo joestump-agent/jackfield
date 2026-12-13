@@ -84,11 +84,20 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Direct connections are lazy per agent round: initialize once per server per round, reuse the negotiated session, and
   re-initialize after iOS suspension or session loss (a 404 resets the session). No persistent sockets are kept between
   rounds.
+- Request ids are unique within a direct session, because parallel tool calls share it. A legacy SSE message endpoint must
+  share the configured server's origin, since requests to it carry the server credentials, and its stream is closed after
+  the last response.
 - Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the app's
-  URL scheme callback, honors `WWW-Authenticate` on 401 including its `resource_metadata` parameter, discovers
-  `/.well-known/oauth-authorization-server` metadata, refreshes with token rotation, and invalidates stored credentials
-  when refresh fails. Per-server secrets live in the Keychain under `com.openclient-llm.mcpServer.<serverId>.*`;
-  non-sensitive preferences live in `UserDefaults` through `SettingsManager`.
+  URL scheme callback. Discovery follows the `WWW-Authenticate` `resource_metadata` parameter, then the RFC 9728 well-known
+  locations, then the server origin, and reads RFC 8414 metadata without requiring OpenID Connect fields. Sign-in registers
+  a client dynamically and only starts from Settings.
+- A 401 refreshes OAuth credentials once and retries. Concurrent refreshes share one exchange, a response without a refresh
+  token keeps the current one, and only an explicit rejection by the authorization server invalidates stored credentials.
+  Changing a server's origin or authentication type, or deleting it, removes the secrets it no longer uses. Per-server
+  secrets live in the Keychain under `com.openclient-llm.mcpServer.<serverId>.*`; non-sensitive preferences live in
+  `UserDefaults` through `SettingsManager`.
+- When LiteLLM discovery fails while personal servers load, LiteLLM servers with enabled tools are reported as failed, not
+  absent, so their enablement survives the outage.
 - Personal MCP server configurations sync through iCloud as `Documents/MCPServerConfigurations.json` with per-server
   tombstones in `Documents/MCPServerTombstones.json`, following the file-based category contract in
   `icloud-sync.instructions.md`.
