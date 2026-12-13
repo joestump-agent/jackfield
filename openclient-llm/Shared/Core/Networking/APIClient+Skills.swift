@@ -58,7 +58,8 @@ extension APIClient {
         let response: DeleteSkillResponse = try await request(
             endpoint: "v1/skills/\(skillId)",
             method: .delete,
-            body: nil
+            body: nil,
+            queryItems: [URLQueryItem(name: "beta", value: "true")]
         )
         LogManager.success("deleteSkill id=\(response.id)")
         return response

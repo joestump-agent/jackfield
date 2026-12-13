@@ -37,6 +37,11 @@ final class ChatRepositorySkillsTests: XCTestCase {
     func test_streamMessage_withoutEnabledSkills_omitsContainer() async throws {
         // Given
         let apiClient = MockAPIClient()
+        apiClient.streamChunks = [
+            Data("""
+            {"id":"resp-1","choices":[{"index":0,"delta":{"content":"Done"},"finish_reason":"stop"}],"usage":null}
+            """.utf8)
+        ]
         let sut = ChatRepository(apiClient: apiClient, attachmentRepository: MockAttachmentRepository())
 
         // When
@@ -45,7 +50,9 @@ final class ChatRepositorySkillsTests: XCTestCase {
         ) {}
 
         // Then
+        XCTAssertEqual(apiClient.streamRequestCount, 1)
         let payload = try encodedPayload(apiClient.lastStreamBody)
+        XCTAssertEqual(payload["stream"] as? Bool, true)
         XCTAssertNil(payload["container"])
     }
 
@@ -75,11 +82,7 @@ final class ChatRepositorySkillsTests: XCTestCase {
     func test_streamAgentCompletion_withEnabledSkills_encodesContainer() async throws {
         // Given
         let apiClient = MockAPIClient()
-        apiClient.streamChunks = [
-            Data("""
-            {"id":"resp-1","choices":[{"index":0,"delta":{"content":"Done"},"finish_reason":"stop"}],"usage":null}
-            """.utf8)
-        ]
+        apiClient.requestResult = try MockChatRepository().agentCompletionResult.get()
         let sut = ChatRepository(
             apiClient: apiClient,
             attachmentRepository: MockAttachmentRepository(),
@@ -93,10 +96,65 @@ final class ChatRepositorySkillsTests: XCTestCase {
         ) {}
 
         // Then
-        let payload = try encodedPayload(apiClient.lastStreamBody)
+        // Skill-enabled rounds buffer one complete response, so the request goes through
+        // the non-streaming path with stream: false.
+        XCTAssertEqual(apiClient.streamRequestCount, 0)
+        let payload = try encodedPayload(apiClient.lastRequestBody)
+        XCTAssertEqual(payload["stream"] as? Bool, false)
         let container = try XCTUnwrap(payload["container"] as? [String: Any])
         let skills = try XCTUnwrap(container["skills"] as? [[String: String]])
         XCTAssertEqual(skills.map { $0["skill_id"] }, ["litellm_skill_a"])
+    }
+
+    func test_streamMessage_withEnabledSkills_buffersNonStreamingRequest() async throws {
+        // Given
+        let apiClient = MockAPIClient()
+        apiClient.requestResult = ChatCompletionResponse(
+            id: "resp-1",
+            choices: [.init(
+                message: .init(
+                    role: "assistant",
+                    content: "Done",
+                    reasoningContent: nil,
+                    images: nil,
+                    toolCalls: nil
+                ),
+                finishReason: "stop"
+            )],
+            usage: nil,
+            litellmGeneratedFiles: [
+                SkillGeneratedFile(name: "chart.png", mimeType: "image/png", contentBase64: "AAEC")
+            ]
+        )
+        let sut = ChatRepository(
+            apiClient: apiClient,
+            attachmentRepository: MockAttachmentRepository(),
+            enabledSkillIds: ["litellm_skill_a"]
+        )
+
+        // When
+        var chunks: [StreamChunk] = []
+        for try await chunk in sut.streamMessage(
+            messages: [ChatMessage(role: .user, content: "Hello")], model: "chat-model", parameters: .default
+        ) {
+            chunks.append(chunk)
+        }
+
+        // Then
+        XCTAssertEqual(apiClient.streamRequestCount, 0)
+        let payload = try encodedPayload(apiClient.lastRequestBody)
+        XCTAssertEqual(payload["stream"] as? Bool, false)
+        let container = try XCTUnwrap(payload["container"] as? [String: Any])
+        let skills = try XCTUnwrap(container["skills"] as? [[String: String]])
+        XCTAssertEqual(skills.map { $0["skill_id"] }, ["litellm_skill_a"])
+        guard case .token(let content) = chunks.first else {
+            return XCTFail("Expected a token chunk first, got \(chunks.count) chunks")
+        }
+        XCTAssertEqual(content, "Done")
+        guard case .generatedFiles(let files) = chunks.last else {
+            return XCTFail("Expected a generatedFiles chunk, got \(chunks.count) chunks")
+        }
+        XCTAssertEqual(files.first?.name, "chart.png")
     }
 
     func test_streamMessage_chunkWithGeneratedFiles_yieldsGeneratedFilesChunk() async throws {

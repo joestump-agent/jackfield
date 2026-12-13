@@ -35,6 +35,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let builtInToolEnabledPrefix = "builtInToolEnabled."
         static let enabledMCPToolIds = "enabledMCPToolIds"
         static let enabledSkillIds = "enabledSkillIds"
+        static let enabledSkillScope = "enabledSkillScope"
         static let mcpToolPermissionPrefix = "mcpToolPermission."
         static let mcpToolConfigurationPrefix = "mcpToolConfiguration."
         static let mcpDiscoverySequence = "mcpDiscoverySequence"
@@ -297,6 +298,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
             defaults.removeObject(forKey: Keys.builtInToolEnabledPrefix + tool.rawValue)
         }
         defaults.removeObject(forKey: Keys.enabledMCPToolIds)
+        [Keys.enabledSkillIds, Keys.enabledSkillScope].forEach { defaults.removeObject(forKey: $0) }
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.mcpToolPermissionPrefix) {
             defaults.removeObject(forKey: key)
         }
@@ -488,10 +490,9 @@ extension SettingsManager {
         let legacyURL = defaults.string(forKey: LegacyKeys.serverBaseURL)
         let legacyKey = defaults.string(forKey: LegacyKeys.apiKey)
         guard legacyURL != nil || legacyKey != nil else { return }
-        let didMigrate = keychainManager.setServerConfiguration(
-            serverBaseURL: legacyURL ?? keychainManager.getServerBaseURL(),
-            apiKey: legacyKey ?? keychainManager.getAPIKey()
-        )
+        let baseURL = legacyURL ?? keychainManager.getServerBaseURL()
+        let apiKey = legacyKey ?? keychainManager.getAPIKey()
+        let didMigrate = keychainManager.setServerConfiguration(serverBaseURL: baseURL, apiKey: apiKey)
         guard didMigrate else { return }
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)

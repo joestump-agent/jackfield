@@ -77,7 +77,8 @@ final class SkillModelsTests: XCTestCase {
         "type":"skill",
         "updated_at":"2026-12-01T10:00:00Z"
         }],
-        "next_page":"cursor-2",
+        "first_id":"litellm_skill_a",
+        "last_id":"litellm_skill_a",
         "has_more":true
         }
         """.utf8)
@@ -89,7 +90,8 @@ final class SkillModelsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(response.data.map(\.id), ["litellm_skill_a"])
-        XCTAssertEqual(response.nextPage, "cursor-2")
+        XCTAssertEqual(response.firstId, "litellm_skill_a")
+        XCTAssertEqual(response.lastId, "litellm_skill_a")
         XCTAssertTrue(response.hasMore)
     }
 
@@ -112,7 +114,8 @@ final class SkillModelsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(response.data.map(\.id), ["litellm_skill_a"])
-        XCTAssertNil(response.nextPage)
+        XCTAssertNil(response.firstId)
+        XCTAssertNil(response.lastId)
         XCTAssertFalse(response.hasMore)
     }
 
@@ -232,5 +235,98 @@ final class SkillModelsTests: XCTestCase {
         // Then
         XCTAssertEqual(response.litellmGeneratedFiles?.first?.name, "chart.png")
         XCTAssertEqual(response.choices.first?.message.content, "Done")
+    }
+
+    func test_agentCompletionAccumulator_multipleFileChunks_mergeWithoutDuplicates() throws {
+        // Given
+        var accumulator = AgentCompletionAccumulator()
+        func fileChunk(_ files: [SkillGeneratedFile]) -> ChatCompletionStreamResponse {
+            ChatCompletionStreamResponse(
+                id: "resp-1",
+                choices: [.init(
+                    index: 0,
+                    delta: .init(role: nil, content: nil, reasoningContent: nil, images: nil, toolCalls: nil),
+                    finishReason: "stop"
+                )],
+                usage: nil,
+                litellmGeneratedFiles: files
+            )
+        }
+        _ = try accumulator.append(fileChunk([
+            SkillGeneratedFile(name: "chart.png", mimeType: "image/png", contentBase64: "AAEC")
+        ]))
+        _ = try accumulator.append(fileChunk([
+            SkillGeneratedFile(name: "chart.png", mimeType: "image/png", contentBase64: "AAEC"),
+            SkillGeneratedFile(name: "report.csv", mimeType: "text/csv", contentBase64: "aGVsbG8=")
+        ]))
+
+        // When
+        let response = try accumulator.completedResponse()
+
+        // Then
+        let names = response.litellmGeneratedFiles?.map(\.name)
+        XCTAssertEqual(names, ["chart.png", "report.csv"])
+    }
+
+    func test_skillGeneratedFileInspector_sniffsMagicBytesAheadOfDeclaredType() {
+        // Given
+        let pngData = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let jpegData = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let pdfData = Data("%PDF-1.7".utf8)
+
+        // When / Then
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(
+                data: pngData, declared: "application/octet-stream", fileName: "x"
+            ),
+            "image/png"
+        )
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: jpegData, declared: nil, fileName: "photo"),
+            "image/jpeg"
+        )
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: pdfData, declared: nil, fileName: "doc.bin"),
+            "application/pdf"
+        )
+    }
+
+    func test_skillGeneratedFileInspector_fallsBackToDeclaredThenExtension() {
+        // Given
+        let plainData = Data("hello".utf8)
+
+        // When / Then
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: plainData, declared: "text/csv", fileName: "data"),
+            "text/csv"
+        )
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: plainData, declared: nil, fileName: "notes.md"),
+            "text/plain"
+        )
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: plainData, declared: nil, fileName: "mystery"),
+            "application/octet-stream"
+        )
+        XCTAssertTrue(SkillGeneratedFileInspector.isImage(mimeType: "image/png"))
+        XCTAssertFalse(SkillGeneratedFileInspector.isImage(mimeType: "application/pdf"))
+    }
+
+    func test_skillGeneratedFileInspector_sniffsWebPAndZip() {
+        // Given
+        var webP = Data(Array("RIFF".utf8))
+        webP.append(contentsOf: [0x00, 0x00, 0x00, 0x00])
+        webP.append(contentsOf: Array("WEBP".utf8))
+        let zipData = Data([0x50, 0x4B, 0x03, 0x04])
+
+        // When / Then
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: webP, declared: nil, fileName: "x"),
+            "image/webp"
+        )
+        XCTAssertEqual(
+            SkillGeneratedFileInspector.resolveMimeType(data: zipData, declared: nil, fileName: "x"),
+            "application/zip"
+        )
     }
 }
