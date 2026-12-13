@@ -30,6 +30,13 @@ extension SettingsViewModel {
              .fetchMCPToolsTapped, .mcpToolToggled, .mcpToolsToggled,
              .mcpToolPermissionChanged, .mcpToolsPermissionChanged:
             handleServerDiscoveryEvent(event)
+        case .personalMCPServerEditorOpened, .personalMCPServerEditorCancelled,
+             .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
+             .personalMCPServerTransportChanged, .personalMCPServerAuthTypeChanged,
+             .personalMCPServerBearerTokenChanged, .personalMCPServerSaved,
+             .personalMCPServerDeleted, .personalMCPServerTestConnectionTapped,
+             .personalMCPServerOAuthSignInTapped, .personalMCPServerOAuthSignOutTapped:
+            handlePersonalMCPServerEvent(event)
         default:
             handleCoreEvent(event)
         }

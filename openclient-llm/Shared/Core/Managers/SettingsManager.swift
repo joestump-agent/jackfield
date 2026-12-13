@@ -13,7 +13,7 @@ import Foundation
 final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     // MARK: - Properties
 
-    private enum Keys {
+    enum Keys {
         static let isOnboardingCompleted = "isOnboardingCompleted"
         static let selectedModelId = "selectedModelId"
         static let isCloudSyncEnabled = "isCloudSyncEnabled"
@@ -40,6 +40,8 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let publishedMCPDiscoverySequence = "publishedMCPDiscoverySequence"
         static let failedMCPServerIds = "failedMCPServerIds"
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
+        static let personalMCPServers = "personalMCPServers"
+        static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
         static let dismissedRemoteBannerKey = "dismissedRemoteBannerKey"
         static let seenWhatsNewIDs = "seenWhatsNewIDs"
         static let freshInstallVersion = "freshInstallVersion"
@@ -255,6 +257,18 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func deleteAll() {
         let wasCloudSyncEnabled = getIsCloudSyncEnabled()
+        removeAllUserPreferenceDefaults()
+        keychainManager.deleteAll()
+        resetGlobalChatModelConfiguration()
+        resetModelCapabilityOverrides()
+        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
+        NotificationCenter.default.post(name: .serverConfigurationDidChange, object: nil)
+        if wasCloudSyncEnabled {
+            NotificationCenter.default.post(name: .cloudSyncIntentDidChange, object: nil)
+        }
+    }
+
+    private func removeAllUserPreferenceDefaults() {
         defaults.removeObject(forKey: Keys.isOnboardingCompleted)
         defaults.removeObject(forKey: Keys.selectedModelId)
         defaults.removeObject(forKey: Keys.isCloudSyncEnabled)
@@ -289,19 +303,15 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.publishedMCPDiscoverySequence)
         defaults.removeObject(forKey: Keys.failedMCPServerIds)
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
+        defaults.removeObject(forKey: Keys.personalMCPServers)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.personalMCPServerOAuthPrefix) {
+            defaults.removeObject(forKey: key)
+        }
         defaults.removeObject(forKey: Keys.dismissedRemoteBannerKey)
         defaults.removeObject(forKey: Keys.seenWhatsNewIDs)
         defaults.removeObject(forKey: Keys.freshInstallVersion)
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)
-        keychainManager.deleteAll()
-        resetGlobalChatModelConfiguration()
-        resetModelCapabilityOverrides()
-        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
-        NotificationCenter.default.post(name: .serverConfigurationDidChange, object: nil)
-        if wasCloudSyncEnabled {
-            NotificationCenter.default.post(name: .cloudSyncIntentDidChange, object: nil)
-        }
     }
 
     func getIsBuiltInToolEnabled(_ tool: BuiltInTool) -> Bool {

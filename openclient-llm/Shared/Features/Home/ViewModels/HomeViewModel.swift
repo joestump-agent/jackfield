@@ -156,6 +156,10 @@ private extension HomeViewModel {
             } else {
                 resolveSpotlightConversation(id: id)
             }
+        case .oauthCallback(let urlString):
+            if let callbackURL = URL(string: urlString) {
+                MCPOAuthManager.shared.handleCallbackURL(callbackURL)
+            }
         }
     }
 }

@@ -43,6 +43,8 @@ final class ConversationCloudObserver: CloudSyncRuntimeCoordinating {
         "UserProfileDeletion.json",
         "Memory.json",
         "MemoryTombstones.json",
+        "MCPServerConfigurations.json",
+        "MCPServerTombstones.json",
         "/PromptTemplates",
         "/PromptTemplateTombstones",
         "/Conversations",

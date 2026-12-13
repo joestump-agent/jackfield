@@ -267,7 +267,9 @@ private extension ChatViewModel {
         guard loadedState.mcpDiscoveryScope == settingsManager.getMCPAuthorizationScope() else { return }
         guard !settingsManager.getIsMCPDiscoveryFailed() else { return }
         let sharedFailedServerIds = settingsManager.getFailedMCPServerIds()
-        let repository = MCPRepository(apiClient: makeChatAPIClient(chatID: loadedState.chatID))
+        let repository = DirectMCPRepository(
+            litellmRepository: MCPRepository(apiClient: makeChatAPIClient(chatID: loadedState.chatID))
+        )
         for tool in loadedState.availableMCPTools
             where loadedState.enabledMCPToolIds.contains(tool.id)
                 && !loadedState.failedMCPServerIds.contains(tool.serverId)
@@ -312,9 +314,13 @@ private extension ChatViewModel {
                       !currentState.failedMCPServerIds.contains(tool.serverId),
                       !settingsManager.getIsMCPDiscoveryFailed(),
                       !settingsManager.getFailedMCPServerIds().contains(tool.serverId) else { return false }
+                let personalServer = settingsManager.getPersonalMCPServers()
+                    .first { $0.id.uuidString == tool.serverId }
                 return permissionKey == tool.permissionKey(
-                    serverBaseURL: settingsManager.getServerBaseURL(),
-                    authorizationScope: settingsManager.getMCPAuthorizationScope()
+                    serverBaseURL: personalServer?.url ?? settingsManager.getServerBaseURL(),
+                    authorizationScope: personalServer
+                        .map { "personal.\($0.id.uuidString)" }
+                        ?? settingsManager.getMCPAuthorizationScope()
                 ) && settingsManager.getMCPToolConfigurationKey(for: tool.id) == permissionKey
             }
         )

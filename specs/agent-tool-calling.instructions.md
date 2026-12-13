@@ -74,7 +74,25 @@ description: "Use when changing automatic agent routing, tool registration, tool
 ## MCP Tools
 
 - Discover servers and tools through the LiteLLM endpoints defined in `litellm-api.instructions.md`, using one captured
-  endpoint/credential/header configuration. Discovery failure must not affect ordinary chat.
+  endpoint/credential/header configuration, and merge them with user-configured personal MCP servers. A discovery failure
+  on one source never affects ordinary chat or the other source.
+- Personal MCP servers are configured in Settings and addressed by their server UUID. Each server selects Streamable HTTP
+  (POST JSON-RPC with an SSE response stream and `Mcp-Session-Id`) or legacy HTTP + SSE (GET SSE stream carrying an
+  endpoint event, POSTs for requests, responses on the stream). `Auto` tries Streamable HTTP first and falls back to
+  legacy HTTP + SSE when the server rejects POST with 405.
+- Direct connections are lazy per agent round: initialize once per server per round, reuse the negotiated session, and
+  re-initialize after iOS suspension or session loss (a 404 resets the session). No persistent sockets are kept between
+  rounds.
+- Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the app's
+  URL scheme callback, honors `WWW-Authenticate` on 401 including its `resource_metadata` parameter, discovers
+  `/.well-known/oauth-authorization-server` metadata, refreshes with token rotation, and invalidates stored credentials
+  when refresh fails. Per-server secrets live in the Keychain under `com.openclient-llm.mcpServer.<serverId>.*`;
+  non-sensitive preferences live in `UserDefaults` through `SettingsManager`.
+- Personal MCP server configurations sync through iCloud as `Documents/MCPServerConfigurations.json` with per-server
+  tombstones in `Documents/MCPServerTombstones.json`, following the file-based category contract in
+  `icloud-sync.instructions.md`.
+- Permission identity for a direct server hashes the server's own normalized URL with a stable per-server scope, so
+  permissions survive LiteLLM configuration changes.
 - Advertise only enabled tools from a successful, current discovery scope whose decoded input schema has an object root.
   Preserve the raw schema in the definition and validate the constraints represented by the local schema model before
   authorization and again before execution. Unsupported JSON Schema keywords are not enforced locally.

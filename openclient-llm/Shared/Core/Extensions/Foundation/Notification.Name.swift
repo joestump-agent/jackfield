@@ -27,6 +27,9 @@ extension Notification.Name {
     nonisolated static let mcpToolSettingsDidChange = Notification.Name(
         "openclient.mcpToolSettingsDidChange"
     )
+    nonisolated static let personalMCPConfigurationsDidChange = Notification.Name(
+        "openclient.personalMCPConfigurationsDidChange"
+    )
     nonisolated static let builtInToolSettingsDidChange = Notification.Name(
         "openclient.builtInToolSettingsDidChange"
     )

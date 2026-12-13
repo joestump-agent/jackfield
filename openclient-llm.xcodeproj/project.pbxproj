@@ -17,6 +17,8 @@
 		8090B5C82F9365D7006E9DAE /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		809E9E1A30CD42F10085D142 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 809E9E1930CD42F10085D142 /* RevenueCat */; };
 		809E9E1C30CD43000085D142 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 809E9E1B30CD43000085D142 /* RevenueCat */; };
+		80A17E0430CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0230CD42F10085D142 /* AppAuth */; };
+		80A17E0530CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0330CD42F10085D142 /* AppAuth */; };
 		80E687802F9A24A000AC491E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
 		80E687822F9A24A000AC491E /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E687812F9A24A000AC491E /* SwiftUI.framework */; };
 		80E687912F9A24A200AC491E /* WidgetsExtension-iOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 80E6877D2F9A24A000AC491E /* WidgetsExtension-iOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -304,6 +306,7 @@
 				80FEAFD82F9D11C300ED2905 /* StoreKit.framework in Frameworks */,
 				8084C87F2F9CC4D300F4BDC3 /* ConfettiSwiftUI in Frameworks */,
 				8042FA682F7B01E800F0E933 /* VoticeSDK in Frameworks */,
+				80A17E0430CD42F10085D142 /* AppAuth in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -315,6 +318,7 @@
 				80FEAFDA2F9D11D300ED2905 /* StoreKit.framework in Frameworks */,
 				8084C8812F9CC4DD00F4BDC3 /* ConfettiSwiftUI in Frameworks */,
 				8042FA6B2F7B01F800F0E933 /* VoticeSDK in Frameworks */,
+				80A17E0530CD42F10085D142 /* AppAuth in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -434,6 +438,7 @@
 				8042FA672F7B01E800F0E933 /* VoticeSDK */,
 				8084C87E2F9CC4D300F4BDC3 /* ConfettiSwiftUI */,
 				809E9E1930CD42F10085D142 /* RevenueCat */,
+				80A17E0230CD42F10085D142 /* AppAuth */,
 			);
 			productName = "openclient-llm";
 			productReference = 805E798B2F79AC9B0070CBB3 /* openclient-llm.app */;
@@ -463,6 +468,7 @@
 				8042FA6A2F7B01F800F0E933 /* VoticeSDK */,
 				8084C8802F9CC4DD00F4BDC3 /* ConfettiSwiftUI */,
 				809E9E1B30CD43000085D142 /* RevenueCat */,
+				80A17E0330CD42F10085D142 /* AppAuth */,
 			);
 			productName = "openclient-llm-macOS";
 			productReference = 8080773A2F7A66EF009BC8C4 /* OpenClient.app */;
@@ -595,6 +601,7 @@
 				8042FA662F7B01E800F0E933 /* XCRemoteSwiftPackageReference "votice-sdk" */,
 				8084C87D2F9CC4D300F4BDC3 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */,
 				809E9E1830CD42F10085D142 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
+				80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 805E798C2F79AC9B0070CBB3 /* Products */;
@@ -914,7 +921,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -976,7 +983,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -1017,7 +1024,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1066,7 +1073,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1210,7 +1217,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = Q4X55987WE;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm-test";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1233,7 +1240,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = Q4X55987WE;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm-test";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1259,7 +1266,7 @@
 				INFOPLIST_FILE = ShareExtension/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1290,7 +1297,7 @@
 				INFOPLIST_FILE = ShareExtension/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1323,7 +1330,7 @@
 				INFOPLIST_FILE = "WidgetsExtension-iOS/Resources/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1356,7 +1363,7 @@
 				INFOPLIST_FILE = "WidgetsExtension-iOS/Resources/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1476,6 +1483,14 @@
 				minimumVersion = 5.109.0;
 			};
 		};
+		80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/openid/AppAuth-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1508,6 +1523,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 809E9E1830CD42F10085D142 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
 			productName = RevenueCat;
+		};
+		80A17E0230CD42F10085D142 /* AppAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
+			productName = AppAuth;
+		};
+		80A17E0330CD42F10085D142 /* AppAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
+			productName = AppAuth;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

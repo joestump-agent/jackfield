@@ -18,6 +18,7 @@ import Foundation
 /// - `openclient://chat?text=Hello`        — open a new chat pre-filled with text
 /// - `openclient://chat?url=https://...`   — open a new chat pre-filled with a URL
 /// - `openclient://conversation?id=<UUID>` — open an existing conversation by ID
+/// - `openclient://oauth-callback?code=...&state=...` — complete an MCP OAuth authorization flow
 enum URLSchemeAction: Equatable, Sendable {
     /// Open a new blank conversation.
     case newChat
@@ -27,4 +28,6 @@ enum URLSchemeAction: Equatable, Sendable {
     case chat(text: String?, url: String?)
     /// Open an existing conversation by its UUID.
     case conversation(id: UUID)
+    /// Complete a pending MCP OAuth authorization flow with the callback URL.
+    case oauthCallback(url: String)
 }

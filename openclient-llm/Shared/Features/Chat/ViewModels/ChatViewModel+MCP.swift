@@ -278,9 +278,13 @@ extension ChatViewModel {
     }
 
     func permissionKey(for tool: MCPToolInfo) -> String {
-        tool.permissionKey(
-            serverBaseURL: settingsManager.getServerBaseURL(),
-            authorizationScope: settingsManager.getMCPAuthorizationScope()
+        let personalServer = settingsManager.getPersonalMCPServers()
+            .first { $0.id.uuidString == tool.serverId }
+        return tool.permissionKey(
+            serverBaseURL: personalServer?.url ?? settingsManager.getServerBaseURL(),
+            authorizationScope: personalServer
+                .map { "personal.\($0.id.uuidString)" }
+                ?? settingsManager.getMCPAuthorizationScope()
         )
     }
 

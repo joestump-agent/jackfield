@@ -77,46 +77,112 @@ struct FetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol {
         let apiKey = settingsManager.getAPIKey()
         let customHeaders = settingsManager.getCustomHeaders()
         let authorizationScope = settingsManager.getMCPAuthorizationScope()
-        guard !serverBaseURL.isEmpty, !authorizationScope.isEmpty else { return empty }
-        let repository = repository ?? MCPRepository(apiClient: APIClient(
-            serverBaseURL: serverBaseURL,
-            apiKey: apiKey,
-            customHeaders: customHeaders
-        ))
-        do {
-            let servers = try await repository.fetchServers()
-            guard !Task.isCancelled,
-                  isConfigurationCurrent(
-                    serverBaseURL: serverBaseURL,
-                    apiKey: apiKey,
-                    authorizationScope: authorizationScope
-                  ) else { return empty }
-            guard !servers.isEmpty else { return empty }
+        let personalServers = settingsManager.getPersonalMCPServers()
+        let repository = repository ?? makeDefaultRepository(
+            serverBaseURL: serverBaseURL, apiKey: apiKey, customHeaders: customHeaders
+        )
+        let hasLiteLLMSource = !serverBaseURL.isEmpty && !authorizationScope.isEmpty
+        let hasDirectSource = !personalServers.isEmpty
+        guard hasLiteLLMSource || hasDirectSource else { return empty }
 
-            let serverResults = await discoverTools(for: servers, repository: repository)
+        var servers: [MCPServerInfo] = []
+        var serverResults: [ServerTools] = []
+        if hasDirectSource {
+            let directServers = personalServers.map(\.serverInfo)
+            serverResults += await discoverTools(for: directServers, repository: repository)
+            servers += directServers
+        }
+
+        var fallbackErrorMessage: String?
+        if hasLiteLLMSource {
+            if let litellmDiscovery = await discoverLiteLLMServers(
+                serverBaseURL: serverBaseURL,
+                apiKey: apiKey,
+                authorizationScope: authorizationScope,
+                repository: repository
+            ) {
+                serverResults += litellmDiscovery.serverResults
+                servers += litellmDiscovery.servers
+            } else {
+                fallbackErrorMessage = String(localized: """
+                    MCP tools could not be loaded. Check the server connection and try again.
+                    """)
+            }
+        }
+
+        guard !Task.isCancelled,
+              isConfigurationCurrent(
+                serverBaseURL: serverBaseURL,
+                apiKey: apiKey,
+                authorizationScope: authorizationScope
+              ) else { return empty }
+        return makeDiscoveryResult(
+            servers: servers,
+            serverResults: serverResults,
+            fallbackErrorMessage: fallbackErrorMessage
+        )
+    }
+
+    private struct LiteLLMDiscovery {
+        let servers: [MCPServerInfo]
+        let serverResults: [ServerTools]
+    }
+
+    private func discoverLiteLLMServers(
+        serverBaseURL: String,
+        apiKey: String,
+        authorizationScope: String,
+        repository: MCPRepositoryProtocol
+    ) async -> LiteLLMDiscovery? {
+        do {
+            let litellmServers = try await repository.fetchServers()
             guard !Task.isCancelled,
                   isConfigurationCurrent(
                     serverBaseURL: serverBaseURL,
                     apiKey: apiKey,
                     authorizationScope: authorizationScope
-                  ) else { return empty }
-            return discoveryResult(servers: servers, serverResults: serverResults)
+                  ) else { return nil }
+            let results = await discoverTools(for: litellmServers, repository: repository)
+            return LiteLLMDiscovery(servers: litellmServers, serverResults: results)
         } catch {
-            guard !Task.isCancelled else { return empty }
-            LogManager.debug("FetchMCPToolsUseCase: MCP not available — \(error.localizedDescription)")
-            let errorMessage = String(localized: """
-                MCP tools could not be loaded. Check the server connection and try again.
-                """)
-            return MCPDiscoveryResult(
-                servers: [],
-                tools: [],
-                errorMessage: errorMessage
-            )
+            guard !Task.isCancelled else { return nil }
+            LogManager.debug("FetchMCPToolsUseCase: LiteLLM MCP not available — \(error.localizedDescription)")
+            return nil
         }
     }
 }
 
 private extension FetchMCPToolsUseCase {
+    private func makeDefaultRepository(
+        serverBaseURL: String,
+        apiKey: String,
+        customHeaders: [ServerHTTPHeader]
+    ) -> DirectMCPRepository {
+        DirectMCPRepository(litellmRepository: MCPRepository(apiClient: APIClient(
+            serverBaseURL: serverBaseURL,
+            apiKey: apiKey,
+            customHeaders: customHeaders
+        )))
+    }
+
+    private func makeDiscoveryResult(
+        servers: [MCPServerInfo],
+        serverResults: [ServerTools],
+        fallbackErrorMessage: String?
+    ) -> MCPDiscoveryResult {
+        let discovery = discoveryResult(servers: servers, serverResults: serverResults)
+        var errorMessage = discovery.errorMessage
+        if let fallbackErrorMessage {
+            errorMessage = errorMessage.map { "\($0) \(fallbackErrorMessage)" } ?? fallbackErrorMessage
+        }
+        return MCPDiscoveryResult(
+            servers: discovery.servers,
+            tools: discovery.tools,
+            errorMessage: errorMessage,
+            failedServerIds: discovery.failedServerIds
+        )
+    }
+
     private func discoverTools(
         for servers: [MCPServerInfo],
         repository: MCPRepositoryProtocol

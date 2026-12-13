@@ -211,6 +211,99 @@ final class FetchMCPToolsUseCaseTests: XCTestCase {
         XCTAssertTrue(result.servers.isEmpty)
         XCTAssertTrue(result.tools.isEmpty)
     }
+
+    func test_execute_mergesDirectAndLiteLLMServers() async {
+        // Given
+        let personalID = UUID()
+        let personal = MCPServerConfiguration(
+            id: personalID,
+            displayName: "Personal",
+            url: "https://personal.example.com",
+            transport: .streamableHTTP,
+            authType: .none,
+            updatedAt: Date(timeIntervalSince1970: 1_000)
+        )
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = "https://example.com"
+        settings.personalMCPServers = [personal]
+        let repository = MockMCPRepository(
+            servers: [MCPServerInfo(
+                serverId: "srv-1", serverName: "GitHub", description: nil, allowedTools: nil
+            )],
+            toolsByServerId: ["srv-1": [
+                MCPToolInfo(name: "search", description: nil, serverId: "", serverName: "", inputSchema: nil)
+            ]]
+        )
+        let sut = FetchMCPToolsUseCase(repository: repository, settingsManager: settings)
+
+        // When
+        let result = await sut.execute()
+
+        // Then
+        XCTAssertEqual(result.servers.count, 2)
+        XCTAssertEqual(result.servers.first?.serverId, personalID.uuidString)
+        XCTAssertEqual(repository.requestedServerIds, [personalID.uuidString, "srv-1"])
+        XCTAssertEqual(result.tools.first?.serverId, "srv-1")
+    }
+
+    func test_execute_whenLiteLLMSourceFails_keepsDirectServers() async {
+        // Given
+        let personal = MCPServerConfiguration(
+            id: UUID(),
+            displayName: "Personal",
+            url: "https://personal.example.com",
+            transport: .streamableHTTP,
+            authType: .none,
+            updatedAt: Date(timeIntervalSince1970: 1_000)
+        )
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = "https://example.com"
+        settings.personalMCPServers = [personal]
+        let repository = FailingServerListRepository()
+        let sut = FetchMCPToolsUseCase(repository: repository, settingsManager: settings)
+
+        // When
+        let result = await sut.execute()
+
+        // Then
+        XCTAssertEqual(result.servers.map(\.serverId), [personal.id.uuidString])
+        XCTAssertNotNil(result.errorMessage)
+    }
+
+    func test_execute_withoutLiteLLMConfiguration_stillDiscoversDirectServers() async {
+        // Given
+        let personal = MCPServerConfiguration(
+            id: UUID(),
+            displayName: "Personal",
+            url: "https://personal.example.com",
+            transport: .streamableHTTP,
+            authType: .none,
+            updatedAt: Date(timeIntervalSince1970: 1_000)
+        )
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = ""
+        settings.personalMCPServers = [personal]
+        let repository = MockMCPRepository(servers: [], toolsByServerId: [:])
+        let sut = FetchMCPToolsUseCase(repository: repository, settingsManager: settings)
+
+        // When
+        let result = await sut.execute()
+
+        // Then
+        XCTAssertEqual(result.servers.map(\.serverId), [personal.id.uuidString])
+        XCTAssertTrue(repository.requestedServerIds.contains(personal.id.uuidString))
+    }
+}
+
+@MainActor
+private struct FailingServerListRepository: MCPRepositoryProtocol {
+    func fetchServers() async throws -> [MCPServerInfo] {
+        throw APIError.serverUnreachable
+    }
+
+    func fetchTools(serverId: String) async throws -> [MCPToolInfo] { [] }
+
+    func executeTool(serverId: String, toolName: String, arguments: String) async throws -> String { "" }
 }
 
 @MainActor

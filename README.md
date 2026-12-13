@@ -64,6 +64,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 - Web search powered by your server's configured provider (Brave, Firecrawl, and more)
 - Agentic tool-calling loop for models that support function calling
 - MCP (Model Context Protocol) tools — connect to external services (GitHub, filesystems, databases, and more) through MCP servers configured on your LiteLLM backend; discover, enable, and execute them from the chat input bar
+- Personal MCPs — connect directly to MCP servers without LiteLLM over Streamable HTTP or legacy HTTP + SSE, with per-server Test Connection, none/bearer/OAuth 2.1 authentication, and per-server tool permissions managed in Settings
 - Favourite any message to bookmark it and jump back instantly
 - Custom system prompt and model parameters (temperature, max tokens, top-p) per conversation
 
@@ -77,7 +78,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 - Apple Shortcuts integration: "New Chat", "Search Chats", and "Send File to Chat" actions available in the Shortcuts app and via Siri
 - Control Center toggle: add a "New Chat" button for instant one-tap access on iPhone, iPad, and Mac
 - Native iOS, iPadOS, and macOS widgets: New Chat and Search (small); Quick Actions and Continue Chat (medium); and Recent, Pinned, or Tagged Conversations (medium/large)
-- Optional iCloud sync for conversations, attachments, personal context, memory, and custom prompt templates across supported iPhone, iPad, and Mac devices
+- Optional iCloud sync for conversations, attachments, personal context, memory, custom prompt templates, and personal MCP servers across supported iPhone, iPad, and Mac devices
 - Export individual conversations or full JSON backups, and restore backups on another device ([format specification](specs/conversation-backup-format.instructions.md))
 - Private Chat: start a session-only chat whose messages and attachments are discarded when you close it; personal memory is neither read nor changed
 - Token usage per message and estimated conversation cost when the backend returns usage and pricing metadata
@@ -117,6 +118,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 | WidgetKit | Native iOS, iPadOS, and macOS widgets plus a New Chat system control |
 | Votice | In-app feedback & feature requests |
 | RevenueCat | Optional tips, support subscriptions, and purchase restoration |
+| AppAuth | OAuth 2.1 sign-in for personal MCP servers |
 
 ## Architecture
 

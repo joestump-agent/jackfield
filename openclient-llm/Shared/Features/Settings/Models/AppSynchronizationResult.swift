@@ -14,6 +14,7 @@ nonisolated struct AppSynchronizationResult: Equatable, Sendable {
         case profile
         case memory
         case promptTemplates
+        case mcpServers
     }
 
     enum Outcome: Equatable, Sendable {
@@ -70,6 +71,7 @@ private extension AppSynchronizationResult.Category {
         case .profile: [.profile]
         case .memory: [.memory]
         case .promptTemplates: [.promptTemplates]
+        case .mcpServers: [.mcpServers]
         }
     }
 }

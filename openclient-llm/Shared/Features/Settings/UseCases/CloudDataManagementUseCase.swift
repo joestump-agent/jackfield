@@ -14,6 +14,7 @@ protocol CloudDataManagementUseCaseProtocol: Sendable {
     func deleteProfile() async throws
     func deleteMemory(id: UUID) async throws
     func deletePromptTemplate(id: UUID) async throws
+    func deleteMCPServer(id: UUID) async throws
     func deleteAll() async throws -> CloudDeletionResult
     func retryDeletion(_ result: CloudDeletionResult) async throws -> CloudDeletionResult
     func resumeDeletion() async throws -> CloudDeletionResult?
@@ -27,7 +28,9 @@ struct CloudDataManagementUseCase: CloudDataManagementUseCaseProtocol {
     private let userProfileManager: UserProfileManagerProtocol
     private let memoryManager: MemoryManagerProtocol
     private let promptTemplateRepository: PromptTemplateRepositoryProtocol
+    private let mcpServerSyncManager: MCPServerSyncManagerProtocol
     private let settingsManager: SettingsManagerProtocol
+    private let keychainManager: KeychainManagerProtocol
     private let mutationGate: CloudSynchronizationMutationGate
 
     // MARK: - Init
@@ -38,7 +41,9 @@ struct CloudDataManagementUseCase: CloudDataManagementUseCaseProtocol {
         userProfileManager: UserProfileManagerProtocol = UserProfileManager(),
         memoryManager: MemoryManagerProtocol = MemoryManager(),
         promptTemplateRepository: PromptTemplateRepositoryProtocol = PromptTemplateRepository(),
+        mcpServerSyncManager: MCPServerSyncManagerProtocol = MCPServerSyncManager(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
+        keychainManager: KeychainManagerProtocol = KeychainManager(),
         mutationGate: CloudSynchronizationMutationGate = .shared
     ) {
         self.cloudSyncManager = cloudSyncManager
@@ -46,7 +51,9 @@ struct CloudDataManagementUseCase: CloudDataManagementUseCaseProtocol {
         self.userProfileManager = userProfileManager
         self.memoryManager = memoryManager
         self.promptTemplateRepository = promptTemplateRepository
+        self.mcpServerSyncManager = mcpServerSyncManager
         self.settingsManager = settingsManager
+        self.keychainManager = keychainManager
         self.mutationGate = mutationGate
     }
 
@@ -78,6 +85,12 @@ struct CloudDataManagementUseCase: CloudDataManagementUseCaseProtocol {
         try requireCloudSyncEnabled()
         try await promptTemplateRepository.deleteSynchronized(id)
         postChangeNotification(for: .promptTemplates)
+    }
+
+    func deleteMCPServer(id: UUID) async throws {
+        try requireCloudSyncEnabled()
+        try await mcpServerSyncManager.deleteSynchronized(serverId: id)
+        postChangeNotification(for: .mcpServers)
     }
 
     func deleteAll() async throws -> CloudDeletionResult {
@@ -150,6 +163,21 @@ private extension CloudDataManagementUseCase {
             try memoryManager.purgeLocalData(through: marker)
         case .promptTemplates:
             try await promptTemplateRepository.purgeLocalData(through: marker)
+        case .mcpServers:
+            purgeLocalMCPServers(through: marker)
+        }
+    }
+
+    func purgeLocalMCPServers(through marker: CloudPurgeMarker) {
+        let servers = settingsManager.getPersonalMCPServers()
+        let removed = servers.filter { $0.updatedAt <= marker.deletedAt }
+        guard !removed.isEmpty else { return }
+        settingsManager.setPersonalMCPServers(servers.filter { $0.updatedAt > marker.deletedAt })
+        for server in removed {
+            let serverId = server.id.uuidString
+            keychainManager.deleteMCPServerBearerToken(serverId: serverId)
+            keychainManager.deleteMCPServerOAuthCredentials(serverId: serverId)
+            settingsManager.setPersonalMCPServerOAuthMetadata(nil, serverId: serverId)
         }
     }
 
@@ -171,6 +199,8 @@ private extension CloudDataManagementUseCase {
             name = MemoryManager.memoryDidChangeExternallyNotification
         case .promptTemplates:
             name = .promptTemplatesDidChangeExternally
+        case .mcpServers:
+            name = .personalMCPConfigurationsDidChange
         }
         NotificationCenter.default.post(name: name, object: nil)
     }
