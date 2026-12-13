@@ -14,6 +14,10 @@ extension DirectMCPRepository {
     struct LegacySSEChannel {
         let endpointURL: URL
         let payloads: AsyncThrowingStream<Data, Error>
+        let dataTask: URLSessionTask
+
+        /// The server keeps the event stream open, so every channel must be closed after its last response.
+        func close() { dataTask.cancel() }
 
         func waitForPayload(id: Int) async throws -> Data? {
             for try await payload in payloads
@@ -21,6 +25,20 @@ extension DirectMCPRepository {
                 return payload
             }
             return nil
+        }
+    }
+
+    func openAuthorizedLegacySSEChannel(
+        configuration: MCPServerConfiguration,
+        credentials: DirectMCPCredentials
+    ) async throws -> (channel: LegacySSEChannel, credentials: DirectMCPCredentials) {
+        do {
+            let channel = try await openLegacySSEChannel(configuration: configuration, credentials: credentials)
+            return (channel, credentials)
+        } catch APIError.httpError(statusCode: 401) {
+            let recovered = try await recoverOAuthCredentials(configuration: configuration, current: credentials)
+            let channel = try await openLegacySSEChannel(configuration: configuration, credentials: recovered)
+            return (channel, recovered)
         }
     }
 
@@ -42,7 +60,9 @@ extension DirectMCPRepository {
         guard (200...299).contains(http.statusCode) else {
             throw APIError.httpError(statusCode: http.statusCode)
         }
+        let dataTask = bytes.task
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
+        continuation.onTermination = { _ in dataTask.cancel() }
         Task.detached {
             var parser = ServerSentEventParser()
             do {
@@ -56,22 +76,34 @@ extension DirectMCPRepository {
                 continuation.finish(throwing: error)
             }
         }
+        do {
+            let endpointURL = try await legacyEndpointURL(from: stream, baseURL: baseURL)
+            return LegacySSEChannel(endpointURL: endpointURL, payloads: stream, dataTask: dataTask)
+        } catch {
+            dataTask.cancel()
+            throw error
+        }
+    }
+
+    func legacyEndpointURL(
+        from stream: AsyncThrowingStream<Data, Error>,
+        baseURL: URL
+    ) async throws -> URL {
         var iterator = stream.makeAsyncIterator()
         guard let firstPayload = try await iterator.next() else {
             throw DirectMCPError.streamEndedWithoutResponse
         }
         let endpointText = String(data: firstPayload, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !endpointText.isEmpty else { throw APIError.invalidResponse }
-        let endpointURL: URL
-        if let absolute = URL(string: endpointText), absolute.scheme != nil {
-            endpointURL = absolute
-        } else if let resolved = URL(string: endpointText, relativeTo: baseURL) {
-            endpointURL = resolved
-        } else {
+        guard !endpointText.isEmpty,
+              let endpointURL = URL(string: endpointText, relativeTo: baseURL)?.absoluteURL else {
             throw APIError.invalidResponse
         }
-        return LegacySSEChannel(endpointURL: endpointURL, payloads: stream)
+        // Requests to this endpoint carry the server credentials; never send them to another origin.
+        guard ServerRequestRedirectDelegate.hasSameOrigin(baseURL, endpointURL) else {
+            throw DirectMCPError.untrustedEndpoint
+        }
+        return endpointURL
     }
 
     func postLegacy(
@@ -108,8 +140,7 @@ extension DirectMCPRepository {
         if status == 401 {
             currentCredentials = try await recoverOAuthCredentials(
                 configuration: configuration,
-                current: credentials,
-                wwwAuthenticate: nil
+                current: credentials
             )
             status = try await postLegacy(
                 endpointURL: channel.endpointURL, credentials: currentCredentials, body: initializeBody
@@ -139,12 +170,13 @@ extension DirectMCPRepository {
         configuration: MCPServerConfiguration,
         credentials initialCredentials: DirectMCPCredentials
     ) async throws -> [MCPToolInfo] {
-        var credentials = initialCredentials
-        let channel = try await openLegacySSEChannel(
-            configuration: configuration, credentials: credentials
+        let opened = try await openAuthorizedLegacySSEChannel(
+            configuration: configuration, credentials: initialCredentials
         )
-        credentials = try await initializeLegacySSE(
-            channel: channel, configuration: configuration, credentials: credentials
+        let channel = opened.channel
+        defer { channel.close() }
+        let credentials = try await initializeLegacySSE(
+            channel: channel, configuration: configuration, credentials: opened.credentials
         )
         var tools: [MCPToolInfo] = []
         var cursor: String?
@@ -186,12 +218,13 @@ extension DirectMCPRepository {
         toolName: String,
         arguments: String
     ) async throws -> String {
-        var credentials = initialCredentials
-        let channel = try await openLegacySSEChannel(
-            configuration: configuration, credentials: credentials
+        let opened = try await openAuthorizedLegacySSEChannel(
+            configuration: configuration, credentials: initialCredentials
         )
-        credentials = try await initializeLegacySSE(
-            channel: channel, configuration: configuration, credentials: credentials
+        let channel = opened.channel
+        defer { channel.close() }
+        let credentials = try await initializeLegacySSE(
+            channel: channel, configuration: configuration, credentials: opened.credentials
         )
         let parsedArguments = try parseArguments(arguments)
         let body = try JSONEncoder().encode(MCPJSONRPCRequest(

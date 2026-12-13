@@ -250,7 +250,7 @@ final class MCPFixtureURLProtocol: URLProtocol {
 
     private func legacyEvents() -> [String] {
         [
-            "event: endpoint\ndata: http://fixture.test/messages?sessionId=abc",
+            "event: endpoint\ndata: https://fixture.test/messages?sessionId=abc",
             "data: \(Self.initializeResult)",
             "data: \(Self.toolsResult)"
         ]
@@ -258,7 +258,7 @@ final class MCPFixtureURLProtocol: URLProtocol {
 
     private func legacyCallEvents() -> [String] {
         [
-            "event: endpoint\ndata: http://fixture.test/messages?sessionId=abc",
+            "event: endpoint\ndata: https://fixture.test/messages?sessionId=abc",
             "data: \(Self.initializeResult)",
             "data: \(Self.callResult)"
         ]

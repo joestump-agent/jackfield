@@ -19,6 +19,8 @@ nonisolated struct DirectMCPSession: Equatable, Sendable {
 
 actor DirectMCPSessionStore {
     var sessions: [String: DirectMCPSession] = [:]
+    // `initialize` always uses id 1.
+    private var lastRequestID = 1
 
     func session(serverId: String) -> DirectMCPSession? {
         sessions[serverId]
@@ -31,6 +33,12 @@ actor DirectMCPSessionStore {
     func reset(serverId: String) {
         sessions.removeValue(forKey: serverId)
     }
+
+    /// MCP forbids reusing a request id within a session, and parallel tool calls share one.
+    func nextRequestID() -> Int {
+        lastRequestID += 1
+        return lastRequestID
+    }
 }
 
 // MARK: - DirectMCPError
@@ -39,6 +47,7 @@ nonisolated enum DirectMCPError: LocalizedError, Sendable, Equatable {
     case serverNotFound
     case credentialsMissing
     case streamEndedWithoutResponse
+    case untrustedEndpoint
 
     var errorDescription: String? {
         switch self {
@@ -48,6 +57,8 @@ nonisolated enum DirectMCPError: LocalizedError, Sendable, Equatable {
             String(localized: "The MCP server credentials are missing. Update them in Settings before using its tools.")
         case .streamEndedWithoutResponse:
             String(localized: "The MCP server closed the connection before responding.")
+        case .untrustedEndpoint:
+            String(localized: "The MCP server announced a message endpoint on a different origin.")
         }
     }
 }

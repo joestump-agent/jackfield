@@ -15,6 +15,7 @@ nonisolated enum MCPOAuthError: LocalizedError, Sendable, Equatable {
     case invalidServerURL
     case discoveryFailed
     case registrationFailed
+    case registrationUnsupported
     case tokenExchangeFailed
     case signInRequired
     case presentationUnavailable
@@ -27,6 +28,8 @@ nonisolated enum MCPOAuthError: LocalizedError, Sendable, Equatable {
             String(localized: "The authorization server metadata could not be loaded.")
         case .registrationFailed:
             String(localized: "Dynamic client registration with the authorization server failed.")
+        case .registrationUnsupported:
+            String(localized: "The authorization server does not support automatic client registration.")
         case .tokenExchangeFailed:
             String(localized: "The authorization server could not exchange or refresh tokens.")
         case .signInRequired:
@@ -37,47 +40,57 @@ nonisolated enum MCPOAuthError: LocalizedError, Sendable, Equatable {
     }
 }
 
-// MARK: - DiscoveredOAuthEndpoints
+// MARK: - Token refresh models
 
-nonisolated struct DiscoveredOAuthEndpoints: Sendable {
+nonisolated struct MCPOAuthRefreshRequest: Equatable, Sendable {
     let authorizationEndpoint: URL
     let tokenEndpoint: URL
-    let registrationEndpoint: URL?
-    let issuer: URL?
+    let client: MCPServerOAuthClient
+    let refreshToken: String
+}
+
+nonisolated struct MCPOAuthTokens: Equatable, Sendable {
+    let accessToken: String
+    let refreshToken: String?
+    let expirationDate: Date?
 }
 
 // MARK: - MCPOAuthManager
 
 @MainActor
 final class MCPOAuthManager {
+    typealias RefreshPerformer = @MainActor @Sendable (MCPOAuthRefreshRequest) async throws -> MCPOAuthTokens
+
     // MARK: - Properties
 
     static let shared = MCPOAuthManager()
 
     private let settingsManager: SettingsManagerProtocol
     private let keychainManager: KeychainManagerProtocol
+    private let discovery: MCPOAuthDiscovery
+    private let performRefresh: RefreshPerformer
     private var pendingFlows: [String: PendingOAuthFlow] = [:]
+    private var refreshTasks: [String: Task<MCPServerOAuthCredentials, Error>] = [:]
 
     // MARK: - Init
 
     init(
         settingsManager: SettingsManagerProtocol = SettingsManager(),
-        keychainManager: KeychainManagerProtocol = KeychainManager()
+        keychainManager: KeychainManagerProtocol = KeychainManager(),
+        discovery: MCPOAuthDiscovery = MCPOAuthDiscovery(),
+        performRefresh: @escaping RefreshPerformer = MCPOAuthManager.performAppAuthRefresh
     ) {
         self.settingsManager = settingsManager
         self.keychainManager = keychainManager
+        self.discovery = discovery
+        self.performRefresh = performRefresh
     }
 
     // MARK: - Public
 
-    func authenticate(
-        server: MCPServerConfiguration,
-        resourceMetadataURL: URL? = nil
-    ) async throws -> MCPServerOAuthCredentials {
+    func authenticate(server: MCPServerConfiguration) async throws -> MCPServerOAuthCredentials {
         let serverId = server.id.uuidString
-        let (authorizationRequest, flowState) = try await prepareAuthorization(
-            server: server, resourceMetadataURL: resourceMetadataURL, serverId: serverId
-        )
+        let (authorizationRequest, flowState) = try await prepareAuthorization(server: server)
         let callback = makeAuthorizationCallback(serverId: serverId, flowState: flowState)
         return try await withCheckedThrowingContinuation { continuation in
 #if os(macOS)
@@ -102,67 +115,39 @@ final class MCPOAuthManager {
             )
 #endif
             pendingFlows[flowState] = PendingOAuthFlow(
-                serverId: serverId,
                 session: session,
                 continuation: continuation
             )
         }
     }
 
-    func refresh(server: MCPServerConfiguration) async throws -> MCPServerOAuthCredentials {
+    /// Exchanges the stored refresh token for new credentials.
+    ///
+    /// Concurrent tool calls share one exchange because a rotated refresh token is valid only once; replaying it makes
+    /// some authorization servers revoke the whole grant. `rejectedAccessToken` is the token the server refused, so a
+    /// caller that lost the race receives the credentials that already replaced it.
+    func refresh(
+        server: MCPServerConfiguration,
+        rejectedAccessToken: String
+    ) async throws -> MCPServerOAuthCredentials {
         let serverId = server.id.uuidString
-        guard let existing = keychainManager.getMCPServerOAuthCredentials(serverId: serverId),
-              let refreshToken = existing.refreshToken, !refreshToken.isEmpty,
-              let client = keychainManager.getMCPServerOAuthClient(serverId: serverId) else {
-            throw MCPOAuthError.signInRequired
+        if let refreshTask = refreshTasks[serverId] { return try await refreshTask.value }
+        if let stored = keychainManager.getMCPServerOAuthCredentials(serverId: serverId),
+           !stored.accessToken.isEmpty, stored.accessToken != rejectedAccessToken {
+            return stored
         }
-        let metadata = settingsManager.getPersonalMCPServerOAuthMetadata(serverId: serverId)
-        let serviceConfiguration = try await resolveRefreshServiceConfiguration(
-            server: server, metadata: metadata
-        )
-        let tokenRequest = OIDTokenRequest(
-            configuration: serviceConfiguration,
-            grantType: OIDGrantTypeRefreshToken,
-            authorizationCode: nil,
-            redirectURL: Self.oauthRedirectURL(),
-            clientID: client.clientID,
-            clientSecret: client.clientSecret,
-            scopes: nil,
-            refreshToken: refreshToken,
-            codeVerifier: nil,
-            additionalParameters: nil
-        )
-        return try await withCheckedThrowingContinuation { continuation in
-            OIDAuthorizationService.perform(tokenRequest) { tokenResponse, error in
-                guard let tokenResponse, let accessToken = tokenResponse.accessToken else {
-                    let underlyingError: Error? = error
-                    continuation.resume(throwing: underlyingError ?? MCPOAuthError.tokenExchangeFailed)
-                    return
-                }
-                let credentials = MCPServerOAuthCredentials(
-                    accessToken: accessToken,
-                    refreshToken: tokenResponse.refreshToken
-                )
-                self.keychainManager.setMCPServerOAuthCredentials(
-                    accessToken: credentials.accessToken,
-                    refreshToken: credentials.refreshToken,
-                    serverId: serverId
-                )
-                var updatedMetadata = metadata ?? MCPServerOAuthMetadata(
-                    authorizationEndpoint: serviceConfiguration.authorizationEndpoint.absoluteString,
-                    tokenEndpoint: serviceConfiguration.tokenEndpoint.absoluteString,
-                    issuer: serviceConfiguration.issuer?.absoluteString,
-                    accessTokenExpirationDate: nil
-                )
-                updatedMetadata.accessTokenExpirationDate = tokenResponse.accessTokenExpirationDate
-                self.settingsManager.setPersonalMCPServerOAuthMetadata(updatedMetadata, serverId: serverId)
-                continuation.resume(returning: credentials)
-            }
+        // Unstructured so cancelling one caller cannot abandon a rotation before its tokens are stored.
+        let refreshTask = Task {
+            defer { refreshTasks[serverId] = nil }
+            return try await exchangeRefreshToken(server: server)
         }
+        refreshTasks[serverId] = refreshTask
+        return try await refreshTask.value
     }
 
     func signOut(serverId: String) {
         keychainManager.deleteMCPServerOAuthCredentials(serverId: serverId)
+        keychainManager.deleteMCPServerOAuthClient(serverId: serverId)
         settingsManager.setPersonalMCPServerOAuthMetadata(nil, serverId: serverId)
     }
 
@@ -171,7 +156,7 @@ final class MCPOAuthManager {
     func handleCallbackURL(_ url: URL) {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let state = components.queryItems?.first(where: { $0.name == "state" })?.value,
-              let flow = pendingFlows[state], flow.continuation != nil else { return }
+              let flow = pendingFlows[state] else { return }
         try? flow.session.resumeExternalUserAgentFlow(url)
     }
 }
@@ -180,9 +165,8 @@ final class MCPOAuthManager {
 
 private extension MCPOAuthManager {
     struct PendingOAuthFlow {
-        let serverId: String
         let session: any OIDExternalUserAgentSession
-        var continuation: CheckedContinuation<MCPServerOAuthCredentials, Error>?
+        let continuation: CheckedContinuation<MCPServerOAuthCredentials, Error>
     }
 
     func makeAuthorizationCallback(
@@ -191,34 +175,119 @@ private extension MCPOAuthManager {
     ) -> OIDAuthStateAuthorizationCallback {
         { authState, error in
             Task { @MainActor [weak self] in
-                guard let self,
-                      var flow = self.pendingFlows[flowState],
-                      let pendingContinuation = flow.continuation else { return }
-                flow.continuation = nil
-                self.pendingFlows[flowState] = flow
-                if let authState {
-                    let credentials = self.storeCredentials(from: authState, serverId: serverId)
-                    pendingContinuation.resume(returning: credentials)
+                guard let self, let flow = self.pendingFlows.removeValue(forKey: flowState) else { return }
+                if let authState, let credentials = self.storeCredentials(from: authState, serverId: serverId) {
+                    flow.continuation.resume(returning: credentials)
                 } else {
                     let underlyingError: Error? = error
-                    pendingContinuation.resume(
-                        throwing: underlyingError ?? MCPOAuthError.tokenExchangeFailed
-                    )
+                    flow.continuation.resume(throwing: underlyingError ?? MCPOAuthError.tokenExchangeFailed)
                 }
             }
         }
     }
 
-    func prepareAuthorization(
-        server: MCPServerConfiguration,
-        resourceMetadataURL: URL?,
-        serverId: String
-    ) async throws -> (request: OIDAuthorizationRequest, flowState: String) {
-        let discoveryURL = try await resolveDiscoveryURL(
-            serverURL: server.url,
-            resourceMetadataURL: resourceMetadataURL
+    func exchangeRefreshToken(server: MCPServerConfiguration) async throws -> MCPServerOAuthCredentials {
+        let serverId = server.id.uuidString
+        guard let refreshToken = keychainManager.getMCPServerOAuthCredentials(serverId: serverId)?.refreshToken,
+              !refreshToken.isEmpty,
+              let client = keychainManager.getMCPServerOAuthClient(serverId: serverId) else {
+            signOut(serverId: serverId)
+            throw MCPOAuthError.signInRequired
+        }
+        var metadata = try await resolveRefreshMetadata(server: server)
+        guard let authorizationEndpoint = URL(string: metadata.authorizationEndpoint),
+              let tokenEndpoint = URL(string: metadata.tokenEndpoint) else {
+            throw MCPOAuthError.discoveryFailed
+        }
+        let tokens: MCPOAuthTokens
+        do {
+            tokens = try await performRefresh(MCPOAuthRefreshRequest(
+                authorizationEndpoint: authorizationEndpoint,
+                tokenEndpoint: tokenEndpoint,
+                client: client,
+                refreshToken: refreshToken
+            ))
+        } catch MCPOAuthError.signInRequired {
+            // Only an explicit rejection invalidates the grant; an offline device keeps its credentials.
+            signOut(serverId: serverId)
+            throw MCPOAuthError.signInRequired
+        }
+        // The user may have signed out while the exchange was in flight.
+        guard keychainManager.getMCPServerOAuthCredentials(serverId: serverId)?.refreshToken == refreshToken else {
+            throw MCPOAuthError.signInRequired
+        }
+        // RFC 6749 section 6: a response without a refresh token keeps the current one valid.
+        let credentials = MCPServerOAuthCredentials(
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken ?? refreshToken
         )
-        let endpoints = try await discoverEndpoints(discoveryURL: discoveryURL)
+        keychainManager.setMCPServerOAuthCredentials(
+            accessToken: credentials.accessToken,
+            refreshToken: credentials.refreshToken,
+            serverId: serverId
+        )
+        metadata.accessTokenExpirationDate = tokens.expirationDate
+        settingsManager.setPersonalMCPServerOAuthMetadata(metadata, serverId: serverId)
+        return credentials
+    }
+
+    func resolveRefreshMetadata(server: MCPServerConfiguration) async throws -> MCPServerOAuthMetadata {
+        if let metadata = settingsManager.getPersonalMCPServerOAuthMetadata(serverId: server.id.uuidString) {
+            return metadata
+        }
+        let endpoints = try await discovery.discoverEndpoints(serverURL: validatedServerURL(server.url))
+        return MCPServerOAuthMetadata(
+            authorizationEndpoint: endpoints.authorizationEndpoint.absoluteString,
+            tokenEndpoint: endpoints.tokenEndpoint.absoluteString,
+            issuer: endpoints.issuer?.absoluteString,
+            accessTokenExpirationDate: nil
+        )
+    }
+
+    static func performAppAuthRefresh(_ request: MCPOAuthRefreshRequest) async throws -> MCPOAuthTokens {
+        let tokenRequest = OIDTokenRequest(
+            configuration: OIDServiceConfiguration(
+                authorizationEndpoint: request.authorizationEndpoint,
+                tokenEndpoint: request.tokenEndpoint
+            ),
+            grantType: OIDGrantTypeRefreshToken,
+            authorizationCode: nil,
+            redirectURL: nil,
+            clientID: request.client.clientID,
+            clientSecret: request.client.clientSecret,
+            scopes: nil,
+            refreshToken: request.refreshToken,
+            codeVerifier: nil,
+            additionalParameters: nil
+        )
+        return try await withCheckedThrowingContinuation { continuation in
+            OIDAuthorizationService.perform(tokenRequest) { response, error in
+                if let response, let accessToken = response.accessToken {
+                    continuation.resume(returning: MCPOAuthTokens(
+                        accessToken: accessToken,
+                        refreshToken: response.refreshToken,
+                        expirationDate: response.accessTokenExpirationDate
+                    ))
+                } else {
+                    continuation.resume(throwing: refreshError(from: error))
+                }
+            }
+        }
+    }
+
+    nonisolated static func refreshError(from error: Error?) -> Error {
+        guard let error else { return MCPOAuthError.tokenExchangeFailed }
+        let rejections: [OIDErrorCodeOAuthToken] = [.invalidGrant, .invalidClient, .unauthorizedClient]
+        let nsError = error as NSError
+        guard nsError.domain == OIDOAuthTokenErrorDomain,
+              rejections.contains(where: { $0.rawValue == nsError.code }) else { return error }
+        return MCPOAuthError.signInRequired
+    }
+
+    func prepareAuthorization(
+        server: MCPServerConfiguration
+    ) async throws -> (request: OIDAuthorizationRequest, flowState: String) {
+        let endpoints = try await discovery.discoverEndpoints(serverURL: validatedServerURL(server.url))
         let serviceConfiguration = OIDServiceConfiguration(
             authorizationEndpoint: endpoints.authorizationEndpoint,
             tokenEndpoint: endpoints.tokenEndpoint,
@@ -226,11 +295,11 @@ private extension MCPOAuthManager {
             registrationEndpoint: endpoints.registrationEndpoint
         )
         let redirectURL = Self.oauthRedirectURL()
-        let client = try await resolveOAuthClient(
+        let client = try await registerOAuthClient(
             registrationEndpoint: endpoints.registrationEndpoint,
             serviceConfiguration: serviceConfiguration,
             redirectURL: redirectURL,
-            serverId: serverId
+            serverId: server.id.uuidString
         )
         let authorizationRequest = OIDAuthorizationRequest(
             configuration: serviceConfiguration,
@@ -244,38 +313,15 @@ private extension MCPOAuthManager {
         return (authorizationRequest, authorizationRequest.state ?? UUID().uuidString)
     }
 
-    func resolveRefreshServiceConfiguration(
-        server: MCPServerConfiguration,
-        metadata: MCPServerOAuthMetadata?
-    ) async throws -> OIDServiceConfiguration {
-        if let metadata,
-           let authorizationEndpoint = URL(string: metadata.authorizationEndpoint),
-           let tokenEndpoint = URL(string: metadata.tokenEndpoint) {
-            return OIDServiceConfiguration(
-                authorizationEndpoint: authorizationEndpoint,
-                tokenEndpoint: tokenEndpoint,
-                issuer: metadata.issuer.flatMap { URL(string: $0) },
-                registrationEndpoint: nil
-            )
-        }
-        let discoveryURL = try await resolveDiscoveryURL(serverURL: server.url, resourceMetadataURL: nil)
-        let endpoints = try await discoverEndpoints(discoveryURL: discoveryURL)
-        return OIDServiceConfiguration(
-            authorizationEndpoint: endpoints.authorizationEndpoint,
-            tokenEndpoint: endpoints.tokenEndpoint,
-            issuer: endpoints.issuer,
-            registrationEndpoint: endpoints.registrationEndpoint
-        )
-    }
-
     func storeCredentials(
         from authState: OIDAuthState,
         serverId: String
-    ) -> MCPServerOAuthCredentials {
-        let tokenResponse = authState.lastTokenResponse
+    ) -> MCPServerOAuthCredentials? {
+        guard let tokenResponse = authState.lastTokenResponse,
+              let accessToken = tokenResponse.accessToken, !accessToken.isEmpty else { return nil }
         let credentials = MCPServerOAuthCredentials(
-            accessToken: tokenResponse?.accessToken ?? "",
-            refreshToken: tokenResponse?.refreshToken
+            accessToken: accessToken,
+            refreshToken: tokenResponse.refreshToken
         )
         keychainManager.setMCPServerOAuthCredentials(
             accessToken: credentials.accessToken,
@@ -288,34 +334,10 @@ private extension MCPOAuthManager {
             tokenEndpoint: requestConfiguration.tokenEndpoint.absoluteString,
             issuer: requestConfiguration.issuer?.absoluteString
                 ?? requestConfiguration.discoveryDocument?.issuer.absoluteString,
-            accessTokenExpirationDate: tokenResponse?.accessTokenExpirationDate
+            accessTokenExpirationDate: tokenResponse.accessTokenExpirationDate
         )
         settingsManager.setPersonalMCPServerOAuthMetadata(metadata, serverId: serverId)
         return credentials
-    }
-
-    func resolveDiscoveryURL(
-        serverURL: String,
-        resourceMetadataURL: URL?
-    ) async throws -> URL {
-        var authorizationServerBase: URL?
-        if let resourceMetadataURL {
-            authorizationServerBase = try await authorizationServer(fromResourceMetadataAt: resourceMetadataURL)
-        }
-        let baseURL: URL
-        if let authorizationServerBase {
-            baseURL = authorizationServerBase
-        } else {
-            baseURL = try validatedServerURL(serverURL)
-        }
-        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
-            throw MCPOAuthError.invalidServerURL
-        }
-        components.path = "/.well-known/oauth-authorization-server"
-        components.query = nil
-        components.fragment = nil
-        guard let discoveryURL = components.url else { throw MCPOAuthError.invalidServerURL }
-        return discoveryURL
     }
 
     func validatedServerURL(_ value: String) throws -> URL {
@@ -329,62 +351,19 @@ private extension MCPOAuthManager {
         return url
     }
 
-    func authorizationServer(fromResourceMetadataAt url: URL) async throws -> URL? {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 30
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw MCPOAuthError.discoveryFailed
-        }
-        guard let metadata = try? JSONDecoder().decode(ResourceMetadata.self, from: data),
-              let firstServer = metadata.authorizationServers?.first,
-              !firstServer.isEmpty else { return nil }
-        return URL(string: firstServer)
-    }
-
-    func discoverEndpoints(discoveryURL: URL) async throws -> DiscoveredOAuthEndpoints {
-        try await withCheckedThrowingContinuation { continuation in
-            OIDAuthorizationService.discoverConfiguration(forDiscoveryURL: discoveryURL) { configuration, error in
-                guard let configuration else {
-                    let underlyingError: Error? = error
-                    continuation.resume(throwing: underlyingError ?? MCPOAuthError.discoveryFailed)
-                    return
-                }
-                let endpoints = DiscoveredOAuthEndpoints(
-                    authorizationEndpoint: configuration.authorizationEndpoint,
-                    tokenEndpoint: configuration.tokenEndpoint,
-                    registrationEndpoint: configuration.registrationEndpoint,
-                    issuer: configuration.issuer
-                )
-                continuation.resume(returning: endpoints)
-            }
-        }
-    }
-
-    func resolveOAuthClient(
+    /// Registers on every sign-in because a stored client may belong to a previous authorization server.
+    func registerOAuthClient(
         registrationEndpoint: URL?,
         serviceConfiguration: OIDServiceConfiguration,
         redirectURL: URL,
         serverId: String
     ) async throws -> MCPServerOAuthClient {
-        if let client = keychainManager.getMCPServerOAuthClient(serverId: serverId) {
-            return client
-        }
-        guard let registrationEndpoint else {
-            let client = MCPServerOAuthClient(clientID: UUID().uuidString, clientSecret: nil)
-            keychainManager.setMCPServerOAuthClient(
-                clientID: client.clientID,
-                clientSecret: nil,
-                serverId: serverId
-            )
-            return client
-        }
+        guard registrationEndpoint != nil else { throw MCPOAuthError.registrationUnsupported }
         let registrationRequest = OIDRegistrationRequest(
             configuration: serviceConfiguration,
             redirectURIs: [redirectURL],
             responseTypes: nil,
-            grantTypes: nil,
+            grantTypes: [OIDGrantTypeAuthorizationCode, OIDGrantTypeRefreshToken],
             subjectType: nil,
             tokenEndpointAuthMethod: "none",
             additionalParameters: nil
@@ -433,11 +412,3 @@ private func topViewController() -> UIViewController? {
     return top
 }
 #endif
-
-private struct ResourceMetadata: Decodable {
-    let authorizationServers: [String]?
-
-    enum CodingKeys: String, CodingKey {
-        case authorizationServers = "authorization_servers"
-    }
-}

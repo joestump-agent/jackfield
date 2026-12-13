@@ -32,10 +32,17 @@ protocol KeychainManagerProtocol: Sendable {
     @discardableResult func setMCPServerOAuthClient(
         clientID: String, clientSecret: String?, serverId: String
     ) -> Bool
+    func deleteMCPServerOAuthClient(serverId: String)
     func deleteAll()
 }
 
 extension KeychainManagerProtocol {
+    func deleteMCPServerSecrets(serverId: String) {
+        deleteMCPServerBearerToken(serverId: serverId)
+        deleteMCPServerOAuthCredentials(serverId: serverId)
+        deleteMCPServerOAuthClient(serverId: serverId)
+    }
+
     @discardableResult
     func setServerConfiguration(serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader]) -> Bool {
         setServerConfiguration(
@@ -191,6 +198,11 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
             deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
         }
         return true
+    }
+
+    func deleteMCPServerOAuthClient(serverId: String) {
+        deleteItem(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
+        deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
     }
 
     func deleteAll() {

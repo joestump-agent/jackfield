@@ -115,6 +115,10 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         return true
     }
 
+    func deleteMCPServerOAuthClient(serverId: String) {
+        mcpServerOAuthClients.removeValue(forKey: serverId)
+    }
+
     func deleteAll() {
         serverBaseURL = ""
         apiKey = ""

@@ -105,8 +105,7 @@ extension DirectMCPRepository {
 
     func performInitialize(
         configuration: MCPServerConfiguration,
-        credentials: DirectMCPCredentials,
-        resourceMetadataURL: URL?
+        credentials: DirectMCPCredentials
     ) async throws -> (session: DirectMCPSession, credentials: DirectMCPCredentials) {
         var currentCredentials = credentials
         let initializeBody = try JSONEncoder().encode(MCPJSONRPCRequest(
@@ -124,8 +123,7 @@ extension DirectMCPRepository {
         if result.response.statusCode == 401 {
             currentCredentials = try await recoverOAuthCredentials(
                 configuration: configuration,
-                current: credentials,
-                wwwAuthenticate: result.response.value(forHTTPHeaderField: "WWW-Authenticate")
+                current: credentials
             )
             result = try await postStreamable(
                 configuration: configuration,
@@ -185,12 +183,23 @@ extension DirectMCPRepository {
             body: body,
             waitingForID: waitingForID
         )
+        if result.response.statusCode == 401 {
+            currentCredentials = try await recoverOAuthCredentials(
+                configuration: configuration, current: currentCredentials
+            )
+            result = try await postStreamable(
+                configuration: configuration,
+                credentials: currentCredentials,
+                mcpSession: currentSession,
+                body: body,
+                waitingForID: waitingForID
+            )
+        }
         if result.response.statusCode == 404 {
             await sessionStore.reset(serverId: configuration.id.uuidString)
             let initialized = try await performInitialize(
                 configuration: configuration,
-                credentials: currentCredentials,
-                resourceMetadataURL: nil
+                credentials: currentCredentials
             )
             currentSession = initialized.session
             currentCredentials = initialized.credentials
@@ -247,20 +256,19 @@ extension DirectMCPRepository {
         if mcpSession == nil {
             let initialized = try await performInitialize(
                 configuration: configuration,
-                credentials: credentials,
-                resourceMetadataURL: nil
+                credentials: credentials
             )
             mcpSession = initialized.session
             currentCredentials = initialized.credentials
             await sessionStore.setSession(mcpSession, serverId: configuration.id.uuidString)
         }
-        guard let session = mcpSession else { throw DirectMCPError.streamEndedWithoutResponse }
+        guard var session = mcpSession else { throw DirectMCPError.streamEndedWithoutResponse }
 
         var tools: [MCPToolInfo] = []
         var cursor: String?
-        var requestID = 2
         var hasMore = true
         while hasMore {
+            let requestID = await sessionStore.nextRequestID()
             var params: [String: MCPCallValue] = [:]
             if let cursor { params["cursor"] = .string(cursor) }
             let body = try JSONEncoder().encode(MCPJSONRPCRequest(
@@ -276,6 +284,7 @@ extension DirectMCPRepository {
                 waitingForID: requestID
             )
             currentCredentials = exchange.credentials
+            session = exchange.session
             await sessionStore.setSession(exchange.session, serverId: configuration.id.uuidString)
             guard (200...299).contains(exchange.result.response.statusCode) else {
                 throw APIError.httpError(statusCode: exchange.result.response.statusCode)
@@ -290,7 +299,6 @@ extension DirectMCPRepository {
             tools += try mapTools(listResult.tools ?? [], server: configuration)
             cursor = listResult.nextCursor
             hasMore = cursor.map { !$0.isEmpty } ?? false
-            requestID += 1
         }
         return tools
     }
@@ -306,8 +314,7 @@ extension DirectMCPRepository {
         if mcpSession == nil {
             let initialized = try await performInitialize(
                 configuration: configuration,
-                credentials: credentials,
-                resourceMetadataURL: nil
+                credentials: credentials
             )
             mcpSession = initialized.session
             currentCredentials = initialized.credentials
@@ -316,8 +323,9 @@ extension DirectMCPRepository {
         guard let session = mcpSession else { throw DirectMCPError.streamEndedWithoutResponse }
 
         let parsedArguments = try parseArguments(arguments)
+        let requestID = await sessionStore.nextRequestID()
         let body = try JSONEncoder().encode(MCPJSONRPCRequest(
-            id: 2,
+            id: requestID,
             method: "tools/call",
             params: .object([
                 "name": .string(toolName),
@@ -329,7 +337,7 @@ extension DirectMCPRepository {
             credentials: currentCredentials,
             mcpSession: session,
             body: body,
-            waitingForID: 2
+            waitingForID: requestID
         )
         currentCredentials = exchange.credentials
         await sessionStore.setSession(exchange.session, serverId: configuration.id.uuidString)

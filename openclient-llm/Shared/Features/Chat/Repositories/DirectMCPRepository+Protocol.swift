@@ -93,46 +93,15 @@ extension DirectMCPRepository {
         return dict
     }
 
-    static func resourceMetadataURL(from headerValue: String) -> URL? {
-        for parameter in headerValue.components(separatedBy: ",") {
-            let trimmed = parameter.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("resource_metadata=") else { continue }
-            var value = String(trimmed.dropFirst("resource_metadata=".count))
-            value = value.trimmingCharacters(in: .whitespaces)
-            if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") {
-                value = String(value.dropFirst().dropLast())
-            }
-            return URL(string: value)
-        }
-        return nil
-    }
-
+    /// Refreshes rejected OAuth credentials. Signing in again needs the user, so it only happens from Settings.
     func recoverOAuthCredentials(
         configuration: MCPServerConfiguration,
-        current: DirectMCPCredentials,
-        wwwAuthenticate: String?
+        current: DirectMCPCredentials
     ) async throws -> DirectMCPCredentials {
-        switch configuration.authType {
-        case .oauth:
-            let resourceMetadataURL = wwwAuthenticate.flatMap(Self.resourceMetadataURL)
-            switch current {
-            case .oauth:
-                do {
-                    let refreshed = try await mcpOAuthManager.refresh(server: configuration)
-                    return .oauth(accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken)
-                } catch {
-                    keychainManager.deleteMCPServerOAuthCredentials(serverId: configuration.id.uuidString)
-                    throw error
-                }
-            default:
-                let credentials = try await mcpOAuthManager.authenticate(
-                    server: configuration,
-                    resourceMetadataURL: resourceMetadataURL
-                )
-                return .oauth(accessToken: credentials.accessToken, refreshToken: credentials.refreshToken)
-            }
-        case .bearerToken, .none:
-            throw APIError.unauthorized
-        }
+        guard case .oauth(let accessToken, _) = current else { throw APIError.unauthorized }
+        let refreshed = try await mcpOAuthManager.refresh(
+            server: configuration, rejectedAccessToken: accessToken
+        )
+        return .oauth(accessToken: refreshed.accessToken, refreshToken: refreshed.refreshToken)
     }
 }
