@@ -34,6 +34,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let hasEnoughConversationsForMemoryTip = "hasEnoughConversationsForMemoryTip"
         static let builtInToolEnabledPrefix = "builtInToolEnabled."
         static let enabledMCPToolIds = "enabledMCPToolIds"
+        static let enabledSkillIds = "enabledSkillIds"
         static let mcpToolPermissionPrefix = "mcpToolPermission."
         static let mcpToolConfigurationPrefix = "mcpToolConfiguration."
         static let mcpDiscoverySequence = "mcpDiscoverySequence"
@@ -425,6 +426,20 @@ extension SettingsManager {
             NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
         }
         return true
+    }
+}
+
+// MARK: - Skills settings
+
+extension SettingsManager {
+    func getEnabledSkillIds() -> [String] {
+        defaults.stringArray(forKey: Keys.enabledSkillIds) ?? []
+    }
+
+    func setEnabledSkillIds(_ ids: [String]) {
+        guard Set(getEnabledSkillIds()) != Set(ids) else { return }
+        defaults.set(ids.sorted(), forKey: Keys.enabledSkillIds)
+        NotificationCenter.default.post(name: .skillSettingsDidChange, object: nil)
     }
 }
 
