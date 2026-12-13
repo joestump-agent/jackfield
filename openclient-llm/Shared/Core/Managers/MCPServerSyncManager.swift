@@ -91,7 +91,8 @@ final class MCPServerSyncManager: MCPServerSyncManagerProtocol, @unchecked Senda
         }
         var winners: [UUID: MCPServerConfiguration] = [:]
         for server in snapshot.servers ?? [] { winners[server.id] = server }
-        for server in settingsManager.getPersonalMCPServers() {
+        let localServers = settingsManager.getPersonalMCPServers()
+        for server in localServers {
             if let current = winners[server.id], current.updatedAt >= server.updatedAt { continue }
             winners[server.id] = server
         }
@@ -105,6 +106,7 @@ final class MCPServerSyncManager: MCPServerSyncManagerProtocol, @unchecked Senda
             throw CloudSyncError.cloudContentChanged
         }
         settingsManager.setPersonalMCPServers(merged)
+        deleteSecrets(serverIds: Set(localServers.map(\.id)).subtracting(merged.map(\.id)))
         try await cloudSyncManager.applyMCPServerSyncOutput(
             servers: merged,
             deletionMarkers: markers,
@@ -132,7 +134,16 @@ final class MCPServerSyncManager: MCPServerSyncManagerProtocol, @unchecked Senda
         let marker = try SyncJSONCoding.makeDecoder().decode(CloudDeletionMarker.self, from: markerData)
         markers = mergeDeletionMarkers(markers, [marker])
         settingsManager.setPersonalMCPServers(localServers.filter { $0.id != serverId })
+        deleteSecrets(serverIds: [serverId])
         try await cloudSyncManager.deleteMCPServerFromCloud(serverId, deletedAt: marker.deletedAt)
+    }
+
+    /// Credentials never sync, so each device removes its own copy when a deletion reaches it.
+    private func deleteSecrets(serverIds: Set<UUID>) {
+        for serverId in serverIds.map(\.uuidString) {
+            keychainManager.deleteMCPServerSecrets(serverId: serverId)
+            settingsManager.setPersonalMCPServerOAuthMetadata(nil, serverId: serverId)
+        }
     }
 
     private func mergeDeletionMarkers(

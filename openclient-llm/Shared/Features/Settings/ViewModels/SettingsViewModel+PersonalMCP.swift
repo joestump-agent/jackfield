@@ -18,6 +18,8 @@ nonisolated struct PersonalMCPServerDraft: Equatable, Identifiable {
     var authType: MCPServerAuthType
     var bearerToken: String
     var isOAuthSignedIn: Bool
+    /// The URL the stored OAuth credentials were issued for.
+    var signedInURL: String?
     var isNew: Bool
 
     var configuration: MCPServerConfiguration {
@@ -107,6 +109,7 @@ extension SettingsViewModel {
                 isOAuthSignedIn: keychainManager.getMCPServerOAuthCredentials(
                     serverId: configuration.id.uuidString
                 ) != nil,
+                signedInURL: configuration.url,
                 isNew: false
             )
         } else {
@@ -128,6 +131,9 @@ extension SettingsViewModel {
 
     func cancelPersonalMCPServerEditor() {
         guard case .loaded(var loadedState) = state else { return }
+        if let draft = loadedState.personalMCPServerDraft, draft.isNew, draft.isOAuthSignedIn {
+            mcpOAuthManager.signOut(serverId: draft.id.uuidString)
+        }
         loadedState.personalMCPServerDraft = nil
         loadedState.personalMCPServerConnectionStatus = .idle
         loadedState.personalMCPServerError = nil
@@ -171,19 +177,9 @@ extension SettingsViewModel {
         } else {
             servers.append(configuration)
         }
+        // Credentials first: publishing the servers starts a discovery that must not see secrets for the previous URL.
+        updatePersonalMCPServerSecrets(for: draft, url: trimmedURL)
         settingsManager.setPersonalMCPServers(servers)
-        switch draft.authType {
-        case .none:
-            keychainManager.deleteMCPServerBearerToken(serverId: draft.id.uuidString)
-        case .bearerToken:
-            if !draft.bearerToken.isEmpty {
-                keychainManager.setMCPServerBearerToken(
-                    draft.bearerToken, serverId: draft.id.uuidString
-                )
-            }
-        case .oauth:
-            break
-        }
         loadedState.personalMCPServers = settingsManager.getPersonalMCPServers()
         loadedState.personalMCPServerDraft = nil
         loadedState.personalMCPServerConnectionStatus = .idle
@@ -192,14 +188,28 @@ extension SettingsViewModel {
         fetchMCPTools(replacingCurrent: true)
     }
 
+    func updatePersonalMCPServerSecrets(for draft: PersonalMCPServerDraft, url: String) {
+        let serverId = draft.id.uuidString
+        if draft.authType != .bearerToken || draft.bearerToken.isEmpty {
+            keychainManager.deleteMCPServerBearerToken(serverId: serverId)
+        } else {
+            keychainManager.setMCPServerBearerToken(draft.bearerToken, serverId: serverId)
+        }
+        let isSignedInToSameOrigin = ServerRequestRedirectDelegate.hasSameOrigin(
+            draft.signedInURL.flatMap { URL(string: $0) }, URL(string: url)
+        )
+        if draft.authType != .oauth || !isSignedInToSameOrigin {
+            mcpOAuthManager.signOut(serverId: serverId)
+        }
+    }
+
     func deletePersonalMCPServer() {
         guard case .loaded(var loadedState) = state,
               let draft = loadedState.personalMCPServerDraft else { return }
         let serverId = draft.id
         let servers = loadedState.personalMCPServers.filter { $0.id != serverId }
         settingsManager.setPersonalMCPServers(servers)
-        keychainManager.deleteMCPServerBearerToken(serverId: serverId.uuidString)
-        keychainManager.deleteMCPServerOAuthCredentials(serverId: serverId.uuidString)
+        keychainManager.deleteMCPServerSecrets(serverId: serverId.uuidString)
         settingsManager.setPersonalMCPServerOAuthMetadata(nil, serverId: serverId.uuidString)
         loadedState.personalMCPServers = settingsManager.getPersonalMCPServers()
         loadedState.personalMCPServerDraft = nil
@@ -258,6 +268,8 @@ extension SettingsViewModel {
                 guard case .loaded(var currentState) = state,
                       currentState.personalMCPServerDraft?.id == serverId else { return }
                 currentState.personalMCPServerDraft?.isOAuthSignedIn = true
+                currentState.personalMCPServerDraft?.signedInURL = configuration.url
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 currentState.personalMCPServerError = nil
                 state = .loaded(currentState)
             } catch {

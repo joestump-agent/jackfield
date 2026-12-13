@@ -175,8 +175,7 @@ private extension CloudDataManagementUseCase {
         settingsManager.setPersonalMCPServers(servers.filter { $0.updatedAt > marker.deletedAt })
         for server in removed {
             let serverId = server.id.uuidString
-            keychainManager.deleteMCPServerBearerToken(serverId: serverId)
-            keychainManager.deleteMCPServerOAuthCredentials(serverId: serverId)
+            keychainManager.deleteMCPServerSecrets(serverId: serverId)
             settingsManager.setPersonalMCPServerOAuthMetadata(nil, serverId: serverId)
         }
     }

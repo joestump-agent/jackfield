@@ -95,6 +95,37 @@ final class MCPServerSyncManagerTests: XCTestCase {
         XCTAssertEqual(harness.deviceB.settings.getPersonalMCPServers().map(\.displayName), ["Recreated"])
     }
 
+    func test_synchronize_serverDeletedOnAnotherDevice_removesLocalSecrets() async throws {
+        // Given
+        let harness = try TwoDeviceCloudHarness()
+        let server = personalServer(name: "Shared", authType: .oauth, updatedAt: 1_000)
+        let serverId = server.id.uuidString
+        harness.deviceA.settings.setPersonalMCPServers([server])
+        _ = await harness.synchronize(harness.deviceA)
+        _ = await harness.synchronize(harness.deviceB)
+        let keychain = MockKeychainManager()
+        keychain.setMCPServerBearerToken("token", serverId: serverId)
+        keychain.setMCPServerOAuthCredentials(accessToken: "access", refreshToken: "refresh", serverId: serverId)
+        keychain.setMCPServerOAuthClient(clientID: "client", clientSecret: nil, serverId: serverId)
+        let sut = MCPServerSyncManager(
+            settingsManager: harness.deviceB.settings,
+            keychainManager: keychain,
+            cloudSyncManager: harness.deviceB.cloud,
+            mutationGate: CloudSynchronizationMutationGate(),
+            categoryOperationGate: CloudCategoryOperationGate()
+        )
+
+        // When
+        try await harness.deviceA.cloudDataManagement.deleteMCPServer(id: server.id)
+        try await sut.synchronize()
+
+        // Then
+        XCTAssertTrue(harness.deviceB.settings.getPersonalMCPServers().isEmpty)
+        XCTAssertNil(keychain.getMCPServerBearerToken(serverId: serverId))
+        XCTAssertNil(keychain.getMCPServerOAuthCredentials(serverId: serverId))
+        XCTAssertNil(keychain.getMCPServerOAuthClient(serverId: serverId))
+    }
+
     func test_synchronize_disjointServers_convergesInBothDirections() async throws {
         // Given
         let harness = try TwoDeviceCloudHarness()

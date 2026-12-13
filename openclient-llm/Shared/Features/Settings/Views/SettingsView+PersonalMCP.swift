@@ -46,8 +46,8 @@ extension SettingsView {
             Text(String(localized: "Personal MCPs"))
         } footer: {
             Text(String(localized: """
-                Connect directly to MCP servers. Credentials are stored securely on this device \
-                and synced with your iCloud.
+                Connect directly to MCP servers. Server settings sync when iCloud sync is on; \
+                credentials stay on this device.
                 """))
         }
     }
