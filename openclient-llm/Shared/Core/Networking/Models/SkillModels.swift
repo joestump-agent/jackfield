@@ -40,12 +40,14 @@ nonisolated struct SkillInfo: Codable, Equatable, Identifiable, Sendable {
 
 nonisolated struct SkillsListResponse: Decodable, Sendable {
     let data: [SkillInfo]
-    let nextPage: String?
+    let firstId: String?
+    let lastId: String?
     let hasMore: Bool
 
-    init(data: [SkillInfo], nextPage: String? = nil, hasMore: Bool = false) {
+    init(data: [SkillInfo], firstId: String? = nil, lastId: String? = nil, hasMore: Bool = false) {
         self.data = data
-        self.nextPage = nextPage
+        self.firstId = firstId
+        self.lastId = lastId
         self.hasMore = hasMore
     }
 
@@ -53,18 +55,21 @@ nonisolated struct SkillsListResponse: Decodable, Sendable {
         if let container = try? decoder.container(keyedBy: CodingKeys.self),
            let data = try? container.decode([SkillInfo].self, forKey: .data) {
             self.data = data
-            nextPage = try container.decodeIfPresent(String.self, forKey: .nextPage)
+            firstId = try container.decodeIfPresent(String.self, forKey: .firstId)
+            lastId = try container.decodeIfPresent(String.self, forKey: .lastId)
             hasMore = (try? container.decode(Bool.self, forKey: .hasMore)) ?? false
             return
         }
         self.data = try [SkillInfo](from: decoder)
-        nextPage = nil
+        firstId = nil
+        lastId = nil
         hasMore = false
     }
 
     private enum CodingKeys: String, CodingKey {
         case data
-        case nextPage
+        case firstId
+        case lastId
         case hasMore
     }
 }
@@ -109,5 +114,57 @@ nonisolated struct SkillGeneratedFile: Decodable, Sendable {
 
     var data: Data? {
         Data(base64Encoded: contentBase64)
+    }
+
+    /// Size limits for sandbox-generated files, shared by attachment building and context encoding.
+    nonisolated static let maximumBytes = 25 * 1_024 * 1_024
+    nonisolated static let maximumTextCharacters = 100_000
+}
+
+// MARK: - Skill generated file inspection
+
+/// Resolves the real content type of a sandbox-generated file from its magic bytes,
+/// falling back to the declared MIME type and then the file extension.
+nonisolated enum SkillGeneratedFileInspector {
+    static func resolveMimeType(data: Data, declared: String?, fileName: String) -> String {
+        if let sniffed = sniffedMimeType(data), !sniffed.isEmpty {
+            return sniffed
+        }
+        if let declared, !declared.isEmpty {
+            return declared
+        }
+        return mimeType(fromExtension: (fileName as NSString).pathExtension) ?? "application/octet-stream"
+    }
+
+    static func isImage(mimeType: String) -> Bool {
+        mimeType.hasPrefix("image/")
+    }
+
+    private static func sniffedMimeType(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        let bytes = [UInt8](data.prefix(12))
+        if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        if bytes.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if bytes.starts(with: Array("GIF8".utf8)) { return "image/gif" }
+        if bytes.starts(with: Array("%PDF".utf8)) { return "application/pdf" }
+        if bytes.starts(with: Array("RIFF".utf8)), bytes.count >= 12,
+           Array(bytes[8..<12]) == Array("WEBP".utf8) { return "image/webp" }
+        if bytes.starts(with: [0x50, 0x4B, 0x03, 0x04]) { return "application/zip" }
+        return nil
+    }
+
+    private static func mimeType(fromExtension pathExtension: String) -> String? {
+        switch pathExtension.lowercased() {
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "gif": return "image/gif"
+        case "webp": return "image/webp"
+        case "pdf": return "application/pdf"
+        case "csv": return "text/csv"
+        case "json": return "application/json"
+        case "txt", "md": return "text/plain"
+        case "zip": return "application/zip"
+        default: return nil
+        }
     }
 }

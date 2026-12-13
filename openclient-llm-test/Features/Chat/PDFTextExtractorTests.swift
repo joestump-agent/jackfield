@@ -33,6 +33,18 @@ final class PDFTextExtractorTests: XCTestCase {
         let result = PDFTextExtractor.extract(from: nonPDFData)
 
         // Then
+        // Non-PDF text-based documents fall back to their UTF-8 content.
+        XCTAssertEqual(result, "not a pdf")
+    }
+
+    func test_extract_binaryNonUTF8Data_returnsEmptyString() {
+        // Given
+        let binaryData = Data([0xFF, 0xFE, 0x00, 0x01])
+
+        // When
+        let result = PDFTextExtractor.extract(from: binaryData)
+
+        // Then
         XCTAssertTrue(result.isEmpty)
     }
 

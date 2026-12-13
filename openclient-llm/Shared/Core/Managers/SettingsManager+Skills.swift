@@ -9,13 +9,26 @@
 import Foundation
 
 extension SettingsManager {
+    /// Enabled skill IDs are only honored while they were saved under the current MCP
+    /// authorization scope, so switching servers or rotating credentials starts clean.
     func getEnabledSkillIds() -> [String] {
-        defaults.stringArray(forKey: Keys.enabledSkillIds) ?? []
+        guard let storedScope = defaults.string(forKey: Keys.enabledSkillScope) else {
+            // Records written before scope tracking predate the current server configuration.
+            return defaults.stringArray(forKey: Keys.enabledSkillIds) ?? []
+        }
+        guard storedScope == getMCPAuthorizationScope() else { return [] }
+        return defaults.stringArray(forKey: Keys.enabledSkillIds) ?? []
     }
 
     func setEnabledSkillIds(_ ids: [String]) {
-        guard Set(getEnabledSkillIds()) != Set(ids) else { return }
-        defaults.set(ids.sorted(), forKey: Keys.enabledSkillIds)
-        NotificationCenter.default.post(name: .skillSettingsDidChange, object: nil)
+        let scope = getMCPAuthorizationScope()
+        let storedScope = defaults.string(forKey: Keys.enabledSkillScope)
+        let storedIds = defaults.stringArray(forKey: Keys.enabledSkillIds) ?? []
+        guard storedScope == scope, Set(storedIds) == Set(ids) else {
+            defaults.set(ids.sorted(), forKey: Keys.enabledSkillIds)
+            defaults.set(scope, forKey: Keys.enabledSkillScope)
+            NotificationCenter.default.post(name: .skillSettingsDidChange, object: nil)
+            return
+        }
     }
 }
