@@ -10,14 +10,14 @@ import Foundation
 
 // MARK: - URLSchemeAction
 
-/// Represents a parsed `openclient://` deep-link action.
+/// Represents a parsed `jackfield://` deep-link action.
 ///
 /// Supported URLs:
-/// - `openclient://new-chat`               — open a new blank conversation
-/// - `openclient://search`                 — open the Search tab
-/// - `openclient://chat?text=Hello`        — open a new chat pre-filled with text
-/// - `openclient://chat?url=https://...`   — open a new chat pre-filled with a URL
-/// - `openclient://conversation?id=<UUID>` — open an existing conversation by ID
+/// - `jackfield://new-chat`               — open a new blank conversation
+/// - `jackfield://search`                 — open the Search tab
+/// - `jackfield://chat?text=Hello`        — open a new chat pre-filled with text
+/// - `jackfield://chat?url=https://...`   — open a new chat pre-filled with a URL
+/// - `jackfield://conversation?id=<UUID>` — open an existing conversation by ID
 enum URLSchemeAction: Equatable, Sendable {
     /// Open a new blank conversation.
     case newChat

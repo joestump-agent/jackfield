@@ -13,11 +13,11 @@ import WidgetKit
 
 /// Medium WidgetKit widget with two side-by-side action buttons:
 /// "New Chat" and "Search". Each tap deep-links into the corresponding
-/// section of OpenClient.
+/// section of Jackfield.
 struct QuickActionsWidget: Widget {
     // MARK: - Properties
 
-    static let kind: String = "com.artcc.openclient-llm.widget.quick-actions"
+    static let kind: String = "wtf.stump.jackfield.widget.quick-actions"
 
     // MARK: - Body
 
@@ -37,8 +37,8 @@ struct QuickActionsWidget: Widget {
 private struct QuickActionsWidgetView: View {
     var body: some View {
         VStack(spacing: 0) {
-            if let newChatURL = URL(string: "openclient://new-chat"),
-               let searchURL = URL(string: "openclient://search") {
+            if let newChatURL = URL(string: "jackfield://new-chat"),
+               let searchURL = URL(string: "jackfield://search") {
                 QuickActionRow(
                     icon: "bubble.left.and.bubble.right.fill",
                     label: String(localized: "New Chat"),

@@ -17,7 +17,6 @@ final class LaunchViewModelTests: XCTestCase {
     private var mockUseCase: MockCheckOnboardingUseCase!
     private var mockResetAppData: MockResetAppDataUseCase!
     private var mockAttachmentMigration: MockAttachmentMigrationUseCase!
-    private var mockRemoteConfigManager: MockRemoteConfigManager!
 
     // MARK: - Setup
 
@@ -27,16 +26,10 @@ final class LaunchViewModelTests: XCTestCase {
         mockUseCase = MockCheckOnboardingUseCase()
         mockResetAppData = MockResetAppDataUseCase()
         mockAttachmentMigration = MockAttachmentMigrationUseCase()
-        mockRemoteConfigManager = MockRemoteConfigManager()
         sut = LaunchViewModel(
             checkOnboardingUseCase: mockUseCase,
             resetAppDataUseCase: mockResetAppData,
-            configureVoticeUseCase: NoOpConfigureVoticeUseCase(),
             attachmentMigrationUseCase: mockAttachmentMigration,
-            remoteConfigManager: mockRemoteConfigManager,
-            settingsManager: MockSettingsManager(),
-            announcementSession: LaunchAnnouncementSession(),
-            currentVersion: "1.0.0",
             launchDelay: .zero
         )
     }
@@ -46,7 +39,6 @@ final class LaunchViewModelTests: XCTestCase {
         mockUseCase = nil
         mockResetAppData = nil
         mockAttachmentMigration = nil
-        mockRemoteConfigManager = nil
 
         try await super.tearDown()
     }
@@ -176,12 +168,7 @@ final class LaunchViewModelTests: XCTestCase {
         sut = LaunchViewModel(
             checkOnboardingUseCase: mockUseCase,
             resetAppDataUseCase: mockResetAppData,
-            configureVoticeUseCase: NoOpConfigureVoticeUseCase(),
             attachmentMigrationUseCase: mockAttachmentMigration,
-            remoteConfigManager: mockRemoteConfigManager,
-            settingsManager: MockSettingsManager(),
-            announcementSession: LaunchAnnouncementSession(),
-            currentVersion: "1.0.0",
             launchDelay: .milliseconds(500)
         )
 
@@ -210,12 +197,7 @@ final class LaunchViewModelTests: XCTestCase {
             state: .onboarding,
             checkOnboardingUseCase: mockUseCase,
             resetAppDataUseCase: mockResetAppData,
-            configureVoticeUseCase: NoOpConfigureVoticeUseCase(),
             attachmentMigrationUseCase: mockAttachmentMigration,
-            remoteConfigManager: mockRemoteConfigManager,
-            settingsManager: MockSettingsManager(),
-            announcementSession: LaunchAnnouncementSession(),
-            currentVersion: "1.0.0",
             launchDelay: .zero
         )
 
@@ -235,110 +217,6 @@ final class LaunchViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(mockAttachmentMigration.executeCallCount, 1)
-    }
-
-    func test_send_viewAppeared_forceUpdateEnabledForNewerVersion_setsForceUpdateState() async {
-        // Given
-        mockUseCase.result = true
-        mockRemoteConfigManager.result = .success(.stub(isForceUpdate: true, latestVersion: "1.1.0"))
-
-        // When
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // Then
-        guard case .forceUpdate(let update) = sut.state else {
-            return XCTFail("Expected force update state")
-        }
-        XCTAssertEqual(update.latestVersion, "1.1.0")
-        XCTAssertNil(sut.availableUpdate)
-    }
-
-    func test_send_viewAppeared_optionalUpdateAvailable_setsHomeStateAndAvailableUpdate() async {
-        // Given
-        mockUseCase.result = true
-        mockRemoteConfigManager.result = .success(.stub(isForceUpdate: false, latestVersion: "1.1.0"))
-
-        // When
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // Then
-        XCTAssertEqual(sut.state, .home)
-        XCTAssertEqual(sut.availableUpdate?.latestVersion, "1.1.0")
-    }
-
-    func test_send_viewAppeared_currentVersionIsNewer_setsHomeState() async {
-        // Given
-        mockUseCase.result = true
-        mockRemoteConfigManager.result = .success(.stub(isForceUpdate: true, latestVersion: "0.9.0"))
-
-        // When
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // Then
-        XCTAssertEqual(sut.state, .home)
-        XCTAssertNil(sut.availableUpdate)
-    }
-
-    func test_send_viewAppeared_maintenanceEnabled_setsMaintenanceState() async {
-        // Given
-        mockUseCase.result = true
-        mockRemoteConfigManager.result = .success(.stub(isMaintenanceEnabled: true))
-
-        // When
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // Then
-        XCTAssertEqual(sut.state, .maintenance)
-        XCTAssertNil(sut.availableUpdate)
-    }
-
-    func test_send_viewAppeared_maintenanceAndForceUpdateEnabled_setsMaintenanceState() async {
-        // Given
-        mockUseCase.result = true
-        mockRemoteConfigManager.result = .success(
-            .stub(isMaintenanceEnabled: true, isForceUpdate: true, latestVersion: "1.1.0")
-        )
-
-        // When
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // Then
-        XCTAssertEqual(sut.state, .maintenance)
-        XCTAssertNil(sut.availableUpdate)
-    }
-
-    func test_send_availableUpdateDismissed_availableUpdateExists_clearsAvailableUpdate() async {
-        // Given
-        mockUseCase.result = true
-        mockRemoteConfigManager.result = .success(.stub(latestVersion: "1.1.0"))
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // When
-        sut.send(.availableUpdateDismissed)
-
-        // Then
-        XCTAssertNil(sut.availableUpdate)
-    }
-
-    func test_send_onboardingCompleted_optionalUpdateAvailable_keepsUpdateForHome() async {
-        // Given
-        mockUseCase.result = false
-        mockRemoteConfigManager.result = .success(.stub(latestVersion: "1.1.0"))
-        sut.send(.viewAppeared)
-        await waitForLaunch()
-
-        // When
-        sut.send(.onboardingCompleted)
-
-        // Then
-        XCTAssertEqual(sut.state, .home)
-        XCTAssertEqual(sut.availableUpdate?.latestVersion, "1.1.0")
     }
 }
 

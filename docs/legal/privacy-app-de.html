@@ -4,11 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Datenschutzerklärung — OpenClient</title>
+  <title>Datenschutzerklärung — Jackfield</title>
   <meta name="description"
-    content="Datenschutzerklärung von OpenClient, nativer Apple-Client für Ollama, LiteLLM und jeden OpenAI-kompatiblen Server.">
+    content="Datenschutzerklärung von Jackfield, einem nativen Apple-Client für Ollama, LiteLLM und jeden OpenAI-kompatiblen Server.">
   <meta name="robots" content="noindex">
-  <link rel="icon" type="image/png" href="../assets/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/icon_radius.png">
   <link rel="stylesheet" href="../css/style.css">
   <style>
@@ -27,14 +27,12 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Zusammenfassung</h2>
-      <p>OpenClient läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und
-        dessen Anbieter, Apple Speech, iCloud, Votice und RevenueCat kontaktieren. Ist RevenueCat eingerichtet,
-        nimmt die App beim Start auch dann Kontakt auf, wenn Sie nichts kaufen.</p>
+      <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und dessen
+        Anbieter, Apple Speech und iCloud kontaktieren. Sie kontaktiert keinen vom Entwickler betriebenen Dienst.</p>
 
       <h2>Entwicklerdienste</h2>
-      <p>OpenClient nutzt kein Entwickler-Backend für Gespräche, Analysen, Telemetrie, Nutzungsverfolgung oder
-        Absturzberichte. Beim Konfigurieren, Öffnen oder Nutzen des Feedback-Boards kann der vom Entwickler betriebene
-        Votice-Dienst kontaktiert werden, wie unten beschrieben.</p>
+      <p>Jackfield nutzt kein Entwickler-Backend für Gespräche, Feedback, Analysen, Telemetrie, Nutzungsverfolgung oder
+        Absturzberichte.</p>
 
       <h2>Lokaler und iCloud-Speicher</h2>
       <p>Abgesehen von den unten beschriebenen Übertragungen werden die von der App verwalteten Daten auf Ihrem Gerät
@@ -58,9 +56,10 @@
       </ul>
 
       <h2>Serverkommunikation</h2>
-      <p>Die App sendet Anfragen an die angegebene URL: eine Ollama-Instanz, einen LiteLLM-Proxy oder ein anderes
+      <p>Die App sendet Anfragen an die von Ihnen angegebene Server-URL: eine Ollama-Instanz, einen LiteLLM-Proxy oder ein anderes
         OpenAI-kompatibles Backend. Je nach Konfiguration kann dieser Server Inhalte an vorgeschaltete Modell- oder
-        Suchanbieter weiterleiten, die sie nach eigenen Richtlinien protokollieren, speichern oder verarbeiten können.</p>
+        Suchanbieter weiterleiten, die sie nach eigenen Richtlinien protokollieren, speichern oder verarbeiten können.
+        Anfragen können Folgendes enthalten:</p>
       <ul>
         <li>Chat-Nachrichten und Kontext; bei nicht privaten Chats kann der effektive Kontext Profil und Speicher enthalten</li>
         <li>Bilder und Dokumente, die Nachrichten angehängt werden (Vision)</li>
@@ -77,67 +76,40 @@
       <p>Der Entwickler erhält diese Kommunikation nicht, außer er betreibt den von Ihnen konfigurierten Server oder Anbieter.</p>
 
       <h2>Geteilte und importierte Inhalte</h2>
-      <p>Inhalte, die über die Erweiterung „Teilen", das benutzerdefinierte URL-Schema (<code>openclient://</code>),
-        Drag &amp; Drop oder Apple Kurzbefehle empfangen werden, werden vollständig auf Ihrem Gerät verarbeitet und nur
-        auf Ihrem Gerät verarbeitet und können bei einer Anfrage an den konfigurierten Server und dessen vorgeschaltete
-        Anbieter gesendet werden. Der Entwickler erhält sie ansonsten nicht.</p>
+      <p>Inhalte, die über die Erweiterung „Teilen", das benutzerdefinierte URL-Schema (<code>jackfield://</code>),
+        Drag &amp; Drop oder Apple Kurzbefehle empfangen werden, werden auf Ihrem Gerät verarbeitet und können an den
+        konfigurierten Server und dessen vorgeschaltete Anbieter gesendet werden, wenn Sie sie in einer Anfrage
+        verwenden. Der Entwickler erhält sie ansonsten nicht.</p>
 
       <h2>Drittanbieter-Abhängigkeiten und Analysen</h2>
-      <p>OpenClient enthält VoticeSDK, ConfettiSwiftUI und RevenueCat. Der Entwickler kann in RevenueCat den
-        Kaufverlauf und Kaufstatistiken einsehen. OpenClient wertet Ihre Gespräche nicht für Statistiken aus und
-        verfolgt Sie nicht zu Werbezwecken. SwiftLint wird nur beim Erstellen der App verwendet.</p>
-      <p>VoticeSDK stellt das optionale Feedback-Board bereit. Feedback kann anonym, ohne Konto oder Pflichtnamen,
-        eingereicht werden. Beim Konfigurieren, Öffnen oder Nutzen können eine zufällige dauerhafte Gerätekennung und
-        technische Daten wie Plattform, Sprache und App-Version/Build übertragen werden, um Vorschläge, Kommentare und
-        Stimmen zu verwalten und Duplikate zu verhindern. Die Kennung enthält nicht direkt Name, E-Mail, API-Zugangsdaten
-        oder Gespräche. Optionaler Text, Bilder und Spitzname werden nur auf Ihre Entscheidung gesendet. Feedback und
-        Kommentare können für andere Nutzer sichtbar sein.</p>
-
-      <h2>Käufe und Abonnements mit RevenueCat</h2>
-      <p>Apple wickelt Zahlungen im App Store ab. Weder OpenClient noch RevenueCat erhalten Ihre Kartendaten.
-        RevenueCat, Inc. verarbeitet im Auftrag des Entwicklers eine vom SDK erzeugte pseudonyme Kennung und
-        technische Daten wie IP-Adresse, Plattform, Version und Regionseinstellungen. Bei Käufen, deren
-        Wiederherstellung oder der Synchronisierung früherer Käufe nach einem Update können auch Belege,
-        Transaktions- und Produktkennungen, Preise, Währung, Zeitangaben und Abonnementstatus verarbeitet
-        werden.</p>
-      <p>OpenClient deaktiviert die automatische Erfassung von Gerätekennungen in RevenueCat. Die App
-        übermittelt RevenueCat weder Ihren Namen noch Ihre E-Mail-Adresse, Gespräche, Anhänge, Profildaten,
-        gespeicherten Erinnerungen, API-Schlüssel oder Servereinstellungen.</p>
-      <p>Soweit die DSGVO gilt, ist die Vertragserfüllung die Grundlage für die Prüfung von Käufen sowie die
-        Verwaltung und Wiederherstellung von Abonnements. Prüfungen beim Start und Kaufstatistiken beruhen auf
-        dem berechtigten Interesse des Entwicklers, Unterstützung zu ermöglichen, Betrug zu verhindern und
-        Beiträge auszuwerten. Gesetzlich vorgeschriebene Unterlagen werden zur Erfüllung rechtlicher Pflichten
-        aufbewahrt.</p>
-      <p>Die Daten werden so lange aufbewahrt, wie es für die Verwaltung und Wiederherstellung von Käufen, die
-        Klärung von Streitfällen und die gesetzlichen Aufbewahrungsfristen erforderlich ist. Das Löschen der App
-        entfernt diese Daten nicht. RevenueCat verarbeitet Daten in den USA. Der
-        <a href="https://www.revenuecat.com/dpa/">Auftragsverarbeitungsvertrag</a> sieht bei Bedarf EU-Standardvertragsklauseln vor. Siehe auch die
-        <a href="https://www.revenuecat.com/privacy/">Datenschutzerklärung von RevenueCat</a>.</p>
+      <p>Jackfield enthält keine SDKs von Drittanbietern. Die App wertet Ihre Gespräche nicht für Statistiken aus und
+        verfolgt Sie nicht zu Werbezwecken. Es gibt keine Käufe oder Abonnements. SwiftLint wird nur beim Erstellen der
+        App verwendet.</p>
+      <p>Links im Bereich „Info" der Einstellungen öffnen GitHub-Seiten innerhalb der App. GitHub erhält dann gemäß
+        seiner eigenen Datenschutzerklärung Ihre IP-Adresse und Angaben zu Ihrem Browser.</p>
 
       <h2>Open Source und überprüfbar</h2>
-      <p>OpenClient ist vollständig Open Source unter der GNU Affero General Public License v3.0. Sie können jede
-        Codezeile im <a href="https://github.com/ArtCC/openclient-llm">GitHub-Repository</a> inspizieren, prüfen und
-        verifizieren.
-         Diese Transparenz ermöglicht es Ihnen, den Umgang der App mit Daten zu prüfen.</p>
+      <p>Jackfield ist Open Source unter der GNU Affero General Public License v3.0. Sie können jede Codezeile im
+        <a href="https://github.com/joestump-agent/openclient-llm">GitHub-Repository</a> inspizieren, prüfen und verifizieren.
+        Die App ist eine modifizierte Version von <a href="https://github.com/artcc/openclient-llm">OpenClient</a> von
+        Arturo Carretero Calvo, der für Jackfield nicht verantwortlich ist.</p>
 
       <h2>Datenschutz für Kinder</h2>
-      <p>Die App fordert wissentlich keine personenbezogenen Daten von Kindern unter 13 Jahren an. Übermitteln Sie Daten
-        eines Kindes nicht über Chats, Anhänge, Sprache, Suchen oder Feedback, sofern Sie nicht rechtlich befugt sind.</p>
+      <p>Die App fordert wissentlich keine personenbezogenen Daten von Kindern unter 13 Jahren an. Übermitteln Sie
+        personenbezogene Daten eines Kindes nicht über Chats, Anhänge, Sprache oder Suchen, sofern Sie nicht rechtlich
+        befugt sind.</p>
 
       <h2>Änderungen dieser Richtlinie</h2>
       <p>Wenn diese Richtlinie aktualisiert wird, werden die Änderungen auf dieser Seite mit einem aktualisierten
         Überarbeitungsdatum veröffentlicht.</p>
 
       <h2>Kontakt</h2>
-      <p>Verantwortlicher ist Arturo Carretero Calvo. Je nach Rechtslage können Sie Auskunft, Berichtigung,
-        Löschung, Einschränkung der Verarbeitung oder Datenübertragbarkeit verlangen und der Verarbeitung
-        widersprechen. Sie können sich bei der zuständigen Datenschutzbehörde beschweren.</p>
-      <p>Für vertrauliche Anfragen oder zur Ausübung Ihrer Rechte schreiben Sie an <a href="mailto:contacto@arturocarreterocalvo.com">contacto@arturocarreterocalvo.com</a>. Allgemeine Fragen
-        können Sie auf <a href="https://github.com/ArtCC/openclient-llm/issues">GitHub</a> stellen. Veröffentlichen Sie dort keine Belege, Kennungen oder
-        personenbezogenen Daten.</p>
+      <p>Jackfield wird von Joe Stump betreut. Bei Fragen oder Anliegen zu Ihren Daten eröffnen Sie ein Issue auf
+        <a href="https://github.com/joestump-agent/openclient-llm/issues">GitHub</a>. Issues sind öffentlich. Veröffentlichen Sie dort
+        daher keine Zugangsdaten, Kennungen oder personenbezogenen Daten.</p>
     </div>
 
-    <p class="legal-updated">Zuletzt aktualisiert: 12. Dezember 2026</p>
+    <p class="legal-updated">Zuletzt aktualisiert: 13. Dezember 2026</p>
   </div>
 </body>
 

@@ -40,9 +40,6 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let publishedMCPDiscoverySequence = "publishedMCPDiscoverySequence"
         static let failedMCPServerIds = "failedMCPServerIds"
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
-        static let dismissedRemoteBannerKey = "dismissedRemoteBannerKey"
-        static let seenWhatsNewIDs = "seenWhatsNewIDs"
-        static let freshInstallVersion = "freshInstallVersion"
 
         static func ttsVoiceKey(forModelId modelId: String) -> String {
             ttsVoicePrefix + modelId
@@ -235,24 +232,6 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.set(value, forKey: Keys.hasEnoughConversationsForMemoryTip)
     }
 
-    func getDismissedRemoteBannerKey() -> String? {
-        defaults.string(forKey: Keys.dismissedRemoteBannerKey)
-    }
-
-    func setDismissedRemoteBannerKey(_ value: String?) {
-        defaults.set(value, forKey: Keys.dismissedRemoteBannerKey)
-    }
-
-    var seenWhatsNewIDs: Set<String> {
-        get { Set(defaults.stringArray(forKey: Keys.seenWhatsNewIDs) ?? []) }
-        set { defaults.set(Array(newValue), forKey: Keys.seenWhatsNewIDs) }
-    }
-
-    var freshInstallVersion: String? {
-        get { defaults.string(forKey: Keys.freshInstallVersion) }
-        set { defaults.set(newValue, forKey: Keys.freshInstallVersion) }
-    }
-
     func deleteAll() {
         let wasCloudSyncEnabled = getIsCloudSyncEnabled()
         defaults.removeObject(forKey: Keys.isOnboardingCompleted)
@@ -289,9 +268,6 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.publishedMCPDiscoverySequence)
         defaults.removeObject(forKey: Keys.failedMCPServerIds)
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
-        defaults.removeObject(forKey: Keys.dismissedRemoteBannerKey)
-        defaults.removeObject(forKey: Keys.seenWhatsNewIDs)
-        defaults.removeObject(forKey: Keys.freshInstallVersion)
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)
         keychainManager.deleteAll()

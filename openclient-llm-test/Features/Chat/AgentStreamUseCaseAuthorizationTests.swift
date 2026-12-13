@@ -182,7 +182,7 @@ final class AgentStreamUseCaseAuthorizationTests: XCTestCase {
 
     func test_execute_alwaysAllowSelected_appliesToLaterRoundWithoutPromptingAgain() async throws {
         // Given
-        let suiteName = "com.artcc.openclient-llm.test.agent-permission-\(UUID().uuidString)"
+        let suiteName = "wtf.stump.jackfield.test.agent-permission-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { UserDefaults().removePersistentDomain(forName: suiteName) }
         let settings = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())

@@ -46,7 +46,7 @@ struct ServerChatIDHeaderSection: View {
         } footer: {
             if headerName != nil {
                 Text("""
-                OpenClient automatically sends each chat's identifier in this header. Each chat has a different \
+                Jackfield automatically sends each chat's identifier in this header. Each chat has a different \
                 identifier that stays the same when you reopen it. It is not sent when listing models or testing \
                 the connection.
                 """)

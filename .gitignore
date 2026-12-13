@@ -27,7 +27,3 @@ Secrets.xcconfig
 
 # VS Code
 .vscode/
-
-# Remote config
-config.json
-config-dev.json

@@ -32,14 +32,14 @@ extension SettingsViewModelTests {
         sut.send(.viewAppeared)
 
         // When
-        sut.send(.appIconSelected(.berry))
+        sut.send(.appIconSelected(.mono))
         await waitUntil {
             guard case .loaded(let state) = self.sut.state else { return false }
-            return state.selectedAppIcon == .berry
+            return state.selectedAppIcon == .mono
         }
 
         // Then
-        XCTAssertEqual(mockAppIconManager.setIconCalls, [.berry])
+        XCTAssertEqual(mockAppIconManager.setIconCalls, [.mono])
     }
 
     func test_send_appIconSelected_failure_retainsSelectedIconAndShowsError() async {
@@ -49,7 +49,7 @@ extension SettingsViewModelTests {
         sut.send(.viewAppeared)
 
         // When
-        sut.send(.appIconSelected(.solar))
+        sut.send(.appIconSelected(.midnight))
         await waitUntil {
             guard case .loaded(let state) = self.sut.state else { return false }
             return state.appIconError != nil

@@ -13,7 +13,7 @@ import XCTest
 final class SettingsManagerModelCapabilitiesTests: XCTestCase {
     private var defaults: UserDefaults!
     private var sut: SettingsManager!
-    private let suiteName = "com.artcc.openclient-llm.test.model-capabilities.\(UUID().uuidString)"
+    private let suiteName = "wtf.stump.jackfield.test.model-capabilities.\(UUID().uuidString)"
     private let server = "https://example.com/v1"
 
     override func setUp() async throws {

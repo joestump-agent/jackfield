@@ -15,7 +15,7 @@ final class SettingsManagerTTSTests: XCTestCase {
 
     private var sut: SettingsManager!
     private var mockKeychain: MockKeychainManager!
-    private let suiteName = "com.artcc.openclient-llm.test.tts"
+    private let suiteName = "wtf.stump.jackfield.test.tts"
 
     // MARK: - Setup
 

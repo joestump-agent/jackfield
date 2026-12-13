@@ -11,26 +11,17 @@ import SwiftUI
 extension SettingsView {
     func legalSection() -> some View {
         Section {
-            Button {
-                presentedWebURL = .privacyPolicy
-            } label: {
-                settingsDestinationLabel("Privacy Policy", systemImage: "hand.raised")
+            if Constants.URLs.website != nil {
+                webDestinationRow("Privacy Policy", .privacyPolicy, systemImage: "hand.raised")
+                webDestinationRow("Terms of Use", .termsOfUse, systemImage: "doc.text")
             }
-            .buttonStyle(.plain)
-
-            Button {
-                presentedWebURL = .termsOfUse
-            } label: {
-                settingsDestinationLabel("Terms of Use", systemImage: "doc.text")
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                presentedWebURL = .authorGitHub
-            } label: {
-                settingsDestinationLabel("Author", systemImage: "person.circle")
-            }
-            .buttonStyle(.plain)
+            webDestinationRow(
+                "Source Code",
+                .sourceCode,
+                systemImage: "chevron.left.forwardslash.chevron.right"
+            )
+            webDestinationRow("License", .license, systemImage: "checkmark.seal")
+            webDestinationRow("Original Project", .originalProject, systemImage: "arrow.triangle.branch")
 
             HStack {
                 Text(String(localized: "Version \(appVersion) (\(appBuild))"))
@@ -41,6 +32,26 @@ extension SettingsView {
             }
         } header: {
             Text(String(localized: "About"))
+        } footer: {
+            Text(String(
+                localized: """
+                Jackfield is a modified version of OpenClient by Arturo Carretero Calvo. \
+                It is free software under the GNU AGPL v3.0 and comes with no warranty.
+                """
+            ))
         }
+    }
+
+    private func webDestinationRow(
+        _ title: LocalizedStringKey,
+        _ destination: WebDestination,
+        systemImage: String
+    ) -> some View {
+        Button {
+            presentedWebURL = destination
+        } label: {
+            settingsDestinationLabel(title, systemImage: systemImage)
+        }
+        .buttonStyle(.plain)
     }
 }

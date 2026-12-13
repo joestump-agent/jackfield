@@ -31,10 +31,14 @@ then update both in the same change. If intent remains unclear, stop and ask for
 - Keep pending improvements and technical debt in `IMPROVEMENTS.md`, not in specifications. Specs contain only current
   contracts and guidance.
 - Do not discard, overwrite, or reformat unrelated user changes. Limit edits to the requested scope.
+- Never remove, reword, or re-attribute an existing copyright notice or `Created by` header. This project is a modified fork
+  of [OpenClient](https://github.com/artcc/openclient-llm) by Arturo Carretero Calvo, and the AGPL requires his copyright
+  notices to stay intact. This applies to renames, file moves, bulk find-and-replace, and formatter runs. When a file changes
+  substantially, add a new copyright line below the existing one instead of replacing it.
 - Do not add or update dependencies without explicit permission. Read package declarations from the Xcode project rather
   than duplicating their inventory here.
-- Ask before builds, tests, SwiftLint, formatters, type checks, or other validation commands. Use the smallest relevant
-  validation once authorized.
+- Run builds, tests, SwiftLint, and type checks without asking. Use the smallest relevant validation while working, and the
+  full suite before finishing shared-code changes. Ask before running formatters that rewrite files.
 - Use the project `xcode-verify` skill for Xcode validation; it owns setup and fallback details, while
   `.xcodebuildmcp/config.yaml` owns the default project, scheme, and simulator selection.
 - Do not commit, push, amend, or perform destructive Git operations unless explicitly requested.
@@ -60,7 +64,6 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/icloud-sync.instructions.md` | Changing iCloud synchronization, storage, conflicts, or cloud data management. |
 | `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |
 | `specs/readme.instructions.md` | Updating `README.md`. |
-| `specs/revenuecat.instructions.md` | Configuring RevenueCat or changing Tip Jar products, purchases, subscriptions, migration, or restoration. |
 | `specs/security.instructions.md` | Handling sensitive data, input, credentials, networking, or security review. |
 | `specs/swiftui-multiplatform.instructions.md` | Building shared iOS, iPadOS, or macOS SwiftUI. |
 | `specs/testing.instructions.md` | Adding or changing tests, fixtures, or mocks. |

@@ -13,7 +13,7 @@ import XCTest
 final class SettingsManagerBuiltInToolsTests: XCTestCase {
     private var sut: SettingsManager!
     private var defaults: UserDefaults!
-    private let suiteName = "com.artcc.openclient-llm.test.built-in-tools.\(UUID().uuidString)"
+    private let suiteName = "wtf.stump.jackfield.test.built-in-tools.\(UUID().uuidString)"
 
     override func setUp() async throws {
         try await super.setUp()

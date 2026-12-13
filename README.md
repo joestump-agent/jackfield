@@ -1,7 +1,12 @@
 <p align="center">
-  <a href="https://www.arturocarreterocalvo.com/openclient-llm/">
-    <img src="docs/assets/og-image.png" alt="OpenClient — Your AI, Your Way. Native AI chat for LiteLLM, Ollama and OpenAI-compatible servers." width="100%" />
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/wordmark-dark.svg">
+    <img src="assets/branding/wordmark-light.svg" alt="Jackfield" width="480">
+  </picture>
+</p>
+
+<p align="center">
+  <strong>Native AI chat for LiteLLM, Ollama and OpenAI-compatible servers on iPhone, iPad and Mac.</strong>
 </p>
 
 <p align="center">
@@ -11,27 +16,15 @@
   <img src="https://img.shields.io/badge/Version-1.7.70-brightgreen?style=flat-square" alt="Version 1.7.70" />
 </p>
 
-OpenClient connects directly to the AI server you configure. No OpenClient account or subscription is required.
-Requests may still reach providers configured behind your server, and the optional in-app feedback screen uses Votice.
-Builds with the Tip Jar configured contact RevenueCat at launch and use an anonymous app user ID for purchases and restores.
+Jackfield connects directly to the AI server you configure. No Jackfield account or subscription is required.
+Requests may still reach providers configured behind your server. The app has no analytics, purchases, or subscriptions.
+
+> [!NOTE]
+> Jackfield is a modified version of [OpenClient](https://github.com/artcc/openclient-llm) by Arturo Carretero Calvo, forked in
+> December 2026. It is maintained separately, and Arturo is not responsible for it. Please report problems with Jackfield
+> here, not to the original project.
 
 It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai/) and other OpenAI-compatible servers that provide the endpoints used by your selected features.
-
-<p align="center">
-  <a href="https://github.com/artcc/openclient-llm/releases"><strong>macOS Releases</strong></a>
-  &nbsp;&middot;&nbsp;
-  <a href="https://www.arturocarreterocalvo.com/openclient-llm/"><strong>Website</strong></a>
-</p>
-
-<p align="center">
-  <a href="https://apps.apple.com/us/app/id6761379499">
-    <img src="assets/app_store_black.png" alt="Download on the App Store" width="156" height="52" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://testflight.apple.com/join/MDxfUnGc">
-    <img src="assets/testflight_badge_black.png" alt="Available on TestFlight" width="156" height="52" />
-  </a>
-</p>
 
 ## Screenshots
 
@@ -73,7 +66,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 - Branch from any message to explore alternative responses; edit and regenerate
 - Media & Files gallery: browse all attached images and documents in one place
 - Share content from any app (Safari, Telegram, Photos, Files...) directly into a new conversation via the system Share sheet
-- Deep-link into the app with `openclient://chat?text=...`, `openclient://chat?url=...`, or `openclient://conversation?id=...` for third-party automation
+- Deep-link into the app with `jackfield://chat?text=...`, `jackfield://chat?url=...`, or `jackfield://conversation?id=...` for third-party automation
 - Apple Shortcuts integration: "New Chat", "Search Chats", and "Send File to Chat" actions available in the Shortcuts app and via Siri
 - Control Center toggle: add a "New Chat" button for instant one-tap access on iPhone, iPad, and Mac
 - Native iOS, iPadOS, and macOS widgets: New Chat and Search (small); Quick Actions and Continue Chat (medium); and Recent, Pinned, or Tagged Conversations (medium/large)
@@ -98,7 +91,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 - Menu bar companion for instant access without opening the main window
 - Native desktop and Notification Center widgets with conversation shortcuts, pinned and tagged chats, search, and New Chat
 
-**macOS:** Download the latest signed and notarized `.dmg` directly from the [Releases](https://github.com/artcc/openclient-llm/releases) page.
+There are no App Store, TestFlight, or `.dmg` downloads yet. To try Jackfield, [build it from source](#usage).
 
 ## Technologies
 
@@ -111,12 +104,9 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 | URLSession + SSE | Networking & streaming |
 | Keychain | Secure storage |
 | SwiftLintPlugins | Build-time code linting |
-| ConfettiSwiftUI | Tip-jar celebration effect |
 | SF Symbols | Iconography |
 | AppIntents | Apple Shortcuts, Siri & Control Center integration |
 | WidgetKit | Native iOS, iPadOS, and macOS widgets plus a New Chat system control |
-| Votice | In-app feedback & feature requests |
-| RevenueCat | Optional tips, support subscriptions, and purchase restoration |
 
 ## Architecture
 
@@ -128,35 +118,22 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full project tree and layer respo
 
 1. **Clone** the repository:
    ```bash
-   git clone https://github.com/ArtCC/openclient-llm.git
+   git clone https://github.com/joestump-agent/openclient-llm.git
    cd openclient-llm
    ```
-2. **Create** the required local secrets configuration. Empty placeholders are sufficient to build; real credentials
-   are required for the in-app Votice feedback screen:
-   ```bash
-   cat > Secrets.xcconfig <<'EOF'
-   VOTICE_API_KEY =
-   VOTICE_API_SECRET =
-   VOTICE_APP_ID =
-   REVENUECAT_API_KEY =
-   EOF
-   ```
-   `Secrets.xcconfig` is gitignored. Xcode Cloud creates it through `ci_scripts/ci_post_clone.sh`.
-   Leave `REVENUECAT_API_KEY` empty to disable RevenueCat and hide the Tip Jar. To enable it, use only your own
-   Apple public SDK key (`appl_...`). Values in the built app's `Info.plist` are readable.
-3. **Open** in Xcode:
+2. **Open** in Xcode:
    ```bash
    open openclient-llm.xcodeproj
    ```
-4. **Run** with the `openclient-llm` scheme for iOS/iPadOS or `openclient-llm-macOS` for macOS, selecting the corresponding
+3. **Run** with the `openclient-llm` scheme for iOS/iPadOS or `openclient-llm-macOS` for macOS, selecting the corresponding
    device, simulator, or Mac destination.
-5. **Configure** your server from the welcome screen or later in Settings. Enter the server URL and test the connection:
+4. **Configure** your server from the welcome screen or later in Settings. Enter the server URL and test the connection:
    - **LiteLLM**: `http://your-server:4000`
    - **Ollama** (direct): `http://your-server:11434/v1`
-   OpenClient appends API paths to this value without adding or removing `/v1`: LiteLLM uses paths such as
+   Jackfield appends API paths to this value without adding or removing `/v1`: LiteLLM uses paths such as
    `/models` and `/chat/completions`, while direct Ollama requires its `/v1` OpenAI-compatible base.
-   If your server requires authentication, enter its API key in the app; OpenClient stores it in Keychain and sends it as
-   a Bearer token. This server credential is separate from the SDK values in `Secrets.xcconfig`.
+   If your server requires authentication, enter its API key in the app; Jackfield stores it in Keychain and sends it as
+   a Bearer token.
 
 ### Requirements
 
@@ -169,7 +146,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full project tree and layer respo
 
 ### Self-hosting guides
 
-OpenClient works with servers that implement the OpenAI-compatible endpoints used by the selected features. Basic chat
+Jackfield works with servers that implement the OpenAI-compatible endpoints used by the selected features. Basic chat
 requires model listing and chat completions; LiteLLM-only enrichment and search are optional. The two common setups are:
 
 - **Ollama only** — run open-source models locally on your own hardware.
@@ -182,7 +159,8 @@ The guides below cover Docker Compose configurations, reference `.env` files, an
 
 ## License
 
-This project is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+This project is licensed under the [GNU Affero General Public License v3.0](LICENSE). The original copyright notices
+remain in the source files.
 
 ## Contributing
 
@@ -190,13 +168,12 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for gu
 
 ## Feedback
 
-To suggest features or report bugs from within the app, go to **Settings** and use the built-in feedback option powered by [Votice](https://github.com/ArtCC/votice-sdk), another open source project by the same author.
+To suggest features or report bugs, open an [issue](../../issues).
 
-## Author
+## Credits
 
-**Arturo Carretero Calvo**
-
-- [GitHub Profile](https://github.com/ArtCC)
+Jackfield is built on [OpenClient](https://github.com/artcc/openclient-llm), created by
+[Arturo Carretero Calvo](https://github.com/ArtCC). Jackfield is maintained by [Joe Stump](https://github.com/joestump).
 
 <p align="center">
   <strong>Your AI. Your server. Your rules.</strong>

@@ -49,7 +49,7 @@ private extension MenuBarChatView {
         HStack(spacing: 8) {
             Image(systemName: "sparkles")
                 .foregroundStyle(.secondary)
-            Text(String(localized: "OpenClient"))
+            Text(String(localized: "Jackfield"))
                 .font(.headline)
             Spacer()
             Button {

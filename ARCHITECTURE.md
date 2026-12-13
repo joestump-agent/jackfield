@@ -1,6 +1,6 @@
 # Architecture
 
-OpenClient follows **MVVM + UseCase + Repository + Manager** with Swift strict concurrency and `async/await`.
+Jackfield follows **MVVM + UseCase + Repository + Manager** with Swift strict concurrency and `async/await`.
 
 ```
 View → ViewModel → UseCase → Repository → APIClient / LocalStorage
@@ -138,9 +138,7 @@ openclient-llm-test/               # Unit tests
 ```
 
 The Xcode project contains six native targets: `openclient-llm`, `openclient-llm-macOS`,
-`openclient-llm-test`, `ShareExtension`, `WidgetsExtension-iOS`, and `WidgetsExtension-macOS`. App Store builds
-configure RevenueCat at launch when an Apple public SDK key is present. The shared `TipJarManager` loads the current
-offering and delegates purchases and restoration to RevenueCat, which owns transaction processing.
+`openclient-llm-test`, `ShareExtension`, `WidgetsExtension-iOS`, and `WidgetsExtension-macOS`.
 
 ## Layer Responsibilities
 
@@ -158,12 +156,12 @@ offering and delegates purchases and restoration to RevenueCat, which owns trans
 - **`Shared/`** — Business logic, models, networking, ViewModels, UseCases, Repositories, Managers, and most views. Referenced by both app targets.
 - **`openclient-llm/`** (outside Shared) — iOS/iPadOS-specific views, app entry point, iOS resources.
 - **`openclient-llm-macOS/`** — macOS-specific views, app entry point, macOS resources. No shared logic duplicated here.
-- **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It uses
-  `app_update.macos_dmg` for updates and skips banners, What's New, App Store reviews, and RevenueCat.
-- **`ShareExtension/`** — iOS/iPadOS Share Extension. It owns compatible write-side payload/store types; the main app owns the read side. They exchange JSON and attachments through `group.com.artcc.openclient-llm`; the extension does not link `Shared/`.
+- **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It
+  skips App Store reviews.
+- **`ShareExtension/`** — iOS/iPadOS Share Extension. It owns compatible write-side payload/store types; the main app owns the read side. They exchange JSON and attachments through `group.wtf.stump.jackfield`; the extension does not link `Shared/`.
 - **`WidgetsShared/`** — Seven widgets and a New Chat control compiled into the native iOS/iPadOS and macOS widget
   extensions. The widget UI does not link the shared feature layer; both extensions read snapshots from the App Group and
-  navigate through `openclient://` deep links. `AppGroupStore`, `WidgetConversation`, and `WidgetControlStore` also compile
+  navigate through `jackfield://` deep links. OpenClient can be installed alongside, so do not register `openclient://`. `AppGroupStore`, `WidgetConversation`, and `WidgetControlStore` also compile
   into both apps.
 - **`WidgetsExtension-iOS/` / `WidgetsExtension-macOS/`** — Platform-owned plists and entitlements. Only the iOS extension
   enables complete Data Protection so sensitive widgets are hidden while the device is locked.
@@ -183,9 +181,9 @@ Other App (Telegram, Safari...)
     └── Share Sheet → ShareViewController (extension)
                           ├── Writes ShareExtensionItem JSON → App Group container
                           ├── Writes attachment binaries   → App Group container/SharePending/
-                          └── Opens openclient://share
+                          └── Opens jackfield://share
 
-openclient://share → SceneDelegate.handle(url:)
+jackfield://share → SceneDelegate.handle(url:)
     └── ShareManager.shared.hasPendingShare = true
 
 HomeView.onChange(hasPendingShare)
@@ -207,13 +205,13 @@ HomeView.onChange(pendingConversation)
 ```text
 ConversationRepository
     ├── Builds lightweight recent, pinned, and tagged snapshots
-    ├── AppGroupStore → group.com.artcc.openclient-llm
+    ├── AppGroupStore → group.wtf.stump.jackfield
     └── WidgetCenter.reloadTimelines(ofKind:)
 
 WidgetsExtension-iOS / WidgetsExtension-macOS
     ├── Read WidgetConversation snapshots from AppGroupStore
     ├── Render the shared WidgetsShared views and providers
-    └── Open openclient://new-chat, search, or conversation deep links
+    └── Open jackfield://new-chat, search, or conversation deep links
 
 NewChatControlWidget
     └── WidgetControlStore.requestNewChat()

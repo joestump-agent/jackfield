@@ -18,7 +18,7 @@ struct WidgetConversationRow: View {
     // MARK: - View
 
     var body: some View {
-        if let url = URL(string: "openclient://conversation?id=\(conversation.id.uuidString)") {
+        if let url = URL(string: "jackfield://conversation?id=\(conversation.id.uuidString)") {
             Link(destination: url) {
                 HStack(alignment: .top, spacing: 12) {
                     Circle()

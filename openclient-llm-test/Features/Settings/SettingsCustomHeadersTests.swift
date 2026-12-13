@@ -244,8 +244,7 @@ final class SettingsCustomHeadersTests: XCTestCase {
             cloudSyncRuntimeStore: CloudSyncRuntimeStore(),
             cloudAccountAssociation: MockCloudAccountAssociation(),
             resetAppUseCase: MockResetAppDataUseCase(),
-            appIconManager: MockAppIconManager(),
-            remoteConfigManager: MockRemoteConfigManager()
+            appIconManager: MockAppIconManager()
         )
     }
 }

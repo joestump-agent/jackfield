@@ -24,15 +24,6 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Create Secrets.xcconfig
-        run: |
-          cat > Secrets.xcconfig << 'EOF'
-          REVENUECAT_API_KEY =
-          VOTICE_API_KEY = 
-          VOTICE_API_SECRET = 
-          VOTICE_APP_ID = 
-          EOF
-
       - name: Resolve simulator
         id: sim
         run: |
@@ -90,15 +81,6 @@ jobs:
 
       - name: Show Xcode version
         run: xcodebuild -version
-
-      - name: Create Secrets.xcconfig
-        run: |
-          cat > Secrets.xcconfig << 'EOF'
-          REVENUECAT_API_KEY =
-          VOTICE_API_KEY = 
-          VOTICE_API_SECRET = 
-          VOTICE_APP_ID = 
-          EOF
 
       - name: Build
         run: |

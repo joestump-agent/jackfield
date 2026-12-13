@@ -77,7 +77,7 @@ struct ContextUsageTip: Tip {
 
     var message: Text? {
         Text(String(
-            localized: "OpenClient may summarise or exclude older messages without removing them from your history."
+            localized: "Jackfield may summarise or exclude older messages without removing them from your history."
         ))
     }
 }
@@ -127,6 +127,6 @@ struct AppIconSelectionTip: Tip {
     var title: Text { Text(String(localized: "Choose your app icon")) }
 
     var message: Text? {
-        Text(String(localized: "Pick an OpenClient icon that matches your style."))
+        Text(String(localized: "Pick a Jackfield icon that matches your style."))
     }
 }

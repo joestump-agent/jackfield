@@ -1,12 +1,11 @@
-Hi there! We've got some great new features for you in this update.
+Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
-• OpenClient’s new 3D logo greets you with a wink when you open the app. The background adapts to Light and Dark Mode, and the logo stays still when Reduce Motion is on.
+• Jackfield has a new logo, launch animation, and menu bar icon. The logo stays still when Reduce Motion is on.
+• Choose from five app icons in Settings: Default, Midnight, Mono, Ocean, and Terminal.
+• Tips, subscriptions, and the feedback board are gone. Every feature is free, and the app no longer contacts those services.
+• Settings now links to the source code, the license, and the original project.
 • The new welcome screen lets you set up your server in two steps or come back to it later.
 • On Mac, server setup now fits in a compact card that keeps the buttons in view, even in small windows.
-• Want to support OpenClient’s development? You can leave a one-time tip or choose a monthly or annual subscription. If you already subscribe, you can now view and manage your plan in Settings.
-• OpenClient automatically checks for existing subscriptions when you update. You can also restore purchases from the subscriptions screen.
 • We’ve also fixed bugs and refined a few details to make the app more reliable in everyday use.
 
-Thanks for your continued support and for helping us build the best possible LLM client together.
-
-Remember: you can suggest and vote on new features from the Feedback section in Settings.
+Thanks for using Jackfield. It is based on OpenClient by Arturo Carretero Calvo.

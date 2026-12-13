@@ -333,7 +333,7 @@ private enum ImportConversationsError: LocalizedError {
         case .invalidDocument:
             String(localized: "The backup file is invalid.")
         case .unsupportedFormat:
-            String(localized: "This file is not an OpenClient backup.")
+            String(localized: "This file is not a Jackfield backup.")
         case .unsupportedVersion:
             String(localized: "This backup version is not supported.")
         case .duplicateConversationIdentifier, .duplicateMessageIdentifier, .duplicateAttachmentPayload:

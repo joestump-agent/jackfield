@@ -1,5 +1,5 @@
 ---
-description: "Use when exporting, importing, restoring, validating, or versioning OpenClient conversation backups."
+description: "Use when exporting, importing, restoring, validating, or versioning Jackfield conversation backups."
 applyTo: "openclient-llm/Shared/Features/Chat/**/*.swift"
 ---
 
@@ -7,7 +7,7 @@ applyTo: "openclient-llm/Shared/Features/Chat/**/*.swift"
 
 ## Scope
 
-This specification defines the interoperable OpenClient JSON backup contract and, separately, the behavior of the current
+This specification defines the interoperable Jackfield JSON backup contract and, separately, the behavior of the current
 importer. A single-conversation export contains one entry in `conversations`; a complete backup uses the same format and
 contains every conversation and folder available at export time. Conversations and folder placement for a full backup
 are read together in one local storage snapshot.
@@ -42,7 +42,7 @@ are read together in one local storage snapshot.
 
 | Field | Type | Required | Contract |
 |---|---|---|---|
-| `format` | String | Yes | Exactly `com.artcc.openclient-llm.conversations`. |
+| `format` | String | Yes | Exactly `com.artcc.openclient-llm.conversations`. This names the format, not the app, so OpenClient and Jackfield exports stay interchangeable. |
 | `version` | Integer | Yes | Exactly `1`. |
 | `exportedAt` | ISO 8601 date | Yes | Document creation time. |
 | `conversations` | Array | Yes | Zero or more exported conversations. |
