@@ -94,6 +94,7 @@ struct FetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol {
         }
 
         var fallbackErrorMessage: String?
+        var unreachableServers: [MCPServerInfo] = []
         if hasLiteLLMSource {
             if let litellmDiscovery = await discoverLiteLLMServers(
                 serverBaseURL: serverBaseURL,
@@ -107,6 +108,7 @@ struct FetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol {
                 fallbackErrorMessage = String(localized: """
                     MCP tools could not be loaded. Check the server connection and try again.
                     """)
+                unreachableServers = previouslyEnabledLiteLLMServers(excluding: personalServers)
             }
         }
 
@@ -117,8 +119,9 @@ struct FetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol {
                 authorizationScope: authorizationScope
               ) else { return empty }
         return makeDiscoveryResult(
-            servers: servers,
+            servers: servers + unreachableServers,
             serverResults: serverResults,
+            unreachableServerIds: Set(unreachableServers.map(\.serverId)),
             fallbackErrorMessage: fallbackErrorMessage
         )
     }
@@ -153,6 +156,26 @@ struct FetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol {
 }
 
 private extension FetchMCPToolsUseCase {
+    /// Reports LiteLLM servers as failed rather than absent while personal servers still load. Publishing a discovery
+    /// that omits them would discard the tools the user enabled there.
+    private func previouslyEnabledLiteLLMServers(
+        excluding personalServers: [MCPServerConfiguration]
+    ) -> [MCPServerInfo] {
+        guard !personalServers.isEmpty else { return [] }
+        let personalServerIds = Set(personalServers.map(\.id.uuidString))
+        let enabledServerIds = settingsManager.getEnabledMCPToolIds().compactMap {
+            MCPToolInfo.identity(from: $0)?.serverId
+        }
+        return Set(enabledServerIds).subtracting(personalServerIds).sorted().map { serverId in
+            MCPServerInfo(
+                serverId: serverId,
+                serverName: String(localized: "LiteLLM server"),
+                description: nil,
+                allowedTools: nil
+            )
+        }
+    }
+
     private func makeDefaultRepository(
         serverBaseURL: String,
         apiKey: String,
@@ -168,6 +191,7 @@ private extension FetchMCPToolsUseCase {
     private func makeDiscoveryResult(
         servers: [MCPServerInfo],
         serverResults: [ServerTools],
+        unreachableServerIds: Set<String>,
         fallbackErrorMessage: String?
     ) -> MCPDiscoveryResult {
         let discovery = discoveryResult(servers: servers, serverResults: serverResults)
@@ -179,7 +203,7 @@ private extension FetchMCPToolsUseCase {
             servers: discovery.servers,
             tools: discovery.tools,
             errorMessage: errorMessage,
-            failedServerIds: discovery.failedServerIds
+            failedServerIds: discovery.failedServerIds.union(unreachableServerIds)
         )
     }
 

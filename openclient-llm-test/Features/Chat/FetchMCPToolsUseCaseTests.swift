@@ -270,6 +270,40 @@ final class FetchMCPToolsUseCaseTests: XCTestCase {
         XCTAssertNotNil(result.errorMessage)
     }
 
+    func test_execute_whenLiteLLMSourceFails_preservesEnabledLiteLLMTools() async {
+        // Given
+        let personal = MCPServerConfiguration(
+            id: UUID(),
+            displayName: "Personal",
+            url: "https://personal.example.com",
+            transport: .streamableHTTP,
+            authType: .none,
+            updatedAt: Date(timeIntervalSince1970: 1_000)
+        )
+        let toolId = MCPToolInfo.identifier(serverId: "srv-1", name: "search")
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = "https://example.com"
+        settings.personalMCPServers = [personal]
+        settings.enabledMCPToolIds = [toolId]
+        settings.mcpToolConfigurationKeys = [toolId: "key"]
+        let sut = FetchMCPToolsUseCase(repository: FailingServerListRepository(), settingsManager: settings)
+
+        // When
+        let result = await sut.execute()
+        _ = settings.publishMCPToolDiscovery(
+            revision: settings.beginMCPToolDiscovery(),
+            configurationKeys: [:],
+            enabledToolIds: [],
+            servers: result.servers,
+            failedServerIds: result.failedServerIds
+        )
+
+        // Then
+        XCTAssertEqual(result.failedServerIds, ["srv-1"])
+        XCTAssertEqual(settings.enabledMCPToolIds, [toolId])
+        XCTAssertEqual(settings.mcpToolConfigurationKeys, [toolId: "key"])
+    }
+
     func test_execute_withoutLiteLLMConfiguration_stillDiscoversDirectServers() async {
         // Given
         let personal = MCPServerConfiguration(
