@@ -20,7 +20,7 @@ extension ChatRepository {
             return bufferedAgentCompletion(messages: messages, model: model, parameters: parameters, tools: tools)
         }
         let request = ChatCompletionRequest(
-            model: model,
+            model: LLMModel.serverWireID(for: model),
             messages: buildCompletionMessages(messages),
             stream: true,
             temperature: parameters.temperature,
@@ -29,7 +29,8 @@ extension ChatRepository {
             streamOptions: ChatStreamOptions(includeUsage: true),
             modalities: responseModalities,
             tools: tools,
-            toolChoice: tools != nil ? "auto" : nil
+            toolChoice: tools != nil ? "auto" : nil,
+            container: skillContainer
         )
         let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
         return AsyncThrowingStream { continuation in

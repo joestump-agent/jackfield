@@ -31,6 +31,7 @@ struct SettingsView: View {
     @State private var showResetAlert = false
     @State var mcpServerSheet: MCPServerInfo?
     @State var isPersonalBearerTokenVisible = false
+    @State var isShowingSkillFileImporter = false
     @State var presentedWebURL: WebDestination?
     @State private var canShowMemoryTip = false
     @State private var shouldRequestReviewAfterSync = false
@@ -303,6 +304,7 @@ private extension SettingsView {
                 webSearchSection(loadedState)
                 mcpSection(loadedState)
                 personalMCPServersSection(loadedState)
+                skillsSection(loadedState)
                 supportSection(loadedState)
                 legalSection()
                 dangerSection()

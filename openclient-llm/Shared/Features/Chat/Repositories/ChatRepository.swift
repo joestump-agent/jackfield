@@ -9,6 +9,8 @@
 import Foundation
 
 protocol ChatRepositoryProtocol: Sendable {
+    var checksTokenizedPrompt: Bool { get }
+
     func sendMessage(
         messages: [ChatMessage],
         model: String,
@@ -33,11 +35,16 @@ protocol ChatRepositoryProtocol: Sendable {
     ) -> AsyncThrowingStream<AgentCompletionEvent, Error>
 }
 
+extension ChatRepositoryProtocol {
+    var checksTokenizedPrompt: Bool { false }
+}
+
 enum StreamChunk: Sendable {
     case token(String)
     case reasoning(String)
     case usage(TokenUsage)
     case image(Data)
+    case generatedFiles([SkillGeneratedFile])
 }
 
 struct ChatRepository: ChatRepositoryProtocol {
@@ -46,6 +53,7 @@ struct ChatRepository: ChatRepositoryProtocol {
     let apiClient: APIClientProtocol
     private let attachmentRepository: AttachmentRepositoryProtocol
     let responseModalities: [String]?
+    let enabledSkillIds: [String]
     private let requestTimeoutInterval: TimeInterval
 
     // MARK: - Init
@@ -54,11 +62,13 @@ struct ChatRepository: ChatRepositoryProtocol {
         apiClient: APIClientProtocol = APIClient(),
         attachmentRepository: AttachmentRepositoryProtocol = AttachmentRepository(),
         responseModalities: [String]? = nil,
+        enabledSkillIds: [String] = [],
         requestTimeoutInterval: TimeInterval = 60
     ) {
         self.apiClient = apiClient
         self.attachmentRepository = attachmentRepository
         self.responseModalities = responseModalities
+        self.enabledSkillIds = enabledSkillIds
         self.requestTimeoutInterval = requestTimeoutInterval
     }
 
@@ -71,7 +81,7 @@ struct ChatRepository: ChatRepositoryProtocol {
     ) async throws -> (String, TokenUsage?) {
         LogManager.info("sendMessage model=\(model) messages=\(messages.count)")
         let request = ChatCompletionRequest(
-            model: model,
+            model: LLMModel.serverWireID(for: model),
             messages: buildCompletionMessages(messages),
             stream: false,
             temperature: parameters.temperature,
@@ -80,7 +90,8 @@ struct ChatRepository: ChatRepositoryProtocol {
             streamOptions: nil,
             modalities: nil,
             tools: nil,
-            toolChoice: nil
+            toolChoice: nil,
+            container: skillContainer
         )
 
         let response: ChatCompletionResponse = try await apiClient.request(
@@ -112,7 +123,7 @@ struct ChatRepository: ChatRepositoryProtocol {
     ) -> AsyncThrowingStream<StreamChunk, Error> {
         LogManager.info("streamMessage model=\(model) messages=\(messages.count)")
         let request = ChatCompletionRequest(
-            model: model,
+            model: LLMModel.serverWireID(for: model),
             messages: buildCompletionMessages(messages),
             stream: true,
             temperature: parameters.temperature,
@@ -121,7 +132,8 @@ struct ChatRepository: ChatRepositoryProtocol {
             streamOptions: ChatStreamOptions(includeUsage: true),
             modalities: responseModalities,
             tools: nil,
-            toolChoice: nil
+            toolChoice: nil,
+            container: skillContainer
         )
 
         let decoder = JSONDecoder()
@@ -146,7 +158,7 @@ struct ChatRepository: ChatRepositoryProtocol {
     ) async throws -> ChatCompletionResponse {
         LogManager.info("agentCompletion model=\(model) messages=\(messages.count) tools=\(tools?.count ?? 0)")
         let request = ChatCompletionRequest(
-            model: model,
+            model: LLMModel.serverWireID(for: model),
             messages: buildCompletionMessages(messages),
             stream: false,
             temperature: parameters.temperature,
@@ -155,7 +167,8 @@ struct ChatRepository: ChatRepositoryProtocol {
             streamOptions: nil,
             modalities: responseModalities,
             tools: tools,
-            toolChoice: tools != nil ? "auto" : nil
+            toolChoice: tools != nil ? "auto" : nil,
+            container: skillContainer
         )
         let response: ChatCompletionResponse = try await apiClient.request(
             endpoint: "chat/completions",
@@ -171,6 +184,10 @@ struct ChatRepository: ChatRepositoryProtocol {
 // MARK: - Private
 
 extension ChatRepository {
+    var skillContainer: SkillContainer? {
+        enabledSkillIds.isEmpty ? nil : SkillContainer(skillIds: enabledSkillIds)
+    }
+
     private func runStream(
         dataStream: AsyncThrowingStream<Data, Error>,
         decoder: JSONDecoder,
@@ -213,6 +230,9 @@ extension ChatRepository {
                     let usageLog = "prompt=\(tokenUsage.promptTokens) completion=\(tokenUsage.completionTokens)"
                     LogManager.debug("streamMessage usage \(usageLog) total=\(tokenUsage.totalTokens)")
                     continuation.yield(.usage(tokenUsage))
+                }
+                if let files = chunk.litellmGeneratedFiles, !files.isEmpty {
+                    continuation.yield(.generatedFiles(files))
                 }
             }
             LogManager.success("streamMessage finished totalChars=\(totalChars) imageChunks=\(imageChunks)")

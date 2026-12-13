@@ -85,6 +85,8 @@ protocol SettingsManagerProtocol: Sendable {
         servers: [MCPServerInfo],
         failedServerIds: Set<String>
     ) -> Bool
+    func getEnabledSkillIds() -> [String]
+    func setEnabledSkillIds(_ ids: [String])
     func getDismissedRemoteBannerKey() -> String?
     func setDismissedRemoteBannerKey(_ value: String?)
     var seenWhatsNewIDs: Set<String> { get nonmutating set }

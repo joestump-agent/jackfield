@@ -7,16 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-## [Unreleased]
+## [1.8.0-build-153] - Unreleased
 
 ### Added
 
+- Offline text chat with Apple Intelligence or downloaded MLX models on compatible iPhones, iPads, and Macs, with no server setup required.
+- The new On Device section in Models lets you check compatibility, review download sizes and licenses, pause or resume downloads, and remove models without deleting chats.
+- The chat model picker lets you choose an on-device model for an existing conversation or set it as the default for new chats.
+- Remote Config can update the MLX download catalog without an app release, and installed models remain available offline after delisting.
+- Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
+- The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- Debug logs report on-device model download, verification, installation and inference failures.
+- Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Personal MCPs connect the app directly to MCP servers without a LiteLLM intermediary, using MCP JSON-RPC 2.0 over Streamable HTTP or legacy HTTP + SSE with lazy per-round connections that re-initialize automatically after suspension or session loss.
 - The new Settings section "Personal MCPs" manages direct servers with a display name, URL, transport, and authentication (none, bearer token, or OAuth), offers a per-server Test Connection, and reuses the MCP tool sheet for per-server tool enablement and execution permissions.
 - OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
 - iCloud synchronization now includes personal MCP server configurations and their per-server deletion tombstones, alongside conversations, memory, and prompt templates.
 
+### Security
+
+- OpenClient checks downloaded model files against the hashes from the selected release before installation.
+- Switching an on-device chat to a server model requires confirmation that earlier messages and attachments may be sent to the server.
+
 ## [1.7.70-build-151] - 2026-12-12
+
+### Added
+
+- The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
+- Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
 
 ### Changed
 

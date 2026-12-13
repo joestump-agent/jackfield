@@ -43,6 +43,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
+    var enabledSkillIds: [String] = []
+    var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
     var mcpPermissionBatchWriteCount = 0
     var mcpToolConfigurationKeys: [String: String] = [:]
@@ -266,6 +268,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         acceptedCloudAccountFingerprint = nil
         ttsVoices = [:]
         enabledMCPToolIds = []
+        enabledSkillIds = []
         mcpToolPermissions = [:]
         mcpToolConfigurationKeys = [:]
         mcpDiscoverySequence = 0
@@ -419,5 +422,14 @@ extension MockSettingsManager {
         publishedFailedMCPServerIds = failedServerIds
         mcpDiscoveryFailed = false
         return true
+    }
+
+    func getEnabledSkillIds() -> [String] {
+        enabledSkillIds
+    }
+
+    func setEnabledSkillIds(_ ids: [String]) {
+        enabledSkillWriteCount += 1
+        enabledSkillIds = ids
     }
 }
