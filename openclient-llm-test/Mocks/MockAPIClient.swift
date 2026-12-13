@@ -41,6 +41,25 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var lastSkillDisplayTitle: String?
     var lastDeletedSkillId: String?
     var lastListSkillsLimit: Int?
+    var memoryListResponses: [LiteLLMMemoryListResponse] = []
+    var memoryListError: Error?
+    var memoryEntryResult: LiteLLMMemoryEntry?
+    var memoryCreateResult: LiteLLMMemoryEntry?
+    var memoryCreateError: Error?
+    var memoryUpsertResult: LiteLLMMemoryEntry?
+    var memoryUpsertError: Error?
+    var memoryDeleteResult: LiteLLMMemoryDeleteResponse?
+    var memoryDeleteError: Error?
+    private(set) var lastMemoryKeyPrefix: String?
+    private(set) var lastMemoryPage: Int?
+    private(set) var lastMemoryPageSize: Int?
+    private(set) var lastMemoryCreatePayload: LiteLLMMemoryWriteRequest?
+    private(set) var lastMemoryUpsertKey: String?
+    private(set) var lastMemoryDeleteKey: String?
+    private(set) var memoryListCallCount = 0
+    private(set) var memoryCreateCallCount = 0
+    private(set) var memoryUpsertCallCount = 0
+    private(set) var memoryDeleteCallCount = 0
 
     // MARK: - Public
 
@@ -52,6 +71,23 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     ) async throws -> T {
         lastRequestEndpoint = endpoint
         lastRequestTimeoutInterval = timeoutInterval
+        lastRequestBody = body
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? T else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func request<T: Decodable & Sendable>(
+        endpoint: String,
+        method: HTTPMethod,
+        body: (any Encodable & Sendable)?,
+        queryItems: [URLQueryItem]?
+    ) async throws -> T {
+        lastRequestEndpoint = endpoint
         lastRequestBody = body
         if let error = requestError {
             throw error
@@ -207,6 +243,74 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
             throw error
         }
         guard let result = requestResult as? DeleteSkillResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func listMemoryEntries(keyPrefix: String, page: Int, pageSize: Int) async throws -> LiteLLMMemoryListResponse {
+        lastMemoryKeyPrefix = keyPrefix
+        lastMemoryPage = page
+        lastMemoryPageSize = pageSize
+        memoryListCallCount += 1
+        if let error = memoryListError {
+            throw error
+        }
+        if !memoryListResponses.isEmpty {
+            let index = min(memoryListCallCount - 1, memoryListResponses.count - 1)
+            return memoryListResponses[index]
+        }
+        guard let result = requestResult as? LiteLLMMemoryListResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func getMemoryEntry(key: String) async throws -> LiteLLMMemoryEntry {
+        if let error = requestError {
+            throw error
+        }
+        if let result = memoryEntryResult { return result }
+        guard let result = requestResult as? LiteLLMMemoryEntry else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func createMemoryEntry(payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry {
+        lastMemoryCreatePayload = payload
+        memoryCreateCallCount += 1
+        if let error = memoryCreateError ?? requestError {
+            throw error
+        }
+        if let result = memoryCreateResult { return result }
+        guard let result = requestResult as? LiteLLMMemoryEntry else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func upsertMemoryEntry(key: String, payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry {
+        lastMemoryUpsertKey = key
+        memoryUpsertCallCount += 1
+        if let error = memoryUpsertError ?? requestError {
+            throw error
+        }
+        if let result = memoryUpsertResult { return result }
+        guard let result = requestResult as? LiteLLMMemoryEntry else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func deleteMemoryEntry(key: String) async throws -> LiteLLMMemoryDeleteResponse {
+        lastMemoryDeleteKey = key
+        memoryDeleteCallCount += 1
+        if let error = memoryDeleteError ?? requestError {
+            throw error
+        }
+        if let result = memoryDeleteResult { return result }
+        guard let result = requestResult as? LiteLLMMemoryDeleteResponse else {
             throw APIError.decodingError
         }
         return result

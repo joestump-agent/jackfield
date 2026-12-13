@@ -37,6 +37,54 @@ extension SettingsView {
             }
         }
     }
+
+    func memoryCloudSection(_ loadedState: SettingsViewModel.LoadedState) -> some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { loadedState.isMemoryCloudSyncEnabled },
+                set: { viewModel.send(.memoryCloudSyncToggled($0)) }
+            )) {
+                Label(String(localized: "Sync memory to LiteLLM"), systemImage: "cloud")
+            }
+            .disabled(!loadedState.isLiteLLMServer)
+
+            if loadedState.isMemoryCloudSyncEnabled {
+                LabeledContent(String(localized: "Memory namespace")) {
+                    TextField(String(localized: "Memory namespace"), text: Binding(
+                        get: { loadedState.memoryCloudNamespace },
+                        set: { viewModel.send(.memoryCloudNamespaceChanged($0)) }
+                    ), prompt: Text("e.g., home, work"))
+                    .labelsHidden()
+                    .accessibilityLabel(String(localized: "Memory namespace"))
+                    .autocorrectionDisabled()
+#if os(iOS)
+                    .textInputAutocapitalization(.never)
+#endif
+                }
+            }
+
+            if !loadedState.isLiteLLMServer {
+                Text(String(localized: """
+                    Memory Cloud needs a LiteLLM server. Save your server settings, then enable it.
+                    """))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+
+            if let error = loadedState.memoryCloudErrorMessage {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text(String(localized: "Memory Cloud"))
+        } footer: {
+            Text(String(localized: """
+                Mirrors your memories to your LiteLLM server so they follow you across devices and \
+                can be shared between teams. Entries live under openclient:{namespace}: on the server.
+                """))
+        }
+    }
 }
 
 // MARK: - Private

@@ -33,6 +33,22 @@ extension SettingsManager {
         keychainManager.getChatIDHeaderName()
     }
 
+    func getIsMemoryCloudSyncEnabled() -> Bool {
+        keychainManager.getIsMemoryCloudSyncEnabled()
+    }
+
+    func setIsMemoryCloudSyncEnabled(_ value: Bool) {
+        keychainManager.setIsMemoryCloudSyncEnabled(value)
+    }
+
+    func getMemoryCloudNamespace() -> String {
+        keychainManager.getMemoryCloudNamespace()
+    }
+
+    func setMemoryCloudNamespace(_ value: String) {
+        keychainManager.setMemoryCloudNamespace(value)
+    }
+
     @discardableResult
     func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?

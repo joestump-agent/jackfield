@@ -296,6 +296,7 @@ private extension SettingsView {
             Form {
                 appIconSection(loadedState)
                 serverSection(loadedState)
+                memoryCloudSection(loadedState)
                 cloudSyncSection(loadedState)
                 personalizationSection()
                 chatSection(loadedState)

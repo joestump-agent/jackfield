@@ -69,6 +69,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
 
     private let settingsManager: SettingsManagerProtocol
     private let cloudSyncManager: CloudSyncManagerProtocol
+    private let memoryCloudSyncManager: MemoryCloudSyncManagerProtocol
     private let mutationGate: CloudSynchronizationMutationGate
     private let categoryOperationGate: CloudCategoryOperationGate
     private let userDefaults: UserDefaults
@@ -81,6 +82,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     init(
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         cloudSyncManager: CloudSyncManagerProtocol = CloudSyncManager(),
+        memoryCloudSyncManager: MemoryCloudSyncManagerProtocol? = nil,
         documentsURL: URL? = nil,
         userDefaults: UserDefaults = .standard,
         mutationGate: CloudSynchronizationMutationGate = .shared,
@@ -88,6 +90,8 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     ) {
         self.settingsManager = settingsManager
         self.cloudSyncManager = cloudSyncManager
+        self.memoryCloudSyncManager = memoryCloudSyncManager
+            ?? MemoryCloudSyncManager(settingsManager: settingsManager)
         self.mutationGate = mutationGate
         self.categoryOperationGate = categoryOperationGate
         self.userDefaults = userDefaults
@@ -108,10 +112,16 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
 
     func synchronize() async throws {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
-        guard requiredCloudIntent else { return }
+        let memoryCloudEnabled = settingsManager.getIsMemoryCloudSyncEnabled()
+        guard requiredCloudIntent || memoryCloudEnabled else { return }
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try migrateFromUserDefaultsIfNeeded()
-            try await reconcile(localItems: loadFromLocal(), requiredCloudIntent: requiredCloudIntent)
+            if requiredCloudIntent {
+                try await reconcile(localItems: loadFromLocal(), requiredCloudIntent: requiredCloudIntent)
+            }
+            if memoryCloudEnabled {
+                try await reconcileMemoryCloud()
+            }
         }
     }
 
@@ -119,6 +129,11 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try await addItem(item, requiredCloudIntent: requiredCloudIntent)
+            if settingsManager.getIsMemoryCloudSyncEnabled() {
+                try await memoryCloudSyncManager.pushItem(
+                    item, namespace: settingsManager.getMemoryCloudNamespace()
+                )
+            }
         }
     }
 
@@ -126,6 +141,11 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try await updateItem(item, requiredCloudIntent: requiredCloudIntent)
+            if settingsManager.getIsMemoryCloudSyncEnabled() {
+                try await memoryCloudSyncManager.upsertItem(
+                    item, namespace: settingsManager.getMemoryCloudNamespace()
+                )
+            }
         }
     }
 
@@ -133,6 +153,11 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try await deleteItem(id: id, requiredCloudIntent: requiredCloudIntent)
+            if settingsManager.getIsMemoryCloudSyncEnabled() {
+                try await memoryCloudSyncManager.deleteItem(
+                    id: id, namespace: settingsManager.getMemoryCloudNamespace()
+                )
+            }
         }
     }
 
@@ -339,6 +364,29 @@ private extension MemoryManager {
             deletionMarkers: markers,
             basedOn: snapshot
         )
+    }
+
+    /// Pulls the LiteLLM namespace, merges it into the local store by item id and `updatedAt`,
+    /// then converges the remote namespace on the merged result so both sides agree.
+    func reconcileMemoryCloud() async throws {
+        let namespace = settingsManager.getMemoryCloudNamespace()
+        let prefix = memoryCloudSyncManager.keyPrefix(namespace: namespace)
+        let entries = try await memoryCloudSyncManager.fetchAllEntries(namespace: namespace)
+        let remoteItems = entries.compactMap { memoryCloudSyncManager.memoryItem(for: $0, keyPrefix: prefix) }
+        let markers = try loadDeletionMarkers()
+        let merge = try mergeItems(local: try loadFromLocal(), cloud: remoteItems, deletionMarkers: markers)
+        try preserveForRecovery(merge.losingItems)
+        try saveToLocal(merge.items)
+
+        for item in merge.items {
+            try await memoryCloudSyncManager.upsertItem(item, namespace: namespace)
+        }
+        let mergedIds = Set(merge.items.map(\.id))
+        for entry in entries {
+            guard let remoteItem = memoryCloudSyncManager.memoryItem(for: entry, keyPrefix: prefix),
+                  !mergedIds.contains(remoteItem.id) else { continue }
+            try await memoryCloudSyncManager.deleteItem(id: remoteItem.id, namespace: namespace)
+        }
     }
 
     func loadDeletionMarkers() throws -> [CloudDeletionMarker] {

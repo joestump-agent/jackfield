@@ -126,7 +126,77 @@ extension SettingsViewModel {
             guard !Task.isCancelled, revision == serverConfigurationRevision,
                   case .loaded(var currentState) = state else { return }
             currentState.showLiteLLMHint = !isLiteLLM
+            currentState.isLiteLLMServer = isLiteLLM
             state = .loaded(currentState)
+        }
+    }
+
+    func handleMemoryCloudEvent(_ event: Event) {
+        switch event {
+        case .memoryCloudSyncToggled(let enabled):
+            toggleMemoryCloudSync(enabled)
+        case .memoryCloudNamespaceChanged(let namespace):
+            updateMemoryCloudNamespace(namespace)
+        default:
+            break
+        }
+    }
+
+    func toggleMemoryCloudSync(_ enabled: Bool) {
+        guard case .loaded(var loadedState) = state else { return }
+        settingsManager.setIsMemoryCloudSyncEnabled(enabled)
+        loadedState.isMemoryCloudSyncEnabled = enabled
+        loadedState.memoryCloudErrorMessage = nil
+        state = .loaded(loadedState)
+        if enabled {
+            probeMemoryCloudAvailability()
+            synchronizeMemoryCloud()
+        }
+    }
+
+    func updateMemoryCloudNamespace(_ namespace: String) {
+        guard case .loaded(var loadedState) = state else { return }
+        settingsManager.setMemoryCloudNamespace(namespace)
+        loadedState.memoryCloudNamespace = namespace
+        state = .loaded(loadedState)
+    }
+
+    func probeMemoryCloudAvailability() {
+        guard case .loaded(var loadedState) = state else { return }
+        loadedState.isMemoryCloudAvailable = nil
+        state = .loaded(loadedState)
+        let manager = memoryCloudSyncManager
+        Task { [weak self] in
+            do {
+                let available = try await manager.probeAvailability()
+                guard let self, case .loaded(var currentState) = state else { return }
+                currentState.isMemoryCloudAvailable = available
+                if !available {
+                    currentState.memoryCloudErrorMessage = String(localized: """
+                        This server does not expose the memory API. Update LiteLLM to 1.83.10 or later \
+                        with a Postgres database to use Memory Cloud.
+                        """)
+                }
+                state = .loaded(currentState)
+            } catch {
+                guard let self, case .loaded(var currentState) = state else { return }
+                currentState.isMemoryCloudAvailable = false
+                currentState.memoryCloudErrorMessage = error.localizedDescription
+                state = .loaded(currentState)
+            }
+        }
+    }
+
+    func synchronizeMemoryCloud() {
+        let manager = memoryManager
+        Task { [weak self] in
+            do {
+                try await manager.synchronize()
+            } catch {
+                guard let self, case .loaded(var currentState) = state else { return }
+                currentState.memoryCloudErrorMessage = error.localizedDescription
+                state = .loaded(currentState)
+            }
         }
     }
 

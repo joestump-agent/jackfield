@@ -165,6 +165,23 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   client registers no skill tools of its own. Files the sandbox produces arrive as top-level
   `_litellm_generated_files: [{name, mime_type, content_base64}]` on the completion (non-streaming) or on stream
   chunks; attach them to the assistant message like generated images.
+- Memory Cloud mirrors the local `MemoryManager` into the LiteLLM server-side memory store under a per-install
+  namespace. `GET /v1/memory` lists entries (query `key_prefix`, `page`, `page_size`), `GET /v1/memory/{key}` reads
+  one, `POST /v1/memory` creates, `PUT /v1/memory/{key}` upserts, and `DELETE /v1/memory/{key}` removes one. Keys are
+  `openclient:{namespace}:{itemId}` using the local `MemoryItem.id` UUID; an empty namespace falls back to a stable
+  default so keys stay well-formed across installs.
+- Each mirrored entry carries a `metadata` sidecar `{"schema": 1, "enabled": …, "source": "user"|"model",
+  "createdAt": …, "updatedAt": …}` because LiteLLM keeps `value` as opaque text and has no enable flag or source
+  concept; context injection filters on `enabled`. Listing paginates at `page_size=500`.
+- The local `MemoryManager` stays the source of truth on the device. On enable, pull the full prefix namespace, merge
+  by item id and `updatedAt` (newer wins for content; local-only items are pushed), then keep pushing deltas:
+  add → `POST` (fall back to `PUT` on `409`), update → `PUT`, delete → `DELETE` treating `404` as already deleted so
+  deletes stay idempotent. Turning sync off stops pushing and leaves remote entries in place. Two namespaces keep
+  separate pools; two LiteLLM keys sharing a `user_id` observe the shared-pool behavior end to end.
+- A key with no `user_id`/`team_id` bound produces the actionable `403` orphan-row message rather than a silent
+  failure. The availability probe is `GET /v1/memory`: a `404` marks the feature unavailable the same way missing
+  search or MCP endpoints disable only those optional features. The toggle and namespace live in the Keychain server
+  record and are offered only when the configured server is detected as LiteLLM.
 - After successful tool discovery, absent or empty server `allowed_tools` metadata adds no client-side restriction:
   LiteLLM can redact it to `[]` for route-restricted virtual keys, while the tools endpoint enforces server permissions.
   Nonempty lists still filter discovered tools. An empty successful tool response removes previous tools. For failed-server

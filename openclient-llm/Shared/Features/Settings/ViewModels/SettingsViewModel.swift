@@ -56,6 +56,8 @@ final class SettingsViewModel {
         case skillUploadRequested(data: Data, fileName: String)
         case skillDeleteRequested(skillId: String)
         case appIconSelected(AppIcon)
+        case memoryCloudSyncToggled(Bool)
+        case memoryCloudNamespaceChanged(String)
     }
 
     enum State: Equatable {
@@ -110,6 +112,11 @@ final class SettingsViewModel {
         var isChangingAppIcon: Bool = false
         var appIconError: String?
         var visibleAppIconCategories: [AppIcon.Category] = AppIcon.Category.allCases
+        var isLiteLLMServer: Bool = false
+        var isMemoryCloudSyncEnabled: Bool = false
+        var memoryCloudNamespace: String = ""
+        var isMemoryCloudAvailable: Bool?
+        var memoryCloudErrorMessage: String?
     }
 
     enum ConnectionStatus: Equatable {
@@ -136,6 +143,8 @@ final class SettingsViewModel {
     private let fetchSearchToolsUseCase: FetchSearchToolsUseCaseProtocol
     let fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol
     let fetchSkillsUseCase: FetchSkillsUseCaseProtocol
+    let memoryCloudSyncManager: MemoryCloudSyncManagerProtocol
+    let memoryManager: MemoryManagerProtocol
     let settingsManager: SettingsManagerProtocol
     let cloudSyncManager: CloudSyncManagerProtocol
     let synchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol
@@ -173,6 +182,8 @@ final class SettingsViewModel {
         fetchSearchToolsUseCase: FetchSearchToolsUseCaseProtocol = FetchSearchToolsUseCase(),
         fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol = FetchMCPToolsUseCase(),
         fetchSkillsUseCase: FetchSkillsUseCaseProtocol = FetchSkillsUseCase(),
+        memoryCloudSyncManager: MemoryCloudSyncManagerProtocol = MemoryCloudSyncManager(),
+        memoryManager: MemoryManagerProtocol = MemoryManager(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         cloudSyncManager: CloudSyncManagerProtocol = CloudSyncManager(),
         synchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol = SynchronizeAppDataUseCase(),
@@ -194,6 +205,8 @@ final class SettingsViewModel {
         self.fetchSearchToolsUseCase = fetchSearchToolsUseCase
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
         self.fetchSkillsUseCase = fetchSkillsUseCase
+        self.memoryCloudSyncManager = memoryCloudSyncManager
+        self.memoryManager = memoryManager
         self.settingsManager = settingsManager
         self.observedMCPAuthorizationScope = settingsManager.getMCPAuthorizationScope()
         self.cloudSyncManager = cloudSyncManager
@@ -253,7 +266,9 @@ extension SettingsViewModel {
             canChangeAppIcon: appIconManager.supportsAlternateIcons,
             visibleAppIconCategories: AppIcon.Category.visibleCategories(
                 showIconPacks: remoteConfigManager.currentConfig?.showIconPacks
-            )
+            ),
+            isMemoryCloudSyncEnabled: settingsManager.getIsMemoryCloudSyncEnabled(),
+            memoryCloudNamespace: settingsManager.getMemoryCloudNamespace()
         )
         state = .loaded(loadedState)
         publishCloudSyncAvailability(isEnabled: loadedState.isCloudSyncEnabled)

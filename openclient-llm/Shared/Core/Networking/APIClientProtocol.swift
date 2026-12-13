@@ -22,6 +22,12 @@ protocol APIClientProtocol: Sendable {
         body: (any Encodable & Sendable)?,
         timeoutInterval: TimeInterval
     ) async throws -> T
+    func request<T: Decodable & Sendable>(
+        endpoint: String,
+        method: HTTPMethod,
+        body: (any Encodable & Sendable)?,
+        queryItems: [URLQueryItem]?
+    ) async throws -> T
     func streamRequest(
         endpoint: String,
         body: any Encodable & Sendable
@@ -49,6 +55,11 @@ protocol APIClientProtocol: Sendable {
     func listSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse
     func createSkill(displayTitle: String?, file: MultipartFileData) async throws -> SkillInfo
     func deleteSkill(skillId: String) async throws -> DeleteSkillResponse
+    func listMemoryEntries(keyPrefix: String, page: Int, pageSize: Int) async throws -> LiteLLMMemoryListResponse
+    func getMemoryEntry(key: String) async throws -> LiteLLMMemoryEntry
+    func createMemoryEntry(payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry
+    func upsertMemoryEntry(key: String, payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry
+    func deleteMemoryEntry(key: String) async throws -> LiteLLMMemoryDeleteResponse
 }
 
 extension APIClientProtocol {
@@ -93,5 +104,6 @@ extension APIClientProtocol {
 enum HTTPMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
+    case put = "PUT"
     case delete = "DELETE"
 }

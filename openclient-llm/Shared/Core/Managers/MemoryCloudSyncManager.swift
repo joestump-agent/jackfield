@@ -1,0 +1,201 @@
+//
+//  MemoryCloudSyncManager.swift
+//  openclient-llm
+//
+//  Created by Arturo Carretero Calvo on 13/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Foundation
+
+protocol MemoryCloudSyncManagerProtocol: Sendable {
+    /// Probes `GET /v1/memory`; a `404` means the proxy predates the memory API or has no Postgres.
+    func probeAvailability() async throws -> Bool
+    /// Pulls every entry under the namespace prefix, paginating at the API's maximum page size.
+    func fetchAllEntries(namespace: String) async throws -> [LiteLLMMemoryEntry]
+    /// Creates the entry, falling back to upsert when the globally-unique key already exists (409).
+    func pushItem(_ item: MemoryItem, namespace: String) async throws
+    /// Upserts the entry under the namespace prefix.
+    func upsertItem(_ item: MemoryItem, namespace: String) async throws
+    /// Deletes the entry; a `404` is treated as already deleted so deletes stay idempotent.
+    func deleteItem(id: UUID, namespace: String) async throws
+    /// The list filter that selects one namespace's entries.
+    func keyPrefix(namespace: String) -> String
+    /// Maps a remote entry back to a local item using the key suffix as the item id.
+    func memoryItem(for entry: LiteLLMMemoryEntry, keyPrefix: String) -> MemoryItem?
+    /// Builds the metadata sidecar carried on each mirrored entry.
+    func metadata(for item: MemoryItem) -> MemoryCloudMetadata
+}
+
+/// Mirrors local `MemoryItem`s into the LiteLLM proxy's server-side memory store under a
+/// per-install namespace. The local `MemoryManager` stays the source of truth; this manager
+/// owns the remote lane: availability probing, prefix pagination, the `openclient:{namespace}:`
+/// key scheme, and the create/update/delete deltas.
+struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
+    // MARK: - Properties
+
+    private let settingsManager: SettingsManagerProtocol
+    private let client: APIClientProtocol?
+
+    /// Fallback namespace so an unset namespace still produces well-formed, stable keys.
+    static let defaultNamespace = "default"
+    private static let pageSize = 500
+
+    // MARK: - Init
+
+    init(
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        client: APIClientProtocol? = nil
+    ) {
+        self.settingsManager = settingsManager
+        self.client = client
+    }
+
+    // MARK: - Public
+
+    func probeAvailability() async throws -> Bool {
+        let client = resolveClient()
+        do {
+            let response: LiteLLMMemoryListResponse = try await client.request(
+                endpoint: "v1/memory",
+                method: .get,
+                body: nil,
+                timeoutInterval: 30
+            )
+            _ = response
+            return true
+        } catch let error as APIError {
+            if case .httpError(let statusCode) = error, statusCode == 404 { return false }
+            throw error
+        }
+    }
+
+    func fetchAllEntries(namespace: String) async throws -> [LiteLLMMemoryEntry] {
+        let prefix = keyPrefix(namespace: namespace)
+        var collected: [LiteLLMMemoryEntry] = []
+        var page = 1
+        while true {
+            let response = try await resolveClient().listMemoryEntries(
+                keyPrefix: prefix,
+                page: page,
+                pageSize: Self.pageSize
+            )
+            collected.append(contentsOf: response.memories)
+            if response.memories.count < Self.pageSize { break }
+            if let total = response.total, collected.count >= total { break }
+            page += 1
+            if page > 10_000 { break }
+        }
+        return collected
+    }
+
+    func pushItem(_ item: MemoryItem, namespace: String) async throws {
+        let client = resolveClient()
+        let key = remoteKey(id: item.id, namespace: namespace)
+        let payload = writePayload(for: item, key: key)
+        do {
+            _ = try await client.createMemoryEntry(payload: payload)
+        } catch let error as APIError {
+            switch error {
+            case .httpError(let statusCode) where statusCode == 409:
+                _ = try await client.upsertMemoryEntry(key: key, payload: payload)
+            case .httpError(let statusCode) where statusCode == 403:
+                throw orphanRowError()
+            default:
+                throw error
+            }
+        }
+    }
+
+    func upsertItem(_ item: MemoryItem, namespace: String) async throws {
+        let client = resolveClient()
+        let key = remoteKey(id: item.id, namespace: namespace)
+        let payload = writePayload(for: item, key: key)
+        do {
+            _ = try await client.upsertMemoryEntry(key: key, payload: payload)
+        } catch let error as APIError {
+            if case .httpError(let statusCode) = error, statusCode == 403 { throw orphanRowError() }
+            throw error
+        }
+    }
+
+    func deleteItem(id: UUID, namespace: String) async throws {
+        let client = resolveClient()
+        let key = remoteKey(id: id, namespace: namespace)
+        do {
+            _ = try await client.deleteMemoryEntry(key: key)
+        } catch let error as APIError {
+            if case .httpError(let statusCode) = error, statusCode == 404 { return }
+            throw error
+        }
+    }
+
+    func keyPrefix(namespace: String) -> String {
+        "openclient:\(resolvedNamespace(namespace)):"
+    }
+
+    func memoryItem(for entry: LiteLLMMemoryEntry, keyPrefix: String) -> MemoryItem? {
+        guard entry.key.hasPrefix(keyPrefix) else { return nil }
+        let idString = String(entry.key.dropFirst(keyPrefix.count))
+        guard let id = UUID(uuidString: idString) else { return nil }
+        let createdAt = entry.metadata?.createdAt ?? parseDate(entry.createdAt) ?? Date()
+        let updatedAt = entry.metadata?.updatedAt ?? parseDate(entry.updatedAt) ?? createdAt
+        return MemoryItem(
+            id: id,
+            content: entry.value,
+            isEnabled: entry.metadata?.isEnabled ?? true,
+            createdAt: createdAt,
+            source: entry.metadata?.source ?? .user,
+            updatedAt: updatedAt
+        )
+    }
+
+    func metadata(for item: MemoryItem) -> MemoryCloudMetadata {
+        MemoryCloudMetadata(
+            isEnabled: item.isEnabled,
+            source: item.source,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt
+        )
+    }
+
+    // MARK: - Private
+
+    private func resolveClient() -> APIClientProtocol {
+        client ?? APIClient(
+            serverBaseURL: settingsManager.getServerBaseURL(),
+            apiKey: settingsManager.getAPIKey(),
+            customHeaders: settingsManager.getCustomHeaders()
+        )
+    }
+
+    private func resolvedNamespace(_ namespace: String) -> String {
+        let trimmed = namespace.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? Self.defaultNamespace : trimmed
+    }
+
+    private func remoteKey(id: UUID, namespace: String) -> String {
+        "openclient:\(resolvedNamespace(namespace)):\(id.uuidString)"
+    }
+
+    private func writePayload(for item: MemoryItem, key: String) -> LiteLLMMemoryWriteRequest {
+        LiteLLMMemoryWriteRequest(key: key, value: item.content, metadata: metadata(for: item))
+    }
+
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        let fallback = ISO8601DateFormatter()
+        fallback.formatOptions = [.withInternetDateTime]
+        return fallback.date(from: value)
+    }
+
+    private func orphanRowError() -> APIError {
+        .invalidRequest(String(localized: """
+            This LiteLLM key has no user or team bound to it, so memory entries cannot be stored. \
+            Bind a user_id or team_id to the key, then try again.
+            """))
+    }
+}

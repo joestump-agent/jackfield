@@ -32,6 +32,8 @@ extension SettingsViewModel {
              .fetchSkillsTapped, .skillToggled, .skillsToggled,
              .skillUploadRequested, .skillDeleteRequested:
             handleServerDiscoveryEvent(event)
+        case .memoryCloudSyncToggled, .memoryCloudNamespaceChanged:
+            handleMemoryCloudEvent(event)
         default:
             handleCoreEvent(event)
         }
