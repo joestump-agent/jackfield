@@ -17,13 +17,16 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case listImageAttachments = "list_image_attachments"
     case generateImage = "generate_image"
     case editImage = "edit_image"
+    case listConversations = "list_conversations"
+    case searchConversations = "search_conversations"
+    case getConversation = "get_conversation"
 
     var id: String { rawValue }
 
     var defaultPermission: MCPToolPermission {
         switch self {
         case .currentDatetime, .saveMemory, .deleteMemory, .webSearch, .analyzeImages, .listImageAttachments,
-             .generateImage, .editImage:
+             .generateImage, .editImage, .listConversations, .searchConversations, .getConversation:
             .alwaysAllow
         }
     }
@@ -46,6 +49,9 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .listImageAttachments: String(localized: "List Attached Images")
         case .generateImage: String(localized: "Generate an Image")
         case .editImage: String(localized: "Edit an Image")
+        case .listConversations: String(localized: "List Conversations")
+        case .searchConversations: String(localized: "Search Conversations")
+        case .getConversation: String(localized: "Read a Conversation")
         }
     }
 
@@ -80,6 +86,13 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
                 Edits one conversation image with your selected image generation model. Requires a dedicated \
                 image model with vision and a chat model without native image generation.
                 """)
+        case .listConversations:
+            String(localized: "Lists your saved chats so the assistant can find an earlier one. Unavailable in "
+                + "Private Chat.")
+        case .searchConversations:
+            String(localized: "Searches your saved chats by title and content. Unavailable in Private Chat.")
+        case .getConversation:
+            String(localized: "Reads the messages of one saved chat. Unavailable in Private Chat.")
         }
     }
 }
