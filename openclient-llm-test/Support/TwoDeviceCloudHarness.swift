@@ -317,11 +317,19 @@ private enum TwoDeviceCloudHarnessBuilder {
         let runtimeStore = CloudSyncRuntimeStore(status: .idle(lastSuccessfulSyncAt: nil))
         let generation = runtimeStore.begin(.idle(lastSuccessfulSyncAt: nil))
         _ = runtimeStore.completePreflight(generation: generation)
+        let mcpServerSyncManager = MCPServerSyncManager(
+            settingsManager: storage.settings,
+            keychainManager: MockKeychainManager(),
+            cloudSyncManager: cloudStack.cloud,
+            mutationGate: cloudStack.mutationGate,
+            categoryOperationGate: cloudStack.categoryGate
+        )
         let synchronizeAppData = SynchronizeAppDataUseCase(
             syncConversationsUseCase: SyncConversationsUseCase(repository: repositories.conversations),
             userProfileManager: repositories.profile,
             memoryManager: repositories.memory,
             promptTemplateRepository: repositories.templates,
+            mcpServerSyncManager: mcpServerSyncManager,
             settingsManager: storage.settings,
             synchronizationGate: FullAppSynchronizationGate(),
             mutationGate: cloudStack.mutationGate,
@@ -340,7 +348,9 @@ private enum TwoDeviceCloudHarnessBuilder {
             userProfileManager: repositories.profile,
             memoryManager: repositories.memory,
             promptTemplateRepository: repositories.templates,
+            mcpServerSyncManager: mcpServerSyncManager,
             settingsManager: storage.settings,
+            keychainManager: MockKeychainManager(),
             mutationGate: cloudStack.mutationGate
         )
         return Operations(

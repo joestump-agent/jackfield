@@ -183,7 +183,8 @@ final class CloudDataManagementUseCaseTests: XCTestCase {
                 .conversations: .completed,
                 .profile: .completed,
                 .memory: .cloudCleanupCompleted,
-                .promptTemplates: .completed
+                .promptTemplates: .completed,
+                .mcpServers: .completed
             ]
         )
 

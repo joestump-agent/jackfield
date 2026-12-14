@@ -36,9 +36,9 @@
 
     <div class="legal-content">
       <h2>Summary</h2>
-      <p>Jackfield runs mainly on your device. Depending on the configuration, it may contact your server and
-        its providers, Apple Speech, and iCloud. It contacts Hugging Face when you check or download an
-        on-device model. It does not contact any service operated by the developer.</p>
+      <p>Jackfield runs mainly on your device. Depending on the configuration, it may contact your server and its
+        providers, Apple Speech, iCloud, and MCP servers you add. It contacts Hugging Face when you check
+        or download an on-device model. It does not contact any service operated by the developer.</p>
 
       <h2>Developer Services</h2>
       <p>Jackfield does not use a developer-operated backend for conversations, feedback, analytics, telemetry, usage
@@ -88,6 +88,16 @@
       </ul>
       <p>The developer does not receive this communication unless the server or provider you configure is operated by
         the developer.</p>
+
+      <h2>Personal MCP Servers</h2>
+      <p>If you add a personal MCP server, the app connects directly to the address you enter. When a chat uses
+        that server's tools, the server receives the tool inputs, which can include content from your
+        chat. This also applies to on-device chats when you allow server tools. The operator of that
+        server handles this data under its own policies.</p>
+      <p>Server names, addresses, and connection settings are stored on your device and included in iCloud sync
+        when it is on. Bearer tokens and OAuth credentials are stored only in the device Keychain. If a
+        server uses OAuth, you sign in on the page of its authorization server, and the app does not see
+        your password.</p>
 
       <h2>On-Device Models</h2>
       <p>You can chat with Apple Intelligence's on-device model or with a model you download. These chats are

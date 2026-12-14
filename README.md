@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0-blue?style=flat-square" alt="License" />
-  <img src="https://img.shields.io/badge/Platform-iOS%2026.6+%20|%20iPadOS%2026.6+%20|%20macOS%2026.6+-blue?style=flat-square" alt="iOS 26.6+, iPadOS 26.6+, macOS 26.6+" />
+  <img src="https://img.shields.io/badge/Platform-iOS%2026.5+%20|%20iPadOS%2026.5+%20|%20macOS%2026.6+-blue?style=flat-square" alt="iOS 26.5+, iPadOS 26.5+, macOS 26.6+" />
   <img src="https://img.shields.io/badge/Swift-6+-orange?style=flat-square&logo=swift" alt="Swift" />
   <img src="https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat-square" alt="Version 1.8.0" />
 </p>
@@ -42,7 +42,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 | **On Device** | Chat offline with Apple Intelligence or a downloaded MLX model on a compatible iPhone, iPad, or Mac. |
 | **Your server** | Connect to LiteLLM, Ollama, or another server that implements the OpenAI-compatible endpoints you use. |
 | **Rich conversations** | Stream Markdown, attach images and PDFs, use speech features, and generate images with compatible models. |
-| **Tools and agents** | Use server-configured web search, function calling, and MCP tools exposed through LiteLLM. |
+| **Tools and agents** | Use server-configured web search, function calling, and MCP tools from LiteLLM or servers you add yourself. |
 | **Apple ecosystem** | Sync with iCloud and use Share Sheet, Shortcuts, widgets, Control Center, and the macOS menu bar companion. |
 | **Open source** | Review, modify, and contribute to the complete project under the GNU AGPL v3.0. |
 
@@ -59,6 +59,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 - Agentic tool-calling loop for models that support function calling
 - Compatible on-device models can use date, time and memory offline. Enable server tools per chat for configured web search, image tools and MCP. Manage individual built-ins in **Settings → Tools**.
 - MCP (Model Context Protocol) tools — connect to external services (GitHub, filesystems, databases, and more) through MCP servers configured on your LiteLLM backend; discover, enable, and execute them from the chat input bar
+- Personal MCPs — connect directly to MCP servers without LiteLLM over Streamable HTTP or legacy HTTP + SSE, with per-server Test Connection, none/bearer/OAuth 2.1 authentication, and per-server tool permissions managed in Settings
 - Favourite any message to bookmark it and jump back instantly
 - Custom system prompt and model parameters (temperature, max tokens, top-p) per conversation
 
@@ -72,7 +73,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 - Apple Shortcuts integration: "New Chat", "Search Chats", and "Send File to Chat" actions available in the Shortcuts app and via Siri
 - Control Center toggle: add a "New Chat" button for instant one-tap access on iPhone, iPad, and Mac
 - Native iOS, iPadOS, and macOS widgets: New Chat and Search (small); Quick Actions and Continue Chat (medium); and Recent, Pinned, or Tagged Conversations (medium/large)
-- Optional iCloud sync for conversations, attachments, personal context, memory, and custom prompt templates across supported iPhone, iPad, and Mac devices
+- Optional iCloud sync for conversations, attachments, personal context, memory, custom prompt templates, and personal MCP servers across supported iPhone, iPad, and Mac devices
 - Export individual conversations or full JSON backups, and restore backups on another device ([format specification](specs/conversation-backup-format.instructions.md))
 - Private Chat: start a session-only chat whose messages and attachments are discarded when you close it; personal memory is neither read nor changed
 - Token usage per message and estimated conversation cost when the backend returns usage and pricing metadata
@@ -111,6 +112,7 @@ There are no App Store, TestFlight, or `.dmg` downloads yet. To try Jackfield, [
 | SF Symbols | Iconography |
 | AppIntents | Apple Shortcuts, Siri & Control Center integration |
 | WidgetKit | Native iOS, iPadOS, and macOS widgets plus a New Chat system control |
+| AppAuth | OAuth 2.1 sign-in for personal MCP servers |
 
 ## Architecture
 
@@ -143,7 +145,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full project tree and layer respo
 ### Requirements
 
 - Xcode 26+
-- iOS 26.6+ / iPadOS 26.6+ / macOS 26.6+
+- iOS 26.5+ / iPadOS 26.5+ / macOS 26.6+
 - For offline chat, Apple Intelligence must be available or a compatible MLX model must be installed on a supported Apple silicon device.
 
 For server chat, choose one of the following:

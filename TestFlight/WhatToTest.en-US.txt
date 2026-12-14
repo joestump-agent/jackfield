@@ -12,6 +12,7 @@ Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new ma
 • Compatible models can check the date and time and use memory offline. If you have a server configured, you can turn its tools on or off for each chat.
 • If your LiteLLM server has Skills, turn them on in Settings to use them in your chats.
 • Compatible models now find and load MCP tools as needed, leaving more room for your chat history.
+• Add your own MCP servers under Personal MCPs in Settings. Jackfield connects to them directly, with a bearer token or OAuth sign-in if they need one.
 • We’ve also fixed bugs and refined a few details to make the app more reliable in everyday use.
 
 Thanks for using Jackfield. It is based on OpenClient by Arturo Carretero Calvo.

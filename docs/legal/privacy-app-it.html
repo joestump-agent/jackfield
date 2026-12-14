@@ -27,10 +27,10 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Riepilogo</h2>
-      <p>Jackfield funziona principalmente sul tuo dispositivo. A seconda della configurazione, può contattare
-        il tuo server e i suoi fornitori, Apple Speech e iCloud. Contatta Hugging Face quando controlli o
-        scarichi un modello da usare sul dispositivo. Non contatta alcun servizio gestito dallo
-        sviluppatore.</p>
+      <p>Jackfield funziona principalmente sul tuo dispositivo. A seconda della configurazione, può contattare il
+        tuo server e i suoi fornitori, Apple Speech, iCloud e i server MCP che aggiungi. Contatta Hugging
+        Face quando controlli o scarichi un modello da usare sul dispositivo. Non contatta alcun servizio
+        gestito dallo sviluppatore.</p>
 
       <h2>Servizi dello sviluppatore</h2>
       <p>Jackfield non usa un backend dello sviluppatore per conversazioni, feedback, analisi, telemetria, tracciamento
@@ -80,6 +80,17 @@
         <li>Le skill che carichi sul tuo server LiteLLM e quelle attive nelle tue chat</li>
       </ul>
       <p>Lo sviluppatore non riceve questa comunicazione, salvo che gestisca il server o provider configurato.</p>
+
+      <h2>Server MCP personali</h2>
+      <p>Se aggiungi un server MCP personale, l'app si connette direttamente all'indirizzo che inserisci. Quando
+        una chat usa gli strumenti di quel server, il server riceve i dati di input degli strumenti, che
+        possono includere contenuti della tua chat. Questo vale anche per le chat sul dispositivo quando
+        consenti gli strumenti del server. Il gestore di quel server tratta questi dati secondo le proprie
+        politiche.</p>
+      <p>I nomi, gli indirizzi e le impostazioni di connessione dei server sono archiviati sul tuo dispositivo e
+        inclusi nella sincronizzazione iCloud quando è attiva. I token Bearer e le credenziali OAuth sono
+        archiviati solo nel Portachiavi del dispositivo. Se un server usa OAuth, accedi dalla pagina del
+        suo server di autorizzazione e l'app non vede la tua password.</p>
 
       <h2>Modelli sul dispositivo</h2>
       <p>Puoi chattare con il modello sul dispositivo di Apple Intelligence o con un modello che scarichi.

@@ -27,10 +27,10 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Zusammenfassung</h2>
-      <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und
-        dessen Anbieter, Apple Speech und iCloud kontaktieren. Wenn Sie ein Modell für die Nutzung auf dem Gerät
-        prüfen oder herunterladen, kontaktiert sie Hugging Face. Sie kontaktiert keinen vom Entwickler
-        betriebenen Dienst.</p>
+      <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und dessen
+        Anbieter, Apple Speech, iCloud und von Ihnen hinzugefügte MCP-Server kontaktieren. Wenn Sie ein
+        Modell für die Nutzung auf dem Gerät prüfen oder herunterladen, kontaktiert sie Hugging Face. Sie
+        kontaktiert keinen vom Entwickler betriebenen Dienst.</p>
 
       <h2>Entwicklerdienste</h2>
       <p>Jackfield nutzt kein Entwickler-Backend für Gespräche, Feedback, Analysen, Telemetrie, Nutzungsverfolgung oder
@@ -80,6 +80,17 @@
           sind</li>
       </ul>
       <p>Der Entwickler erhält diese Kommunikation nicht, außer er betreibt den von Ihnen konfigurierten Server oder Anbieter.</p>
+
+      <h2>Persönliche MCP-Server</h2>
+      <p>Wenn Sie einen persönlichen MCP-Server hinzufügen, verbindet sich die App direkt mit der von Ihnen
+        eingegebenen Adresse. Wenn ein Chat die Tools dieses Servers verwendet, erhält der Server die
+        Tool-Eingaben, die Inhalte aus Ihrem Chat enthalten können. Das gilt auch für Chats mit Modellen
+        auf dem Gerät, wenn Sie Server-Tools erlauben. Der Betreiber dieses Servers verarbeitet diese
+        Daten gemäß seinen eigenen Richtlinien.</p>
+      <p>Servernamen, Adressen und Verbindungseinstellungen werden auf Ihrem Gerät gespeichert und bei aktivierter
+        iCloud-Synchronisierung mit synchronisiert. Bearer-Tokens und OAuth-Anmeldedaten werden nur im
+        Geräteschlüsselbund gespeichert. Wenn ein Server OAuth verwendet, melden Sie sich auf der Seite
+        seines Autorisierungsservers an. Die App sieht Ihr Passwort nicht.</p>
 
       <h2>Modelle auf dem Gerät</h2>
       <p>Sie können mit dem On-Device-Modell von Apple Intelligence oder mit einem heruntergeladenen Modell

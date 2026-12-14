@@ -6,8 +6,8 @@ description: "Use when implementing or changing iCloud synchronization, iCloud D
 
 ## Scope
 
-Jackfield synchronizes conversations, their text drafts, attachments and folder organization, the user profile, memory items, custom prompt templates, and
-their deletion metadata through the private iCloud Documents container. The contract is file based through `Codable` and
+Jackfield synchronizes conversations, their text drafts, attachments and folder organization, the user profile, memory items, custom prompt templates, personal
+MCP server configurations, and their deletion metadata through the private iCloud Documents container. The contract is file based through `Codable` and
 `FileManager`; SwiftData, CloudKit records, third-party databases, and server-side synchronization are outside its scope.
 
 ## Data-Safety Guarantees
@@ -46,6 +46,8 @@ Documents/
   PromptTemplateTombstones/<template UUID>.json
   Memory.json
   MemoryTombstones.json
+  MCPServerConfigurations.json
+  MCPServerTombstones.json
   CloudPurgeMarker.json
   CloudPurgeJournal.json
   SyncManifest.json
@@ -139,6 +141,9 @@ deterministically; persist and verify local then cloud output; and apply deletio
   membership edit. The provisional marker is neither synchronized nor exported.
 - Memory is merged by `MemoryItem.id`, and custom templates by `PromptTemplate.id`, using their modification values and
   durable per-item deletion metadata. Built-in templates are not cloud user data.
+- Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport
+  and authentication preferences travel inside the configuration payload; server credentials stay in the Keychain and
+  never sync. Each device removes its own credentials when a server deletion reaches it.
 - The profile is a singleton resolved by modification metadata and `UserProfileDeletion.json`. Unsafe automatic choices
   remain conflicts.
 - Equal modification values with different content are deterministic conflicts; the losing valid representation is

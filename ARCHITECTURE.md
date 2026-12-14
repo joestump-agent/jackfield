@@ -143,7 +143,8 @@ The Xcode project contains six native targets: `openclient-llm`, `openclient-llm
 | **APIClient** | Sends requests and streams responses from the configured LiteLLM/OpenAI-compatible server using `URLSession`. |
 
 `SettingsManager` exposes preferences from `UserDefaults` and delegates server configuration, credentials and the
-MCP authorization scope to `KeychainManager`. Model downloads use a separate network client that
+MCP authorization scope to `KeychainManager`. `DirectMCPRepository` connects directly to personal MCP servers
+and sends each one only the credentials saved for it. Model downloads use a separate network client that
 does not inherit the configured server's credentials, custom headers or chat ID.
 
 ## Platform Strategy

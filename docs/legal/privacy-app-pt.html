@@ -27,10 +27,10 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Resumo</h2>
-      <p>O Jackfield funciona sobretudo no seu dispositivo. Conforme a configuração, pode contactar o seu
-        servidor e respetivos fornecedores, o Apple Speech e o iCloud. Contacta o Hugging Face quando consulta
-        ou descarrega um modelo para usar no dispositivo. Não contacta qualquer serviço operado pelo
-        programador.</p>
+      <p>O Jackfield funciona sobretudo no seu dispositivo. Conforme a configuração, pode contactar o seu servidor
+        e respetivos fornecedores, o Apple Speech, o iCloud e os servidores MCP que adicionar. Contacta o
+        Hugging Face quando consulta ou descarrega um modelo para usar no dispositivo. Não contacta
+        qualquer serviço operado pelo programador.</p>
 
       <h2>Serviços do programador</h2>
       <p>O Jackfield não usa um backend do programador para conversas, feedback, análises, telemetria, rastreamento da
@@ -82,6 +82,17 @@
         <li>As skills que carrega para o seu servidor LiteLLM e as que estão ativadas nas suas conversas</li>
       </ul>
       <p>O programador não recebe esta comunicação, salvo se operar o servidor ou fornecedor configurado.</p>
+
+      <h2>Servidores MCP pessoais</h2>
+      <p>Se adicionar um servidor MCP pessoal, a aplicação liga-se diretamente ao endereço que introduzir. Quando
+        uma conversa utiliza as ferramentas desse servidor, este recebe os dados de entrada das
+        ferramentas, que podem incluir conteúdo da sua conversa. Isto também se aplica às conversas no
+        dispositivo quando permite as ferramentas do servidor. O operador desse servidor trata estes dados
+        de acordo com as suas próprias políticas.</p>
+      <p>Os nomes, os endereços e as definições de ligação dos servidores são guardados no seu dispositivo e
+        incluídos na sincronização com o iCloud quando está ativa. Os tokens Bearer e as credenciais OAuth
+        são guardados apenas no Keychain do dispositivo. Se um servidor utilizar OAuth, inicia sessão na
+        página do respetivo servidor de autorização e a aplicação não vê a sua palavra-passe.</p>
 
       <h2>Modelos no dispositivo</h2>
       <p>Pode conversar com o modelo no dispositivo do Apple Intelligence ou com um modelo que descarregue.

@@ -299,64 +299,6 @@ private extension ChatViewModel {
         return loadedState
     }
 
-    func appendMCPTools(from loadedState: LoadedState, to tools: inout [any ChatToolProtocol]) {
-        guard loadedState.mcpDiscoveryScope == settingsManager.getMCPAuthorizationScope() else { return }
-        guard !settingsManager.getIsMCPDiscoveryFailed() else { return }
-        let sharedFailedServerIds = settingsManager.getFailedMCPServerIds()
-        let repository = MCPRepository(apiClient: makeChatAPIClient(chatID: loadedState.chatID))
-        for tool in loadedState.availableMCPTools
-            where loadedState.enabledMCPToolIds.contains(tool.id)
-                && !loadedState.failedMCPServerIds.contains(tool.serverId)
-                && !sharedFailedServerIds.contains(tool.serverId)
-                && tool.isInputSchemaSupported {
-            let expectedPermissionKey = permissionKey(for: tool)
-            guard settingsManager.getMCPToolConfigurationKey(for: tool.id) == expectedPermissionKey else { continue }
-            tools.append(makeMCPTool(
-                tool,
-                permission: loadedState.mcpToolPermissions[tool.id] ?? .ask,
-                permissionKey: expectedPermissionKey,
-                repository: repository
-            ))
-        }
-    }
-
-    func makeMCPTool(
-        _ tool: MCPToolInfo,
-        permission: MCPToolPermission,
-        permissionKey: String,
-        repository: MCPRepositoryProtocol
-    ) -> MCPTool {
-        MCPTool(
-            serverId: tool.serverId,
-            toolName: tool.prefixedName,
-            rawName: tool.name,
-            description: tool.description ?? tool.name,
-            parameters: MCPTool.toolParameters(from: tool),
-            repository: repository,
-            inputSchema: tool.inputSchema,
-            serverName: tool.serverName,
-            permissionKey: permissionKey,
-            permission: permission,
-            permissionProvider: { [settingsManager] in
-                settingsManager.getMCPToolPermission(for: permissionKey)
-            },
-            isEnabled: { [settingsManager] in
-                settingsManager.getEnabledMCPToolIds().contains(tool.id)
-            },
-            isConfigurationCurrent: { [weak self, settingsManager] in
-                guard let self, case .loaded(let currentState) = self.state,
-                      self.allowsServerTools(in: currentState),
-                      !currentState.failedMCPServerIds.contains(tool.serverId),
-                      !settingsManager.getIsMCPDiscoveryFailed(),
-                      !settingsManager.getFailedMCPServerIds().contains(tool.serverId) else { return false }
-                return permissionKey == tool.permissionKey(
-                    serverBaseURL: settingsManager.getServerBaseURL(),
-                    authorizationScope: settingsManager.getMCPAuthorizationScope()
-                ) && settingsManager.getMCPToolConfigurationKey(for: tool.id) == permissionKey
-            }
-        )
-    }
-
     func buildAgentSystemPrompt(_ conversationSystemPrompt: String, webSearchEnabled: Bool) -> String {
         var toolDescriptions = ""
         if settingsManager.getIsBuiltInToolEnabled(.currentDatetime) {

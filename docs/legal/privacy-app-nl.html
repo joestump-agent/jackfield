@@ -27,10 +27,10 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Samenvatting</h2>
-      <p>Jackfield werkt voornamelijk op uw apparaat. Afhankelijk van de configuratie kan de app contact maken
-        met uw server en de bijbehorende aanbieders, Apple Speech en iCloud. De app maakt contact met Hugging
-        Face wanneer u een model voor gebruik op het apparaat bekijkt of downloadt. De app maakt geen contact
-        met diensten die door de ontwikkelaar worden beheerd.</p>
+      <p>Jackfield werkt voornamelijk op uw apparaat. Afhankelijk van de configuratie kan de app contact maken met
+        uw server en de bijbehorende aanbieders, Apple Speech, iCloud en MCP-servers die u toevoegt. De
+        app maakt contact met Hugging Face wanneer u een model voor gebruik op het apparaat bekijkt of
+        downloadt. De app maakt geen contact met diensten die door de ontwikkelaar worden beheerd.</p>
 
       <h2>Diensten van de ontwikkelaar</h2>
       <p>Jackfield gebruikt geen backend van de ontwikkelaar voor gesprekken, feedback, analyses, telemetrie,
@@ -80,6 +80,17 @@
         <li>Skills die u naar uw LiteLLM-server uploadt en welke skills voor uw chats zijn ingeschakeld</li>
       </ul>
       <p>De ontwikkelaar ontvangt deze communicatie niet, tenzij deze de ingestelde server of provider beheert.</p>
+
+      <h2>Persoonlijke MCP-servers</h2>
+      <p>Als u een persoonlijke MCP-server toevoegt, maakt de app rechtstreeks verbinding met het adres dat u
+        invoert. Wanneer een chat de tools van die server gebruikt, ontvangt de server de invoer voor de
+        tools, die inhoud uit uw chat kan bevatten. Dit geldt ook voor chats op het apparaat wanneer u
+        servertools toestaat. De beheerder van die server verwerkt deze gegevens volgens zijn eigen
+        beleid.</p>
+      <p>Servernamen, adressen en verbindingsinstellingen worden op uw apparaat opgeslagen en meegenomen in
+        iCloud-synchronisatie wanneer die aanstaat. Bearer-tokens en OAuth-inloggegevens worden alleen in
+        de sleutelhanger van het apparaat opgeslagen. Als een server OAuth gebruikt, logt u in op de
+        pagina van de bijbehorende autorisatieserver. De app ziet uw wachtwoord niet.</p>
 
       <h2>Modellen op het apparaat</h2>
       <p>U kunt chatten met het on-devicemodel van Apple Intelligence of met een model dat u downloadt. Deze

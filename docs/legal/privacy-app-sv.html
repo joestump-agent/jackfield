@@ -28,8 +28,9 @@
     <div class="legal-content">
       <h2>Sammanfattning</h2>
       <p>Jackfield körs främst på din enhet. Beroende på konfigurationen kan appen kontakta din server och dess
-        leverantörer, Apple Speech och iCloud. Den kontaktar Hugging Face när du granskar eller laddar ner en
-        modell som ska köras på enheten. Den kontaktar inte någon tjänst som drivs av utvecklaren.</p>
+        leverantörer, Apple Speech, iCloud och MCP-servrar som du lägger till. Den kontaktar Hugging Face
+        när du granskar eller laddar ner en modell som ska köras på enheten. Den kontaktar inte någon
+        tjänst som drivs av utvecklaren.</p>
 
       <h2>Utvecklartjänster</h2>
       <p>Jackfield använder ingen utvecklarbackend för konversationer, feedback, analyser, telemetri, användningsspårning
@@ -79,6 +80,16 @@
           chattar</li>
       </ul>
       <p>Utvecklaren tar inte emot kommunikationen om denne inte driver den konfigurerade servern eller leverantören.</p>
+
+      <h2>Personliga MCP-servrar</h2>
+      <p>Om du lägger till en personlig MCP-server ansluter appen direkt till adressen du anger. När en chatt
+        använder serverns verktyg tar servern emot verktygens indata, som kan innehålla innehåll från din
+        chatt. Det gäller även chattar på enheten när du tillåter serververktyg. Den som driver servern
+        behandlar dessa data enligt sina egna riktlinjer.</p>
+      <p>Servernamn, adresser och anslutningsinställningar lagras på din enhet och ingår i iCloud-synkroniseringen
+        när den är på. Bearer-token och OAuth-uppgifter lagras endast i enhetens nyckelring. Om en server
+        använder OAuth loggar du in på sidan för dess auktoriseringsserver, och appen ser inte ditt
+        lösenord.</p>
 
       <h2>Modeller på enheten</h2>
       <p>Du kan chatta med Apple Intelligences modell på enheten eller med en modell som du laddar ner. Dessa

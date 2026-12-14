@@ -50,6 +50,18 @@ final class SettingsViewModel {
         case mcpToolsToggled(toolIds: [String], enabled: Bool)
         case mcpToolPermissionChanged(toolId: String, permission: MCPToolPermission)
         case mcpToolsPermissionChanged(toolIds: [String], permission: MCPToolPermission)
+        case personalMCPServerEditorOpened(UUID?)
+        case personalMCPServerEditorCancelled
+        case personalMCPServerDisplayNameChanged(String)
+        case personalMCPServerURLChanged(String)
+        case personalMCPServerTransportChanged(MCPServerTransport)
+        case personalMCPServerAuthTypeChanged(MCPServerAuthType)
+        case personalMCPServerBearerTokenChanged(String)
+        case personalMCPServerSaved
+        case personalMCPServerDeleted
+        case personalMCPServerTestConnectionTapped
+        case personalMCPServerOAuthSignInTapped
+        case personalMCPServerOAuthSignOutTapped
         case fetchSkillsTapped
         case skillToggled(skillId: String, enabled: Bool)
         case skillsToggled(skillIds: [String], enabled: Bool)
@@ -98,6 +110,10 @@ final class SettingsViewModel {
         var mcpDiscoveryRevision: Int = 0
         var isLoadingMCPTools: Bool = false
         var mcpToolsError: String?
+        var personalMCPServers: [MCPServerConfiguration] = []
+        var personalMCPServerDraft: PersonalMCPServerDraft?
+        var personalMCPServerConnectionStatus: ConnectionStatus = .idle
+        var personalMCPServerError: String?
         var availableSkills: [SkillInfo] = []
         var enabledSkillIds: Set<String> = []
         var isLoadingSkills: Bool = false
@@ -133,6 +149,8 @@ final class SettingsViewModel {
     let fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol
     let fetchSkillsUseCase: FetchSkillsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
+    let keychainManager: KeychainManagerProtocol
+    let mcpOAuthManager: MCPOAuthManager
     let cloudSyncManager: CloudSyncManagerProtocol
     let synchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol
     let cloudSyncCoordinator: CloudSyncRuntimeCoordinating
@@ -148,6 +166,7 @@ final class SettingsViewModel {
     var cloudSyncGeneration = 0
     var mcpSettingsObservationTask: Task<Void, Never>?
     var mcpDiscoveryTask: Task<Void, Never>?
+    var personalMCPObservationTask: Task<Void, Never>?
     var mcpDiscoveryGeneration = 0
     var observedMCPAuthorizationScope: String
     var skillsDiscoveryTask: Task<Void, Never>?
@@ -168,6 +187,8 @@ final class SettingsViewModel {
         fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol = FetchMCPToolsUseCase(),
         fetchSkillsUseCase: FetchSkillsUseCaseProtocol = FetchSkillsUseCase(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
+        keychainManager: KeychainManagerProtocol = KeychainManager(),
+        mcpOAuthManager: MCPOAuthManager = .shared,
         cloudSyncManager: CloudSyncManagerProtocol = CloudSyncManager(),
         synchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol = SynchronizeAppDataUseCase(),
         cloudSyncCoordinator: CloudSyncRuntimeCoordinating = ConversationCloudObserver.shared,
@@ -187,6 +208,8 @@ final class SettingsViewModel {
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
         self.fetchSkillsUseCase = fetchSkillsUseCase
         self.settingsManager = settingsManager
+        self.keychainManager = keychainManager
+        self.mcpOAuthManager = mcpOAuthManager
         self.observedMCPAuthorizationScope = settingsManager.getMCPAuthorizationScope()
         self.cloudSyncManager = cloudSyncManager
         self.synchronizeAppDataUseCase = synchronizeAppDataUseCase
@@ -199,12 +222,14 @@ final class SettingsViewModel {
         self.notificationPermissionUseCase = notificationPermissionUseCase
         self.appIconManager = appIconManager
         observeMCPToolSettingsChanges()
+        observePersonalMCPConfigurations()
         observeSkillSettingsChanges()
     }
 
     isolated deinit {
         mcpSettingsObservationTask?.cancel()
         mcpDiscoveryTask?.cancel()
+        personalMCPObservationTask?.cancel()
         skillsDiscoveryTask?.cancel()
         skillsSettingsObservationTask?.cancel()
         serverConnectionTask?.cancel()
@@ -236,6 +261,7 @@ extension SettingsViewModel {
             availableSearchTools: settingsManager.getAvailableSearchTools(),
             isPrivacyScreenEnabled: settingsManager.getIsPrivacyScreenEnabled(),
             enabledMCPToolIds: Set(settingsManager.getEnabledMCPToolIds()),
+            personalMCPServers: settingsManager.getPersonalMCPServers(),
             enabledSkillIds: Set(settingsManager.getEnabledSkillIds()),
             selectedAppIcon: appIconManager.selectedIcon,
             canChangeAppIcon: appIconManager.supportsAlternateIcons

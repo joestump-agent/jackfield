@@ -28,9 +28,9 @@
     <div class="legal-content">
       <h2>Résumé</h2>
       <p>Jackfield fonctionne principalement sur votre appareil. Selon la configuration, l’application peut
-        contacter votre serveur et ses fournisseurs, Apple Speech et iCloud. Elle contacte Hugging Face lorsque
-        vous consultez ou téléchargez un modèle à exécuter sur l’appareil. Elle ne contacte aucun service
-        exploité par le développeur.</p>
+        contacter votre serveur et ses fournisseurs, Apple Speech, iCloud et les serveurs MCP que vous
+        ajoutez. Elle contacte Hugging Face lorsque vous consultez ou téléchargez un modèle à exécuter sur
+        l’appareil. Elle ne contacte aucun service exploité par le développeur.</p>
 
       <h2>Services du développeur</h2>
       <p>Jackfield n'utilise pas de backend du développeur pour les conversations, retours d'utilisateurs, analyses,
@@ -83,6 +83,18 @@
           discussions</li>
       </ul>
       <p>Le développeur ne reçoit pas cette communication, sauf s'il exploite le serveur ou fournisseur configuré.</p>
+
+      <h2>Serveurs MCP personnels</h2>
+      <p>Si vous ajoutez un serveur MCP personnel, l’application se connecte directement à l’adresse que vous
+        saisissez. Lorsqu’une discussion utilise les outils de ce serveur, celui-ci reçoit les données
+        d’entrée des outils, qui peuvent inclure du contenu de votre discussion. Cela s’applique aussi aux
+        discussions sur l’appareil lorsque vous autorisez les outils du serveur. L’exploitant de ce
+        serveur traite ces données selon ses propres règles.</p>
+      <p>Les noms, adresses et réglages de connexion des serveurs sont stockés sur votre appareil et inclus dans la
+        synchronisation iCloud lorsqu’elle est activée. Les jetons Bearer et les identifiants OAuth sont
+        stockés uniquement dans le trousseau de l’appareil. Si un serveur utilise OAuth, vous vous
+        connectez sur la page de son serveur d’autorisation, et l’application ne voit pas votre mot de
+        passe.</p>
 
       <h2>Modèles sur l’appareil</h2>
       <p>Vous pouvez discuter avec le modèle sur l’appareil d’Apple Intelligence ou avec un modèle que vous

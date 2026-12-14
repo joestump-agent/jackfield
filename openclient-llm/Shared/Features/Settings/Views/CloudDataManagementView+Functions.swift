@@ -15,6 +15,7 @@ extension CloudDataManagementView {
         case .personalContext: String(localized: "Personal Context")
         case .memory: String(localized: "Memory")
         case .customTemplates: String(localized: "Custom Templates")
+        case .mcpServers: String(localized: "Personal MCPs")
         }
     }
 
@@ -24,6 +25,7 @@ extension CloudDataManagementView {
         case .personalContext: "person.text.rectangle"
         case .memory: "brain"
         case .customTemplates: "text.document"
+        case .mcpServers: "server.rack"
         }
     }
 
@@ -57,6 +59,8 @@ extension CloudDataManagementView {
             return String(localized: "Memory")
         case .promptTemplate:
             return String(localized: "Custom Template")
+        case .mcpServer:
+            return String(localized: "Personal MCP Server")
         }
     }
 }

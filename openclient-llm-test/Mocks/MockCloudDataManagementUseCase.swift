@@ -29,6 +29,7 @@ final class MockCloudDataManagementUseCase: CloudDataManagementUseCaseProtocol, 
     var deleteProfileCallCount = 0
     var deletedMemoryId: UUID?
     var deletedTemplateId: UUID?
+    var deletedMCPServerId: UUID?
     var deleteAllCallCount = 0
     var retryCallCount = 0
 
@@ -56,6 +57,11 @@ final class MockCloudDataManagementUseCase: CloudDataManagementUseCaseProtocol, 
     func deletePromptTemplate(id: UUID) async throws {
         if let operationError { throw operationError }
         deletedTemplateId = id
+    }
+
+    func deleteMCPServer(id: UUID) async throws {
+        if let operationError { throw operationError }
+        deletedMCPServerId = id
     }
 
     func deleteAll() async throws -> CloudDeletionResult {

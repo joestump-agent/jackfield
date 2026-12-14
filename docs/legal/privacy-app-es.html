@@ -28,9 +28,9 @@
     <div class="legal-content">
       <h2>Resumen</h2>
       <p>Jackfield funciona principalmente en tu dispositivo. Según la configuración, puede comunicarse con tu
-        servidor y sus proveedores, Apple Speech e iCloud. Se comunica con Hugging Face cuando consultas o
-        descargas un modelo para usarlo en el dispositivo. No se comunica con ningún servicio operado por el
-        desarrollador.</p>
+        servidor y sus proveedores, Apple Speech, iCloud y los servidores MCP que añadas. Se comunica con
+        Hugging Face cuando consultas o descargas un modelo para usarlo en el dispositivo. No se comunica
+        con ningún servicio operado por el desarrollador.</p>
 
       <h2>Servicios del desarrollador</h2>
       <p>Jackfield no usa un backend del desarrollador para conversaciones, comentarios, analíticas, telemetría,
@@ -82,6 +82,17 @@
         <li>Las skills que subes a tu servidor LiteLLM y cuáles están activadas en tus chats</li>
       </ul>
       <p>El desarrollador no recibe esta comunicación salvo que opere el servidor o proveedor que configures.</p>
+
+      <h2>Servidores MCP personales</h2>
+      <p>Si añades un servidor MCP personal, la aplicación se conecta directamente a la dirección que introduces.
+        Cuando un chat usa las herramientas de ese servidor, este recibe los datos de entrada de las
+        herramientas, que pueden incluir contenido de tu chat. Esto también se aplica a los chats en el
+        dispositivo cuando permites las herramientas del servidor. El operador de ese servidor trata estos
+        datos según sus propias políticas.</p>
+      <p>Los nombres, las direcciones y los ajustes de conexión de los servidores se guardan en tu dispositivo y se
+        incluyen en la sincronización con iCloud cuando está activada. Los tokens Bearer y las
+        credenciales de OAuth se guardan solo en el Llavero del dispositivo. Si un servidor usa OAuth,
+        inicias sesión en la página de su servidor de autorización y la aplicación no ve tu contraseña.</p>
 
       <h2>Modelos en el dispositivo</h2>
       <p>Puedes chatear con el modelo en el dispositivo de Apple Intelligence o con un modelo que descargues.

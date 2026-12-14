@@ -2076,6 +2076,134 @@
         }
       }
     },
+    "Add MCP Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-Server hinzufügen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Προσθήκη διακομιστή MCP"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add MCP Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir servidor MCP"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un serveur MCP"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi server MCP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーを追加"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-server toevoegen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar servidor MCP"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till MCP-server"
+          }
+        }
+      }
+    },
+    "Add Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server hinzufügen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Προσθήκη διακομιστή"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un serveur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi server"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバーを追加"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server toevoegen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar servidor"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till server"
+          }
+        }
+      }
+    },
     "A download for this model is already in progress." : {
       "localizations" : {
         "de" : {
@@ -7622,6 +7750,134 @@
         }
       }
     },
+    "Authentication" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authentifizierung"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Έλεγχος ταυτότητας"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authentication"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autenticación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authentification"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autenticazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "認証"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Authenticatie"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autenticação"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autentisering"
+          }
+        }
+      }
+    },
+    "Auto" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αυτόματα"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automático"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automático"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatiskt"
+          }
+        }
+      }
+    },
     "Automate Jackfield with the Shortcuts app using the URL scheme actions above." : {
       "comment" : "A description of how to use the Shortcuts app to open Jackfield.",
       "localizations" : {
@@ -8132,6 +8388,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Balanserad"
+          }
+        }
+      }
+    },
+    "Bearer Token" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-Token"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Διακριτικό Bearer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer Token"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token Bearer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeton Bearer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token Bearer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearerトークン"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-token"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token Bearer"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-token"
           }
         }
       }
@@ -11229,6 +11549,70 @@
         }
       }
     },
+    "Connect directly to MCP servers. Server settings sync when iCloud sync is on; credentials stay on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinden Sie sich direkt mit MCP-Servern. Servereinstellungen werden synchronisiert, wenn die iCloud-Synchronisierung aktiviert ist. Anmeldedaten bleiben auf diesem Gerät."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνδεθείτε απευθείας σε διακομιστές MCP. Οι ρυθμίσεις διακομιστή συγχρονίζονται όταν ο συγχρονισμός iCloud είναι ενεργός. Τα διαπιστευτήρια παραμένουν σε αυτήν τη συσκευή."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect directly to MCP servers. Server settings sync when iCloud sync is on; credentials stay on this device."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate directamente a servidores MCP. Los ajustes de los servidores se sincronizan cuando la sincronización con iCloud está activada; las credenciales permanecen en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous directement à des serveurs MCP. Les réglages des serveurs sont synchronisés lorsque la synchronisation iCloud est activée ; les identifiants restent sur cet appareil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connettiti direttamente ai server MCP. Le impostazioni dei server vengono sincronizzate quando la sincronizzazione iCloud è attiva; le credenziali restano su questo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーに直接接続します。iCloud同期がオンの場合、サーバー設定は同期されます。認証情報はこのデバイスに残ります。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maak rechtstreeks verbinding met MCP-servers. Serverinstellingen worden gesynchroniseerd als iCloud-synchronisatie aanstaat; inloggegevens blijven op dit apparaat."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligue-se diretamente a servidores MCP. As definições dos servidores são sincronizadas quando a sincronização com o iCloud está ativa; as credenciais permanecem neste dispositivo."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslut direkt till MCP-servrar. Serverinställningar synkroniseras när iCloud-synkronisering är på. Inloggningsuppgifterna stannar på den här enheten."
+          }
+        }
+      }
+    },
     "Connect external tools" : {
       "comment" : "A tip that explains how to connect external tools to the model.",
       "localizations" : {
@@ -11290,6 +11674,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anslut externa verktyg"
+          }
+        }
+      }
+    },
+    "Connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Σύνδεση"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connessione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinding"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligação"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslutning"
           }
         }
       }
@@ -15672,66 +16120,66 @@
         }
       }
     },
-    "Deletes these categories from iCloud and all synchronized devices:\n- Conversations, unsent text, and attachments\n- Personal Context\n- Memory\n- Custom Templates\n\nNewer data created after this deletion can synchronize again. This action cannot be undone." : {
+    "Deletes these categories from iCloud and all synchronized devices:\n- Conversations, unsent text, and attachments\n- Personal Context\n- Memory\n- Custom Templates\n- Personal MCPs\n\nNewer data created after this deletion can synchronize again. This action cannot be undone." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Löscht diese Kategorien aus iCloud und von allen synchronisierten Geräten:\n- Unterhaltungen, nicht gesendete Texte und Anhänge\n- Persönlicher Kontext\n- Erinnerungen\n- Benutzerdefinierte Vorlagen\n\nNeuere Daten, die nach dieser Löschung erstellt werden, können wieder synchronisiert werden. Diese Aktion kann nicht rückgängig gemacht werden."
+            "value" : "Löscht diese Kategorien aus iCloud und von allen synchronisierten Geräten:\n- Unterhaltungen, nicht gesendete Texte und Anhänge\n- Persönlicher Kontext\n- Erinnerungen\n- Benutzerdefinierte Vorlagen\n- Persönliche MCPs\n\nNeuere Daten, die nach dieser Löschung erstellt werden, können wieder synchronisiert werden. Diese Aktion kann nicht rückgängig gemacht werden."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Διαγράφει αυτές τις κατηγορίες από το iCloud και όλες τις συγχρονισμένες συσκευές:\n- Συνομιλίες, μη απεσταλμένο κείμενο και συνημμένα\n- Προσωπικό πλαίσιο\n- Μνήμη\n- Προσαρμοσμένα πρότυπα\n\nΤα νεότερα δεδομένα που δημιουργούνται μετά από αυτήν τη διαγραφή μπορούν να συγχρονιστούν ξανά. Αυτή η ενέργεια δεν μπορεί να αν"
+            "value" : "Διαγράφει αυτές τις κατηγορίες από το iCloud και όλες τις συγχρονισμένες συσκευές:\n- Συνομιλίες, μη απεσταλμένο κείμενο και συνημμένα\n- Προσωπικό πλαίσιο\n- Μνήμη\n- Προσαρμοσμένα πρότυπα\n- Προσωπικά MCP\n\nΤα νεότερα δεδομένα που δημιουργούνται μετά από αυτήν τη διαγραφή μπορούν να συγχρονιστούν ξανά. Αυτή η ενέργεια δεν μπορεί να αν"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deletes these categories from iCloud and all synchronized devices:\n- Conversations, unsent text, and attachments\n- Personal Context\n- Memory\n- Custom Templates\n\nNewer data created after this deletion can synchronize again. This action cannot be undone."
+            "value" : "Deletes these categories from iCloud and all synchronized devices:\n- Conversations, unsent text, and attachments\n- Personal Context\n- Memory\n- Custom Templates\n- Personal MCPs\n\nNewer data created after this deletion can synchronize again. This action cannot be undone."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elimina estas categorías de iCloud y de todos los dispositivos sincronizados:\n- Conversaciones, texto no enviado y archivos adjuntos\n- Contexto personal\n- Memoria\n- Plantillas personalizadas\n\nLos datos nuevos creados después de esta eliminación pueden volver a sincronizarse. Esta acción no se puede deshacer."
+            "value" : "Elimina estas categorías de iCloud y de todos los dispositivos sincronizados:\n- Conversaciones, texto no enviado y archivos adjuntos\n- Contexto personal\n- Memoria\n- Plantillas personalizadas\n- MCP personales\n\nLos datos nuevos creados después de esta eliminación pueden volver a sincronizarse. Esta acción no se puede deshacer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supprime ces catégories d’iCloud et de tous les appareils synchronisés :\n- Conversations, textes non envoyés et pièces jointes\n- Contexte personnel\n- Mémoire\n- Modèles personnalisés\n\nLes données plus récentes créées après cette suppression peuvent à nouveau se synchroniser. Cette action est irréversible."
+            "value" : "Supprime ces catégories d’iCloud et de tous les appareils synchronisés :\n- Conversations, textes non envoyés et pièces jointes\n- Contexte personnel\n- Mémoire\n- Modèles personnalisés\n- MCP personnels\n\nLes données plus récentes créées après cette suppression peuvent à nouveau se synchroniser. Cette action est irréversible."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elimina queste categorie da iCloud e da tutti i dispositivi sincronizzati:\n- Conversazioni, testo non inviato e allegati\n- Contesto personale\n- Memoria\n- Modelli personalizzati\n\nI dati più recenti creati dopo questa eliminazione possono essere sincronizzati di nuovo. Questa azione non può essere annullata."
+            "value" : "Elimina queste categorie da iCloud e da tutti i dispositivi sincronizzati:\n- Conversazioni, testo non inviato e allegati\n- Contesto personale\n- Memoria\n- Modelli personalizzati\n- MCP personali\n\nI dati più recenti creati dopo questa eliminazione possono essere sincronizzati di nuovo. Questa azione non può essere annullata."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "これらのカテゴリをiCloudおよびすべての同期済みデバイスから削除します：\n- 会話、未送信のテキスト、添付ファイル\n- パーソナルコンテキスト\n- メモリ\n- カスタムテンプレート\n\nこの削除後に作成された新しいデータは、再び同期される可能性があります。この操作は取り消せません。"
+            "value" : "これらのカテゴリをiCloudおよびすべての同期済みデバイスから削除します：\n- 会話、未送信のテキスト、添付ファイル\n- パーソナルコンテキスト\n- メモリ\n- カスタムテンプレート\n- 個人用MCP\n\nこの削除後に作成された新しいデータは、再び同期される可能性があります。この操作は取り消せません。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwijdert deze categorieën uit iCloud en alle gesynchroniseerde apparaten:\n- Gesprekken, niet-verzonden tekst en bijlagen\n- Persoonlijke context\n- Geheugen\n- Aangepaste sjablonen\n\nNieuwere gegevens die na deze verwijdering worden aangemaakt, kunnen opnieuw worden gesynchroniseerd. Deze actie kan niet ongedaan worden gemaakt."
+            "value" : "Verwijdert deze categorieën uit iCloud en alle gesynchroniseerde apparaten:\n- Gesprekken, niet-verzonden tekst en bijlagen\n- Persoonlijke context\n- Geheugen\n- Aangepaste sjablonen\n- Persoonlijke MCP’s\n\nNieuwere gegevens die na deze verwijdering worden aangemaakt, kunnen opnieuw worden gesynchroniseerd. Deze actie kan niet ongedaan worden gemaakt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elimina estas categorias do iCloud e de todos os dispositivos sincronizados:\n- Conversas, texto não enviado e anexos\n- Contexto pessoal\n- Memória\n- Modelos personalizados\n\nOs dados mais recentes criados após esta eliminação podem voltar a ser sincronizados. Esta ação não pode ser anulada."
+            "value" : "Elimina estas categorias do iCloud e de todos os dispositivos sincronizados:\n- Conversas, texto não enviado e anexos\n- Contexto pessoal\n- Memória\n- Modelos personalizados\n- MCP pessoais\n\nOs dados mais recentes criados após esta eliminação podem voltar a ser sincronizados. Esta ação não pode ser anulada."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Raderar dessa kategorier från iCloud och alla synkroniserade enheter:\n- Konversationer, ej skickad text och bilagor\n- Personlig kontext\n- Minne\n- Anpassade mallar\n\nNyare data som skapas efter denna radering kan synkroniseras igen. Den här åtgärden kan inte ångras."
+            "value" : "Raderar dessa kategorier från iCloud och alla synkroniserade enheter:\n- Konversationer, ej skickad text och bilagor\n- Personlig kontext\n- Minne\n- Anpassade mallar\n- Personliga MCP:er\n\nNyare data som skapas efter denna radering kan synkroniseras igen. Den här åtgärden kan inte ångras."
           }
         }
       }
@@ -16832,6 +17280,70 @@
         }
       }
     },
+    "Display Name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeigename"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εμφανιζόμενο όνομα"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display Name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre visible"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom d’affichage"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome visualizzato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示名"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weergavenaam"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome a apresentar"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visningsnamn"
+          }
+        }
+      }
+    },
     "Document" : {
       "localizations" : {
         "de" : {
@@ -17277,6 +17789,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laddar ner: %1$@ av %2$@"
+          }
+        }
+      }
+    },
+    "Dynamic client registration with the authorization server failed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die dynamische Client-Registrierung beim Autorisierungsserver ist fehlgeschlagen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η δυναμική εγγραφή πελάτη στον διακομιστή εξουσιοδότησης απέτυχε."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dynamic client registration with the authorization server failed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error en el registro dinámico del cliente en el servidor de autorización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’enregistrement dynamique du client auprès du serveur d’autorisation a échoué."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La registrazione dinamica del client presso il server di autorizzazione non è riuscita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "認可サーバーへの動的クライアント登録に失敗しました。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De dynamische clientregistratie bij de autorisatieserver is mislukt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O registo dinâmico do cliente no servidor de autorização falhou."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den dynamiska klientregistreringen hos auktoriseringsservern misslyckades."
+          }
+        }
+      }
+    },
+    "Edit MCP Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-Server bearbeiten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επεξεργασία διακομιστή MCP"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit MCP Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar servidor MCP"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier le serveur MCP"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifica server MCP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーを編集"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-server bewerken"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar servidor MCP"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redigera MCP-server"
           }
         }
       }
@@ -19034,6 +19674,70 @@
         }
       }
     },
+    "Enter a display name." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie einen Anzeigenamen ein."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εισαγάγετε ένα εμφανιζόμενο όνομα."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a display name."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce un nombre visible."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez un nom d’affichage."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserisci un nome visualizzato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示名を入力してください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voer een weergavenaam in."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduza um nome a apresentar."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ange ett visningsnamn."
+          }
+        }
+      }
+    },
     "Enter a new name for this conversation." : {
       "comment" : "A message displayed in an alert when renaming a conversation.",
       "localizations" : {
@@ -19289,6 +19993,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ange ett giltigt HTTP-huvudnamn utan mellanslag."
+          }
+        }
+      }
+    },
+    "Enter the MCP server URL." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie die URL des MCP-Servers ein."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εισαγάγετε τη διεύθυνση URL του διακομιστή MCP."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the MCP server URL."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce la URL del servidor MCP."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez l’URL du serveur MCP."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserisci l’URL del server MCP."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーのURLを入力してください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voer de URL van de MCP-server in."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduza o URL do servidor MCP."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ange MCP-serverns URL."
           }
         }
       }
@@ -23167,6 +23935,70 @@
         }
       }
     },
+    "Hide Bearer Token" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-Token ausblenden"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Απόκρυψη διακριτικού Bearer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Bearer Token"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar token Bearer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le jeton Bearer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi token Bearer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearerトークンを非表示"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-token verbergen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar token Bearer"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dölj Bearer-token"
+          }
+        }
+      }
+    },
     "Hide Content in App Switcher" : {
       "comment" : "A toggle that hides app content when switching between apps.",
       "localizations" : {
@@ -23551,6 +24383,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "http://localhost:4000"
+          }
+        }
+      }
+    },
+    "HTTP + SSE" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTP + SSE"
           }
         }
       }
@@ -26913,6 +27809,70 @@
         }
       }
     },
+    "Legacy MCP transport using a GET SSE stream." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Älterer MCP-Transport über einen GET-SSE-Stream."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Παλαιότερος τρόπος μεταφοράς MCP μέσω ροής SSE με GET."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legacy MCP transport using a GET SSE stream."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transporte MCP antiguo que usa un flujo SSE mediante GET."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancien transport MCP utilisant un flux SSE via GET."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasporto MCP precedente che usa un flusso SSE tramite GET."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GETによるSSEストリームを使用する旧式のMCPトランスポートです。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouder MCP-transport dat een SSE-stream via GET gebruikt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transporte MCP antigo que utiliza um fluxo SSE por GET."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Äldre MCP-transport som använder en SSE-ström via GET."
+          }
+        }
+      }
+    },
     "Let the device cool down, then refresh Models." : {
       "localizations" : {
         "de" : {
@@ -27232,6 +28192,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lyssna"
+          }
+        }
+      }
+    },
+    "LiteLLM server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiteLLM-Server"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Διακομιστής LiteLLM"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiteLLM server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor LiteLLM"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serveur LiteLLM"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server LiteLLM"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiteLLMサーバー"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiteLLM-server"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor LiteLLM"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiteLLM-server"
           }
         }
       }
@@ -32785,6 +33809,70 @@
         }
       }
     },
+    "No personal MCP servers yet. Add one to connect directly to an MCP server without LiteLLM." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine persönlichen MCP-Server. Fügen Sie einen hinzu, um sich ohne LiteLLM direkt mit einem MCP-Server zu verbinden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν υπάρχουν ακόμη προσωπικοί διακομιστές MCP. Προσθέστε έναν για να συνδεθείτε απευθείας σε διακομιστή MCP χωρίς LiteLLM."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No personal MCP servers yet. Add one to connect directly to an MCP server without LiteLLM."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay servidores MCP personales. Añade uno para conectarte directamente a un servidor MCP sin LiteLLM."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun serveur MCP personnel pour le moment. Ajoutez-en un pour vous connecter directement à un serveur MCP sans LiteLLM."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ci sono ancora server MCP personali. Aggiungine uno per connetterti direttamente a un server MCP senza LiteLLM."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用MCPサーバーはまだありません。追加すると、LiteLLMを使わずにMCPサーバーへ直接接続できます。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nog geen persoonlijke MCP-servers. Voeg er een toe om zonder LiteLLM rechtstreeks verbinding te maken met een MCP-server."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há servidores MCP pessoais. Adicione um para se ligar diretamente a um servidor MCP sem o LiteLLM."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga personliga MCP-servrar ännu. Lägg till en för att ansluta direkt till en MCP-server utan LiteLLM."
+          }
+        }
+      }
+    },
     "No pinned conversations" : {
       "comment" : "A message displayed when the user has no pinned conversations.",
       "localizations" : {
@@ -33363,6 +34451,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inga verktyg aktiverade"
+          }
+        }
+      }
+    },
+    "Not signed in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht angemeldet"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μη συνδεδεμένος"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not signed in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión no iniciada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non connecté"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesso non effettuato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未サインイン"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet ingelogd"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessão não iniciada"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte inloggad"
           }
         }
       }
@@ -34010,6 +35162,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nukleussampling. Lägre värden gör resultatet mer fokuserat."
+          }
+        }
+      }
+    },
+    "OAuth" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OAuth"
           }
         }
       }
@@ -36278,6 +37494,134 @@
         }
       }
     },
+    "Personal MCPs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persönliche MCPs"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Προσωπικά MCP"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal MCPs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP personales"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP personnels"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP personali"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用MCP"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persoonlijke MCP’s"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP pessoais"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personliga MCP:er"
+          }
+        }
+      }
+    },
+    "Personal MCP Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persönlicher MCP-Server"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Προσωπικός διακομιστής MCP"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal MCP Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor MCP personal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serveur MCP personnel"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server MCP personale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用MCPサーバー"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Persoonlijke MCP-server"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor MCP pessoal"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personlig MCP-server"
+          }
+        }
+      }
+    },
     "Photo %lld" : {
       "comment" : "The name of the image file used in the chat.",
       "localizations" : {
@@ -36792,6 +38136,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spelar upp ljud"
+          }
+        }
+      }
+    },
+    "POST JSON-RPC with an SSE response stream and Mcp-Session-Id." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC per POST mit SSE-Antwortstream und Mcp-Session-Id."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC μέσω POST με ροή απόκρισης SSE και Mcp-Session-Id."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "POST JSON-RPC with an SSE response stream and Mcp-Session-Id."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC mediante POST con un flujo de respuesta SSE y Mcp-Session-Id."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC via POST avec un flux de réponse SSE et Mcp-Session-Id."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC tramite POST con un flusso di risposta SSE e Mcp-Session-Id."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSEレスポンスストリームとMcp-Session-Idを使用するPOST JSON-RPCです。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC via POST met een SSE-antwoordstream en Mcp-Session-Id."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC por POST com um fluxo de resposta SSE e Mcp-Session-Id."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-RPC via POST med en SSE-svarsström och Mcp-Session-Id."
           }
         }
       }
@@ -45698,6 +47106,70 @@
         }
       }
     },
+    "Show Bearer Token" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-Token anzeigen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εμφάνιση διακριτικού Bearer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Bearer Token"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar token Bearer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le jeton Bearer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra token Bearer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearerトークンを表示"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer-token tonen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar token Bearer"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa Bearer-token"
+          }
+        }
+      }
+    },
     "Show Feature Tips Again" : {
       "comment" : "A button that shows the feature tips again.",
       "localizations" : {
@@ -46085,6 +47557,134 @@
         }
       }
     },
+    "Signed in" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angemeldet"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνδεδεμένος"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión iniciada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecté"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesso effettuato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインイン済み"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingelogd"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessão iniciada"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggad"
+          }
+        }
+      }
+    },
+    "Sign In" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmelden"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Σύνδεση"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインイン"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inloggen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar sessão"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in"
+          }
+        }
+      }
+    },
     "Sign in to iCloud, then retry. Sync remains enabled." : {
       "localizations" : {
         "de" : {
@@ -46145,6 +47745,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Logga in på iCloud och försök igen. Synkronisering är fortfarande aktiverad."
+          }
+        }
+      }
+    },
+    "Sign in to this MCP server from Settings before using its tools." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melden Sie sich in den Einstellungen bei diesem MCP-Server an, bevor Sie seine Tools verwenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνδεθείτε σε αυτόν τον διακομιστή MCP από τις Ρυθμίσεις πριν χρησιμοποιήσετε τα εργαλεία του."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to this MCP server from Settings before using its tools."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia sesión en este servidor MCP desde Ajustes antes de usar sus herramientas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous à ce serveur MCP dans Réglages avant d’utiliser ses outils."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi a questo server MCP dalle Impostazioni prima di usare i suoi strumenti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMCPサーバーのツールを使用する前に、設定からサインインしてください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log via Instellingen in op deze MCP-server voordat u de tools gebruikt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicie sessão neste servidor MCP nas Definições antes de utilizar as respetivas ferramentas."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga in på den här MCP-servern i Inställningar innan du använder dess verktyg."
+          }
+        }
+      }
+    },
+    "Sign Out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abmelden"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αποσύνδεση"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign Out"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se déconnecter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインアウト"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uitloggen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar sessão"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logga ut"
           }
         }
       }
@@ -47952,6 +49680,70 @@
         }
       }
     },
+    "Streamable HTTP" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streamable HTTP"
+          }
+        }
+      }
+    },
     "Summarize a long text" : {
       "localizations" : {
         "de" : {
@@ -48854,66 +50646,66 @@
         }
       }
     },
-    "Synchronizes conversations, including unsent text and attachments, as well as your profile, memory, and prompt templates across devices." : {
+    "Synchronizes conversations, including unsent text and attachments, as well as your profile, memory, prompt templates, and personal MCP servers across devices." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchronisiert Unterhaltungen einschließlich nicht gesendeter Texte und Anhänge sowie dein Profil, deinen Speicher und deine Eingabevorlagen geräteübergreifend."
+            "value" : "Synchronisiert Unterhaltungen einschließlich nicht gesendeter Texte und Anhänge sowie dein Profil, deinen Speicher, deine Eingabevorlagen und deine persönlichen MCP-Server geräteübergreifend."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Συγχρονίζει τις συνομιλίες, συμπεριλαμβανομένων των μη απεσταλμένων κειμένων και των συνημμένων, καθώς και το προφίλ, τη μνήμη και τα πρότυπα προτροπών σας σε όλες τις συσκευές."
+            "value" : "Συγχρονίζει τις συνομιλίες, συμπεριλαμβανομένων των μη απεσταλμένων κειμένων και των συνημμένων, καθώς και το προφίλ, τη μνήμη, τα πρότυπα προτροπών και τους προσωπικούς διακομιστές MCP σας σε όλες τις συσκευές."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchronizes conversations, including unsent text and attachments, as well as your profile, memory, and prompt templates across devices."
+            "value" : "Synchronizes conversations, including unsent text and attachments, as well as your profile, memory, prompt templates, and personal MCP servers across devices."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincroniza las conversaciones, incluidos los textos no enviados y los archivos adjuntos, así como tu perfil, memoria y plantillas de instrucciones entre dispositivos."
+            "value" : "Sincroniza las conversaciones, incluidos los textos no enviados y los archivos adjuntos, así como tu perfil, memoria, plantillas de instrucciones y servidores MCP personales entre dispositivos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchronise les conversations, y compris les textes non envoyés et les pièces jointes, ainsi que votre profil, votre mémoire et vos modèles de prompts sur tous vos appareils."
+            "value" : "Synchronise les conversations, y compris les textes non envoyés et les pièces jointes, ainsi que votre profil, votre mémoire, vos modèles de prompts et vos serveurs MCP personnels sur tous vos appareils."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincronizza le conversazioni, inclusi i testi non inviati e gli allegati, nonché il tuo profilo, la memoria e i modelli di prompt su tutti i dispositivi."
+            "value" : "Sincronizza le conversazioni, inclusi i testi non inviati e gli allegati, nonché il tuo profilo, la memoria, i modelli di prompt e i server MCP personali su tutti i dispositivi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未送信のテキストや添付ファイルを含む会話に加え、プロフィール、メモリ、プロンプトテンプレートをデバイス間で同期します。"
+            "value" : "未送信のテキストや添付ファイルを含む会話に加え、プロフィール、メモリ、プロンプトテンプレート、個人用MCPサーバーをデバイス間で同期します。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchroniseert gesprekken, inclusief niet-verzonden tekst en bijlagen, evenals je profiel, geheugen en promptsjablonen op al je apparaten."
+            "value" : "Synchroniseert gesprekken, inclusief niet-verzonden tekst en bijlagen, evenals je profiel, geheugen, promptsjablonen en persoonlijke MCP-servers op al je apparaten."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincroniza as conversas, incluindo texto e anexos não enviados, bem como o seu perfil, memória e modelos de prompts entre dispositivos."
+            "value" : "Sincroniza as conversas, incluindo texto e anexos não enviados, bem como o seu perfil, memória, modelos de prompts e servidores MCP pessoais entre dispositivos."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synkroniserar konversationer, inklusive osänd text och bilagor, samt din profil, ditt minne och dina promptmallar mellan enheter."
+            "value" : "Synkroniserar konversationer, inklusive osänd text och bilagor, samt din profil, ditt minne, dina promptmallar och dina personliga MCP-servrar mellan enheter."
           }
         }
       }
@@ -51244,6 +53036,198 @@
         }
       }
     },
+    "The authorization server could not exchange or refresh tokens." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Autorisierungsserver konnte keine Tokens austauschen oder aktualisieren."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής εξουσιοδότησης δεν μπόρεσε να ανταλλάξει ή να ανανεώσει διακριτικά."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The authorization server could not exchange or refresh tokens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor de autorización no pudo intercambiar ni renovar los tokens."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur d’autorisation n’a pas pu échanger ni actualiser les jetons."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server di autorizzazione non ha potuto scambiare o aggiornare i token."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "認可サーバーでトークンを交換または更新できませんでした。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De autorisatieserver kon geen tokens uitwisselen of vernieuwen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor de autorização não conseguiu trocar nem renovar os tokens."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auktoriseringsservern kunde inte utbyta eller förnya token."
+          }
+        }
+      }
+    },
+    "The authorization server does not support automatic client registration." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Autorisierungsserver unterstützt keine automatische Client-Registrierung."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής εξουσιοδότησης δεν υποστηρίζει αυτόματη εγγραφή πελάτη."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The authorization server does not support automatic client registration."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor de autorización no admite el registro automático de clientes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur d’autorisation ne prend pas en charge l’enregistrement automatique des clients."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server di autorizzazione non supporta la registrazione automatica dei client."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "認可サーバーは自動クライアント登録に対応していません。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De autorisatieserver ondersteunt geen automatische clientregistratie."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor de autorização não suporta o registo automático de clientes."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auktoriseringsservern stöder inte automatisk klientregistrering."
+          }
+        }
+      }
+    },
+    "The authorization server metadata could not be loaded." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Metadaten des Autorisierungsservers konnten nicht geladen werden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ήταν δυνατή η φόρτωση των μεταδεδομένων του διακομιστή εξουσιοδότησης."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The authorization server metadata could not be loaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar los metadatos del servidor de autorización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de charger les métadonnées du serveur d’autorisation."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile caricare i metadati del server di autorizzazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "認可サーバーのメタデータを読み込めませんでした。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De metagegevens van de autorisatieserver konden niet worden geladen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar os metadados do servidor de autorização."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att läsa in auktoriseringsserverns metadata."
+          }
+        }
+      }
+    },
     "The backup contains an invalid attachment reference." : {
       "localizations" : {
         "de" : {
@@ -53176,6 +55160,134 @@
         }
       }
     },
+    "The MCP server announced a message endpoint on a different origin." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der MCP-Server hat einen Nachrichtenendpunkt mit einem anderen Ursprung angegeben."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής MCP ανακοίνωσε τελικό σημείο μηνυμάτων σε διαφορετική προέλευση."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server announced a message endpoint on a different origin."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor MCP indicó un punto de conexión de mensajes en un origen distinto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur MCP a annoncé un point de terminaison de messages sur une autre origine."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server MCP ha indicato un endpoint dei messaggi con un’origine diversa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーが、異なるオリジンのメッセージエンドポイントを通知しました。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De MCP-server gaf een berichteneindpunt met een andere oorsprong op."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor MCP indicou um ponto de ligação de mensagens numa origem diferente."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-servern angav en meddelandeslutpunkt med ett annat ursprung."
+          }
+        }
+      }
+    },
+    "The MCP server closed the connection before responding." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der MCP-Server hat die Verbindung geschlossen, bevor er geantwortet hat."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής MCP έκλεισε τη σύνδεση πριν απαντήσει."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server closed the connection before responding."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor MCP cerró la conexión antes de responder."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur MCP a fermé la connexion avant de répondre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server MCP ha chiuso la connessione prima di rispondere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーが応答する前に接続を閉じました。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De MCP-server heeft de verbinding verbroken voordat er werd geantwoord."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor MCP fechou a ligação antes de responder."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-servern stängde anslutningen innan den svarade."
+          }
+        }
+      }
+    },
     "The MCP server configuration changed. Request the tool again before executing it." : {
       "comment" : "Error message when the MCP server configuration has changed.",
       "localizations" : {
@@ -53241,6 +55353,198 @@
         }
       }
     },
+    "The MCP server credentials are missing. Update them in Settings before using its tools." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Anmeldedaten des MCP-Servers fehlen. Aktualisieren Sie sie in den Einstellungen, bevor Sie seine Tools verwenden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Λείπουν τα διαπιστευτήρια του διακομιστή MCP. Ενημερώστε τα στις Ρυθμίσεις πριν χρησιμοποιήσετε τα εργαλεία του."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server credentials are missing. Update them in Settings before using its tools."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faltan las credenciales del servidor MCP. Actualízalas en Ajustes antes de usar sus herramientas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les identifiants du serveur MCP sont manquants. Mettez-les à jour dans Réglages avant d’utiliser ses outils."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mancano le credenziali del server MCP. Aggiornale nelle Impostazioni prima di usare i suoi strumenti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーの認証情報がありません。ツールを使用する前に、設定で更新してください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De inloggegevens van de MCP-server ontbreken. Werk ze bij in Instellingen voordat u de tools gebruikt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faltam as credenciais do servidor MCP. Atualize-as nas Definições antes de utilizar as respetivas ferramentas."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-serverns inloggningsuppgifter saknas. Uppdatera dem i Inställningar innan du använder dess verktyg."
+          }
+        }
+      }
+    },
+    "The MCP server failed to initialize: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der MCP-Server konnte nicht initialisiert werden: %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η αρχικοποίηση του διακομιστή MCP απέτυχε: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server failed to initialize: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor MCP no se pudo inicializar: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur MCP n’a pas pu s’initialiser : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizializzazione del server MCP non riuscita: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーの初期化に失敗しました：%@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De MCP-server kon niet worden geïnitialiseerd: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível inicializar o servidor MCP: %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-servern kunde inte initieras: %@"
+          }
+        }
+      }
+    },
+    "The MCP server failed to list tools: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der MCP-Server konnte die Tools nicht auflisten: %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής MCP δεν μπόρεσε να εμφανίσει τα εργαλεία: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server failed to list tools: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor MCP no pudo enumerar las herramientas: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur MCP n’a pas pu répertorier les outils : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server MCP non ha potuto elencare gli strumenti: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーからツールの一覧を取得できませんでした：%@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De MCP-server kon de tools niet weergeven: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor MCP não conseguiu listar as ferramentas: %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-servern kunde inte lista verktygen: %@"
+          }
+        }
+      }
+    },
     "The MCP server reported a tool error." : {
       "comment" : "Error message when an MCP tool call fails.",
       "localizations" : {
@@ -53302,6 +55606,198 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MCP-servern rapporterade ett verktygsfel."
+          }
+        }
+      }
+    },
+    "The MCP server reported a tool error: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der MCP-Server hat einen Tool-Fehler gemeldet: %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής MCP ανέφερε σφάλμα εργαλείου: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server reported a tool error: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor MCP notificó un error de herramienta: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur MCP a signalé une erreur d’outil : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server MCP ha segnalato un errore dello strumento: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーがツールエラーを報告しました：%@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De MCP-server meldde een toolfout: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor MCP comunicou um erro de ferramenta: %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-servern rapporterade ett verktygsfel: %@"
+          }
+        }
+      }
+    },
+    "The MCP server URL is not valid." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die URL des MCP-Servers ist ungültig."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η διεύθυνση URL του διακομιστή MCP δεν είναι έγκυρη."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server URL is not valid."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La URL del servidor MCP no es válida."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’URL du serveur MCP n’est pas valide."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’URL del server MCP non è valido."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーのURLが無効です。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De URL van de MCP-server is ongeldig."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O URL do servidor MCP não é válido."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-serverns URL är ogiltig."
+          }
+        }
+      }
+    },
+    "The MCP server URL must be an http or https address." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die URL des MCP-Servers muss eine http- oder https-Adresse sein."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η διεύθυνση URL του διακομιστή MCP πρέπει να είναι διεύθυνση http ή https."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The MCP server URL must be an http or https address."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La URL del servidor MCP debe ser una dirección http o https."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’URL du serveur MCP doit être une adresse http ou https."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’URL del server MCP deve essere un indirizzo http o https."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーのURLはhttpまたはhttpsアドレスである必要があります。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De URL van de MCP-server moet een http- of https-adres zijn."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O URL do servidor MCP tem de ser um endereço http ou https."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-serverns URL måste vara en http- eller https-adress."
           }
         }
       }
@@ -54208,6 +56704,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modellen på enheten är inte tillgänglig. Kontrollera installationen under Modeller."
+          }
+        }
+      }
+    },
+    "The personal MCP server could not be found. Add it in Settings and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der persönliche MCP-Server wurde nicht gefunden. Fügen Sie ihn in den Einstellungen hinzu und versuchen Sie es erneut."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν βρέθηκε ο προσωπικός διακομιστής MCP. Προσθέστε τον στις Ρυθμίσεις και δοκιμάστε ξανά."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The personal MCP server could not be found. Add it in Settings and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró el servidor MCP personal. Añádelo en Ajustes e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serveur MCP personnel introuvable. Ajoutez-le dans Réglages, puis réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile trovare il server MCP personale. Aggiungilo nelle Impostazioni e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人用MCPサーバーが見つかりませんでした。設定で追加して、もう一度お試しください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De persoonlijke MCP-server is niet gevonden. Voeg deze toe in Instellingen en probeer het opnieuw."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível encontrar o servidor MCP pessoal. Adicione-o nas Definições e tente novamente."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att hitta den personliga MCP-servern. Lägg till den i Inställningar och försök igen."
           }
         }
       }
@@ -55176,6 +57736,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Serverns URL är inte giltig."
+          }
+        }
+      }
+    },
+    "The sign-in window could not be presented. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Anmeldefenster konnte nicht angezeigt werden. Versuchen Sie es erneut."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ήταν δυνατή η εμφάνιση του παραθύρου σύνδεσης. Δοκιμάστε ξανά."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in window could not be presented. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo mostrar la ventana de inicio de sesión. Inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’afficher la fenêtre de connexion. Réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile mostrare la finestra di accesso. Riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サインインウインドウを表示できませんでした。もう一度お試しください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het inlogvenster kon niet worden weergegeven. Probeer het opnieuw."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível apresentar a janela de início de sessão. Tente novamente."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att visa inloggningsfönstret. Försök igen."
           }
         }
       }
@@ -58660,6 +61284,70 @@
         }
       }
     },
+    "Transport" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transport"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μεταφορά"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transport"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transporte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transport"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasporto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トランスポート"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transport"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transporte"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transport"
+          }
+        }
+      }
+    },
     "Try Again" : {
       "comment" : "A button title that triggers a retry action.",
       "localizations" : {
@@ -58786,6 +61474,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Försök spara serverinställningarna igen eller gå tillbaka för att granska dem."
+          }
+        }
+      }
+    },
+    "Try Streamable HTTP first, then fall back to HTTP + SSE." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst Streamable HTTP versuchen, dann auf HTTP + SSE ausweichen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δοκιμή πρώτα του Streamable HTTP και, αν αποτύχει, χρήση του HTTP + SSE."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Streamable HTTP first, then fall back to HTTP + SSE."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prueba primero Streamable HTTP y, si falla, recurre a HTTP + SSE."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essaie d’abord Streamable HTTP, puis bascule sur HTTP + SSE."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prova prima Streamable HTTP, poi passa a HTTP + SSE."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初にStreamable HTTPを試し、使用できない場合はHTTP + SSEに切り替えます。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probeert eerst Streamable HTTP en valt daarna terug op HTTP + SSE."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenta primeiro Streamable HTTP e, se falhar, recorre a HTTP + SSE."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Provar Streamable HTTP först och går sedan över till HTTP + SSE."
           }
         }
       }
@@ -59886,6 +62638,70 @@
         }
       }
     },
+    "Untitled MCP Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbenannter MCP-Server"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Διακομιστής MCP χωρίς τίτλο"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled MCP Server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor MCP sin título"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serveur MCP sans titre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server MCP senza titolo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名称未設定のMCPサーバー"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naamloze MCP-server"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor MCP sem título"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Namnlös MCP-server"
+          }
+        }
+      }
+    },
     "Untitled Template" : {
       "localizations" : {
         "de" : {
@@ -60202,6 +63018,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ladda upp skill"
+          }
+        }
+      }
+    },
+    "URL" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL"
           }
         }
       }

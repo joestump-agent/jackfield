@@ -22,6 +22,9 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var persistsServerConfiguration = true
     var mcpAuthorizationScopeWriteCount = 0
     var deleteAllCalled: Bool = false
+    var mcpServerBearerTokens: [String: String] = [:]
+    var mcpServerOAuthCredentials: [String: MCPServerOAuthCredentials] = [:]
+    var mcpServerOAuthClients: [String: MCPServerOAuthClient] = [:]
 
     // MARK: - Public
 
@@ -68,6 +71,54 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         return true
     }
 
+    func getMCPServerBearerToken(serverId: String) -> String? {
+        mcpServerBearerTokens[serverId]
+    }
+
+    @discardableResult
+    func setMCPServerBearerToken(_ value: String, serverId: String) -> Bool {
+        mcpServerBearerTokens[serverId] = value
+        return true
+    }
+
+    func deleteMCPServerBearerToken(serverId: String) {
+        mcpServerBearerTokens.removeValue(forKey: serverId)
+    }
+
+    func getMCPServerOAuthCredentials(serverId: String) -> MCPServerOAuthCredentials? {
+        mcpServerOAuthCredentials[serverId]
+    }
+
+    @discardableResult
+    func setMCPServerOAuthCredentials(
+        accessToken: String, refreshToken: String?, serverId: String
+    ) -> Bool {
+        mcpServerOAuthCredentials[serverId] = MCPServerOAuthCredentials(
+            accessToken: accessToken, refreshToken: refreshToken
+        )
+        return true
+    }
+
+    func deleteMCPServerOAuthCredentials(serverId: String) {
+        mcpServerOAuthCredentials.removeValue(forKey: serverId)
+    }
+
+    func getMCPServerOAuthClient(serverId: String) -> MCPServerOAuthClient? {
+        mcpServerOAuthClients[serverId]
+    }
+
+    @discardableResult
+    func setMCPServerOAuthClient(clientID: String, clientSecret: String?, serverId: String) -> Bool {
+        mcpServerOAuthClients[serverId] = MCPServerOAuthClient(
+            clientID: clientID, clientSecret: clientSecret
+        )
+        return true
+    }
+
+    func deleteMCPServerOAuthClient(serverId: String) {
+        mcpServerOAuthClients.removeValue(forKey: serverId)
+    }
+
     func deleteAll() {
         serverBaseURL = ""
         apiKey = ""
@@ -75,6 +126,9 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         chatIDHeaderName = nil
         mcpAuthorizationScope = nil
         mcpAuthorizationScopeWriteCount = 0
+        mcpServerBearerTokens = [:]
+        mcpServerOAuthCredentials = [:]
+        mcpServerOAuthClients = [:]
         deleteAllCalled = true
     }
 }
