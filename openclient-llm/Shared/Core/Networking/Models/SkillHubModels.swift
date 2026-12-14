@@ -162,3 +162,16 @@ nonisolated enum SkillHubSortOrder: String, CaseIterable, Codable, Equatable, Se
     case asc
     case desc
 }
+
+// MARK: - Skill Hub query
+
+/// Filter bundle for `GET /skill-hub/skills`, mirroring the endpoint's query parameters.
+nonisolated struct SkillHubQuery: Sendable {
+    var query: String?
+    var tag: String?
+    var securityScanPassed: Bool?
+    var sortBy: SkillHubSortField?
+    var sortOrder: SkillHubSortOrder?
+    var offset: Int?
+    var limit: Int?
+}

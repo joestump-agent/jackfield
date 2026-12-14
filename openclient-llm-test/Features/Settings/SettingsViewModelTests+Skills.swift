@@ -200,7 +200,10 @@ extension SettingsViewModelTests {
     func test_fetchSkillHub_populatesSkillsTagsAndPaging() async {
         // Given
         mockFetchSkills.hubListResult = .success(SkillHubListResponse(
-            skills: [makeHubSkill(id: "hub_skill_a", name: "skill-a"), makeHubSkill(id: "hub_skill_b", name: "skill-b")],
+            skills: [
+                makeHubSkill(id: "hub_skill_a", name: "skill-a"),
+                makeHubSkill(id: "hub_skill_b", name: "skill-b")
+            ],
             count: 57,
             nextOffset: 50,
             tags: ["alpha", "beta"]

@@ -248,6 +248,10 @@ private extension SettingsView {
     }
 
     func loadedView(_ loadedState: SettingsViewModel.LoadedState) -> some View {
+        settingsSheets(settingsForm(loadedState), loadedState)
+    }
+
+    func settingsForm(_ loadedState: SettingsViewModel.LoadedState) -> some View {
         VStack(spacing: 0) {
             Form {
                 appIconSection(loadedState)
@@ -270,37 +274,41 @@ private extension SettingsView {
             .formStyle(.grouped)
 #endif
         }
-        .sheet(item: $mcpServerSheet) { server in
-            mcpToolSheet(server: server, loadedState: loadedState)
+    }
+
+    func settingsSheets<Content: View>(_ content: Content, _ loadedState: SettingsViewModel.LoadedState) -> some View {
+        content
+            .sheet(item: $mcpServerSheet) { server in
+                mcpToolSheet(server: server, loadedState: loadedState)
 #if os(macOS)
                 .frame(width: 700, height: 500)
 #endif
-        }
-        .sheet(isPresented: Binding(
-            get: {
-                guard case .loaded(let loadedState) = viewModel.state else { return false }
-                return loadedState.personalMCPServerDraft != nil
-            },
-            set: { newValue in
-                if !newValue {
-                    viewModel.send(.personalMCPServerEditorCancelled)
-                }
             }
-        )) {
-            personalMCPServerEditorContent
-        }
-        .sheet(isPresented: $isShowingSkills) {
-            skillsSheet(loadedState)
+            .sheet(isPresented: Binding(
+                get: {
+                    guard case .loaded(let loadedState) = viewModel.state else { return false }
+                    return loadedState.personalMCPServerDraft != nil
+                },
+                set: { newValue in
+                    if !newValue {
+                        viewModel.send(.personalMCPServerEditorCancelled)
+                    }
+                }
+            )) {
+                personalMCPServerEditorContent
+            }
+            .sheet(isPresented: $isShowingSkills) {
+                skillsSheet(loadedState)
 #if os(macOS)
                 .frame(width: 700, height: 500)
 #endif
-        }
-        .sheet(isPresented: $isShowingSkillHub) {
-            skillHubSheet(loadedState)
+            }
+            .sheet(isPresented: $isShowingSkillHub) {
+                skillHubSheet(loadedState)
 #if os(macOS)
                 .frame(width: 700, height: 600)
 #endif
-        }
+            }
     }
 
     func chatSection(_ loadedState: SettingsViewModel.LoadedState) -> some View {

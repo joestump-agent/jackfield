@@ -129,6 +129,13 @@ extension SettingsViewModel {
             uploadSkill(data: data, fileName: fileName)
         case .skillDeleteRequested(let skillId):
             deleteSkill(skillId: skillId)
+        default:
+            handleSkillHubEvent(event)
+        }
+    }
+
+    private func handleSkillHubEvent(_ event: Event) {
+        switch event {
         case .fetchSkillHubTapped:
             fetchSkillHub(resettingOffset: true)
         case .skillHubQueryChanged(let query):

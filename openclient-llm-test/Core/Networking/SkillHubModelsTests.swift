@@ -11,34 +11,36 @@ import XCTest
 
 @MainActor
 final class SkillHubModelsTests: XCTestCase {
+    private static let liteLLMSkillHubPayload = """
+    {
+    "id":"hub_skill_abc123",
+    "name":"pdf-summarizer",
+    "description":"Summarizes PDFs",
+    "version":"1.2.0",
+    "updated_at":"2026-12-02T10:00:00Z",
+    "created_at":"2026-12-01T10:00:00Z",
+    "created_by":"user-1",
+    "approved_by":"admin",
+    "published_by":"admin",
+    "security_scan_passed":true,
+    "visibility":"public",
+    "source":{"source":"archive","url":"https://example.com/pdf-summarizer.zip"},
+    "import_source":{"url":"https://github.com/acme/skills","ref":"main","path":"pdf-summarizer"},
+    "download_url":"https://example.com/skill-hub/skills/pdf-summarizer/archive",
+    "content_url":"https://example.com/skill-hub/skills/pdf-summarizer/content",
+    "domain":"Productivity",
+    "namespace":"workflows",
+    "keywords":["pdf","summary"],
+    "author":{"name":"Acme","email":"hello@acme.com"},
+    "category":"documents",
+    "homepage":"https://acme.com",
+    "download_count":42
+    }
+    """
+
     func test_decodeSkillHubSkill_withLiteLLMPayload_returnsAllFields() throws {
         // Given
-        let data = Data("""
-        {
-        "id":"hub_skill_abc123",
-        "name":"pdf-summarizer",
-        "description":"Summarizes PDFs",
-        "version":"1.2.0",
-        "updated_at":"2026-12-02T10:00:00Z",
-        "created_at":"2026-12-01T10:00:00Z",
-        "created_by":"user-1",
-        "approved_by":"admin",
-        "published_by":"admin",
-        "security_scan_passed":true,
-        "visibility":"public",
-        "source":{"source":"archive","url":"https://example.com/pdf-summarizer.zip"},
-        "import_source":{"url":"https://github.com/acme/skills","ref":"main","path":"pdf-summarizer"},
-        "download_url":"https://example.com/skill-hub/skills/pdf-summarizer/archive",
-        "content_url":"https://example.com/skill-hub/skills/pdf-summarizer/content",
-        "domain":"Productivity",
-        "namespace":"workflows",
-        "keywords":["pdf","summary"],
-        "author":{"name":"Acme","email":"hello@acme.com"},
-        "category":"documents",
-        "homepage":"https://acme.com",
-        "download_count":42
-        }
-        """.utf8)
+        let data = Data(Self.liteLLMSkillHubPayload.utf8)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
 

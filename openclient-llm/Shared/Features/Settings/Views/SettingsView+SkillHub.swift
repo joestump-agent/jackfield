@@ -298,6 +298,12 @@ extension SettingsView {
 
     @ViewBuilder
     func skillHubMetadataRows(_ skill: SkillHubSkill) -> some View {
+        skillHubIdentityMetadataRows(skill)
+        skillHubStatusMetadataRows(skill)
+    }
+
+    @ViewBuilder
+    private func skillHubIdentityMetadataRows(_ skill: SkillHubSkill) -> some View {
         if let version = skill.version, !version.isEmpty {
             LabeledContent(String(localized: "Version"), value: version)
         }
@@ -319,6 +325,10 @@ extension SettingsView {
         if let namespace = skill.namespace, !namespace.isEmpty {
             LabeledContent(String(localized: "Namespace"), value: namespace)
         }
+    }
+
+    @ViewBuilder
+    private func skillHubStatusMetadataRows(_ skill: SkillHubSkill) -> some View {
         if let downloads = skill.downloadCount {
             LabeledContent(String(localized: "Downloads"), value: downloads, format: .number)
         }
@@ -378,7 +388,9 @@ extension SettingsView {
             if loadedState.hubTotalCount == 0 {
                 EmptyView()
             } else if loadedState.hubSkills.count >= loadedState.hubTotalCount {
-                Text(String(localized: "\(loadedState.hubTotalCount) skills"))
+                Text(loadedState.hubTotalCount == 1
+                     ? String(localized: "1 skill")
+                     : String(localized: "\(loadedState.hubTotalCount) skills"))
             } else {
                 Text(String(localized: "Showing \(loadedState.hubSkills.count) of \(loadedState.hubTotalCount) skills"))
             }
@@ -442,6 +454,17 @@ private struct SkillHubMarkdownContentView: View {
             CodeBlockView(code: code, language: language)
         case .blockquote(let text):
             BlockquoteView(content: text, inlineContent: renderedMarkdown.inlineContent)
+        default:
+            skillHubMarkdownExtendedBlockRow(block, renderedMarkdown: renderedMarkdown)
+        }
+    }
+
+    @ViewBuilder
+    private func skillHubMarkdownExtendedBlockRow(
+        _ block: MessageBlock,
+        renderedMarkdown: RenderedMarkdown
+    ) -> some View {
+        switch block {
         case .unorderedList(let items):
             BulletedListView(items: items, inlineContent: renderedMarkdown.inlineContent)
         case .orderedList(let items):
@@ -455,6 +478,8 @@ private struct SkillHubMarkdownContentView: View {
         case .image(let alt, let url):
             MarkdownImageView(alt: alt, urlString: url)
         case .footnote:
+            EmptyView()
+        case .text, .heading, .codeBlock, .blockquote:
             EmptyView()
         }
     }

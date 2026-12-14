@@ -69,39 +69,31 @@ extension APIClient {
 // MARK: - LiteLLM Skill Hub
 
 extension APIClient {
-    func listSkillHubSkills(
-        query: String?,
-        tag: String?,
-        securityScanPassed: Bool?,
-        sortBy: SkillHubSortField?,
-        sortOrder: SkillHubSortOrder?,
-        offset: Int?,
-        limit: Int?
-    ) async throws -> SkillHubListResponse {
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
         LogManager.network("→ GET /skill-hub/skills")
         var queryItems = [URLQueryItem]()
-        if let query, !query.isEmpty {
-            queryItems.append(URLQueryItem(name: "query", value: query))
+        if let queryText = query.query, !queryText.isEmpty {
+            queryItems.append(URLQueryItem(name: "query", value: queryText))
         }
-        if let tag, !tag.isEmpty {
+        if let tag = query.tag, !tag.isEmpty {
             queryItems.append(URLQueryItem(name: "tag", value: tag))
         }
-        if let securityScanPassed {
+        if let securityScanPassed = query.securityScanPassed {
             queryItems.append(URLQueryItem(
                 name: "security_scan_passed",
                 value: securityScanPassed ? "true" : "false"
             ))
         }
-        if let sortBy {
+        if let sortBy = query.sortBy {
             queryItems.append(URLQueryItem(name: "sort_by", value: sortBy.rawValue))
         }
-        if let sortOrder {
+        if let sortOrder = query.sortOrder {
             queryItems.append(URLQueryItem(name: "sort_order", value: sortOrder.rawValue))
         }
-        if let offset {
+        if let offset = query.offset {
             queryItems.append(URLQueryItem(name: "offset", value: String(offset)))
         }
-        if let limit {
+        if let limit = query.limit {
             queryItems.append(URLQueryItem(name: "limit", value: String(limit)))
         }
         let response: SkillHubListResponse = try await request(

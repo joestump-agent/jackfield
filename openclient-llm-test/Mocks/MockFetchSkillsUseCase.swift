@@ -61,22 +61,14 @@ final class MockFetchSkillsUseCase: FetchSkillsUseCaseProtocol, @unchecked Senda
         deletedSkillIds.append(skillId)
     }
 
-    func fetchSkillHubSkills(
-        query: String?,
-        tag: String?,
-        securityScanPassed: Bool?,
-        sortBy: SkillHubSortField?,
-        sortOrder: SkillHubSortOrder?,
-        offset: Int?,
-        limit: Int?
-    ) async throws -> SkillHubListResponse {
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
         hubFetchCallCount += 1
-        hubRequestedQueries.append(query)
-        hubRequestedTags.append(tag)
-        hubRequestedOffsets.append(offset)
-        hubRequestedLimits.append(limit)
-        hubRequestedSortBy.append(sortBy)
-        hubRequestedSortOrder.append(sortOrder)
+        hubRequestedQueries.append(query.query)
+        hubRequestedTags.append(query.tag)
+        hubRequestedOffsets.append(query.offset)
+        hubRequestedLimits.append(query.limit)
+        hubRequestedSortBy.append(query.sortBy)
+        hubRequestedSortOrder.append(query.sortOrder)
         return try hubListResult.get()
     }
 

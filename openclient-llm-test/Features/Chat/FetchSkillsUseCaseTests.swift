@@ -188,7 +188,7 @@ final class FetchSkillsUseCaseTests: XCTestCase {
         let sut = FetchSkillsUseCase(repository: repository, settingsManager: settings)
 
         // When
-        let response = try await sut.fetchSkillHubSkills(
+        let response = try await sut.fetchSkillHubSkills(SkillHubQuery(
             query: "pdf",
             tag: "alpha",
             securityScanPassed: true,
@@ -196,7 +196,7 @@ final class FetchSkillsUseCaseTests: XCTestCase {
             sortOrder: .desc,
             offset: 50,
             limit: 25
-        )
+        ))
 
         // Then
         XCTAssertEqual(response.skills.map(\.id), ["hub_skill_a"])
@@ -219,10 +219,10 @@ final class FetchSkillsUseCaseTests: XCTestCase {
 
         // When / Then
         do {
-            _ = try await sut.fetchSkillHubSkills(
+            _ = try await sut.fetchSkillHubSkills(SkillHubQuery(
                 query: nil, tag: nil, securityScanPassed: nil,
                 sortBy: nil, sortOrder: nil, offset: 0, limit: 50
-            )
+            ))
             XCTFail("Expected fetchSkillHubSkills to throw")
         } catch {
             XCTAssertEqual(error as? APIError, .serverUnreachable)
@@ -331,22 +331,14 @@ private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked S
         return DeleteSkillResponse(id: skillId, type: "skill_deleted")
     }
 
-    func fetchSkillHubSkills(
-        query: String?,
-        tag: String?,
-        securityScanPassed: Bool?,
-        sortBy: SkillHubSortField?,
-        sortOrder: SkillHubSortOrder?,
-        offset: Int?,
-        limit: Int?
-    ) async throws -> SkillHubListResponse {
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
         hubFetchCallCount += 1
-        hubRequestedQueries.append(query)
-        hubRequestedTags.append(tag)
-        hubRequestedOffsets.append(offset)
-        hubRequestedLimits.append(limit)
-        hubRequestedSortBy.append(sortBy)
-        hubRequestedSortOrder.append(sortOrder)
+        hubRequestedQueries.append(query.query)
+        hubRequestedTags.append(query.tag)
+        hubRequestedOffsets.append(query.offset)
+        hubRequestedLimits.append(query.limit)
+        hubRequestedSortBy.append(query.sortBy)
+        hubRequestedSortOrder.append(query.sortOrder)
         if let hubListError { throw hubListError }
         if !hubListResults.isEmpty {
             return try hubListResults.removeFirst().get()
@@ -408,15 +400,7 @@ private struct GatedSkillsRepository: SkillsRepositoryProtocol {
         DeleteSkillResponse(id: skillId, type: "skill_deleted")
     }
 
-    func fetchSkillHubSkills(
-        query: String?,
-        tag: String?,
-        securityScanPassed: Bool?,
-        sortBy: SkillHubSortField?,
-        sortOrder: SkillHubSortOrder?,
-        offset: Int?,
-        limit: Int?
-    ) async throws -> SkillHubListResponse {
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
         _ = await gate.wait()
         return SkillHubListResponse(skills: [])
     }

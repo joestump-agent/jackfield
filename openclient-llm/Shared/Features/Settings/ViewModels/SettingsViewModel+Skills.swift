@@ -149,11 +149,15 @@ extension SettingsViewModel {
         skillHubTask?.cancel()
         skillHubGeneration += 1
         let generation = skillHubGeneration
-        let query = loadedState.hubQuery
-        let tag = loadedState.hubSelectedTag
-        let sortBy = loadedState.hubSortBy
-        let sortOrder = loadedState.hubSortOrder
-        let offset = resettingOffset ? 0 : (loadedState.hubNextOffset ?? 0)
+        let hubQuery = SkillHubQuery(
+            query: loadedState.hubQuery.isEmpty ? nil : loadedState.hubQuery,
+            tag: loadedState.hubSelectedTag,
+            securityScanPassed: nil,
+            sortBy: loadedState.hubSortBy,
+            sortOrder: loadedState.hubSortOrder,
+            offset: resettingOffset ? 0 : (loadedState.hubNextOffset ?? 0),
+            limit: Self.skillHubPageSize
+        )
         var update = loadedState
         update.isLoadingHubSkills = true
         update.hubError = nil
@@ -161,41 +165,41 @@ extension SettingsViewModel {
         let fetchUseCase = fetchSkillsUseCase
         skillHubTask = Task { [weak self] in
             do {
-                let response = try await fetchUseCase.fetchSkillHubSkills(
-                    query: query.isEmpty ? nil : query,
-                    tag: tag,
-                    securityScanPassed: nil,
-                    sortBy: sortBy,
-                    sortOrder: sortOrder,
-                    offset: offset,
-                    limit: Self.skillHubPageSize
-                )
+                let response = try await fetchUseCase.fetchSkillHubSkills(hubQuery)
                 guard let self else { return }
                 guard !Task.isCancelled, generation == self.skillHubGeneration else { return }
-                guard case .loaded(var currentState) = self.state else { return }
-                if resettingOffset {
-                    currentState.hubSkills = response.skills
-                } else {
-                    var seenIds = Set(currentState.hubSkills.map(\.id))
-                    for skill in response.skills where seenIds.insert(skill.id).inserted {
-                        currentState.hubSkills.append(skill)
-                    }
-                }
-                currentState.hubTags = response.tags
-                currentState.hubTotalCount = response.count
-                currentState.hubNextOffset = response.nextOffset
-                currentState.isLoadingHubSkills = false
-                self.state = .loaded(currentState)
+                self.applySkillHubResponse(response, resettingOffset: resettingOffset)
             } catch {
                 guard let self else { return }
                 guard !Task.isCancelled, generation == self.skillHubGeneration else { return }
                 LogManager.error("Skill Hub fetch failed: \(error)")
-                guard case .loaded(var currentState) = self.state else { return }
-                currentState.isLoadingHubSkills = false
-                currentState.hubError = error.localizedDescription
-                self.state = .loaded(currentState)
+                self.failSkillHubFetch(error)
             }
         }
+    }
+
+    private func applySkillHubResponse(_ response: SkillHubListResponse, resettingOffset: Bool) {
+        guard case .loaded(var currentState) = state else { return }
+        if resettingOffset {
+            currentState.hubSkills = response.skills
+        } else {
+            var seenIds = Set(currentState.hubSkills.map(\.id))
+            for skill in response.skills where seenIds.insert(skill.id).inserted {
+                currentState.hubSkills.append(skill)
+            }
+        }
+        currentState.hubTags = response.tags
+        currentState.hubTotalCount = response.count
+        currentState.hubNextOffset = response.nextOffset
+        currentState.isLoadingHubSkills = false
+        state = .loaded(currentState)
+    }
+
+    private func failSkillHubFetch(_ error: Error) {
+        guard case .loaded(var currentState) = state else { return }
+        currentState.isLoadingHubSkills = false
+        currentState.hubError = error.localizedDescription
+        state = .loaded(currentState)
     }
 
     func updateSkillHubQuery(_ query: String) {

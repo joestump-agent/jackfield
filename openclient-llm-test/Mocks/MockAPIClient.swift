@@ -220,21 +220,13 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
         return result
     }
 
-    func listSkillHubSkills(
-        query: String?,
-        tag: String?,
-        securityScanPassed: Bool?,
-        sortBy: SkillHubSortField?,
-        sortOrder: SkillHubSortOrder?,
-        offset: Int?,
-        limit: Int?
-    ) async throws -> SkillHubListResponse {
-        lastSkillHubQuery = query
-        lastSkillHubTag = tag
-        lastSkillHubSortBy = sortBy
-        lastSkillHubSortOrder = sortOrder
-        lastSkillHubOffset = offset
-        lastSkillHubLimit = limit
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        lastSkillHubQuery = query.query
+        lastSkillHubTag = query.tag
+        lastSkillHubSortBy = query.sortBy
+        lastSkillHubSortOrder = query.sortOrder
+        lastSkillHubOffset = query.offset
+        lastSkillHubLimit = query.limit
         if let error = requestError {
             throw error
         }
