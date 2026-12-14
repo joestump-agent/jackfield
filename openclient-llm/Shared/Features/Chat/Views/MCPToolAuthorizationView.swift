@@ -37,7 +37,7 @@ struct MCPToolAuthorizationView: View {
                 Divider()
                 footer
             }
-            .navigationTitle(String(localized: "MCP Approval Required"))
+            .navigationTitle(navigationTitle)
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
 #endif
@@ -65,7 +65,7 @@ private extension MCPToolAuthorizationView {
 
     var explanation: some View {
         Label {
-            Text(String(localized: "Review each external tool before anything is executed."))
+            Text(String(localized: "Review each tool before anything is executed."))
                 .font(.subheadline)
         } icon: {
             Image(systemName: "exclamationmark.shield")
@@ -74,6 +74,34 @@ private extension MCPToolAuthorizationView {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(.orange.opacity(0.1), in: .rect(cornerRadius: 12))
+    }
+
+    var navigationTitle: String {
+        let isBuiltInOnly = batch.requests.allSatisfy { $0.metadata.source == .builtIn }
+        return isBuiltInOnly
+            ? String(localized: "Approval Required")
+            : String(localized: "MCP Approval Required")
+    }
+
+    func descriptionLabel(_ description: String, source: ToolAuthorizationSource) -> String {
+        switch source {
+        case .builtIn: String(localized: "Description: \(description)")
+        case .mcpServer: String(localized: "Server-provided description: \(description)")
+        }
+    }
+
+    func impactText(for request: MCPToolAuthorizationRequest) -> String {
+        switch request.metadata.source {
+        case .builtIn:
+            String(localized: """
+            Runs on this device with the arguments below. It may read or change data stored on this device.
+            """)
+        case .mcpServer:
+            String(localized: """
+            Sends the arguments below to \(request.metadata.serverName). It may access, create, change, or delete \
+            external data and may incur costs.
+            """)
+        }
     }
 
     func requestCard(_ request: MCPToolAuthorizationRequest) -> some View {
@@ -103,11 +131,11 @@ private extension MCPToolAuthorizationView {
             Text(request.displayToolName)
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(.secondary)
-            Label(request.metadata.serverName, systemImage: "server.rack")
+            Label(request.metadata.serverName, systemImage: request.metadata.source == .builtIn ? "internaldrive" : "server.rack")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if let description = request.metadata.toolDescription {
-                Text(String(localized: "Server-provided description: \(description)"))
+                Text(descriptionLabel(description, source: request.metadata.source))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -119,12 +147,7 @@ private extension MCPToolAuthorizationView {
         VStack(alignment: .leading, spacing: 4) {
             Label(String(localized: "Potential Impact"), systemImage: "exclamationmark.shield")
                 .font(.subheadline.weight(.semibold))
-            Text(String(
-                localized: """
-                Sends the arguments below to \(request.metadata.serverName). It may access, create, change, or delete \
-                external data and may incur costs.
-                """
-            ))
+            Text(impactText(for: request))
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -317,7 +340,7 @@ private extension MCPToolAuthorizationView {
             decisions: [:]
         ),
         compact: true,
-        submissionError: String(localized: "MCP tool settings changed. Affected allow decisions were cleared."),
+        submissionError: String(localized: "Tool settings changed. Affected allow decisions were cleared."),
         conflictedPermissionKeys: ["preview"],
         onDecision: { _, _ in },
         onSubmit: {},

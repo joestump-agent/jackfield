@@ -22,7 +22,8 @@ final class ToolsViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sut.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases).subtracting([.saveMemory, .generateImage])
+            enabledTools: Set(BuiltInTool.allCases).subtracting([.saveMemory, .generateImage]),
+            toolPermissions: defaultPermissions
         )))
     }
 
@@ -38,7 +39,8 @@ final class ToolsViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(settings.disabledBuiltInTools, [.deleteMemory])
         XCTAssertEqual(sut.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases).subtracting([.deleteMemory])
+            enabledTools: Set(BuiltInTool.allCases).subtracting([.deleteMemory]),
+            toolPermissions: defaultPermissions
         )))
     }
 
@@ -56,6 +58,35 @@ final class ToolsViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(settings.disabledBuiltInTools.isEmpty)
-        XCTAssertEqual(reopened.state, .loaded(.init(enabledTools: Set(BuiltInTool.allCases))))
+        XCTAssertEqual(reopened.state, .loaded(.init(
+            enabledTools: Set(BuiltInTool.allCases),
+            toolPermissions: defaultPermissions
+        )))
+    }
+
+    func test_send_toolPermissionChanged_persistsPermissionAndUpdatesState() {
+        // Given
+        let settings = MockSettingsManager()
+        let sut = ToolsViewModel(settingsManager: settings)
+        sut.send(.viewAppeared)
+        XCTAssertEqual(sut.state, .loaded(.init(enabledTools: Set(BuiltInTool.allCases), toolPermissions: defaultPermissions)))
+
+        // When
+        sut.send(.toolPermissionChanged(.webSearch, permission: .ask))
+        let reopened = ToolsViewModel(settingsManager: settings)
+        reopened.send(.viewAppeared)
+
+        // Then
+        XCTAssertEqual(settings.getBuiltInToolPermission(for: .webSearch), .ask)
+        XCTAssertEqual(reopened.state, .loaded(.init(
+            enabledTools: Set(BuiltInTool.allCases),
+            toolPermissions: defaultPermissions.merging([.webSearch: .ask]) { _, new in new }
+        )))
+    }
+}
+
+private extension ToolsViewModelTests {
+    var defaultPermissions: [BuiltInTool: MCPToolPermission] {
+        Dictionary(uniqueKeysWithValues: BuiltInTool.allCases.map { ($0, $0.defaultPermission) })
     }
 }

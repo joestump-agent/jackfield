@@ -43,17 +43,17 @@ struct ToolRegistry: Sendable {
     struct AuthorizedInvocation: Sendable {
         let toolCall: ToolCall
         fileprivate let tool: (any ChatToolProtocol)?
-        fileprivate let mcpApprovedByUser: Bool?
+        fileprivate let approvedByUser: Bool?
         fileprivate let permit = ToolExecutionPermit()
 
         fileprivate init(
             toolCall: ToolCall,
             tool: (any ChatToolProtocol)?,
-            mcpApprovedByUser: Bool?
+            approvedByUser: Bool?
         ) {
             self.toolCall = toolCall
             self.tool = tool
-            self.mcpApprovedByUser = mcpApprovedByUser
+            self.approvedByUser = approvedByUser
         }
     }
 
@@ -134,11 +134,11 @@ struct ToolRegistry: Sendable {
 
         return plan.entries.map { entry in
             switch entry {
-            case .automatic(let toolCall, let tool, let mcpApprovedByUser):
+            case .automatic(let toolCall, let tool, let approvedByUser):
                 return .authorized(AuthorizedInvocation(
                     toolCall: toolCall,
                     tool: tool,
-                    mcpApprovedByUser: mcpApprovedByUser
+                    approvedByUser: approvedByUser
                 ))
             case .ask(let toolCall, let tool, let request):
                 guard decisions[request.id]?.allowsExecution == true else {
@@ -147,7 +147,7 @@ struct ToolRegistry: Sendable {
                 return .authorized(AuthorizedInvocation(
                     toolCall: toolCall,
                     tool: tool,
-                    mcpApprovedByUser: true
+                    approvedByUser: true
                 ))
             case .denied(let toolCall, let reason):
                 return .denied(toolCall: toolCall, reason: reason)
@@ -163,8 +163,8 @@ struct ToolRegistry: Sendable {
         guard let tool = invocation.tool else {
             return ToolExecutionResult(text: "Unknown tool: \(invocation.toolCall.function.name)")
         }
-        if let mcpTool = tool as? any MCPAuthorizableToolProtocol,
-           let approvedByUser = invocation.mcpApprovedByUser {
+        if let mcpTool = tool as? any AuthorizableToolProtocol,
+           let approvedByUser = invocation.approvedByUser {
             return try await mcpTool.executeAuthorized(
                 arguments: invocation.toolCall.function.arguments,
                 approvedByUser: approvedByUser
@@ -204,7 +204,7 @@ extension ToolRegistry {
 
 fileprivate extension ToolRegistry {
     enum PlannedToolCall: Sendable {
-        case automatic(ToolCall, (any ChatToolProtocol)?, mcpApprovedByUser: Bool?)
+        case automatic(ToolCall, (any ChatToolProtocol)?, approvedByUser: Bool?)
         case ask(ToolCall, any ChatToolProtocol, MCPToolAuthorizationRequest)
         case denied(ToolCall, String)
     }
@@ -214,10 +214,10 @@ fileprivate extension ToolRegistry {
 
     func plannedToolCall(_ toolCall: ToolCall) -> PlannedToolCall {
         guard let tool = tools[toolCall.function.name] else {
-            return .automatic(toolCall, nil, mcpApprovedByUser: nil)
+            return .automatic(toolCall, nil, approvedByUser: nil)
         }
-        guard let mcpTool = tool as? any MCPAuthorizableToolProtocol else {
-            return .automatic(toolCall, tool, mcpApprovedByUser: nil)
+        guard let mcpTool = tool as? any AuthorizableToolProtocol else {
+            return .automatic(toolCall, tool, approvedByUser: nil)
         }
         do {
             try mcpTool.validateForAuthorization(arguments: toolCall.function.arguments)
@@ -228,7 +228,7 @@ fileprivate extension ToolRegistry {
         let metadata = mcpTool.authorizationMetadata
         switch metadata.permission {
         case .alwaysAllow:
-            return .automatic(toolCall, tool, mcpApprovedByUser: false)
+            return .automatic(toolCall, tool, approvedByUser: false)
         case .ask:
             let request = MCPToolAuthorizationRequest(
                 id: UUID(),

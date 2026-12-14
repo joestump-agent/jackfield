@@ -110,18 +110,16 @@ final class MCPToolAuthorizationCoordinator: MCPToolAuthorizing {
             }
             pendingBatch = revisedBatch
             submissionError = String(localized: """
-                MCP tool settings changed. Affected allow decisions were cleared. Deny those calls or close this review.
+                Tool settings changed. Affected allow decisions were cleared. Deny those calls or close this review.
                 """)
             return
         }
         for requests in requestsByPermissionKey.values {
             let decisions = requests.compactMap { batch.decisions[$0.id] }
             guard decisions.contains(where: \.isPermanent) else { continue }
-            if decisions.contains(.alwaysDeny), let permissionKey = requests.first?.metadata.permissionKey {
-                settingsManager.setMCPToolPermission(.deny, for: permissionKey)
-            } else if decisions.contains(.alwaysAllow), let permissionKey = requests.first?.metadata.permissionKey {
-                settingsManager.setMCPToolPermission(.alwaysAllow, for: permissionKey)
-            }
+            guard let metadata = requests.first?.metadata else { continue }
+            let permission: MCPToolPermission = decisions.contains(.alwaysDeny) ? .deny : .alwaysAllow
+            persist(permission, for: metadata)
         }
         finish(with: .success(batch.decisions))
     }
@@ -142,11 +140,24 @@ final class MCPToolAuthorizationCoordinator: MCPToolAuthorizing {
 
 private extension MCPToolAuthorizationCoordinator {
     func isRequestCurrent(_ request: MCPToolAuthorizationRequest) -> Bool {
-        settingsManager.getEnabledMCPToolIds().contains(request.metadata.toolId)
+        if request.metadata.source == .builtIn {
+            guard let tool = BuiltInTool(rawValue: request.metadata.toolId) else { return false }
+            return settingsManager.getIsBuiltInToolEnabled(tool)
+                && settingsManager.getBuiltInToolPermission(for: tool) == request.metadata.permission
+        }
+        return settingsManager.getEnabledMCPToolIds().contains(request.metadata.toolId)
             && settingsManager.getMCPToolConfigurationKey(for: request.metadata.toolId)
                 == request.metadata.permissionKey
             && settingsManager.getMCPToolPermission(for: request.metadata.permissionKey)
                 == request.metadata.permission
+    }
+
+    func persist(_ permission: MCPToolPermission, for metadata: MCPToolAuthorizationMetadata) {
+        if metadata.source == .builtIn, let tool = BuiltInTool(rawValue: metadata.toolId) {
+            settingsManager.setBuiltInToolPermission(permission, for: tool)
+        } else {
+            settingsManager.setMCPToolPermission(permission, for: metadata.permissionKey)
+        }
     }
 
     func cancelPending(batchId: UUID) {

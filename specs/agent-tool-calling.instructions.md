@@ -84,6 +84,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   the composer shows the built-in running status while a call executes, memory tools force a fresh context estimate,
   and generation tools drive the image-generation background phase. MCP tools keep their own display-name and symbol
   fallbacks.
+- Built-ins use the same `alwaysAllow`, `ask`, and `deny` permissions as MCP tools, stored per tool name and reviewed in the
+  same batched approval sheet. Read-only built-ins default to `alwaysAllow` and mutating built-ins to `ask`, except the
+  memory tools, which are always allow so their behavior stays unchanged. A built-in that needs an operating-system permission
+  is disabled by default until that permission is granted. `deny` removes the built-in from advertising. Recheck enablement and permission before execution; a call reviewed as `ask` must not run unreviewed.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
