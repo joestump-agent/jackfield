@@ -310,17 +310,29 @@ You can sort by `name`, `created_at`, `updated_at`, `download_count`, `created_b
 Memory Cloud copies the memories in Jackfield to your server, so your other devices can use them. It needs LiteLLM 1.83.14 or
 later, and the database from the setup above.
 
-Turn on **Settings → Memory Cloud → Sync memory to LiteLLM**. Your key must belong to a user or a team, or LiteLLM refuses new
-memories with `400`. People on the same team can read each other's memories. Only the owner or a team admin can change one, and
-LiteLLM answers `403` to anyone else.
+In **Settings → Memory Cloud**, choose a namespace and turn on **Sync memory to LiteLLM**. The namespace is the name your memories
+are stored under, so use the same one on all your devices. Jackfield fills in your LiteLLM username if your key may read it. To
+let it, add `/v2/user/info` to the key's **Allowed Routes**, or type a name yourself. To change the name later, turn sync off first.
+
+Your key must belong to a user or a team, or LiteLLM refuses new memories with `400`.
+
+Jackfield syncs when you open it and every five minutes while it stays open. If you switch to another server, sync turns off, so
+your memories do not go there until you turn it on again.
 
 If Jackfield says that your key is not allowed to use the memory API, add `/v1/memory` to the key's **Allowed Routes** in LiteLLM
 and keep the routes already listed. A key limited to LLM API routes, with `llm_api_routes`, does not include it.
 
+### Sharing with a team
+
+People on the same LiteLLM team see each other's memories when they use the same namespace. Memories from a teammate have a
+**Teammate** label, and only their owner can change or delete them.
+
+If one memory cannot be synced, Jackfield says why below that memory and continues with the others.
+
 ### How memories are stored
 
-Each memory has the key `openclient:{namespace}:{itemId}`. The namespace is the name you choose in Settings, or `default` if you
-leave it empty. LiteLLM stores the memory as plain text, so Jackfield keeps its on or off state, its source and its dates in
+Each memory has the key `openclient:{namespace}:{itemId}`. The namespace is the name you choose in Settings, with
+hyphens in place of spaces, colons and slashes. LiteLLM stores the memory as plain text, so Jackfield keeps its on or off state, its source and its dates in
 `metadata`.
 
 These are the calls behind it:
@@ -377,7 +389,7 @@ This helps when a proxy or firewall sits in front of your server.
 | Chat, including models that answer with images | `/chat/completions` |
 | Models made only for images | `/images/generations` and `/images/edits` |
 | Skill Hub | `/skill-hub/skills` and `/skill-hub/skills/{name}/content` |
-| Memory Cloud | `/v1/memory` and `/v1/memory/{key}` |
+| Memory Cloud | `/v1/memory`, `/v1/memory/{key}` and, for your username, `/v2/user/info` |
 | Speech and web search | Paths under `/v1/` |
 
 ## Read more

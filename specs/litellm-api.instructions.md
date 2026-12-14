@@ -186,11 +186,20 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   discovered IDs and re-persist the normalized set.
 - Skill-enabled completions keep skills on user sends, agent rounds, and image generation. Context compaction and the
   delegated image-analysis repository run without the skill container.
-- Memory Cloud mirrors the local `MemoryManager` into the LiteLLM server-side memory store under a per-install
+- Memory Cloud mirrors the local `MemoryManager` into the LiteLLM server-side memory store under a required
   namespace. `GET /v1/memory` lists entries (query `key_prefix`, `page`, `page_size`), `GET /v1/memory/{key}` reads
   one, `POST /v1/memory` creates, `PUT /v1/memory/{key}` upserts, and `DELETE /v1/memory/{key}` removes one. Keys are
-  `openclient:{namespace}:{itemId}` using the local `MemoryItem.id` UUID; an empty namespace falls back to a stable
-  default so keys stay well-formed across installs.
+  `openclient:{namespace}:{itemId}` using the local `MemoryItem.id` UUID.
+- Sync never runs without a namespace: the toggle needs one, and a stored "on" without one is turned off. Settings
+  prefills an empty namespace from `GET /v2/user/info` (`user_alias`, then `user_email`, then `user_id`) and leaves it
+  empty when the key may not call that route. Colons, slashes and spaces in a name become hyphens, because the name is
+  part of a key and a URL path. The field is locked while sync is on.
+- Memory Cloud syncs when the app reaches the home screen, then every five minutes until it goes to the background.
+  All windows share `MemoryCloudSyncScheduler`, and returning to the app within a minute does not sync again. The
+  schedule runs only the LiteLLM lane. It posts `memoryDidChangeExternallyNotification` only when something changed.
+- Saving another server turns sync off and clears the namespace, so memories never reach a server the user did not
+  choose them for. Changing only the key keeps both. A sync that is running stops when the server, the key or the
+  namespace changes.
 - Each mirrored entry carries a `metadata` sidecar `{"schema": 1, "enabled": …, "source": "user"|"model",
   "createdAt": …, "updatedAt": …}` because LiteLLM keeps `value` as opaque text and has no enable flag or source
   concept; context injection filters on `enabled`. Listing paginates at `page_size=500`.
@@ -202,9 +211,18 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   the namespace, so devices that sync later converge the same delete instead of resurrecting the item. `deleteAll`
   writes one tombstone per removed item. Pushes send the stored revision and the local deletion marker's time, never
   the caller's copy or the wall clock, because other devices order by those values. A failed push keeps the local
-  mutation and is only logged; `reconcileMemoryCloud()` publishes the missing items and local deletion markers, writes
+  mutation and marks the memory; `reconcileMemoryCloud()` publishes the missing items and local deletion markers, writes
   nothing for converged rows, and surfaces the error. Turning sync off stops pushing and leaves remote entries in
   place. Two namespaces keep separate pools; two LiteLLM keys sharing a `user_id` observe the shared-pool behavior end to end.
+- A memory whose row has another `user_id` belongs to a teammate. It is read-only on the device: edits, deletes and
+  the enable switch are unavailable, `MemoryManager` rejects them, `deleteAll` keeps it, and the server copy always
+  wins. The current user comes from `/v2/user/info`, or from the `user_id` of the first row this key creates. While it
+  is unknown, a `403` on a write marks the memory as someone else's, but only if the memory API still answers the key.
+  A tombstone counts only when the memory's owner wrote it, because LiteLLM lets any member create one. When a
+  teammate's row leaves the server, its local copy moves to recovery and is never published as the user's own.
+- `403`, `409`, `413` and `422` on a write concern one memory: record the status, show it on that memory in Settings
+  and continue with the others. Every other failure stops the sync and marks the unsent memories as pending. Statuses
+  and the resolved user live in `MemoryCloudState.json`, which stays on the device and out of iCloud and backups.
 - LiteLLM returns `400` when the key has no `user_id`/`team_id` and `403` when the key can read a row but not change it,
   such as a teammate's; synchronization maps each to its own actionable message. `metadata` is arbitrary JSON and an
   unfiltered list returns other clients' rows, so an unrecognized sidecar decodes as absent. The availability probe is

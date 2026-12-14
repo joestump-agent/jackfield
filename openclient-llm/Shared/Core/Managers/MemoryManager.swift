@@ -36,6 +36,9 @@ nonisolated struct MemoryCloudSyncSnapshot: Sendable {
 protocol MemoryManagerProtocol: Sendable {
     func getItems() -> [MemoryItem]
     func synchronize() async throws
+    /// Syncs only with LiteLLM and posts `memoryDidChangeExternallyNotification` when something changed.
+    func synchronizeMemoryCloud() async throws
+    func getMemoryCloudStatuses() -> [UUID: MemoryCloudItemStatus]
     func add(_ item: MemoryItem) async throws
     func update(_ item: MemoryItem) async throws
     func delete(id: UUID) async throws
@@ -61,6 +64,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     static let fileName = "Memory.json"
     static let deletionFileName = "MemoryTombstones.json"
     static let recoveryFileName = "MemoryRecovery.json"
+    static let memoryCloudStateFileName = "MemoryCloudState.json"
 
     /// Notification posted when iCloud pushes an external memory change.
     nonisolated static let memoryDidChangeExternallyNotification = Notification.Name(
@@ -76,6 +80,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     let localFileURL: URL?
     let localDeletionFileURL: URL?
     let localRecoveryFileURL: URL?
+    let memoryCloudStateFileURL: URL?
 
     // MARK: - Init
 
@@ -100,6 +105,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         self.localFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.fileName)
         self.localDeletionFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.deletionFileName)
         self.localRecoveryFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.recoveryFileName)
+        self.memoryCloudStateFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.memoryCloudStateFileName)
     }
 
     // MARK: - Public
@@ -112,7 +118,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
 
     func synchronize() async throws {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
-        let memoryCloudEnabled = settingsManager.getIsMemoryCloudSyncEnabled()
+        let memoryCloudEnabled = memoryCloudNamespace != nil
         guard requiredCloudIntent || memoryCloudEnabled else { return }
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try migrateFromUserDefaultsIfNeeded()
@@ -136,6 +142,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     func update(_ item: MemoryItem) async throws {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
+            try checkMemoryCloudLock(id: item.id)
             try await updateItem(item, requiredCloudIntent: requiredCloudIntent)
             await pushToMemoryCloud(id: item.id, isNew: false)
         }
@@ -144,6 +151,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     func delete(id: UUID) async throws {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
+            try checkMemoryCloudLock(id: id)
             try await deleteItem(id: id, requiredCloudIntent: requiredCloudIntent)
             await pushDeletionsToMemoryCloud { $0.id == id }
         }
@@ -163,7 +171,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             let previousMarkers = try loadDeletionMarkers()
-            try await deleteAllItems(requiredCloudIntent: requiredCloudIntent)
+            try await deleteAllItems(requiredCloudIntent: requiredCloudIntent, keeping: lockedMemoryCloudIds)
             await pushDeletionsToMemoryCloud { !previousMarkers.contains($0) }
         }
     }
@@ -172,6 +180,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         try migrateFromUserDefaultsIfNeeded()
         try saveToLocal([])
         try saveDeletionMarkers([])
+        try saveMemoryCloudState(MemoryCloudState())
         if let localRecoveryFileURL, FileManager.default.fileExists(atPath: localRecoveryFileURL.path) {
             try FileManager.default.removeItem(at: localRecoveryFileURL)
         }

@@ -154,6 +154,7 @@ final class SettingsViewModel {
         var isMemoryCloudAvailable: Bool?
         var memoryCloudErrorMessage: String?
         var memoryCloudRequiredRoute: String?
+        var memoryCloudNotice: String?
     }
 
     enum ConnectionStatus: Equatable {
@@ -315,9 +316,7 @@ extension SettingsViewModel {
         if !serverURL.isEmpty {
             refreshLiteLLMHint(serverURL: serverURL, customHeaders: loadedState.customHeaders)
         }
-        if loadedState.isMemoryCloudSyncEnabled {
-            probeMemoryCloudAvailability()
-        }
+        resumeMemoryCloud()
         refreshNotificationStatus()
         fetchMCPTools()
         fetchSkills()

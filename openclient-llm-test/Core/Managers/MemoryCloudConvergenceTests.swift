@@ -200,33 +200,10 @@ final class MemoryCloudConvergenceTests: XCTestCase {
 
     // MARK: - Private
 
-    private struct Device {
-        let settings: MockSettingsManager
-        let cloud: MemoryCloudSyncManager
-        let manager: MemoryManager
-    }
-
-    private func makeDevice() throws -> Device {
-        let documentsURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: documentsURL, withIntermediateDirectories: true)
-        documentsURLs.append(documentsURL)
-        let settings = MockSettingsManager()
-        settings.isCloudSyncEnabled = false
-        settings.memoryCloudSyncEnabled = true
-        settings.memoryCloudNamespace = "home"
-        let client = APIClient(
-            session: MockLiteLLMMemoryURLProtocol.makeSession(), serverBaseURL: "https://\(host)", apiKey: "sk-test"
-        )
-        let cloud = MemoryCloudSyncManager(settingsManager: settings, client: client)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "MemoryCloudConvergenceTests.\(UUID().uuidString)"))
-        let manager = MemoryManager(
-            settingsManager: settings,
-            cloudSyncManager: MockCloudSyncManager(),
-            memoryCloudSyncManager: cloud,
-            documentsURL: documentsURL,
-            userDefaults: defaults
-        )
-        return Device(settings: settings, cloud: cloud, manager: manager)
+    private func makeDevice() throws -> MemoryCloudTestDevice {
+        let device = try MemoryCloudTestDevice(host: host)
+        documentsURLs.append(device.documentsURL)
+        return device
     }
 
     @discardableResult

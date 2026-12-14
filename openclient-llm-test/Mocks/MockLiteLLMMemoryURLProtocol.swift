@@ -12,16 +12,22 @@ nonisolated struct MockLiteLLMMemoryServer: Sendable {
     struct Row: Sendable {
         var value: String
         var metadata: Data
+        var userId = "user"
     }
 
     var rows: [String: Row] = [:]
     var readOnlyKeys: Set<String> = []
     var writeStatusCode: Int?
+    var writeStatusCodes: [String: Int] = [:]
+    var readStatusCode: Int?
+    /// Off by default, like a key that is limited to the LLM API routes.
+    var exposesUser = false
     var writeCount = 0
 }
 
 /// In-memory `/v1/memory` server that follows LiteLLM's `memory_endpoints.py`: globally unique keys,
-/// arbitrary JSON `metadata`, `404` on missing deletes, and `403` on rows the key may read but not write.
+/// arbitrary JSON `metadata`, `404` on missing deletes, and `403` on rows the key may read but not write. All
+/// users share one team, and the API key `sk-{user}` selects the user.
 /// State is isolated per host, so every test owns a server by using a unique base URL.
 nonisolated final class MockLiteLLMMemoryURLProtocol: URLProtocol {
     private static let lock = NSLock()
@@ -47,8 +53,12 @@ nonisolated final class MockLiteLLMMemoryURLProtocol: URLProtocol {
         guard let url = request.url, let host = url.host else { return fail() }
         let body = (try? JSONSerialization.jsonObject(with: readBody())) as? [String: Any] ?? [:]
         let method = request.httpMethod ?? "GET"
+        let user = request.value(forHTTPHeaderField: "Authorization")?
+            .components(separatedBy: "sk-").last ?? "user"
         let (status, payload) = Self.withServer(host: host) { server in
-            Self.respond(to: method, url: url, body: body, server: &server)
+            url.path.hasSuffix("/user/info")
+                ? (server.exposesUser ? 200 : 403, ["user_id": user])
+                : Self.respond(to: method, url: url, body: body, user: user, server: &server)
         }
         guard let data = try? JSONSerialization.data(withJSONObject: payload),
               let response = HTTPURLResponse(
@@ -65,24 +75,30 @@ nonisolated final class MockLiteLLMMemoryURLProtocol: URLProtocol {
     // MARK: - Private
 
     private static func respond(
-        to method: String, url: URL, body: [String: Any], server: inout MockLiteLLMMemoryServer
+        to method: String, url: URL, body: [String: Any], user: String, server: inout MockLiteLLMMemoryServer
     ) -> (Int, [String: Any]) {
-        if method == "GET" { return list(url: url, server: server) }
+        if method == "GET" {
+            if let status = server.readStatusCode { return (status, ["detail": "forced"]) }
+            return list(url: url, server: server)
+        }
         server.writeCount += 1
         if let status = server.writeStatusCode { return (status, ["detail": "forced"]) }
         let key = method == "POST" ? body["key"] as? String ?? "" : url.lastPathComponent
-        if server.readOnlyKeys.contains(key) { return (403, ["detail": "no permission"]) }
+        if let status = server.writeStatusCodes[key] { return (status, ["detail": "forced"]) }
+        if method == "POST", server.rows[key] != nil { return (409, ["detail": "exists"]) }
+        if server.readOnlyKeys.contains(key) || server.rows[key].map({ $0.userId != user }) == true {
+            return (403, ["detail": "no permission"])
+        }
         switch method {
         case "DELETE":
             guard server.rows.removeValue(forKey: key) != nil else { return (404, ["detail": "not found"]) }
             return (200, ["key": key, "deleted": true])
         default:
-            if method == "POST", server.rows[key] != nil { return (409, ["detail": "exists"]) }
             let metadata = try? JSONSerialization.data(
                 withJSONObject: body["metadata"] ?? NSNull(), options: .fragmentsAllowed
             )
             let row = MockLiteLLMMemoryServer.Row(
-                value: body["value"] as? String ?? "", metadata: metadata ?? Data("null".utf8)
+                value: body["value"] as? String ?? "", metadata: metadata ?? Data("null".utf8), userId: user
             )
             server.rows[key] = row
             return (200, json(key: key, row: row))
@@ -106,7 +122,7 @@ nonisolated final class MockLiteLLMMemoryURLProtocol: URLProtocol {
             "key": key,
             "value": row.value,
             "metadata": metadata ?? NSNull(),
-            "user_id": "user",
+            "user_id": row.userId,
             "team_id": NSNull(),
             "created_at": "2026-01-01T00:00:00.123456Z",
             "updated_at": "2026-01-02T00:00:00.123456Z",

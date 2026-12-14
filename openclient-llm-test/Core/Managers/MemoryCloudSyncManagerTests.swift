@@ -18,14 +18,46 @@ final class MemoryCloudSyncManagerTests: XCTestCase {
         XCTAssertEqual(sut.keyPrefix(namespace: "home"), "openclient:home:")
     }
 
-    func test_keyPrefix_emptyNamespace_fallsBackToStableDefault() {
-        let sut = makeSUT()
-        XCTAssertEqual(sut.keyPrefix(namespace: ""), "openclient:default:")
+    func test_normalizedNamespace_removesKeySeparatorsAndSpaces() {
+        let names = ["  home ": "home", "a:b/c": "a-b-c", "Joe  Stump": "Joe-Stump", " :/ ": "", "j@x.test": "j@x.test"]
+        for (name, expected) in names {
+            XCTAssertEqual(MemoryCloudSyncManager.normalizedNamespace(name), expected)
+        }
     }
 
-    func test_keyPrefix_whitespaceNamespace_fallsBackToStableDefault() {
-        let sut = makeSUT()
-        XCTAssertEqual(sut.keyPrefix(namespace: "   "), "openclient:default:")
+    // MARK: - User
+
+    func test_currentUser_prefersAliasThenEmailThenID() async throws {
+        let users = [
+            (LiteLLMUser(userId: "id", userAlias: "joe", userEmail: "j@x.test"), "joe"),
+            (LiteLLMUser(userId: "id", userAlias: "", userEmail: "j@x.test"), "j@x.test"),
+            (LiteLLMUser(userId: "id", userAlias: nil, userEmail: nil), "id"),
+        ]
+        for (user, expected) in users {
+            let api = MockAPIClient()
+            api.requestResult = user
+            let sut = MemoryCloudSyncManager(settingsManager: MockSettingsManager(), client: api)
+
+            let found = try await sut.currentUser()
+
+            XCTAssertEqual(found?.displayName, expected)
+        }
+    }
+
+    func test_currentUser_refusedKey_returnsNilButOutageThrows() async throws {
+        let api = MockAPIClient()
+        let sut = MemoryCloudSyncManager(settingsManager: MockSettingsManager(), client: api)
+        api.requestError = APIError.httpError(statusCode: 403)
+        let refused = try await sut.currentUser()
+        XCTAssertNil(refused)
+
+        api.requestError = APIError.httpError(statusCode: 503)
+        do {
+            _ = try await sut.currentUser()
+            XCTFail("Expected an outage to throw")
+        } catch {
+            XCTAssertTrue(error is APIError)
+        }
     }
 
     // MARK: - Push / upsert / delete deltas

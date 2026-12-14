@@ -54,6 +54,10 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool {
         guard persistsServerConfiguration else { return false }
+        if MCPToolInfo.normalizedServerURL(self.serverBaseURL) != MCPToolInfo.normalizedServerURL(serverBaseURL) {
+            memoryCloudSyncEnabled = false
+            memoryCloudNamespace = ""
+        }
         self.serverBaseURL = serverBaseURL
         self.apiKey = apiKey
         self.customHeaders = customHeaders

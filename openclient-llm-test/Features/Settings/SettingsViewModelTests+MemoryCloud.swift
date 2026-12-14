@@ -161,7 +161,7 @@ extension SettingsViewModelTests {
         // Given
         let api = MockAPIClient()
         api.requestResult = LiteLLMMemoryListResponse(memories: [], total: 0)
-        let harness = makeMemoryCloudHarness(api: api)
+        let harness = makeMemoryCloudHarness(api: api, namespace: "")
         harness.viewModel.send(.viewAppeared)
         await waitUntil {
             guard case .loaded(let state) = harness.viewModel.state else { return false }
@@ -199,6 +199,81 @@ extension SettingsViewModelTests {
         harness.cleanup()
     }
 
+    func test_memoryCloudSyncToggled_withoutNamespace_staysOff() async {
+        let harness = makeMemoryCloudHarness(api: MockAPIClient(), namespace: " ")
+        harness.viewModel.send(.viewAppeared)
+
+        harness.viewModel.send(.memoryCloudSyncToggled(true))
+
+        XCTAssertFalse(mockSettingsManager.memoryCloudSyncEnabled)
+        XCTAssertEqual(loadedMemoryCloudState(harness)?.isMemoryCloudSyncEnabled, false)
+        XCTAssertEqual(loadedMemoryCloudState(harness)?.canToggleMemoryCloud, false)
+        harness.cleanup()
+    }
+
+    func test_memoryCloudSyncToggled_storesTheNormalizedNamespace() async {
+        let api = MockAPIClient()
+        api.requestResult = LiteLLMMemoryListResponse(memories: [], total: 0)
+        let harness = makeMemoryCloudHarness(api: api, namespace: " joe:work ")
+        harness.viewModel.send(.viewAppeared)
+
+        harness.viewModel.send(.memoryCloudSyncToggled(true))
+        harness.viewModel.send(.memoryCloudNamespaceChanged("other"))
+
+        XCTAssertEqual(mockSettingsManager.memoryCloudNamespace, "joe-work")
+        XCTAssertEqual(loadedMemoryCloudState(harness)?.memoryCloudNamespace, "joe-work")
+        harness.cleanup()
+    }
+
+    func test_loadSettings_syncOnWithoutNamespace_turnsSyncOff() async {
+        mockSettingsManager.memoryCloudSyncEnabled = true
+        let harness = makeMemoryCloudHarness(api: MockAPIClient(), namespace: "")
+
+        harness.viewModel.send(.viewAppeared)
+
+        XCTAssertFalse(mockSettingsManager.memoryCloudSyncEnabled)
+        XCTAssertEqual(loadedMemoryCloudState(harness)?.isMemoryCloudSyncEnabled, false)
+        harness.cleanup()
+    }
+
+    func test_loadSettings_emptyNamespace_suggestsTheLiteLLMUsername() async {
+        let api = MockAPIClient()
+        api.requestResult = LiteLLMUser(userId: "id", userAlias: "joe", userEmail: nil)
+        mockSettingsManager.serverBaseURL = "https://example.com"
+        let harness = makeMemoryCloudHarness(api: api, namespace: "")
+
+        harness.viewModel.send(.viewAppeared)
+
+        await waitUntil { self.loadedMemoryCloudState(harness)?.memoryCloudNamespace == "joe" }
+        XCTAssertEqual(mockSettingsManager.memoryCloudNamespace, "joe")
+        XCTAssertFalse(mockSettingsManager.memoryCloudSyncEnabled)
+        harness.cleanup()
+    }
+
+    func test_saveSettings_afterServerSwitch_showsSyncTurnedOff() async {
+        // Given
+        mockSettingsManager.memoryCloudSyncEnabled = true
+        let api = MockAPIClient()
+        api.requestResult = LiteLLMMemoryListResponse(memories: [], total: 0)
+        let harness = makeMemoryCloudHarness(api: api)
+        harness.viewModel.send(.viewAppeared)
+
+        // When: the stored configuration drops both values for another server.
+        mockSettingsManager.memoryCloudSyncEnabled = false
+        mockSettingsManager.memoryCloudNamespace = ""
+        harness.viewModel.send(.saveTapped)
+
+        // Then
+        XCTAssertEqual(loadedMemoryCloudState(harness)?.isMemoryCloudSyncEnabled, false)
+        XCTAssertNotNil(loadedMemoryCloudState(harness)?.memoryCloudNotice)
+        harness.cleanup()
+    }
+
+    private func loadedMemoryCloudState(_ harness: MemoryCloudTestHarness) -> SettingsViewModel.LoadedState? {
+        guard case .loaded(let state) = harness.viewModel.state else { return nil }
+        return state
+    }
+
     private struct MemoryCloudTestHarness {
         let viewModel: SettingsViewModel
         let documentsURL: URL
@@ -209,7 +284,8 @@ extension SettingsViewModelTests {
         }
     }
 
-    private func makeMemoryCloudHarness(api: MockAPIClient) -> MemoryCloudTestHarness {
+    private func makeMemoryCloudHarness(api: MockAPIClient, namespace: String = "home") -> MemoryCloudTestHarness {
+        mockSettingsManager.memoryCloudNamespace = namespace
         let documentsURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: documentsURL, withIntermediateDirectories: true)
         let suiteName = "SettingsViewModelTestsMemoryCloud.\(UUID().uuidString)"

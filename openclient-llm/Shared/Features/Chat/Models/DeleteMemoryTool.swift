@@ -63,6 +63,10 @@ struct DeleteMemoryTool: ChatToolProtocol {
             return ToolExecutionResult(text: "No memory item found matching: \(query)")
         }
 
+        if memoryManager.getMemoryCloudStatuses()[item.id]?.isLocked == true {
+            return ToolExecutionResult(text: "This memory belongs to a teammate, so only its owner can delete it.")
+        }
+
         try await memoryManager.delete(id: item.id)
 
         NotificationCenter.default.post(

@@ -138,6 +138,22 @@ nonisolated struct LiteLLMMemoryDeleteResponse: Decodable, Sendable {
 nonisolated struct MemoryCloudTombstone: Equatable, Sendable {
     let id: UUID
     let deletedAt: Date
+    /// The LiteLLM user who deleted the memory.
+    var userId: String?
+}
+
+// MARK: - User
+
+/// The part of `GET /v2/user/info` that identifies the user behind a key.
+nonisolated struct LiteLLMUser: Decodable, Equatable, Sendable {
+    let userId: String
+    let userAlias: String?
+    let userEmail: String?
+
+    /// LiteLLM has no username field, and the ID of a single sign-on user is often a random string.
+    var displayName: String {
+        [userAlias, userEmail].compactMap(\.self).first { !$0.isEmpty } ?? userId
+    }
 }
 
 // MARK: - Write request

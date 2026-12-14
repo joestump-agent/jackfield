@@ -13,10 +13,14 @@ protocol MemoryCloudSyncManagerProtocol: Sendable {
     func probeAvailability() async throws -> Bool
     /// Pulls every entry under the namespace prefix, paginating at the API's maximum page size.
     func fetchAllEntries(namespace: String) async throws -> [LiteLLMMemoryEntry]
+    /// The LiteLLM user behind the key, or `nil` when the key may not read it.
+    func currentUser() async throws -> LiteLLMUser?
     /// Creates the entry, falling back to upsert when the globally-unique key already exists (409).
-    func pushItem(_ item: MemoryItem, namespace: String) async throws
+    @discardableResult
+    func pushItem(_ item: MemoryItem, namespace: String) async throws -> LiteLLMMemoryEntry
     /// Upserts the entry under the namespace prefix.
-    func upsertItem(_ item: MemoryItem, namespace: String) async throws
+    @discardableResult
+    func upsertItem(_ item: MemoryItem, namespace: String) async throws -> LiteLLMMemoryEntry
     /// Deletes the entry; a `404` is treated as already deleted so deletes stay idempotent.
     func deleteItem(id: UUID, namespace: String) async throws
     /// Writes the deletion tombstone carrying the delete time so other devices converge the delete.
@@ -50,8 +54,6 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
     private let settingsManager: SettingsManagerProtocol
     private let client: APIClientProtocol?
 
-    /// Fallback namespace so an unset namespace still produces well-formed, stable keys.
-    static let defaultNamespace = "default"
     private static let pageSize = 500
 
     // MARK: - Init
@@ -65,6 +67,26 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
     }
 
     // MARK: - Public
+
+    /// Keys are `openclient:{namespace}:{itemId}` inside a URL path, so separators cannot be part of the name.
+    static func normalizedNamespace(_ namespace: String) -> String {
+        namespace
+            .components(separatedBy: CharacterSet(charactersIn: ":/").union(.whitespacesAndNewlines))
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+    }
+
+    func currentUser() async throws -> LiteLLMUser? {
+        do {
+            return try await resolveClient().request(endpoint: "v2/user/info", method: .get, body: nil)
+        } catch let error as APIError {
+            switch error {
+            case .httpError(let statusCode) where statusCode >= 500 || statusCode == 429: throw error
+            case .unauthorized, .httpError, .decodingError: return nil
+            default: throw error
+            }
+        }
+    }
 
     func probeAvailability() async throws -> Bool {
         let client = resolveClient()
@@ -107,24 +129,26 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         return collected
     }
 
-    func pushItem(_ item: MemoryItem, namespace: String) async throws {
+    @discardableResult
+    func pushItem(_ item: MemoryItem, namespace: String) async throws -> LiteLLMMemoryEntry {
         let client = resolveClient()
         let key = remoteKey(id: item.id, namespace: namespace)
         let payload = writePayload(for: item, key: key)
         do {
-            _ = try await client.createMemoryEntry(payload: payload)
+            return try await client.createMemoryEntry(payload: payload)
         } catch let error as APIError {
             guard case .httpError(let statusCode) = error, statusCode == 409 else { throw writeError(error) }
-            try await upsertItem(item, namespace: namespace)
+            return try await upsertItem(item, namespace: namespace)
         }
     }
 
-    func upsertItem(_ item: MemoryItem, namespace: String) async throws {
+    @discardableResult
+    func upsertItem(_ item: MemoryItem, namespace: String) async throws -> LiteLLMMemoryEntry {
         let client = resolveClient()
         let key = remoteKey(id: item.id, namespace: namespace)
         let payload = writePayload(for: item, key: key)
         do {
-            _ = try await client.upsertMemoryEntry(key: key, payload: payload)
+            return try await client.upsertMemoryEntry(key: key, payload: payload)
         } catch let error as APIError {
             throw writeError(error)
         }
@@ -163,12 +187,12 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
             let idString = String(entry.key.dropFirst(segment.count))
             guard let id = UUID(uuidString: idString),
                   let deletedAt = parseDate(entry.value) ?? parseDate(entry.updatedAt) else { return nil }
-            return MemoryCloudTombstone(id: id, deletedAt: deletedAt)
+            return MemoryCloudTombstone(id: id, deletedAt: deletedAt, userId: entry.userId)
         }
     }
 
     func keyPrefix(namespace: String) -> String {
-        "openclient:\(resolvedNamespace(namespace)):"
+        "openclient:\(Self.normalizedNamespace(namespace)):"
     }
 
     func memoryItem(for entry: LiteLLMMemoryEntry, keyPrefix: String) -> MemoryItem? {
@@ -206,21 +230,16 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         )
     }
 
-    private func resolvedNamespace(_ namespace: String) -> String {
-        let trimmed = namespace.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? Self.defaultNamespace : trimmed
-    }
-
     private func remoteKey(id: UUID, namespace: String) -> String {
-        "openclient:\(resolvedNamespace(namespace)):\(id.uuidString)"
+        "\(keyPrefix(namespace: namespace))\(id.uuidString)"
     }
 
     private func tombstoneKeyPrefix(namespace: String) -> String {
-        "openclient:\(resolvedNamespace(namespace)):deleted:"
+        "\(keyPrefix(namespace: namespace))deleted:"
     }
 
     private func tombstoneKey(id: UUID, namespace: String) -> String {
-        "openclient:\(resolvedNamespace(namespace)):deleted:\(id.uuidString)"
+        "\(tombstoneKeyPrefix(namespace: namespace))\(id.uuidString)"
     }
 
     private static var tombstoneDateFormatter: ISO8601DateFormatter {
@@ -255,21 +274,23 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         }
     }
 
-    /// LiteLLM rejects writes from a key without an identity with `400`, and writes to a row the key
-    /// can read but does not own, such as a teammate's, with `403`.
-    private func writeError(_ error: APIError) -> APIError {
+    /// LiteLLM rejects writes from a key without an identity with `400`, which affects every memory. The
+    /// other codes concern one memory: `403` for a row the key can read but does not own, such as a
+    /// teammate's, and `409` for a row that exists but the key cannot read.
+    private func writeError(_ error: APIError) -> Error {
         guard case .httpError(let statusCode) = error else { return error }
         switch statusCode {
         case 400:
-            return .invalidRequest(String(localized: """
+            return APIError.invalidRequest(String(localized: """
                 This LiteLLM key has no user or team bound to it, so memory entries cannot be stored. \
                 Bind a user_id or team_id to the key, then try again.
                 """))
         case 403:
-            return .invalidRequest(String(localized: """
-                This LiteLLM key is not allowed to change a memory in this namespace. \
-                Shared memories can be changed only by their owner or a team admin.
-                """))
+            return MemoryCloudItemError.refused
+        case 409:
+            return MemoryCloudItemError.conflict
+        case 413, 422:
+            return MemoryCloudItemError.rejected
         default:
             return error
         }

@@ -113,11 +113,15 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         }
         let existing = getData(forKey: Keys.serverConfiguration)
             .flatMap { try? JSONDecoder().decode(StoredServerConfiguration.self, from: $0) }
+        // Another server must not receive the memories, so it starts with sync off and no namespace.
+        let keepsServer = existing.map {
+            MCPToolInfo.normalizedServerURL($0.serverBaseURL) == MCPToolInfo.normalizedServerURL(serverBaseURL)
+        } ?? false
         let configuration = StoredServerConfiguration(
             serverBaseURL: serverBaseURL, apiKey: apiKey,
             customHeaders: customHeaders, chatIDHeaderName: chatIDHeaderName,
-            memoryCloudSyncEnabled: existing?.memoryCloudSyncEnabled,
-            memoryCloudNamespace: existing?.memoryCloudNamespace
+            memoryCloudSyncEnabled: keepsServer ? existing?.memoryCloudSyncEnabled : nil,
+            memoryCloudNamespace: keepsServer ? existing?.memoryCloudNamespace : nil
         )
         guard let data = try? JSONEncoder().encode(configuration),
               setData(data, forKey: Keys.serverConfiguration) else { return false }

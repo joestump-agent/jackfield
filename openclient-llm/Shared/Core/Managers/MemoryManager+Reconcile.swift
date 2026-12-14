@@ -75,7 +75,7 @@ extension MemoryManager {
         }
     }
 
-    func deleteAllItems(requiredCloudIntent: Bool) async throws {
+    func deleteAllItems(requiredCloudIntent: Bool, keeping keptIds: Set<UUID> = []) async throws {
         try migrateFromUserDefaultsIfNeeded()
         let items = try loadFromLocal()
         var allItems = items
@@ -91,10 +91,11 @@ extension MemoryManager {
             markers.map(\.deletedAt).max() ?? .distantPast
         )
         let deletedAt = nextRevision(after: deletionFloor)
-        let newMarkers = Set(allItems.map(\.id)).map { CloudDeletionMarker(id: $0, deletedAt: deletedAt) }
+        let deletedIds = Set(allItems.map(\.id)).subtracting(keptIds)
+        let newMarkers = deletedIds.map { CloudDeletionMarker(id: $0, deletedAt: deletedAt) }
         markers = mergeDeletionMarkers(markers, newMarkers)
         try saveDeletionMarkers(markers)
-        try saveToLocal([])
+        try saveToLocal(items.filter { keptIds.contains($0.id) })
         guard requiredCloudIntent else { return }
         try await retryCloudDeletions()
     }
