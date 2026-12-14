@@ -62,8 +62,7 @@ extension ChatViewModelImageToolsTests {
         let prompt = sut.requestSystemPrompt(
             "",
             modelCapabilities: [.functionCalling],
-            advertisedTools: definitions,
-            usesDeviceGuidance: false
+            advertisedTools: definitions
         )
 
         // Then
@@ -86,8 +85,7 @@ extension ChatViewModelImageToolsTests {
         let prompt = sut.requestSystemPrompt(
             "",
             modelCapabilities: [.functionCalling],
-            advertisedTools: definitions,
-            usesDeviceGuidance: false
+            advertisedTools: definitions
         )
 
         // Then
@@ -99,25 +97,6 @@ extension ChatViewModelImageToolsTests {
         XCTAssertTrue(prompt.contains(BuiltInTool.generateImage.agentGuidance))
         XCTAssertFalse(prompt.contains(BuiltInTool.webSearch.agentGuidance))
         XCTAssertFalse(prompt.contains(BuiltInTool.analyzeImages.agentGuidance))
-    }
-
-    func test_deviceAgentPrompt_advertisedTools_includesOnlyAdvertisedGuidance() throws {
-        // Given
-        settings.disabledBuiltInTools = [.deleteMemory]
-        let sut = makeViewModel()
-        let definitions = sut.agentToolDefinitions(for: try loadedState(sut))
-        let advertisedNames = Set(definitions.map(\.function.name))
-
-        // When
-        let prompt = sut.deviceAgentPrompt("", tools: definitions)
-
-        // Then
-        for tool in BuiltInTool.allCases {
-            let isAdvertised = advertisedNames.contains(tool.rawValue)
-            XCTAssertEqual(prompt.contains(tool.deviceGuidance), isAdvertised)
-        }
-        XCTAssertTrue(prompt.contains(BuiltInTool.saveMemory.deviceGuidance))
-        XCTAssertFalse(prompt.contains(BuiltInTool.deleteMemory.deviceGuidance))
     }
 
     func test_agentToolDefinitions_privateChatWithAllToolsEnabled_keepsMemoryUnavailable() throws {

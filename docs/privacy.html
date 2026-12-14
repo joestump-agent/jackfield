@@ -37,8 +37,8 @@
     <div class="legal-content">
       <h2>Summary</h2>
       <p>Jackfield runs mainly on your device. Depending on the configuration, it may contact your server and its
-        providers, Apple Speech, iCloud, and MCP servers you add. It contacts Hugging Face when you check
-        or download an on-device model. It does not contact any service operated by the developer.</p>
+        providers, Apple Speech, iCloud, and MCP servers you add. It does not contact any service operated by
+        the developer.</p>
 
       <h2>Developer Services</h2>
       <p>Jackfield does not use a developer-operated backend for conversations, feedback, analytics, telemetry, usage
@@ -63,8 +63,7 @@
           model, last-message preview, and date). The Share Extension and Shortcuts temporarily stage text, URLs,
           images, or PDFs until the app consumes or clears them. This data stays on device and is shared only between the
           main app and its extensions.</li>
-        <li><strong>On-device models</strong> — models you download stay on your device. They are not included
-          in device backups or iCloud sync.</li>
+        <li><strong>Chat models</strong> — each conversation stores the identifier of the model it uses.</li>
       </ul>
 
       <h2>Server Communication</h2>
@@ -92,22 +91,17 @@
       <h2>Personal MCP Servers</h2>
       <p>If you add a personal MCP server, the app connects directly to the address you enter. When a chat uses
         that server's tools, the server receives the tool inputs, which can include content from your
-        chat. This also applies to on-device chats when you allow server tools. The operator of that
+        chat. This also applies when you allow server tools for a chat. The operator of that
         server handles this data under its own policies.</p>
       <p>Server names, addresses, and connection settings are stored on your device and included in iCloud sync
         when it is on. Bearer tokens and OAuth credentials are stored only in the device Keychain. If a
         server uses OAuth, you sign in on the page of its authorization server, and the app does not see
         your password.</p>
 
-      <h2>On-Device Models</h2>
-      <p>You can chat with Apple Intelligence's on-device model or with a model you download. These chats are
-        processed on your device. Their content goes to your server only if you allow server tools for a chat,
-        use your server's speech features, or switch the chat to a server model. The app asks for confirmation
-        first.</p>
-      <p>When you check a model's download size and license, or download it, the app contacts Hugging Face.
-        Hugging Face and its delivery network then receive your IP address, the name of the model, and basic app
-        and system details under Hugging Face's <a href="https://huggingface.co/privacy">privacy policy</a>. The
-        app does not send them your chats, your server details, or any account.</p>
+      <h2>Chat Models</h2>
+      <p>You chat with a model on the server you configure. Chats go to that server, and it may pass them to
+        the providers you configured on it. When you choose a model for a chat that already has messages,
+        the app asks for confirmation before those earlier messages and attachments are sent to the server.</p>
 
       <h2>Shared &amp; Imported Content</h2>
       <p>Content received via the Share Extension, custom URL scheme (<code>jackfield://</code>), drag and drop, or
@@ -115,8 +109,8 @@
         when you use it in a request. The developer does not otherwise receive it.</p>
 
       <h2>Third-Party Dependencies &amp; Analytics</h2>
-      <p>Jackfield uses open-source libraries, including MLX and Hugging Face's Swift packages, to run models on
-        your device. It includes no analytics, advertising, or payment SDKs. It does not analyze your
+      <p>Jackfield uses open-source libraries for chat, speech, and MCP connections. It includes no analytics,
+        advertising, or payment SDKs. It does not analyze your
         conversations for statistics or track you for advertising. It has no purchases or subscriptions.
         SwiftLint is used only at build time.</p>
       <p>Links in the About section of Settings open GitHub pages inside the app. GitHub then receives your IP address and

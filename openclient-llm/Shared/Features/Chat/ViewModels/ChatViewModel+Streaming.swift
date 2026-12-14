@@ -91,7 +91,6 @@ private extension ChatViewModel {
         flushStreamingTextUpdates(for: assistantMessageId)
         guard case .loaded(var currentState) = state else { return }
         LogManager.error("performStreaming failed type=\(type(of: error))")
-        restoreRejectedDeviceTurn(in: &currentState)
         if let index = currentState.messages.firstIndex(where: { $0.id == assistantMessageId }),
            currentState.messages[index].content.isEmpty,
            (currentState.messages[index].reasoningContent ?? "").isEmpty,
@@ -111,7 +110,6 @@ private extension ChatViewModel {
     }
 
     func processStreamingChunk(_ chunk: StreamChunk, assistantMessageId: UUID) async -> Bool {
-        deviceTurn = nil
         switch chunk {
         case .token(let text):
             streamingBackgroundUseCase.update(.responding)

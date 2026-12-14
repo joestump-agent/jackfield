@@ -66,7 +66,6 @@ extension ChatViewModel {
         guard isActiveStream(assistantMessageId) else { return }
         stopBackgroundPersistenceCheckpoints()
         resetStreamingTextUpdates()
-        deviceTurn = nil
         activeAssistantMessageId = nil
         streamTask = nil
         finishModelConfiguration()
@@ -117,8 +116,7 @@ extension ChatViewModel {
         let requestPrompt = requestSystemPrompt(
             loadedState.systemPrompt,
             modelCapabilities: loadedState.selectedModel?.capabilities ?? [],
-            advertisedTools: tools,
-            usesDeviceGuidance: loadedState.isDeviceChat
+            advertisedTools: tools
         )
         let systemPrompt = buildEffectiveSystemPrompt(
             profileContext: profileContext,
@@ -217,7 +215,6 @@ extension ChatViewModel {
     @discardableResult
     func scheduleConversationPersistence() -> Task<PersistenceResult, Never>? {
         // A favourite or settings change must not persist a provisional edit or truncated transcript.
-        guard deviceTurn == nil else { return nil }
         guard let snapshot = conversationForPersistence() else { return nil }
         return enqueuePersistence(of: snapshot)
     }

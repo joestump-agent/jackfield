@@ -44,6 +44,10 @@ choose your own team in **Signing & Capabilities** for each target. The bundle I
 (`wtf.stump.jackfield`, `group.wtf.stump.jackfield` and `iCloud.wtf.stump.jackfield`) belong to the maintainer's account. Use your
 own while you work, and leave them out of your pull request.
 
+The Share Extension and iOS widget extension use `wtf.stump.jackfield.share-extension` and
+`wtf.stump.jackfield.ios-widgets`. The earlier IDs (`wtf.stump.jackfield.ShareExtension` and
+`wtf.stump.jackfield.widgets`) are registered to another Apple team and cannot be provisioned.
+
 If you use a coding agent, [AGENTS.md](AGENTS.md) has its instructions, and `.opencode/skills/` has skills for building and testing
 with XcodeBuildMCP.
 
