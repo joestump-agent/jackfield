@@ -55,7 +55,9 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     private(set) var lastMemoryPageSize: Int?
     private(set) var lastMemoryCreatePayload: LiteLLMMemoryWriteRequest?
     private(set) var lastMemoryUpsertKey: String?
+    private(set) var lastMemoryUpsertPayload: LiteLLMMemoryWriteRequest?
     private(set) var lastMemoryDeleteKey: String?
+    private(set) var memoryUpsertKeys: [String] = []
     private(set) var memoryListCallCount = 0
     private(set) var memoryCreateCallCount = 0
     private(set) var memoryUpsertCallCount = 0
@@ -292,6 +294,8 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
 
     func upsertMemoryEntry(key: String, payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry {
         lastMemoryUpsertKey = key
+        lastMemoryUpsertPayload = payload
+        memoryUpsertKeys.append(key)
         memoryUpsertCallCount += 1
         if let error = memoryUpsertError ?? requestError {
             throw error

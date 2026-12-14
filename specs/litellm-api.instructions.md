@@ -176,8 +176,11 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 - The local `MemoryManager` stays the source of truth on the device. On enable, pull the full prefix namespace, merge
   by item id and `updatedAt` (newer wins for content; local-only items are pushed), then keep pushing deltas:
   add → `POST` (fall back to `PUT` on `409`), update → `PUT`, delete → `DELETE` treating `404` as already deleted so
-  deletes stay idempotent. Turning sync off stops pushing and leaves remote entries in place. Two namespaces keep
-  separate pools; two LiteLLM keys sharing a `user_id` observe the shared-pool behavior end to end.
+  deletes stay idempotent. Every delete also upserts a tombstone entry `openclient:{namespace}:deleted:{itemId}`
+  whose value is the delete time; reconciliation merges tombstones into the local deletion markers and keeps them in
+  the namespace, so devices that sync later converge the same delete instead of resurrecting the item. `deleteAll`
+  writes one tombstone per removed item. Turning sync off stops pushing and leaves remote entries in place. Two
+  namespaces keep separate pools; two LiteLLM keys sharing a `user_id` observe the shared-pool behavior end to end.
 - A key with no `user_id`/`team_id` bound produces the actionable `403` orphan-row message rather than a silent
   failure. The availability probe is `GET /v1/memory`: a `404` marks the feature unavailable the same way missing
   search or MCP endpoints disable only those optional features. The toggle and namespace live in the Keychain server

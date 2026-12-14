@@ -21,6 +21,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 - Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
+- The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
+- Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
 
 ### Security
 
@@ -28,11 +30,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Switching an on-device chat to a server model requires confirmation that earlier messages and attachments may be sent to the server.
 
 ## [1.7.70-build-151] - 2026-12-12
-
-### Added
-
-- The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
-- Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
 
 ### Changed
 

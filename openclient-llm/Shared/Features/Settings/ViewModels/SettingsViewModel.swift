@@ -276,6 +276,9 @@ extension SettingsViewModel {
         if !serverURL.isEmpty {
             refreshLiteLLMHint(serverURL: serverURL, customHeaders: loadedState.customHeaders)
         }
+        if loadedState.isMemoryCloudSyncEnabled {
+            probeMemoryCloudAvailability()
+        }
         refreshNotificationStatus()
         fetchMCPTools()
         fetchSkills()

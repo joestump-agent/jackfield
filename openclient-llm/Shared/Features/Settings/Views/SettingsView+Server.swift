@@ -61,6 +61,10 @@ extension SettingsView {
                     .textInputAutocapitalization(.never)
 #endif
                 }
+
+                if loadedState.isMemoryCloudAvailable == nil {
+                    memoryCloudCheckingIndicator()
+                }
             }
 
             if !loadedState.isLiteLLMServer {
@@ -90,6 +94,17 @@ extension SettingsView {
 // MARK: - Private
 
 private extension SettingsView {
+    func memoryCloudCheckingIndicator() -> some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .tint(.secondary)
+                .controlSize(.small)
+            Text(String(localized: "Checking memory availability..."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     func serverURLField() -> some View {
         LabeledContent("Server URL") {
             TextField(String(localized: "Server URL"), text: $serverURL)

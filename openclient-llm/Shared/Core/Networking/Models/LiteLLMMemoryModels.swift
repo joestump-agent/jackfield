@@ -111,6 +111,14 @@ nonisolated struct LiteLLMMemoryDeleteResponse: Decodable, Sendable {
     let deleted: Bool
 }
 
+// MARK: - Deletion tombstone
+
+/// A delete recorded in the namespace so devices that sync later converge the same delete.
+nonisolated struct MemoryCloudTombstone: Equatable, Sendable {
+    let id: UUID
+    let deletedAt: Date
+}
+
 // MARK: - Write request
 
 /// Body for `POST /v1/memory` (create) and `PUT /v1/memory/{key}` (upsert). `user_id` and

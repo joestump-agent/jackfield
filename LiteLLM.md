@@ -254,6 +254,58 @@ Optional server settings:
 - Sandboxed code execution (the `litellm_code_execution` tool LiteLLM adds when skills are present) runs through a
   Docker, Podman, or Kubernetes backend on the LiteLLM host.
 
+## Memory
+
+LiteLLM 1.83.10 and later store memories server-side in its database, which the reference stack above already
+provides. OpenClient's Memory Cloud mirrors the local memory list into that store under a per-install namespace,
+so memories follow you across devices and can be shared between teams bound to the same LiteLLM `user_id` or
+`team_id`. Enable it from Settings → Server with "Sync memory to LiteLLM" once the server is detected as LiteLLM;
+the toggle requires a virtual key with a user or team bound to it, otherwise writes fail with a `403` orphan-row
+error.
+
+Each mirrored memory lives under the key `openclient:{namespace}:{itemId}`, where `itemId` is the local memory's
+UUID and `{namespace}` is the value from Settings (an empty namespace falls back to `default`). Entries carry a
+JSON `metadata` sidecar with the schema version, enable flag, source, and timestamps, because LiteLLM stores
+`value` as opaque text:
+
+```bash
+# List the namespace (paginates at page_size, max 500)
+curl "http://localhost:4000/v1/memory?key_prefix=openclient:home:&page=1&page_size=500" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Read one entry
+curl "http://localhost:4000/v1/memory/openclient:home:00000000-0000-0000-0000-000000000000" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Create an entry (409 when the key already exists)
+curl -X POST "http://localhost:4000/v1/memory" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -d '{
+    "key": "openclient:home:00000000-0000-0000-0000-000000000000",
+    "value": "Prefers concise responses.",
+    "metadata": {"schema": 1, "enabled": true, "source": "user",
+                 "createdAt": "2026-12-13T12:00:00Z", "updatedAt": "2026-12-13T12:00:00Z"}
+  }'
+
+# Upsert an entry
+curl -X PUT "http://localhost:4000/v1/memory/openclient:home:00000000-0000-0000-0000-000000000000" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -d '{"value": "Prefers concise responses in English.", "metadata": {"schema": 1, "enabled": true, "source": "user"}}'
+
+# Delete an entry (404 means already deleted)
+curl -X DELETE "http://localhost:4000/v1/memory/openclient:home:00000000-0000-0000-0000-000000000000" \
+  -H "Authorization: Bearer sk-your-master-key"
+```
+
+The local store stays the source of truth on the device. Enabling sync pulls the whole namespace and merges by
+item id with the newer `updatedAt` winning; every add, update, and delete then pushes a delta. Each delete also
+upserts a tombstone at `openclient:{namespace}:deleted:{itemId}` carrying the delete time, so devices that sync
+later converge the same delete instead of resurrecting the item; reconciliation folds those tombstones into the
+local deletion markers. Turning sync off stops pushing and leaves remote entries in place. `GET /v1/memory`
+returning `404` marks the feature unavailable on that server.
+
 ## Notes
 
 - `LITELLM_MASTER_KEY` must start with `sk-`. Generate one with:

@@ -19,6 +19,10 @@ protocol MemoryCloudSyncManagerProtocol: Sendable {
     func upsertItem(_ item: MemoryItem, namespace: String) async throws
     /// Deletes the entry; a `404` is treated as already deleted so deletes stay idempotent.
     func deleteItem(id: UUID, namespace: String) async throws
+    /// Writes the deletion tombstone carrying the delete time so other devices converge the delete.
+    func writeTombstone(id: UUID, deletedAt: Date, namespace: String) async throws
+    /// Parses deletion tombstones out of fetched entries.
+    func tombstones(from entries: [LiteLLMMemoryEntry], namespace: String) -> [MemoryCloudTombstone]
     /// The list filter that selects one namespace's entries.
     func keyPrefix(namespace: String) -> String
     /// Maps a remote entry back to a local item using the key suffix as the item id.
@@ -130,6 +134,33 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         }
     }
 
+    func writeTombstone(id: UUID, deletedAt: Date, namespace: String) async throws {
+        let client = resolveClient()
+        let key = tombstoneKey(id: id, namespace: namespace)
+        let payload = LiteLLMMemoryWriteRequest(
+            key: key,
+            value: Self.tombstoneDateFormatter.string(from: deletedAt),
+            metadata: nil
+        )
+        do {
+            _ = try await client.upsertMemoryEntry(key: key, payload: payload)
+        } catch let error as APIError {
+            if case .httpError(let statusCode) = error, statusCode == 403 { throw orphanRowError() }
+            throw error
+        }
+    }
+
+    func tombstones(from entries: [LiteLLMMemoryEntry], namespace: String) -> [MemoryCloudTombstone] {
+        let segment = tombstoneKeyPrefix(namespace: namespace)
+        return entries.compactMap { entry in
+            guard entry.key.hasPrefix(segment) else { return nil }
+            let idString = String(entry.key.dropFirst(segment.count))
+            guard let id = UUID(uuidString: idString) else { return nil }
+            let deletedAt = parseDate(entry.value) ?? parseDate(entry.updatedAt) ?? Date()
+            return MemoryCloudTombstone(id: id, deletedAt: deletedAt)
+        }
+    }
+
     func keyPrefix(namespace: String) -> String {
         "openclient:\(resolvedNamespace(namespace)):"
     }
@@ -176,6 +207,20 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
 
     private func remoteKey(id: UUID, namespace: String) -> String {
         "openclient:\(resolvedNamespace(namespace)):\(id.uuidString)"
+    }
+
+    private func tombstoneKeyPrefix(namespace: String) -> String {
+        "openclient:\(resolvedNamespace(namespace)):deleted:"
+    }
+
+    private func tombstoneKey(id: UUID, namespace: String) -> String {
+        "openclient:\(resolvedNamespace(namespace)):deleted:\(id.uuidString)"
+    }
+
+    private static var tombstoneDateFormatter: ISO8601DateFormatter {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
     }
 
     private func writePayload(for item: MemoryItem, key: String) -> LiteLLMMemoryWriteRequest {

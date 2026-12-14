@@ -108,14 +108,6 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         mcpAuthorizationScope
     }
 
-    func getSelectedModelId() -> String? {
-        selectedModelId
-    }
-
-    func setSelectedModelId(_ value: String?) {
-        selectedModelId = value
-    }
-
     func getIsCloudSyncEnabled() -> Bool {
         isCloudSyncEnabled
     }
@@ -388,12 +380,17 @@ extension MockSettingsManager {
     func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
     func getChatIDHeaderName() -> String? { chatIDHeaderName }
 
+    func getSelectedModelId() -> String? {
+        selectedModelId
+    }
+
+    func setSelectedModelId(_ value: String?) {
+        selectedModelId = value
+    }
+
     func getIsMemoryCloudSyncEnabled() -> Bool { memoryCloudSyncEnabled }
-
     func setIsMemoryCloudSyncEnabled(_ value: Bool) { memoryCloudSyncEnabled = value }
-
     func getMemoryCloudNamespace() -> String { memoryCloudNamespace }
-
     func setMemoryCloudNamespace(_ value: String) { memoryCloudNamespace = value }
 
     func getEnabledSkillIds() -> [String] {
