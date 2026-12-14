@@ -168,6 +168,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   copy action. Per-round token usage is transient and unavailable after the chat is reopened. Keep these payloads behind the
   setting, off by default, because tool arguments and results can contain sensitive data and control characters.
 - Expose each row to assistive technologies as a button labelled with its tool name and status.
+- Present a pending `ask_user` call as a modal question in the same forms as tool approval: a compact overlay in narrow
+  contexts and a sheet otherwise. Show the question as verbatim text, choices as buttons that answer immediately, and an optional
+  free-text field with Send. The composer reports that the assistant is waiting for an answer; Skip Question returns no answer and
+  Stop Response cancels the run. The answered call then appears in its round card like any tool call.
 - Treat a started live round and an appended round transcript as streamed content for scroll follow, so new rows stay
   visible while following the bottom and never move a detached reader.
 

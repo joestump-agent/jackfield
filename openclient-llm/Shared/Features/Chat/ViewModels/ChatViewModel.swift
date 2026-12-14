@@ -13,49 +13,6 @@ import Foundation
 final class ChatViewModel {
     // MARK: - Properties
 
-    enum Event {
-        case viewAppeared
-        case viewDisappeared
-        case conversationLoaded(Conversation)
-        case inputChanged(String)
-        case sendTapped
-        case stopStreamingTapped
-        case suggestionTapped(String)
-        case modelSelected(LLMModel)
-        case serverToolsChanged(DeviceToolConsent?)
-        case systemPromptChanged(String)
-        case attachmentAdded(data: Data, fileName: String, type: ChatMessage.AttachmentType)
-        case attachmentRemoved(UUID)
-        case imagesSelected([ImageInput])
-        case itemsDropped([AttachmentInput])
-        case imageReattached(messageId: UUID, attachmentId: UUID)
-        case modelParametersChanged(ModelParameters)
-        case contextWindowChanged(Int?)
-        case modelConfigurationChanged(ChatModelConfiguration)
-        case speakMessageTapped(ChatMessage)
-        case stopSpeakingTapped(UUID)
-        case startRecordingTapped
-        case stopRecordingTapped
-        case cancelRecordingTapped
-        case exportConversation
-        case exportDataConsumed
-        case regenerateLastResponse
-        case retryInterruptedResponse(UUID)
-        case editMessage(id: UUID, newContent: String)
-        case forkFromMessage(UUID)
-        case branchedConversationConsumed
-        case webSearchToggled
-        case mcpButtonTapped, mcpToolsRefreshed
-        case mcpToolToggled(toolId: String, enabled: Bool)
-        case mcpToolsToggled(toolIds: [String], enabled: Bool)
-        case mcpToolPermissionChanged(toolId: String, permission: MCPToolPermission)
-        case mcpToolsPermissionChanged(toolIds: [String], permission: MCPToolPermission)
-        case mcpAuthorizationDecision(batchId: UUID, requestId: UUID, decision: MCPToolAuthorizationDecision)
-        case mcpAuthorizationSubmitted(batchId: UUID)
-        case mcpAuthorizationDismissed(batchId: UUID)
-        case toggleFavourite(UUID)
-    }
-
     var state: State
 
     var onConversationUpdated: (() -> Void)?
@@ -89,6 +46,7 @@ final class ChatViewModel {
     let fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
     let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
+    let userQuestionCoordinator = UserQuestionCoordinator()
     let resolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol
     let getUserProfileContextUseCase: GetUserProfileContextUseCaseProtocol?
     let getMemoryContextUseCase: GetMemoryContextUseCaseProtocol?
@@ -331,6 +289,8 @@ extension ChatViewModel {
              .mcpToolPermissionChanged, .mcpToolsPermissionChanged,
              .mcpAuthorizationDecision, .mcpAuthorizationSubmitted, .mcpAuthorizationDismissed:
             handleMCPEvent(event)
+        case .userQuestionSubmitted, .userQuestionDismissed:
+            handleUserQuestionEvent(event)
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
              .imagesSelected, .itemsDropped, .imageReattached:
             return

@@ -55,8 +55,24 @@ struct ConfiguredBuiltInTool: AuthorizableToolProtocol {
         return try await tool.execute(arguments: arguments)
     }
 
+    func executeUserQuestion(
+        _ questionTool: any UserQuestionToolProtocol,
+        arguments: String,
+        reply: UserQuestionReply,
+        approvedByUser: Bool
+    ) async throws -> ToolExecutionResult {
+        try Task.checkCancellation()
+        guard isEnabled else { return disabledResult }
+        try validatePermission(approvedByUser: approvedByUser)
+        return try await questionTool.execute(arguments: arguments, reply: reply)
+    }
+
     func validateForAuthorization(arguments: String) throws {
         guard isEnabled else { throw ConfiguredBuiltInToolError.disabled }
+        // A malformed question is reported to the model before the user is interrupted.
+        if let questionTool = tool.userQuestionTool {
+            _ = try questionTool.userQuestion(from: arguments)
+        }
     }
 
     func validateBeforeExecution(arguments: String, approvedByUser: Bool) throws {

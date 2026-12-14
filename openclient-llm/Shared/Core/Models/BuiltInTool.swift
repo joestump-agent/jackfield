@@ -17,13 +17,14 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case listImageAttachments = "list_image_attachments"
     case generateImage = "generate_image"
     case editImage = "edit_image"
+    case askUser = "ask_user"
 
     var id: String { rawValue }
 
     var defaultPermission: MCPToolPermission {
         switch self {
         case .currentDatetime, .saveMemory, .deleteMemory, .webSearch, .analyzeImages, .listImageAttachments,
-             .generateImage, .editImage:
+             .generateImage, .editImage, .askUser:
             .alwaysAllow
         }
     }
@@ -46,6 +47,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .listImageAttachments: String(localized: "List Attached Images")
         case .generateImage: String(localized: "Generate an Image")
         case .editImage: String(localized: "Edit an Image")
+        case .askUser: String(localized: "Ask User")
         }
     }
 
@@ -79,6 +81,10 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             String(localized: """
                 Edits one conversation image with your selected image generation model. Requires a dedicated \
                 image model with vision and a chat model without native image generation.
+                """)
+        case .askUser:
+            String(localized: """
+                Lets the assistant ask you a clarifying question in the chat when a request is ambiguous.
                 """)
         }
     }

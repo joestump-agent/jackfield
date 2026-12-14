@@ -101,7 +101,8 @@ extension ChatViewModel {
                       current.chatID == chatID, current.selectedModel?.id == modelID,
                       current.deviceToolConsent == consent else { return false }
                 return consent == nil || self.allowsServerTools(in: current)
-            }
+            },
+            userQuestionResponder: userQuestionCoordinator
         )
     }
 
@@ -298,6 +299,9 @@ private extension ChatViewModel {
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()]
+        if resolvedLoadedState(providedState)?.isDeviceChat != true {
+            tools.append(AskUserTool())
+        }
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
@@ -356,6 +360,7 @@ private extension ChatViewModel {
             or explicitly requests a memory to be removed.\n
             """
         }
+        toolDescriptions += askUserInstructions
         toolDescriptions += imageToolInstructions
         let toolInstructions = """
         Only call tools present in the current request's tool definitions. \
@@ -369,6 +374,15 @@ private extension ChatViewModel {
         return conversationSystemPrompt.isEmpty
             ? toolInstructions
             : "\(conversationSystemPrompt)\n\n\(toolInstructions)"
+    }
+
+    var askUserInstructions: String {
+        guard settingsManager.getIsBuiltInToolEnabled(.askUser) else { return "" }
+        return """
+        - `ask_user`: Use it when the request is ambiguous or a missing detail would materially change the \
+        answer. Ask one short question, with choices when they fit. Do not ask for what you can reasonably \
+        assume, never more than once per response, and never when the user asked you to decide.\n
+        """
     }
 
     var imageToolInstructions: String {

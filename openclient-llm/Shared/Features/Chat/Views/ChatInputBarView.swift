@@ -141,6 +141,8 @@ private extension ChatInputBarView {
             return String(localized: "Saving a memory...")
         case "delete_memory":
             return String(localized: "Deleting a memory...")
+        case "ask_user":
+            return String(localized: "Waiting for your answer...")
         default:
             break
         }

@@ -65,6 +65,8 @@ struct AgentToolCallState: Equatable, Identifiable {
             "clock"
         case BuiltInTool.saveMemory.rawValue, BuiltInTool.deleteMemory.rawValue:
             "brain"
+        case BuiltInTool.askUser.rawValue:
+            "questionmark.bubble"
         case BuiltInTool.analyzeImages.rawValue, BuiltInTool.listImageAttachments.rawValue,
              BuiltInTool.generateImage.rawValue, BuiltInTool.editImage.rawValue:
             "photo"
