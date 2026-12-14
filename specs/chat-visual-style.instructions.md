@@ -129,6 +129,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   destabilizes scrolling.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
   and completion.
+- Present an assistant message's thinking as a collapsible card above the message row, never inside it. Align it with the
+  agent round cards, and keep the waiting state in the message row until the answer starts.
 - Finalization must remove transient streaming presentation and render the final assistant Markdown without losing content.
 - When a background task ends while generation is still active, retain the visible assistant message, including an empty
   placeholder, and mark it as interrupted. Present that status separately from model content and keep it when reopening a
