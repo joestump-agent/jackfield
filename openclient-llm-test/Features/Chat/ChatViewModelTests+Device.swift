@@ -137,7 +137,7 @@ extension ChatViewModelTests {
         guard case .loaded(let final) = sut.state else { return XCTFail("Missing chat") }
         XCTAssertFalse(device.busy)
         XCTAssertEqual(final.messages.last?.content, "local answer")
-        XCTAssertEqual(Set(agent.receivedToolNames), ["get_current_datetime", "get_location"])
+        XCTAssertEqual(Set(agent.receivedToolNames), ["get_current_datetime", "get_location", "lookup_contact"])
         XCTAssertFalse(try XCTUnwrap(agent.receivedMessages.first?.first).content.contains("save_memory"))
         XCTAssertTrue(mockStreamMessage.receivedMessages.isEmpty)
         XCTAssertEqual(final.messages.last?.generatedOnDevice, true)
@@ -346,7 +346,7 @@ extension ChatViewModelTests {
         sut.state = .loaded(current)
         let consent = try XCTUnwrap(sut.serverToolOffer(for: current))
         let localTools = Set(sut.agentToolDefinitions(for: current).map(\.function.name))
-        XCTAssertEqual(localTools, ["get_current_datetime", "get_location"])
+        XCTAssertEqual(localTools, ["get_current_datetime", "get_location", "lookup_contact"])
         sut.send(.mcpButtonTapped)
         XCTAssertNil(sut.mcpDiscoveryTask)
 
@@ -451,7 +451,7 @@ extension ChatViewModelTests {
         XCTAssertNil(sut.serverToolOffer(for: current))
         let definitions = sut.agentToolDefinitions(for: current)
         let history: Set<String> = ["list_conversations", "search_conversations", "get_conversation"]
-        let expected: Set<String> = ["get_current_datetime", "get_location", "delete_memory"]
+        let expected: Set<String> = ["get_current_datetime", "get_location", "lookup_contact", "delete_memory"]
         XCTAssertEqual(Set(definitions.map(\.function.name)), expected.union(history))
         XCTAssertFalse(sut.deviceAgentPrompt("", tools: definitions).contains("save_memory"))
     }
