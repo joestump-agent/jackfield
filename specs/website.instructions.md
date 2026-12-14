@@ -19,7 +19,7 @@ Run these in `website/`. CI runs the same `npm ci`, `npm run typecheck` and `npm
 ## Address
 
 `docusaurus.config.ts` derives the site URL, base URL and repository links from `owner` and `repository` at the top of the
-file. The current address is `https://joestump-agent.github.io/openclient-llm/`. `SITE_URL` and `SITE_BASE_URL` override it
+file. The current address is `https://joestump-agent.github.io/jackfield/`. `SITE_URL` and `SITE_BASE_URL` override it
 for a custom domain. Links in `docs/`, the guides and the app name the repository themselves, so check them after a rename.
 
 ## One source for each text
