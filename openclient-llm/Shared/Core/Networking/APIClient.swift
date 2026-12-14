@@ -327,7 +327,7 @@ extension APIClient {
 
         let url: URL
         if let queryItems, !queryItems.isEmpty {
-            guard let endpointURL = URL(string: baseURL)?.appendingPathComponent(endpoint),
+            guard let endpointURL = Self.endpointURL(baseURL: baseURL, endpoint: endpoint),
                   var components = URLComponents(
                       url: endpointURL,
                       resolvingAgainstBaseURL: false
@@ -340,7 +340,7 @@ extension APIClient {
             }
             url = builtURL
         } else {
-            guard let builtURL = URL(string: baseURL)?.appendingPathComponent(endpoint) else {
+            guard let builtURL = Self.endpointURL(baseURL: baseURL, endpoint: endpoint) else {
                 throw APIError.invalidURL
             }
             url = builtURL
@@ -396,6 +396,18 @@ extension APIClient {
             LogManager.error("Request failed /\(endpoint): \(error.localizedDescription)")
             throw error
         }
+    }
+
+    // Model servers such as Ollama and vLLM expose OpenAI-compatible routes under a base URL that already ends
+    // in the version segment, so a LiteLLM-style `v1/` endpoint must not repeat it.
+    static func endpointURL(baseURL: String, endpoint: String) -> URL? {
+        let trimmedBaseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let versionlessBaseURL = trimmedBaseURL.hasSuffix("/")
+            ? String(trimmedBaseURL.dropLast(while: { $0 == "/" })) : trimmedBaseURL
+        if versionlessBaseURL.lowercased().hasSuffix("/v1"), endpoint.lowercased().hasPrefix("v1/") {
+            return URL(string: versionlessBaseURL)?.appendingPathComponent(String(endpoint.dropFirst(3)))
+        }
+        return URL(string: baseURL)?.appendingPathComponent(endpoint)
     }
 
     func parseArgumentsJSON(_ arguments: String) throws -> [String: MCPCallValue] {
