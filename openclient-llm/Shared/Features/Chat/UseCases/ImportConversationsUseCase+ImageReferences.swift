@@ -88,9 +88,9 @@ extension ImportConversationsUseCase {
                     name = names.first
                 }
                 switch name {
-                case "list_image_attachments":
+                case BuiltInTool.listImageAttachments.rawValue:
                     return remapJSON(message.content, idsKey: "image_attachment_ids")
-                case "analyze_images":
+                case BuiltInTool.analyzeImages.rawValue:
                     return remapAnalysis(message.content)
                 default:
                     return message.content
@@ -101,8 +101,9 @@ extension ImportConversationsUseCase {
         }
 
         func remapToolCall(_ call: ToolCall) -> ToolCall {
-            guard ["analyze_images", "edit_image"].contains(call.function.name) else { return call }
-            let arguments = call.function.name == "edit_image"
+            let imageToolNames = [BuiltInTool.analyzeImages.rawValue, BuiltInTool.editImage.rawValue]
+            guard imageToolNames.contains(call.function.name) else { return call }
+            let arguments = call.function.name == BuiltInTool.editImage.rawValue
                 ? remapJSON(call.function.arguments, textKey: "attachment_id")
                 : remapJSON(call.function.arguments, idsKey: "attachment_ids", textKey: "question")
             return ToolCall(

@@ -20,7 +20,7 @@ struct WebSearchTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "web_search",
+                name: BuiltInTool.webSearch.rawValue,
                 description: "Search the web for current information, recent news, real-time data, " +
                     "or facts that may have changed after your training cutoff.",
                 parameters: ToolParameters(

@@ -22,6 +22,8 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
     var toolCalls: [ToolCall]?
     var toolCallId: String?
     var toolName: String?
+    /// True when the tool result is transient; persisted transcripts store a masked placeholder.
+    var isEphemeralToolResult: Bool?
     var isFavourite: Bool
     /// Local per-user-turn reservation, independent of tool transcript delivery.
     var imageGenerationAttempted: Bool?
@@ -65,6 +67,7 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
         toolCalls: [ToolCall]? = nil,
         toolCallId: String? = nil,
         toolName: String? = nil,
+        isEphemeralToolResult: Bool? = nil,
         isFavourite: Bool = false,
         imageGenerationAttempted: Bool? = nil,
         imageOperationAttempted: ImageOperation? = nil,
@@ -82,11 +85,28 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
         self.toolCalls = toolCalls
         self.toolCallId = toolCallId
         self.toolName = toolName
+        self.isEphemeralToolResult = isEphemeralToolResult
         self.isFavourite = isFavourite
         self.imageGenerationAttempted = imageGenerationAttempted
         self.imageOperationAttempted = imageOperationAttempted
         self.responseInterruption = responseInterruption
         self.generatedOnDevice = generatedOnDevice
+    }
+
+    /// Content stored in persisted transcripts in place of an ephemeral tool result.
+    static let ephemeralResultPlaceholder = String(localized: "[Ephemeral tool result, redacted from saved history]")
+
+    /// Replaces ephemeral tool-result content with the placeholder for persistence and sync.
+    /// In-session transcripts keep the full result; restored and compacted history keeps the placeholder.
+    static func maskingEphemeralResults(in messages: [ChatMessage]) -> [ChatMessage] {
+        messages.map { message in
+            guard message.isEphemeralToolResult == true, message.content != ephemeralResultPlaceholder else {
+                return message
+            }
+            var masked = message
+            masked.content = ephemeralResultPlaceholder
+            return masked
+        }
     }
 
     func hasSameRequestContent(as other: ChatMessage) -> Bool {
@@ -120,6 +140,7 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
         toolCalls = try container.decodeIfPresent([ToolCall].self, forKey: .toolCalls)
         toolCallId = try container.decodeIfPresent(String.self, forKey: .toolCallId)
         toolName = try container.decodeIfPresent(String.self, forKey: .toolName)
+        isEphemeralToolResult = try container.decodeIfPresent(Bool.self, forKey: .isEphemeralToolResult)
         isFavourite = try container.decodeIfPresent(Bool.self, forKey: .isFavourite) ?? false
         imageGenerationAttempted = try container.decodeIfPresent(Bool.self, forKey: .imageGenerationAttempted)
         imageOperationAttempted = try container.decodeIfPresent(String.self, forKey: .imageOperationAttempted)
@@ -246,6 +267,7 @@ private extension ChatMessage {
         case toolCalls
         case toolCallId
         case toolName
+        case isEphemeralToolResult
         case isFavourite
         case imageGenerationAttempted
         case imageOperationAttempted

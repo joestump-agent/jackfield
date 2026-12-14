@@ -19,7 +19,7 @@ struct EditImageTool: ChatToolProtocol {
 
     var definition: ToolDefinition {
         ToolDefinition(type: "function", function: ToolFunctionDefinition(
-            name: "edit_image",
+            name: BuiltInTool.editImage.rawValue,
             description: "Edit one existing image from this conversation using its attachment UUID. " +
                 "Use an ID from context or list_image_attachments, never a URL or file path. " +
                 "Generation and editing share one attempt per user turn. Never retry a failed image request.",

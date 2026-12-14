@@ -92,7 +92,10 @@ final class SettingsManagerBuiltInToolsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(restored.getBuiltInToolPermission(for: .webSearch), .deny)
-        XCTAssertEqual(restored.getBuiltInToolPermission(for: .saveMemory), .saveMemory.defaultPermission)
+        XCTAssertEqual(
+            restored.getBuiltInToolPermission(for: .saveMemory),
+            BuiltInTool.saveMemory.defaultPermission
+        )
     }
 
     func test_deleteAll_changedBuiltInToolPermissions_restoresDefaults() {

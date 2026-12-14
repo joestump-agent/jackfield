@@ -437,7 +437,8 @@ private extension AgentStreamUseCase {
             role: .tool,
             content: result.executionResult.text,
             toolCallId: result.toolCallId,
-            toolName: result.toolName
+            toolName: result.toolName,
+            isEphemeralToolResult: result.executionResult.isEphemeral ? true : nil
         )
     }
 

@@ -42,6 +42,20 @@ For every numbered release, locate and synchronize the chosen marketing version 
 Do not rely only on a blind repository-wide replacement. Search for the previous active version and classify each match so
 historical releases and unrelated version numbers remain unchanged.
 
+## Publishing
+
+Pushing to `main` runs `release.yml` and `macos-dmg.yml`. Both read the newest section of `CHANGELOG.md` through
+`.github/scripts/release_info.py`.
+
+- A dated header publishes `v<version>` with the section as release notes, and `v<version>-macos` with the notarized DMG.
+- An `Unreleased` header publishes nothing, so `develop` can be merged into `main` without making a release.
+- A version that is already published is left alone. Publish another build under a new section.
+- The DMG needs the repository variable `APPLE_TEAM_ID` and these secrets: `CSC_LINK` and `CSC_KEY_PASSWORD` (the
+  Developer ID Application certificate as a Base64 `.p12`, and its password), `APPLE_API_KEY_BASE64`,
+  `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` (an App Store Connect API key for notarization), and
+  `MACOS_PROVISIONING_PROFILE_BASE64` and `MACOS_WIDGETS_PROVISIONING_PROFILE_BASE64` (Developer ID profiles for the
+  app and its widgets). If any is missing, the workflow stops before building and names it.
+
 ## Values That Must Remain Stable
 
 - Keep every shipping target's checked-in `CURRENT_PROJECT_VERSION` stable at `1`. Deployment supplies the published
