@@ -52,6 +52,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Fixed
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
+- Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.

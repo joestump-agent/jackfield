@@ -152,7 +152,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
   tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
   status symbol, and a chevron. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result as
-  verbatim monospaced selectable text in scrollable fields; never render them as Markdown.
+  verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field, including
+  those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark mode.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.
