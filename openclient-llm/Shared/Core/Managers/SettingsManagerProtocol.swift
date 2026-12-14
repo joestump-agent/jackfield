@@ -65,6 +65,8 @@ protocol SettingsManagerProtocol: Sendable {
     func setHasEnoughConversationsForMemoryTip(_ value: Bool)
     func getIsBuiltInToolEnabled(_ tool: BuiltInTool) -> Bool
     func setIsBuiltInToolEnabled(_ value: Bool, for tool: BuiltInTool)
+    func getBuiltInToolPermission(for tool: BuiltInTool) -> MCPToolPermission
+    func setBuiltInToolPermission(_ permission: MCPToolPermission, for tool: BuiltInTool)
     func getEnabledMCPToolIds() -> [String]
     func setEnabledMCPToolIds(_ ids: [String])
     func getPersonalMCPServers() -> [MCPServerConfiguration]

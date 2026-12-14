@@ -73,6 +73,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Built-ins are `get_current_datetime`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, and `edit_image`. Wrap them in `ConfiguredBuiltInTool` so enablement is checked
   when advertising and when executing.
+- Built-ins use the same `alwaysAllow`, `ask`, and `deny` permissions as MCP tools, stored per tool name and reviewed in the
+  same batched approval sheet. Read-only built-ins default to `alwaysAllow` and mutating built-ins to `ask`, except the
+  memory tools, which are always allow so their behavior stays unchanged. A built-in that needs an operating-system permission
+  is disabled by default until that permission is granted. `deny` removes the built-in from advertising. Recheck enablement and permission before execution; a call reviewed as `ask` must not run unreviewed.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.

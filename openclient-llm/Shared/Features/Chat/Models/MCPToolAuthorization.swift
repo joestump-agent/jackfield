@@ -8,12 +8,20 @@
 
 import Foundation
 
-protocol MCPAuthorizableToolProtocol: ChatToolProtocol {
+nonisolated enum ToolAuthorizationSource: Equatable, Sendable {
+    case mcpServer
+    case builtIn
+}
+
+protocol AuthorizableToolProtocol: ChatToolProtocol {
     var authorizationMetadata: MCPToolAuthorizationMetadata { get }
-    var isAvailableForAdvertisement: Bool { get }
     func validateForAuthorization(arguments: String) throws
     func validateBeforeExecution(arguments: String, approvedByUser: Bool) throws
     func executeAuthorized(arguments: String, approvedByUser: Bool) async throws -> ToolExecutionResult
+}
+
+protocol MCPAuthorizableToolProtocol: AuthorizableToolProtocol {
+    var isAvailableForAdvertisement: Bool { get }
 }
 
 nonisolated struct MCPToolAuthorizationMetadata: Equatable, Sendable {
@@ -23,6 +31,25 @@ nonisolated struct MCPToolAuthorizationMetadata: Equatable, Sendable {
     let toolDescription: String?
     let permissionKey: String
     let permission: MCPToolPermission
+    let source: ToolAuthorizationSource
+
+    init(
+        toolId: String,
+        displayName: String,
+        serverName: String,
+        toolDescription: String?,
+        permissionKey: String,
+        permission: MCPToolPermission,
+        source: ToolAuthorizationSource = .mcpServer
+    ) {
+        self.toolId = toolId
+        self.displayName = displayName
+        self.serverName = serverName
+        self.toolDescription = toolDescription
+        self.permissionKey = permissionKey
+        self.permission = permission
+        self.source = source
+    }
 
     func withPermission(_ permission: MCPToolPermission) -> MCPToolAuthorizationMetadata {
         MCPToolAuthorizationMetadata(
@@ -31,7 +58,8 @@ nonisolated struct MCPToolAuthorizationMetadata: Equatable, Sendable {
             serverName: serverName,
             toolDescription: toolDescription,
             permissionKey: permissionKey,
-            permission: permission
+            permission: permission,
+            source: source
         )
     }
 }

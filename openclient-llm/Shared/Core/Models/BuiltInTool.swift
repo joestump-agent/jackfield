@@ -20,6 +20,22 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
+    var defaultPermission: MCPToolPermission {
+        switch self {
+        case .currentDatetime, .saveMemory, .deleteMemory, .webSearch, .analyzeImages, .listImageAttachments,
+             .generateImage, .editImage:
+            .alwaysAllow
+        }
+    }
+
+    var isEnabledByDefault: Bool {
+        true
+    }
+
+    var permissionStorageKey: String {
+        "builtIn." + rawValue
+    }
+
     var displayName: String {
         switch self {
         case .currentDatetime: String(localized: "Current Date and Time")

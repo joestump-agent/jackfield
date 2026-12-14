@@ -331,6 +331,15 @@ extension MockSettingsManager {
         }
     }
 
+    func getBuiltInToolPermission(for tool: BuiltInTool) -> MCPToolPermission {
+        let key = tool.permissionStorageKey
+        return getMCPToolPermissionRawValue(for: key).flatMap(MCPToolPermission.init(rawValue:)) ?? tool.defaultPermission
+    }
+
+    func setBuiltInToolPermission(_ permission: MCPToolPermission, for tool: BuiltInTool) {
+        setMCPToolPermissionRawValue(permission.rawValue, for: tool.permissionStorageKey)
+    }
+
     func setEnabledMCPToolIds(_ ids: [String]) {
         enabledMCPToolWriteCount += 1
         enabledMCPToolIds = ids

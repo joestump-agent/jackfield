@@ -307,12 +307,23 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func getIsBuiltInToolEnabled(_ tool: BuiltInTool) -> Bool {
         let key = Keys.builtInToolEnabledPrefix + tool.rawValue
-        return defaults.object(forKey: key) == nil ? true : defaults.bool(forKey: key)
+        return defaults.object(forKey: key) == nil ? tool.isEnabledByDefault : defaults.bool(forKey: key)
     }
 
     func setIsBuiltInToolEnabled(_ value: Bool, for tool: BuiltInTool) {
         guard getIsBuiltInToolEnabled(tool) != value else { return }
         defaults.set(value, forKey: Keys.builtInToolEnabledPrefix + tool.rawValue)
+        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
+    }
+
+    func getBuiltInToolPermission(for tool: BuiltInTool) -> MCPToolPermission {
+        let rawValue = getMCPToolPermissionRawValue(for: tool.permissionStorageKey)
+        return rawValue.flatMap(MCPToolPermission.init(rawValue:)) ?? tool.defaultPermission
+    }
+
+    func setBuiltInToolPermission(_ permission: MCPToolPermission, for tool: BuiltInTool) {
+        guard getBuiltInToolPermission(for: tool) != permission else { return }
+        defaults.set(permission.rawValue, forKey: Keys.mcpToolPermissionPrefix + tool.permissionStorageKey)
         NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
     }
 }
