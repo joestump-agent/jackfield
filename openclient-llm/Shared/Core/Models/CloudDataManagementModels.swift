@@ -33,6 +33,7 @@ nonisolated enum CloudDataCategory: String, CaseIterable, Codable, Hashable, Sen
     case profile
     case memory
     case promptTemplates
+    case mcpServers
 }
 
 nonisolated enum CloudInventoryFailure: String, Codable, Equatable, Sendable {
@@ -62,11 +63,18 @@ nonisolated struct CloudPromptTemplateInventoryItem: Equatable, Sendable {
     let updatedAt: Date
 }
 
+nonisolated struct CloudMCPServerInventoryItem: Equatable, Sendable {
+    let id: UUID
+    let displayName: String
+    let updatedAt: Date
+}
+
 nonisolated enum CloudInventoryCategoryValue: Equatable, Sendable {
     case conversations([CloudConversationInventoryItem], folderCount: Int = 0)
     case profileCount(Int)
     case memory([CloudMemoryInventoryItem])
     case promptTemplates([CloudPromptTemplateInventoryItem])
+    case mcpServers([CloudMCPServerInventoryItem])
 }
 
 nonisolated enum CloudInventoryCategoryResult: Equatable, Sendable {

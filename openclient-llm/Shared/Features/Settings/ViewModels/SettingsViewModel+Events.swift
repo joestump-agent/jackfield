@@ -34,6 +34,13 @@ extension SettingsViewModel {
             handleServerDiscoveryEvent(event)
         case .memoryCloudSyncToggled, .memoryCloudNamespaceChanged:
             handleMemoryCloudEvent(event)
+        case .personalMCPServerEditorOpened, .personalMCPServerEditorCancelled,
+             .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
+             .personalMCPServerTransportChanged, .personalMCPServerAuthTypeChanged,
+             .personalMCPServerBearerTokenChanged, .personalMCPServerSaved,
+             .personalMCPServerDeleted, .personalMCPServerTestConnectionTapped,
+             .personalMCPServerOAuthSignInTapped, .personalMCPServerOAuthSignOutTapped:
+            handlePersonalMCPServerEvent(event)
         default:
             handleCoreEvent(event)
         }

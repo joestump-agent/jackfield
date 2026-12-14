@@ -17,6 +17,7 @@ nonisolated enum CloudSyncStatus: Equatable, Sendable {
         case profile
         case memory
         case promptTemplates
+        case mcpServers
     }
 
     enum UnavailableReason: CaseIterable, Equatable, Sendable {

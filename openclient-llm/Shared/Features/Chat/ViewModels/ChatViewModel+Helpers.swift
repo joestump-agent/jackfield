@@ -467,10 +467,17 @@ extension ChatViewModel {
         state _: LoadedState
     ) -> ChatMessage.Attachment? {
         guard let data = file.data, !data.isEmpty else { return nil }
-        let mimeType = file.mimeType
-            ?? (try? GeneratedImageDecoder.decode(data: data).mimeType)
-            ?? "application/octet-stream"
-        let type: ChatMessage.AttachmentType = mimeType.hasPrefix("image/") ? .image : .pdf
+        guard data.count <= SkillGeneratedFile.maximumBytes else {
+            LogManager.warning(
+                "skillGeneratedFileAttachment: \(file.name) is \(data.count) bytes, over the "
+                    + "\(SkillGeneratedFile.maximumBytes) byte limit — skipping"
+            )
+            return nil
+        }
+        let mimeType = SkillGeneratedFileInspector.resolveMimeType(
+            data: data, declared: file.mimeType, fileName: file.name
+        )
+        let type: ChatMessage.AttachmentType = SkillGeneratedFileInspector.isImage(mimeType: mimeType) ? .image : .pdf
         return ChatMessage.Attachment(
             type: type,
             fileName: file.name.isEmpty ? String(localized: "Generated File") : file.name,

@@ -1,6 +1,15 @@
 {
-  "originHash" : "fb9e04e54f500216fe4816d4ad00d6a68008759e2be4e048403a3c05f0a6f045",
+  "originHash" : "0375c35726031972e53ae1eef8ce907c9bf6dc7b8b8076fc189f0fab9582396f",
   "pins" : [
+    {
+      "identity" : "appauth-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/openid/AppAuth-iOS",
+      "state" : {
+        "revision" : "4f9e72bbebe597420d014e4a24ea154bc45adb77",
+        "version" : "3.1.0"
+      }
+    },
     {
       "identity" : "confettiswiftui",
       "kind" : "remoteSourceControl",

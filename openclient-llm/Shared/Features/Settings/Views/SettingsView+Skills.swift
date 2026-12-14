@@ -16,8 +16,13 @@ extension SettingsView {
                 loadingRow
             } else {
                 skillsStatusRow(loadedState)
-                skillsActionButtons(loadedState)
-                skillRows(loadedState)
+                skillsRefreshButton(loadedState)
+                Button {
+                    isShowingSkills = true
+                } label: {
+                    settingsDestinationLabel("Manage Skills", systemImage: "sparkles")
+                }
+                .buttonStyle(.plain)
                 if let error = loadedState.skillsError {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.caption)
@@ -29,13 +34,6 @@ extension SettingsView {
         } footer: {
             skillsSectionFooter(loadedState)
         }
-        .fileImporter(
-            isPresented: $isShowingSkillFileImporter,
-            allowedContentTypes: [.zip],
-            allowsMultipleSelection: false
-        ) { result in
-            handleSkillImportResult(result)
-        }
     }
 
     @ViewBuilder
@@ -43,7 +41,7 @@ extension SettingsView {
         if loadedState.availableSkills.isEmpty, loadedState.skillsError == nil {
             Label(
                 String(localized: """
-                    No skills loaded. Tap "Load Skills" to fetch them from your server, \
+                    No skills loaded. Refresh to fetch them from your server, \
                     or upload a skill as a .zip archive.
                     """),
                 systemImage: "sparkles"
@@ -58,84 +56,158 @@ extension SettingsView {
         }
     }
 
-    @ViewBuilder
-    func skillsActionButtons(_ loadedState: SettingsViewModel.LoadedState) -> some View {
-        HStack {
-            Button {
-                viewModel.send(.fetchSkillsTapped)
-            } label: {
-                HStack {
-                    if loadedState.isLoadingSkills {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(.secondary)
-                        Text(String(localized: "Loading..."))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Label(
-                            loadedState.availableSkills.isEmpty
-                                ? String(localized: "Load Skills")
-                                : String(localized: "Refresh Skills"),
-                            systemImage: "arrow.clockwise"
-                        )
-                    }
+    func skillsRefreshButton(_ loadedState: SettingsViewModel.LoadedState) -> some View {
+        Button {
+            viewModel.send(.fetchSkillsTapped)
+        } label: {
+            HStack {
+                if loadedState.isLoadingSkills {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.secondary)
+                    Text(String(localized: "Loading..."))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label(
+                        loadedState.availableSkills.isEmpty
+                            ? String(localized: "Load Skills")
+                            : String(localized: "Refresh Skills"),
+                        systemImage: "arrow.clockwise"
+                    )
                 }
             }
-            .disabled(loadedState.isLoadingSkills)
+        }
+        #if os(macOS)
+        .buttonStyle(.bordered)
+        #else
+        .buttonStyle(.plain)
+        #endif
+        .disabled(loadedState.isLoadingSkills)
+    }
 
-            Button {
-                isShowingSkillFileImporter = true
-            } label: {
-                HStack {
-                    if loadedState.isUploadingSkill {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(.secondary)
-                        Text(String(localized: "Uploading..."))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Label(String(localized: "Upload Skill"), systemImage: "square.and.arrow.up")
+    @ViewBuilder
+    func skillsSheet(_ loadedState: SettingsViewModel.LoadedState) -> some View {
+        NavigationStack {
+            skillsSheetList(loadedState)
+                .navigationTitle(String(localized: "Skills"))
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            viewModel.send(.fetchSkillsTapped)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel(String(localized: "Refresh"))
+                        .disabled(loadedState.isLoadingSkills)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(String(localized: "Done")) { isShowingSkills = false }
                     }
                 }
-            }
-            .disabled(loadedState.isUploadingSkill)
+                .fileImporter(
+                    isPresented: $isShowingSkillFileImporter,
+                    allowedContentTypes: [.zip],
+                    allowsMultipleSelection: false
+                ) { result in
+                    handleSkillImportResult(result)
+                }
         }
     }
 
     @ViewBuilder
-    func skillRows(_ loadedState: SettingsViewModel.LoadedState) -> some View {
-        ForEach(loadedState.availableSkills) { skill in
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(skill.displayName)
-                        .font(.headline)
-                    if let description = skill.displayDescription {
-                        Text(description)
+    func skillsSheetList(_ loadedState: SettingsViewModel.LoadedState) -> some View {
+        List {
+            if loadedState.isLoadingSkills, loadedState.availableSkills.isEmpty {
+                loadingRow
+            } else {
+                Section {
+                    ForEach(loadedState.availableSkills) { skill in
+                        skillRow(skill, loadedState: loadedState)
+                    }
+                } header: {
+                    Text(String(localized: "Available Skills"))
+                } footer: {
+                    Text(String(localized: """
+                        Enable a skill to attach it to new messages. Your LiteLLM server \
+                        injects each enabled skill into the chat and runs its sandboxed code.
+                        """))
+                }
+                Section {
+                    skillsUploadRow(loadedState)
+                } header: {
+                    Text(String(localized: "Upload"))
+                } footer: {
+                    Text(String(localized: """
+                        Upload a skill as a .zip archive whose single top-level folder \
+                        contains SKILL.md at its root.
+                        """))
+                }
+                if let error = loadedState.skillsError {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .foregroundStyle(.red)
                     }
                 }
-                Spacer()
-                Toggle(isOn: Binding(
-                    get: { loadedState.enabledSkillIds.contains(skill.id) },
-                    set: { newValue in
-                        viewModel.send(.skillToggled(skillId: skill.id, enabled: newValue))
-                    }
-                )) {
-                    EmptyView()
-                }
-                .labelsHidden()
-                Button {
-                    viewModel.send(.skillDeleteRequested(skillId: skill.id))
-                } label: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(String(localized: "Delete Skill"))
             }
         }
+    }
+
+    @ViewBuilder
+    func skillRow(_ skill: SkillInfo, loadedState: SettingsViewModel.LoadedState) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(skill.displayName)
+                    .font(.headline)
+                if let description = skill.displayDescription {
+                    Text(description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer()
+            Toggle(isOn: Binding(
+                get: { loadedState.enabledSkillIds.contains(skill.id) },
+                set: { newValue in
+                    viewModel.send(.skillToggled(skillId: skill.id, enabled: newValue))
+                }
+            )) {
+                EmptyView()
+            }
+            .labelsHidden()
+            Button {
+                viewModel.send(.skillDeleteRequested(skillId: skill.id))
+            } label: {
+                Image(systemName: "trash")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(String(localized: "Delete Skill"))
+        }
+    }
+
+    @ViewBuilder
+    func skillsUploadRow(_ loadedState: SettingsViewModel.LoadedState) -> some View {
+        Button {
+            isShowingSkillFileImporter = true
+        } label: {
+            HStack {
+                if loadedState.isUploadingSkill {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.secondary)
+                    Text(String(localized: "Uploading..."))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label(String(localized: "Upload Skill"), systemImage: "square.and.arrow.up")
+                }
+            }
+        }
+        .disabled(loadedState.isUploadingSkill)
     }
 
     @ViewBuilder

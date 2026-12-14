@@ -19,6 +19,9 @@ playground.xcworkspace
 .build/
 .swiftpm/
 
+# Git worktrees
+.worktrees/
+
 # macOS
 .DS_Store
 
@@ -31,3 +34,7 @@ Secrets.xcconfig
 # Remote config
 config.json
 config-dev.json
+# Local build and worktree artifacts
+.derivedData/
+.worktrees/
+.derivedData-mac/

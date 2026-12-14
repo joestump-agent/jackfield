@@ -31,6 +31,9 @@ extension SettingsViewModel {
             currentState.availableSkills = result.skills
             currentState.skillsError = result.errorMessage
             currentState.isLoadingSkills = false
+            // Re-sync from the manager so a server switch (which rotates the authorization
+            // scope) drops enabled IDs saved under the previous scope before pruning.
+            currentState.enabledSkillIds = Set(settingsManager.getEnabledSkillIds())
             if result.errorMessage == nil {
                 let availableIds = Set(result.skills.map(\.id))
                 let normalizedEnabledIds = Set(

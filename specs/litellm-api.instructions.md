@@ -157,14 +157,22 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 - `GET /v1/mcp/server` discovers MCP servers, `GET /mcp-rest/tools/list?server_id=...` discovers their tools, and
   `POST /mcp-rest/tools/call` executes a tool with server ID, original tool name, and parsed object arguments.
 - Skills use the Anthropic-compatible endpoints with `custom_llm_provider=litellm_proxy` and `?beta=true`:
-  `GET /v1/skills` lists skills (cursor pagination via `after_id`/`before_id`), `POST /v1/skills` uploads a skill as
-  multipart form-data (`display_title` plus a `files[]` .zip whose single top-level folder contains SKILL.md), and
-  `DELETE /v1/skills/{skill_id}` removes one. The LiteLLM-hosted registry requires a database-backed server.
+  `GET /v1/skills` lists skills (cursor pagination via `after_id`/`before_id`, with `first_id`/`last_id`/`has_more`
+  on the response), `POST /v1/skills` uploads a skill as multipart form-data (`display_title` plus a `files[]` .zip
+  whose single top-level folder contains SKILL.md), and `DELETE /v1/skills/{skill_id}` removes one. The LiteLLM-hosted
+  registry requires a database-backed server.
 - Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
   each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
-  client registers no skill tools of its own. Files the sandbox produces arrive as top-level
-  `_litellm_generated_files: [{name, mime_type, content_base64}]` on the completion (non-streaming) or on stream
-  chunks; attach them to the assistant message like generated images.
+  client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,
+  so skill-enabled chat completions and agent rounds request `stream: false` and re-emit the result as chunks. Files the
+  sandbox produces arrive as top-level `_litellm_generated_files: [{name, mime_type, content_base64}]`; attach them to
+  the assistant message like generated images, resolving the real content type from magic bytes before falling back to
+  the declared MIME type and the file extension. Enforce the shared size limit and skip oversized files with a warning.
+- Enabled skill IDs persist under the MCP authorization scope they were saved with. A server switch or credential
+  rotation invalidates them, so the next successful skills discovery starts from an empty selection; prune against the
+  discovered IDs and re-persist the normalized set.
+- Skill-enabled completions keep skills on user sends, agent rounds, and image generation. Context compaction and the
+  delegated image-analysis repository run without the skill container.
 - Memory Cloud mirrors the local `MemoryManager` into the LiteLLM server-side memory store under a per-install
   namespace. `GET /v1/memory` lists entries (query `key_prefix`, `page`, `page_size`), `GET /v1/memory/{key}` reads
   one, `POST /v1/memory` creates, `PUT /v1/memory/{key}` upserts, and `DELETE /v1/memory/{key}` removes one. Keys are

@@ -87,6 +87,12 @@ final class URLSchemeParserTests: XCTestCase {
 
     // MARK: - Unknown / Invalid
 
+    func test_parse_oauthCallback_returnsAction() throws {
+        let url = try XCTUnwrap(URL(string: "openclient://oauth-callback?code=abc123&state=xyz"))
+        let result = URLSchemeParser.parse(url)
+        XCTAssertEqual(result, .oauthCallback(url: url.absoluteString))
+    }
+
     func test_parse_unknownHost_returnsNil() throws {
         let url = try XCTUnwrap(URL(string: "openclient://unknown"))
         let result = URLSchemeParser.parse(url)

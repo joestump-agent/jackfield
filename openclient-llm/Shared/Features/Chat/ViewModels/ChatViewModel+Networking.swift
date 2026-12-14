@@ -24,13 +24,19 @@ extension ChatViewModel {
         )
     }
 
-    func makeChatRepository(chatID: UUID, generatesImages: Bool = false) -> ChatRepository {
-        ChatRepository(
-            apiClient: makeChatAPIClient(chatID: chatID, streamTimeoutInterval: generatesImages ? 600 : 60),
+    func makeChatRepository(
+        chatID: UUID, generatesImages: Bool = false, includesSkills: Bool = true
+    ) -> ChatRepository {
+        let skillIds = includesSkills ? settingsManager.getEnabledSkillIds() : []
+        // Skill-enabled completions buffer one response while LiteLLM runs the sandbox
+        // loop server-side, so they get the same generous timeout as image generation.
+        let timeoutInterval: TimeInterval = (generatesImages || !skillIds.isEmpty) ? 600 : 60
+        return ChatRepository(
+            apiClient: makeChatAPIClient(chatID: chatID, streamTimeoutInterval: timeoutInterval),
             attachmentRepository: attachmentRepository,
             responseModalities: generatesImages ? ["image", "text"] : nil,
-            enabledSkillIds: settingsManager.getEnabledSkillIds(),
-            requestTimeoutInterval: generatesImages ? 600 : 60
+            enabledSkillIds: skillIds,
+            requestTimeoutInterval: timeoutInterval
         )
     }
 
@@ -49,7 +55,8 @@ extension ChatViewModel {
         guard model.isOnDevice else {
             guard !LLMModel.isDeviceID(model.id) else { throw CancellationError() }
             return makeChatRepository(
-                chatID: context.chatID, generatesImages: !summary && model.supportsNativeImageGeneration
+                chatID: context.chatID, generatesImages: !summary && model.supportsNativeImageGeneration,
+                includesSkills: !summary
             )
         }
         guard let limit = model.maxInputTokens else { throw CancellationError() }

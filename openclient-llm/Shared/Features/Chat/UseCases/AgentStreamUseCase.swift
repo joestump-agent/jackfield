@@ -185,10 +185,11 @@ private extension AgentStreamUseCase {
             yieldSkillGeneratedFiles(response.litellmGeneratedFiles, continuation: context.continuation)
             guard let choice = response.choices.first else { throw AgentStreamError.invalidResponse }
             let toolCalls = choice.message.toolCalls ?? []
+            let hasGeneratedFiles = !(response.litellmGeneratedFiles ?? []).isEmpty
             if round.streamed, !toolCalls.isEmpty || !hasPresentableFinalContent(choice) {
                 context.continuation.yield(.responseDiscarded)
             }
-            if toolCalls.isEmpty, hasPresentableFinalContent(choice) {
+            if toolCalls.isEmpty, hasPresentableFinalContent(choice) || hasGeneratedFiles {
                 await context.timeoutController.pause()
             }
 
@@ -205,7 +206,8 @@ private extension AgentStreamUseCase {
                     )
                 )
             } else if try await handleFinalChoice(choice, continuation: context.continuation,
-                                                  delay: chunkDelay, hasStreamedText: round.streamed) {
+                                                  delay: chunkDelay, hasStreamedText: round.streamed,
+                                                  hasGeneratedFiles: hasGeneratedFiles) {
                 guard !forceFinalResponse else { throw AgentStreamError.invalidResponse }
                 forceFinalResponse = true
             } else {

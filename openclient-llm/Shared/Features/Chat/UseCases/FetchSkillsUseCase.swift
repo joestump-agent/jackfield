@@ -27,6 +27,9 @@ protocol FetchSkillsUseCaseProtocol: Sendable {
 struct FetchSkillsUseCase: FetchSkillsUseCaseProtocol {
     // MARK: - Properties
 
+    static let pageSize = 100
+    static let maximumPages = 10
+
     private let repository: SkillsRepositoryProtocol?
     private let settingsManager: SettingsManagerProtocol
 
@@ -54,10 +57,23 @@ struct FetchSkillsUseCase: FetchSkillsUseCaseProtocol {
             customHeaders: customHeaders
         ))
         do {
-            let response = try await repository.fetchSkills(limit: 100, afterId: nil, beforeId: nil)
+            var skills: [SkillInfo] = []
+            var seenIds = Set<String>()
+            var afterId: String?
+            for _ in 0..<Self.maximumPages {
+                let response = try await repository.fetchSkills(
+                    limit: Self.pageSize, afterId: afterId, beforeId: nil
+                )
+                for skill in response.data where seenIds.insert(skill.id).inserted {
+                    skills.append(skill)
+                }
+                guard response.hasMore, let lastId = response.lastId, lastId != afterId else { break }
+                afterId = lastId
+                try Task.checkCancellation()
+            }
             guard !Task.isCancelled,
                   isConfigurationCurrent(serverBaseURL: serverBaseURL, apiKey: apiKey) else { return empty }
-            return SkillDiscoveryResult(skills: response.data)
+            return SkillDiscoveryResult(skills: skills)
         } catch {
             guard !Task.isCancelled else { return empty }
             LogManager.debug("FetchSkillsUseCase: skills not available — \(error.localizedDescription)")

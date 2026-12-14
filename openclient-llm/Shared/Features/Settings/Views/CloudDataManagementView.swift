@@ -260,7 +260,7 @@ private extension CloudDataManagementView {
         switch category {
         case .conversations: showsAllConversations
         case .memory: showsAllMemoryItems
-        case .personalContext, .customTemplates: true
+        case .personalContext, .customTemplates, .mcpServers: true
         }
     }
 
@@ -273,7 +273,7 @@ private extension CloudDataManagementView {
                     showsAllConversations.toggle()
                 case .memory:
                     showsAllMemoryItems.toggle()
-                case .personalContext, .customTemplates:
+                case .personalContext, .customTemplates, .mcpServers:
                     break
                 }
             }

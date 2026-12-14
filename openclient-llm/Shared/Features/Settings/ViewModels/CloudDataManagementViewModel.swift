@@ -50,6 +50,7 @@ final class CloudDataManagementViewModel {
         case profile
         case memory
         case promptTemplate
+        case mcpServer
     }
 
     struct Item: Identifiable, Equatable {
@@ -63,6 +64,7 @@ final class CloudDataManagementViewModel {
         case personalContext
         case memory
         case customTemplates
+        case mcpServers
 
         var id: Int { rawValue }
     }
@@ -251,6 +253,8 @@ private extension CloudDataManagementViewModel {
             try await useCase.deleteMemory(id: item.id)
         case .promptTemplate:
             try await useCase.deletePromptTemplate(id: item.id)
+        case .mcpServer:
+            try await useCase.deleteMCPServer(id: item.id)
         }
     }
 
@@ -351,6 +355,14 @@ private extension CloudDataManagementViewModel {
                     kind: .promptTemplate
                 )
             }
+        case (.mcpServers, .mcpServers(let servers)):
+            return servers.map {
+                Item(
+                    id: $0.id,
+                    title: sanitized($0.displayName, fallback: String(localized: "Untitled MCP Server")),
+                    kind: .mcpServer
+                )
+            }
         default:
             return nil
         }
@@ -384,6 +396,7 @@ private extension CloudDataManagementViewModel {
         case .personalContext: .profile
         case .memory: .memory
         case .customTemplates: .promptTemplates
+        case .mcpServers: .mcpServers
         }
     }
 
