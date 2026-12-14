@@ -14,7 +14,9 @@ extension SettingsView {
     enum WebDestination: Identifiable {
         case privacyPolicy
         case termsOfUse
-        case authorGitHub
+        case sourceCode
+        case license
+        case originalProject
 
         // MARK: - Properties
 
@@ -22,7 +24,9 @@ extension SettingsView {
             switch self {
             case .privacyPolicy: "privacy"
             case .termsOfUse: "terms"
-            case .authorGitHub: "author"
+            case .sourceCode: "source"
+            case .license: "license"
+            case .originalProject: "original"
             }
         }
 
@@ -30,7 +34,9 @@ extension SettingsView {
             switch self {
             case .privacyPolicy: String(localized: "Privacy Policy")
             case .termsOfUse: String(localized: "Terms of Use")
-            case .authorGitHub: String(localized: "GitHub Profile")
+            case .sourceCode: String(localized: "Source Code")
+            case .license: String(localized: "License")
+            case .originalProject: String(localized: "Original Project")
             }
         }
 
@@ -40,8 +46,12 @@ extension SettingsView {
                 Constants.URLs.privacyPolicy
             case .termsOfUse:
                 Constants.URLs.termsOfUse
-            case .authorGitHub:
-                Constants.URLs.authorGitHub
+            case .sourceCode:
+                Constants.URLs.sourceCode
+            case .license:
+                Constants.URLs.license
+            case .originalProject:
+                Constants.URLs.originalProject
             }
         }
     }

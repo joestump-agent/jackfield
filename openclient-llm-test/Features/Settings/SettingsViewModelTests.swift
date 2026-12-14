@@ -28,7 +28,6 @@ final class SettingsViewModelTests: XCTestCase {
     var mockCloudAccountAssociation: MockCloudAccountAssociation!
     var mockFetchMCPTools: MockFetchMCPToolsUseCase!
     var mockFetchSkills: MockFetchSkillsUseCase!
-    var mockRemoteConfigManager: MockRemoteConfigManager!
     var mockAppIconManager: MockAppIconManager!
 
     // MARK: - Setup
@@ -50,12 +49,11 @@ final class SettingsViewModelTests: XCTestCase {
         mockCloudAccountAssociation = MockCloudAccountAssociation()
         mockFetchMCPTools = MockFetchMCPToolsUseCase()
         mockFetchSkills = MockFetchSkillsUseCase()
-        mockRemoteConfigManager = MockRemoteConfigManager()
         mockAppIconManager = MockAppIconManager()
-        sut = makeSettingsViewModel(isTipJarAvailable: true)
+        sut = makeSettingsViewModel()
     }
 
-    func makeSettingsViewModel(isTipJarAvailable: Bool) -> SettingsViewModel {
+    func makeSettingsViewModel() -> SettingsViewModel {
         SettingsViewModel(
             saveServerConfigurationUseCase: mockSaveServerConfig,
             testServerConnectionUseCase: mockTestConnection,
@@ -71,9 +69,7 @@ final class SettingsViewModelTests: XCTestCase {
             cloudSyncRuntimeStore: cloudSyncRuntimeStore,
             cloudAccountAssociation: mockCloudAccountAssociation,
             resetAppUseCase: mockResetUseCase,
-            appIconManager: mockAppIconManager,
-            remoteConfigManager: mockRemoteConfigManager,
-            isTipJarAvailable: isTipJarAvailable
+            appIconManager: mockAppIconManager
         )
     }
 
@@ -93,7 +89,6 @@ final class SettingsViewModelTests: XCTestCase {
         mockCloudAccountAssociation = nil
         mockFetchMCPTools = nil
         mockFetchSkills = nil
-        mockRemoteConfigManager = nil
         mockAppIconManager = nil
 
         try await super.tearDown()

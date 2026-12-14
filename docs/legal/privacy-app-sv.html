@@ -4,11 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Integritetspolicy — OpenClient</title>
+  <title>Integritetspolicy — Jackfield</title>
   <meta name="description"
-    content="Integritetspolicy för OpenClient, en inbyggd Apple-klient för Ollama, LiteLLM och vilken OpenAI-kompatibel server som helst.">
+    content="Integritetspolicy för Jackfield, en inbyggd Apple-klient för Ollama, LiteLLM och vilken OpenAI-kompatibel server som helst.">
   <meta name="robots" content="noindex">
-  <link rel="icon" type="image/png" href="../assets/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/icon_radius.png">
   <link rel="stylesheet" href="../css/style.css">
   <style>
@@ -27,14 +27,14 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Sammanfattning</h2>
-      <p>OpenClient körs främst på din enhet. Beroende på konfigurationen kan appen kontakta din server och dess
-        leverantörer, Apple Speech, iCloud, Votice och RevenueCat. Om RevenueCat är konfigurerat kontaktar appen
-        tjänsten vid start även om du inte köper något.</p>
+      <p>Jackfield körs främst på din enhet. Beroende på konfigurationen kan appen kontakta din server och dess
+        leverantörer, Apple Speech, iCloud och MCP-servrar som du lägger till. Den kontaktar Hugging Face
+        när du granskar eller laddar ner en modell som ska köras på enheten. Den kontaktar inte någon
+        tjänst som drivs av utvecklaren.</p>
 
       <h2>Utvecklartjänster</h2>
-      <p>OpenClient använder ingen utvecklarbackend för konversationer, analyser, telemetri, användningsspårning eller
-        kraschrapporter. När feedbacktavlan konfigureras, öppnas eller används kan den utvecklardrivna Votice-tjänsten
-        kontaktas enligt beskrivningen nedan.</p>
+      <p>Jackfield använder ingen utvecklarbackend för konversationer, feedback, analyser, telemetri, användningsspårning
+        eller kraschrapporter.</p>
 
       <h2>Lokal lagring och iCloud</h2>
       <p>Med undantag för överföringarna som beskrivs nedan lagras data som hanteras av appen på din enhet eller i ditt
@@ -49,18 +49,21 @@
         <li><strong>Inställningar</strong> — finns kvar på enheten.</li>
         <li><strong>API-nycklar och server-URL</strong> — lagras uteslutande i enhetens nyckelring via iOS/macOS
           Security-ramverket. Överförs aldrig till utvecklaren.</li>
-        <li><strong>Spotlight-index</strong> — konversationstitel och meddelandeutdrag indexeras lokalt i Spotlight för
+        <li><strong>Spotlight-index</strong> — konversationstitlar och meddelandeutdrag indexeras lokalt i Spotlight för
           sökning på enheten. Dessa data lämnar inte din enhet.</li>
-        <li><strong>App Group</strong> — widgetar sparar en begränsad ögonblicksbild av upp till sex senaste
-          konversationer (titel, modell, förhandsvisning av senaste meddelandet och datum). Dela-tillägget och Genvägar
+        <li><strong>App Group</strong> — widgetar sparar en begränsad ögonblicksbild av upp till de sex senaste
+          konversationerna (titel, modell, förhandsvisning av senaste meddelandet och datum). Dela-tillägget och Genvägar
           mellanlagrar text, URL:er, bilder eller PDF:er tills appen använder eller rensar dem. Dessa data stannar på
           enheten och delas endast mellan huvudappen och dess tillägg.</li>
+        <li><strong>Modeller på enheten</strong> — modeller som du laddar ner stannar på din enhet. De ingår
+          inte i enhetens säkerhetskopior eller i iCloud-synkroniseringen.</li>
       </ul>
 
       <h2>Serverkommunikation</h2>
-      <p>Appen skickar förfrågningar till angiven URL: en Ollama-instans, LiteLLM-proxy eller annan OpenAI-kompatibel
+      <p>Appen skickar förfrågningar till den server-URL du anger: en Ollama-instans, LiteLLM-proxy eller annan OpenAI-kompatibel
         backend. Beroende på konfiguration kan servern vidarebefordra innehåll till bakomliggande modell- eller
-        sökleverantörer, som kan logga, lagra eller behandla det enligt sina egna policyer.</p>
+        sökleverantörer, som kan logga, lagra eller behandla det enligt sina egna policyer.
+        Förfrågningar kan innehålla följande:</p>
       <ul>
         <li>Chattmeddelanden och kontext; i icke-privata chattar kan den effektiva kontexten innehålla profil och minne</li>
         <li>Bilder och dokument bifogade till meddelanden (Vision)</li>
@@ -73,65 +76,66 @@
         <li>Webbsökningsfrågor, som din LiteLLM-server vidarebefordrar till den sökleverantör du konfigurerat på
           serversidan (t.ex. Brave, Tavily, DuckDuckGo). Appen kontaktar aldrig sökleverantörer direkt.</li>
         <li>In- och utdata för verktygsanrop när agentläget är aktivt</li>
+        <li>Skills som du laddar upp till din LiteLLM-server och vilka skills som är aktiverade för dina
+          chattar</li>
       </ul>
       <p>Utvecklaren tar inte emot kommunikationen om denne inte driver den konfigurerade servern eller leverantören.</p>
 
+      <h2>Personliga MCP-servrar</h2>
+      <p>Om du lägger till en personlig MCP-server ansluter appen direkt till adressen du anger. När en chatt
+        använder serverns verktyg tar servern emot verktygens indata, som kan innehålla innehåll från din
+        chatt. Det gäller även chattar på enheten när du tillåter serververktyg. Den som driver servern
+        behandlar dessa data enligt sina egna riktlinjer.</p>
+      <p>Servernamn, adresser och anslutningsinställningar lagras på din enhet och ingår i iCloud-synkroniseringen
+        när den är på. Bearer-token och OAuth-uppgifter lagras endast i enhetens nyckelring. Om en server
+        använder OAuth loggar du in på sidan för dess auktoriseringsserver, och appen ser inte ditt
+        lösenord.</p>
+
+      <h2>Modeller på enheten</h2>
+      <p>Du kan chatta med Apple Intelligences modell på enheten eller med en modell som du laddar ner. Dessa
+        chattar behandlas på din enhet. Innehållet skickas bara till din server om du tillåter serververktyg för
+        en chatt, använder serverns talfunktioner eller byter chatten till en servermodell. Appen ber först om
+        bekräftelse.</p>
+      <p>När du kontrollerar en modells nedladdningsstorlek och licens, eller laddar ner den, kontaktar appen
+        Hugging Face. Hugging Face och dess leveransnätverk får då din IP-adress, modellens namn och
+        grundläggande uppgifter om appen och systemet enligt Hugging Faces <a
+        href="https://huggingface.co/privacy">integritetspolicy</a>. Appen skickar inte dina chattar, dina
+        serveruppgifter eller något konto till dem.</p>
+
       <h2>Delat och importerat innehåll</h2>
-      <p>Innehåll som tas emot via Dela-tillägget, det anpassade URL-schemat (<code>openclient://</code>),
-        drag-och-släpp, eller Apple-genvägar bearbetas helt på din enhet och skickas bara till den konfigurerade
-        enheten och kan skickas till den konfigurerade servern och dess bakomliggande leverantörer när det används i en
-        förfrågan. Utvecklaren tar inte emot det på annat sätt.</p>
+      <p>Innehåll som tas emot via Dela-tillägget, det anpassade URL-schemat (<code>jackfield://</code>),
+        drag-och-släpp eller Apple-genvägar bearbetas på din enhet och kan skickas till den konfigurerade servern och
+        dess bakomliggande leverantörer när du använder det i en förfrågan. Utvecklaren tar inte emot det på annat
+        sätt.</p>
 
       <h2>Tredjepartsberoenden och analyser</h2>
-      <p>OpenClient innehåller VoticeSDK, ConfettiSwiftUI och RevenueCat. Utvecklaren kan se köphistorik och
-        köpstatistik i RevenueCat. OpenClient analyserar inte dina konversationer för statistik och spårar dig
-        inte i reklamsyfte. SwiftLint används bara när appen byggs.</p>
-      <p>VoticeSDK tillhandahåller den valfria feedbacktavlan. Feedback kan skickas anonymt utan konto eller obligatoriskt
-        namn. Vid konfigurering, öppning eller användning kan ett slumpmässigt beständigt enhets-ID och tekniska data som
-        plattform, språk och appversion/build skickas för att hantera förslag, kommentarer och röster samt förhindra
-        dubbletter. ID:t innehåller inte direkt namn, e-post, API-uppgifter eller konversationer. Valfri text, bilder och
-        smeknamn skickas bara om du lämnar dem. Feedback och kommentarer kan visas för andra användare.</p>
-
-      <h2>Köp och prenumerationer via RevenueCat</h2>
-      <p>Apple hanterar betalningar i App Store. Varken OpenClient eller RevenueCat får dina kortuppgifter.
-        RevenueCat, Inc. behandlar ett pseudonymt ID som skapas av dess SDK och tekniska uppgifter som
-        IP-adress, plattform, version och regioninställningar för utvecklarens räkning. Vid köp, återställning
-        eller synkronisering av tidigare köp efter en uppdatering kan även kvitton, transaktions- och
-        produkt-ID:n, priser, valuta, datum och prenumerationsstatus behandlas.</p>
-      <p>OpenClient stänger av automatisk insamling av enhetsidentifierare i RevenueCat. Appen skickar inte ditt
-        namn, din e-postadress, dina konversationer, bilagor, profil, minne, API-nycklar eller
-        serverinställningar till RevenueCat.</p>
-      <p>När GDPR gäller är fullgörandet av avtalet den rättsliga grunden för att verifiera köp samt hantera och
-        återställa prenumerationer. Kontroller vid start och köpstatistik bygger på utvecklarens berättigade
-        intresse av att erbjuda sätt att ge stöd, förebygga bedrägerier och analysera bidrag. Uppgifter som
-        måste sparas enligt lag bevaras för att uppfylla rättsliga skyldigheter.</p>
-      <p>Uppgifterna sparas så länge det behövs för att hantera och återställa köp, lösa tvister och följa
-        lagstadgade lagringstider. De raderas inte när du tar bort appen. RevenueCat behandlar uppgifter i USA.
-        I företagets <a href="https://www.revenuecat.com/dpa/">personuppgiftsbiträdesavtal</a> ingår EU:s standardavtalsklausuler när de krävs. Se
-        även företagets <a href="https://www.revenuecat.com/privacy/">integritetspolicy</a>.</p>
+      <p>Jackfield använder bibliotek med öppen källkod, bland annat MLX och Hugging Faces Swift-paket, för att
+        köra modeller på din enhet. Appen innehåller inga SDK:er för analys, reklam eller betalningar. Den
+        analyserar inte dina konversationer för statistik och spårar dig inte i reklamsyfte. Den erbjuder inga
+        köp eller prenumerationer. SwiftLint används bara när appen byggs.</p>
+      <p>Länkar i avsnittet ”Om” i Inställningar öppnar GitHub-sidor i appen. GitHub får då din IP-adress och
+        uppgifter om din webbläsare enligt sin egen integritetspolicy.</p>
 
       <h2>Öppen källkod och granskningsbar</h2>
-      <p>OpenClient är helt öppen källkod under GNU Affero General Public License v3.0. Du kan inspektera, granska och
-        verifiera varje
-        kodrad i <a href="https://github.com/ArtCC/openclient-llm">GitHub-repositoriet</a>. Denna transparens låter dig
-         granska hur appen hanterar data.</p>
+      <p>Jackfield är öppen källkod under GNU Affero General Public License v3.0. Du kan inspektera, granska och
+        verifiera varje kodrad i <a href="https://github.com/joestump-agent/openclient-llm">GitHub-repositoriet</a>. Appen är en
+        modifierad version av <a href="https://github.com/artcc/openclient-llm">OpenClient</a> av Arturo Carretero Calvo, som
+        inte ansvarar för Jackfield.</p>
 
       <h2>Barns integritet</h2>
       <p>Appen efterfrågar inte medvetet personuppgifter från barn under 13 år. Skicka inte ett barns personuppgifter via
-        chattar, bilagor, tal, sökningar eller feedback om du inte är rättsligt behörig.</p>
+        chattar, bilagor, tal eller sökningar om du inte är rättsligt behörig.</p>
 
       <h2>Ändringar i denna policy</h2>
       <p>Om denna policy uppdateras publiceras ändringarna på den här sidan med ett uppdaterat revisionsdatum.</p>
 
       <h2>Kontakt</h2>
-      <p>Arturo Carretero Calvo är personuppgiftsansvarig. Du kan i tillämpliga fall begära tillgång, rättelse,
-        radering, begränsning av behandlingen eller dataportabilitet och invända mot behandlingen. Du kan lämna
-        klagomål till behörig dataskyddsmyndighet.</p>
-      <p>För privata frågor eller för att utöva dina rättigheter, skriv till <a href="mailto:contacto@arturocarreterocalvo.com">contacto@arturocarreterocalvo.com</a>. För allmänna frågor kan du
-        använda <a href="https://github.com/ArtCC/openclient-llm/issues">GitHub</a>. Publicera inte kvitton, identifierare eller personuppgifter där.</p>
+      <p>Jackfield underhålls av Joe Stump. Om du har frågor eller önskemål som rör dina uppgifter kan du öppna ett
+        ärende på <a href="https://github.com/joestump-agent/openclient-llm/issues">GitHub</a>. Ärenden är offentliga, så publicera
+        inte inloggningsuppgifter, identifierare eller personuppgifter där.</p>
     </div>
 
-    <p class="legal-updated">Senast uppdaterad: 12 december 2026</p>
+    <p class="legal-updated">Senast uppdaterad: 13 december 2026</p>
   </div>
 </body>
 

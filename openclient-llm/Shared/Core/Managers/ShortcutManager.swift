@@ -11,9 +11,9 @@ import Foundation
 // MARK: - ShortcutAction
 
 enum ShortcutAction: String, Sendable {
-    case newChat = "com.artcc.openclient-llm.shortcut.newChat"
-    case newPrivateChat = "com.artcc.openclient-llm.shortcut.newPrivateChat"
-    case search = "com.artcc.openclient-llm.shortcut.search"
+    case newChat = "wtf.stump.jackfield.shortcut.newChat"
+    case newPrivateChat = "wtf.stump.jackfield.shortcut.newPrivateChat"
+    case search = "wtf.stump.jackfield.shortcut.search"
 }
 
 // MARK: - ShortcutManager

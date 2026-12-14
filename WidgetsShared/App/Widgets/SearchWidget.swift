@@ -11,11 +11,11 @@ import WidgetKit
 
 // MARK: - SearchWidget
 
-/// Small WidgetKit widget that opens OpenClient directly in the Search tab.
+/// Small WidgetKit widget that opens Jackfield directly in the Search tab.
 struct SearchWidget: Widget {
     // MARK: - Properties
 
-    static let kind: String = "com.artcc.openclient-llm.widget.search"
+    static let kind: String = "wtf.stump.jackfield.widget.search"
 
     // MARK: - Body
 
@@ -25,7 +25,7 @@ struct SearchWidget: Widget {
                 .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName(String(localized: "Search"))
-        .description(String(localized: "Open the search screen in OpenClient."))
+        .description(String(localized: "Open the search screen in Jackfield."))
         .supportedFamilies([.systemSmall])
     }
 }
@@ -34,7 +34,7 @@ struct SearchWidget: Widget {
 
 private struct SearchWidgetView: View {
     var body: some View {
-        if let url = URL(string: "openclient://search") {
+        if let url = URL(string: "jackfield://search") {
             Link(destination: url) {
                 VStack(alignment: .leading, spacing: 0) {
                     ZStack {

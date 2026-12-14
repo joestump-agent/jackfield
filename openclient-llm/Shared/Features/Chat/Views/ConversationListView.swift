@@ -205,7 +205,7 @@ struct ConversationListView: View {
             isPresented: $isShowingBackupExporter,
             document: backupFileDocument,
             contentType: .json,
-            defaultFilename: "OpenClient-backup"
+            defaultFilename: "Jackfield-backup"
         ) { result in
             switch result {
             case .success:

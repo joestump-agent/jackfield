@@ -131,7 +131,7 @@ private struct MacWebView: NSViewRepresentable {
 #endif
 
 #Preview {
-    if let url = URL(string: "https://www.arturocarreterocalvo.com/openclient-llm/privacy") {
-        WebContentView(title: "Privacy Policy", url: url)
+    if let url = Constants.URLs.sourceCode {
+        WebContentView(title: "Source Code", url: url)
     }
 }

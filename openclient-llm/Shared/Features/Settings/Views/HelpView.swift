@@ -58,14 +58,14 @@ private extension HelpView {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(String(
-                    localized: "Share text, links, images, or PDFs from any app into OpenClient."
+                    localized: "Share text, links, images, or PDFs from any app into Jackfield."
                 ))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HelpStep(number: 1, text: String(localized: "Tap the Share button in any app."))
-                    HelpStep(number: 2, text: String(localized: "Scroll the share sheet and tap **OpenClient**."))
+                    HelpStep(number: 2, text: String(localized: "Scroll the share sheet and tap **Jackfield**."))
                     HelpStep(
                         number: 3,
                         text: String(localized: "The app opens with a new conversation pre-filled with your content.")
@@ -85,24 +85,24 @@ private extension HelpView {
         Section {
             VStack(alignment: .leading, spacing: 12) {
                 Text(String(
-                    localized: "Open the app from Shortcuts, other apps, or a browser using `openclient://`."
+                    localized: "Open the app from Shortcuts, other apps, or a browser using `jackfield://`."
                 ))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
                 urlSchemeExample(
                     title: String(localized: "New chat with text"),
-                    url: "openclient://chat?text=Hello"
+                    url: "jackfield://chat?text=Hello"
                 )
 
                 urlSchemeExample(
                     title: String(localized: "New chat with a URL"),
-                    url: "openclient://chat?url=https://example.com"
+                    url: "jackfield://chat?url=https://example.com"
                 )
 
                 urlSchemeExample(
                     title: String(localized: "Open a conversation by ID"),
-                    url: "openclient://conversation?id=<UUID>"
+                    url: "jackfield://conversation?id=<UUID>"
                 )
             }
             .padding(.vertical, 4)
@@ -144,7 +144,7 @@ private extension HelpView {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(String(
-                    localized: "Automate OpenClient with the Shortcuts app using the URL scheme actions above."
+                    localized: "Automate Jackfield with the Shortcuts app using the URL scheme actions above."
                 ))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -154,7 +154,7 @@ private extension HelpView {
                     HelpStep(number: 2, text: String(localized: "Add an **Open URLs** action."))
                     HelpStep(
                         number: 3,
-                        text: String(localized: "Enter a URL such as `openclient://chat?text=Summarise this`.")
+                        text: String(localized: "Enter a URL such as `jackfield://chat?text=Summarise this`.")
                     )
                 }
                 .padding(.top, 4)

@@ -54,7 +54,7 @@ struct MacChatSidebar: View {
                 }
             }
         }
-        .navigationTitle("OpenClient")
+        .navigationTitle("Jackfield")
         .navigationSplitViewColumnWidth(180)
         .safeAreaInset(edge: .bottom) {
             if showsFolderIssues, history.folderIssue != nil {

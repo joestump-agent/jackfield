@@ -12,7 +12,6 @@ enum Constants {
     // MARK: - App
 
     enum App {
-        static let appStoreId = "id6761379499"
 #if os(macOS) && MACOS_DMG
         static let isMacOSDMG = true
 #else
@@ -42,23 +41,18 @@ enum Constants {
         }
 
         static var termsOfUse: URL? {
-            URL(string: "https://www.arturocarreterocalvo.com/openclient-llm/legal/terms-app-\(legalLanguageCode)")
+            website?.appending(path: "legal/terms-app-\(legalLanguageCode).html")
         }
 
         static var privacyPolicy: URL? {
-            URL(string: "https://www.arturocarreterocalvo.com/openclient-llm/legal/privacy-app-\(legalLanguageCode)")
+            website?.appending(path: "legal/privacy-app-\(legalLanguageCode).html")
         }
 
-        static let authorGitHub = URL(string: "https://github.com/ArtCC")
-        static let writeReview = URL(
-            string: "https://apps.apple.com/app/\(Constants.App.appStoreId)?action=write-review"
-        )
-        static let manageSubscriptions = URL(string: "https://apps.apple.com/account/subscriptions")
-#if DEBUG
-        static let remoteConfig = URL(string: "https://openclient-artcc05.web.app/config-dev.json")
-#else
-        static let remoteConfig = URL(string: "https://openclient-artcc05.web.app/config.json")
-#endif
+        /// Root of the hosted `docs/` site. Settings hides the legal pages while this is `nil`.
+        static let website: URL? = nil
+        static let sourceCode = URL(string: "https://github.com/joestump-agent/openclient-llm")
+        static let license = URL(string: "https://github.com/joestump-agent/openclient-llm/blob/main/LICENSE")
+        static let originalProject = URL(string: "https://github.com/artcc/openclient-llm")
         static let serverUrl = "http://localhost:4000"
     }
 }

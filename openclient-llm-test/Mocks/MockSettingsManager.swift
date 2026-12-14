@@ -54,9 +54,6 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var publishedMCPDiscoverySequence = 0
     var publishedFailedMCPServerIds: Set<String> = []
     var mcpDiscoveryFailed = false
-    var dismissedRemoteBannerKey: String?
-    var seenWhatsNewIDs: Set<String> = []
-    var freshInstallVersion: String?
     var deleteAllCalled: Bool = false
 
     // MARK: - Public
@@ -238,14 +235,6 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         hasEnoughConversationsForMemoryTip = value
     }
 
-    func getDismissedRemoteBannerKey() -> String? {
-        dismissedRemoteBannerKey
-    }
-
-    func setDismissedRemoteBannerKey(_ value: String?) {
-        dismissedRemoteBannerKey = value
-    }
-
     func deleteAll() {
         modelCapabilityOverrides = [:]
         globalChatModelConfiguration = .default
@@ -272,9 +261,6 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         mcpAuthorizationScope = UUID().uuidString
         hasEnoughConversationsForMemoryTip = false
         disabledBuiltInTools = []
-        dismissedRemoteBannerKey = nil
-        seenWhatsNewIDs = []
-        freshInstallVersion = nil
         deleteAllCalled = true
         customHeaders = []
         chatIDHeaderName = nil

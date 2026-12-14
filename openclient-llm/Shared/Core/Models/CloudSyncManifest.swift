@@ -17,6 +17,7 @@ nonisolated struct CloudSyncManifest: Codable, Equatable, Sendable {
         case unsupportedSchemaVersion(Int)
     }
 
+    /// Names the manifest format, not the app or its iCloud container.
     static let expectedFormat = "com.artcc.openclient-llm.icloud-sync"
     static let currentSchemaVersion = 1
 

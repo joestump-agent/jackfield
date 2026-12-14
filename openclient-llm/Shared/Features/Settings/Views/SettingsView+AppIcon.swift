@@ -66,14 +66,13 @@ private struct AppIconSettingsSection: View {
                     canChangeIcon: loadedState.canChangeAppIcon,
                     isChangingIcon: loadedState.isChangingAppIcon,
                     errorMessage: loadedState.appIconError,
-                    categories: loadedState.visibleAppIconCategories,
                     onSelect: onSelect
                 )
             }
         } header: {
             Text(String(localized: "Appearance"))
         } footer: {
-            Text(String(localized: "Choose how OpenClient appears on your Home Screen."))
+            Text(String(localized: "Choose how Jackfield appears on your Home Screen."))
         }
     }
 }

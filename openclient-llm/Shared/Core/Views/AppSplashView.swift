@@ -34,7 +34,7 @@ struct AppSplashView: View {
                     .frame(maxWidth: 144, maxHeight: 144)
 
                 VStack(spacing: 5) {
-                    Text(String(localized: "OpenClient"))
+                    Text(String(localized: "Jackfield"))
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
 

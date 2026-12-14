@@ -1,4 +1,4 @@
-# Contributing to OpenClient
+# Contributing to Jackfield
 
 > [!IMPORTANT]
 > **OpenClient is not accepting external contributions at this time.** Please do not open pull requests.
@@ -18,27 +18,17 @@ To build OpenClient locally, [clone the repository](README.md#usage) and open th
 
 ### Build
 
-Create the gitignored configuration required by both app targets. Empty placeholders are sufficient to build; real
-credentials are required to use the in-app Votice feedback screen:
-
-```bash
-cat > Secrets.xcconfig <<'EOF'
-VOTICE_API_KEY =
-VOTICE_API_SECRET =
-VOTICE_APP_ID =
-REVENUECAT_API_KEY =
-EOF
-```
-
-Leave `REVENUECAT_API_KEY` empty for normal development. To test the Tip Jar, supply your own RevenueCat
-Apple public SDK key (`appl_...`). Both app targets embed this value in `Info.plist`; never use a secret or developer key.
-
 ```bash
 open openclient-llm.xcodeproj
 # Or build from terminal:
 xcodebuild build -project openclient-llm.xcodeproj -scheme openclient-llm \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max'
 ```
+
+Simulator builds need no Apple developer account. To run on a device, or to test iCloud, widgets, or sharing in a signed
+build, choose your own team in **Signing & Capabilities** for each target. The bundle ID, app group, and iCloud container
+(`wtf.stump.jackfield`, `group.wtf.stump.jackfield`, `iCloud.wtf.stump.jackfield`) belong to the maintainer's account, so
+use your own identifiers locally and leave them out of your Pull Request.
 
 When using OpenCode with **XcodeBuildMCP**, the project skills under `.opencode/skills/` guide builds, launches, tests,
 SwiftLint fixes, test coverage, and opt-in LiteLLM integration checks.
@@ -103,7 +93,7 @@ Update settings view for macOS layout
 - Reference related issues (e.g., `Closes #12`)
 - Ensure the project builds without warnings
 - Run the smallest relevant unit-test set. The repository currently has no real-server integration-test suite
-- Do not commit `Secrets.xcconfig`
+- Do not commit credentials
 
 ## Code of Conduct
 

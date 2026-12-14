@@ -11,7 +11,7 @@ import WidgetKit
 
 // MARK: - PinnedConversationsWidget
 
-/// Widget that shows pinned conversations and opens them directly in OpenClient.
+/// Widget that shows pinned conversations and opens them directly in Jackfield.
 struct PinnedConversationsWidget: Widget {
     // MARK: - Properties
 

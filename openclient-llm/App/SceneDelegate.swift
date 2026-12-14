@@ -66,7 +66,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
 private extension SceneDelegate {
     func handle(url: URL) {
-        guard url.scheme?.lowercased() == "openclient" else { return }
+        guard url.scheme?.lowercased() == "jackfield" else { return }
 
         // Legacy share action — handled by ShareManager
         if url.host?.lowercased() == "share" {

@@ -13,12 +13,12 @@ import WidgetKit
 // MARK: - NewChatControlWidget
 
 /// Control Center widget (iOS 18+) that provides a one-tap shortcut to open
-/// OpenClient in a blank new conversation.
+/// Jackfield in a blank new conversation.
 /// The user adds it manually via Settings → Control Center → Customize Controls.
 struct NewChatControlWidget: ControlWidget {
     // MARK: - Properties
 
-    static let kind: String = "com.artcc.openclient-llm.control.new-chat"
+    static let kind: String = "wtf.stump.jackfield.control.new-chat"
 
     // MARK: - Body
 
@@ -29,6 +29,6 @@ struct NewChatControlWidget: ControlWidget {
             }
         }
         .displayName("New Chat")
-        .description("Opens a new conversation in OpenClient.")
+        .description("Opens a new conversation in Jackfield.")
     }
 }

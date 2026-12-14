@@ -164,9 +164,7 @@ extension SettingsViewModelTests {
             cloudSyncRuntimeStore: cloudSyncRuntimeStore,
             cloudAccountAssociation: mockCloudAccountAssociation,
             resetAppUseCase: mockResetUseCase,
-            appIconManager: mockAppIconManager,
-            remoteConfigManager: mockRemoteConfigManager,
-            isTipJarAvailable: true
+            appIconManager: mockAppIconManager
         )
         return MemoryCloudTestHarness(viewModel: viewModel, documentsURL: documentsURL, suiteName: suiteName)
     }

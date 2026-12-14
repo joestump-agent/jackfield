@@ -6,8 +6,8 @@
   Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 */
 
-"NSCameraUsageDescription" = "Το OpenClient χρησιμοποιεί την κάμερα για λήψη φωτογραφιών και αποστολή τους στο μοντέλο AI.";
-"NSMicrophoneUsageDescription" = "Το OpenClient χρησιμοποιεί το μικρόφωνο για εγγραφή ήχου και μεταγραφή του με το μοντέλο AI.";
-"NSLocalNetworkUsageDescription" = "Το OpenClient χρειάζεται πρόσβαση στο τοπικό σας δίκτυο για σύνδεση με τον διακομιστή LiteLLM.";
+"NSCameraUsageDescription" = "Το Jackfield χρησιμοποιεί την κάμερα για λήψη φωτογραφιών και αποστολή τους στο μοντέλο AI.";
+"NSMicrophoneUsageDescription" = "Το Jackfield χρησιμοποιεί το μικρόφωνο για εγγραφή ήχου και μεταγραφή του με το μοντέλο AI.";
+"NSLocalNetworkUsageDescription" = "Το Jackfield χρειάζεται πρόσβαση στο τοπικό σας δίκτυο για σύνδεση με τον διακομιστή LiteLLM.";
 "NSPhotoLibraryAddUsageDescription" = "Αποθήκευση παραγόμενων εικόνων στη βιβλιοθήκη φωτογραφιών σας.";
-"NSSpeechRecognitionUsageDescription" = "Το OpenClient χρησιμοποιεί την αναγνώριση ομιλίας της Apple για να μετατρέψει σε κείμενο τα μηνύματα που υπαγορεύετε. Η Apple ενδέχεται να επεξεργαστεί τον ήχο στους διακομιστές της.";
+"NSSpeechRecognitionUsageDescription" = "Το Jackfield χρησιμοποιεί την αναγνώριση ομιλίας της Apple για να μετατρέψει σε κείμενο τα μηνύματα που υπαγορεύετε. Η Apple ενδέχεται να επεξεργαστεί τον ήχο στους διακομιστές της.";

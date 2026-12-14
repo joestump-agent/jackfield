@@ -42,7 +42,7 @@ extension SettingsView {
             Text(String(
                 localized: """
                 Synchronizes conversations, including unsent text and attachments, as well as your profile, \
-                memory, and prompt templates across devices.
+                memory, prompt templates, and personal MCP servers across devices.
                 """
             ))
         }

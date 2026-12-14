@@ -11,5 +11,5 @@ import Foundation
 /// Semantic position: -1 for a subscript, 1 for a superscript. UI resolves the font metrics.
 nonisolated enum MarkdownScriptAttribute: AttributedStringKey {
     typealias Value = Int
-    static let name = "com.artcc.openclient.markdown.script"
+    static let name = "wtf.stump.jackfield.markdown.script"
 }
