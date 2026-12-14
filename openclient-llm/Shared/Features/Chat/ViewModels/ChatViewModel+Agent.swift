@@ -298,7 +298,7 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool()]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), SetReminderTool()]
         if resolvedLoadedState(providedState)?.isDeviceChat != true {
             tools.append(AskUserTool())
         }

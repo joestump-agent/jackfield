@@ -24,6 +24,9 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Location capture requires explicit system authorization and a when-in-use usage description on both app targets. The
   location tool requests access only while undecided, hides itself when access is denied or restricted, and marks its
   result ephemeral so persisted and synced transcripts store a masked placeholder instead of coordinates.
+- Notification scheduling requires explicit system authorization. The reminder tool requests it only while undecided,
+  hides itself when access is denied, bounds the reminder text length, strips control characters from titles and bodies,
+  and never logs reminder text.
 
 ## Logging And Diagnostics
 

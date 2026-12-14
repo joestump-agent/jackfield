@@ -57,7 +57,7 @@ final class ChatViewModelCompactionTests: XCTestCase {
 
     func test_send_firstAgentOverflow_compactsBeforeAgentRequest() async throws {
         // Given
-        let model = LLMModel(id: "gpt-4", capabilities: [.functionCalling], maxInputTokens: 3_000)
+        let model = LLMModel(id: "gpt-4", capabilities: [.functionCalling], maxInputTokens: 6_000)
         let history = overflowingHistory(turnCount: 4, userCharacters: 2_500, assistantCharacters: 400)
         let conversation = Conversation(modelId: model.id, messages: history)
         let agent = MockAgentStreamUseCase()
