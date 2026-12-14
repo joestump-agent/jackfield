@@ -15,6 +15,9 @@ nonisolated struct ServerHTTPHeader: Codable, Equatable, Identifiable, Sendable 
 
     static let maximumCount = 32
 
+    /// The only header name LiteLLM respects for per-conversation session identity.
+    static let litellmChatIDHeaderName = "x-litellm-session-id"
+
     private static let reservedNames: Set<String> = [
         "authorization", "proxy-authorization", "host", "content-type", "content-length",
         "connection", "transfer-encoding", "trailer", "te", "upgrade"

@@ -24,6 +24,14 @@ final class DeviceModelOfferTests: XCTestCase {
         }
     }
 
+    func test_builtIn_everyOffer_isTrustedAndUnique() {
+        let offers = DeviceModelOffer.builtIn
+
+        XCTAssertFalse(offers.isEmpty)
+        XCTAssertEqual(offers.filter(\.isTrusted), offers)
+        XCTAssertEqual(Set(offers.map { $0.repoID.lowercased() }).count, offers.count)
+    }
+
     func test_isTrusted_lookalikesAndUnlistedConversions_rejectsSourceRegardlessOfName() {
         for source in [
             "mlx-community/Qwen3.5-0.8B-4bit", "mlx-community/Qwen3.5-4B-4bit", "mlx-community/Qwen3.5-2B-8bit",
@@ -46,7 +54,7 @@ final class DeviceModelOfferTests: XCTestCase {
         }
     }
 
-    func test_codable_pinnedOffer_roundTripsRemoteKeys() throws {
+    func test_codable_pinnedOffer_roundTripsStoredKeys() throws {
         let json = #"{"name":"Qwen","repo_id":"\#(repoID)","revision":"\#(revision)"}"#
         let offer = try JSONDecoder().decode(DeviceModelOffer.self, from: Data(json.utf8))
         let encoded = try JSONEncoder().encode(offer)

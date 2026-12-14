@@ -13,7 +13,7 @@ import XCTest
 @MainActor
 final class KeychainCustomHeadersTests: XCTestCase {
     func test_setServerConfiguration_roundTripAndLegacySetters_preserveHeaders() {
-        let service = "com.openclient-llm.tests.headers.\(UUID().uuidString)"
+        let service = "wtf.stump.jackfield.tests.headers.\(UUID().uuidString)"
         let sut = KeychainManager(service: service)
         defer { sut.deleteAll() }
         let headers = [ServerHTTPHeader(name: "X-Token", value: "synthetic-token")]
@@ -36,14 +36,14 @@ final class KeychainCustomHeadersTests: XCTestCase {
     }
 
     func test_getCustomHeaders_olderStoredConfiguration_preservesCredentialsAndUsesEmptyHeaders() {
-        let service = "com.openclient-llm.tests.headers.\(UUID().uuidString)"
+        let service = "wtf.stump.jackfield.tests.headers.\(UUID().uuidString)"
         let sut = KeychainManager(service: service)
         defer { sut.deleteAll() }
         let data = Data(#"{"serverBaseURL":"https://example.invalid","apiKey":"test-key"}"#.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: "com.openclient-llm.serverConfiguration",
+            kSecAttrAccount as String: "wtf.stump.jackfield.serverConfiguration",
             kSecUseDataProtectionKeychain as String: true,
             kSecValueData as String: data
         ]
@@ -55,7 +55,7 @@ final class KeychainCustomHeadersTests: XCTestCase {
     }
 
     func test_setServerConfiguration_automaticHeaderConflict_preservesSavedNameUntilExplicitlyDisabled() {
-        let sut = KeychainManager(service: "com.openclient-llm.tests.headers.\(UUID().uuidString)")
+        let sut = KeychainManager(service: "wtf.stump.jackfield.tests.headers.\(UUID().uuidString)")
         defer { sut.deleteAll() }
         XCTAssertTrue(sut.setServerConfiguration(
             serverBaseURL: "https://example.invalid", apiKey: "key", customHeaders: [], chatIDHeaderName: "X-Chat-ID"
@@ -73,7 +73,7 @@ final class KeychainCustomHeadersTests: XCTestCase {
     }
 
     func test_setServerConfiguration_invalidHeaders_preservesExistingConfiguration() {
-        let sut = KeychainManager(service: "com.openclient-llm.tests.headers.\(UUID().uuidString)")
+        let sut = KeychainManager(service: "wtf.stump.jackfield.tests.headers.\(UUID().uuidString)")
         defer { sut.deleteAll() }
         XCTAssertTrue(sut.setServerConfiguration(serverBaseURL: "https://example.invalid", apiKey: "old-key"))
         XCTAssertFalse(sut.setServerConfiguration(

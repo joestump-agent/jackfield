@@ -17,6 +17,7 @@ protocol SettingsManagerProtocol: Sendable {
     func setAPIKey(_ value: String)
     func getCustomHeaders() -> [ServerHTTPHeader]
     func getChatIDHeaderName() -> String?
+    @discardableResult func setChatIDHeaderName(_ name: String?) -> Bool
     @discardableResult func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool
@@ -34,6 +35,8 @@ protocol SettingsManagerProtocol: Sendable {
     func setAcceptedCloudAccountFingerprint(_ value: String)
     func getShowTokenUsage() -> Bool
     func setShowTokenUsage(_ value: Bool)
+    func getShowAgentDebugDetails() -> Bool
+    func setShowAgentDebugDetails(_ value: Bool)
     func getGlobalChatModelConfiguration() -> ChatModelConfiguration
     func setGlobalChatModelConfiguration(_ configuration: ChatModelConfiguration)
     func getIsWebSearchEnabled() -> Bool
@@ -64,6 +67,10 @@ protocol SettingsManagerProtocol: Sendable {
     func setIsBuiltInToolEnabled(_ value: Bool, for tool: BuiltInTool)
     func getEnabledMCPToolIds() -> [String]
     func setEnabledMCPToolIds(_ ids: [String])
+    func getPersonalMCPServers() -> [MCPServerConfiguration]
+    func setPersonalMCPServers(_ servers: [MCPServerConfiguration])
+    func getPersonalMCPServerOAuthMetadata(serverId: String) -> MCPServerOAuthMetadata?
+    func setPersonalMCPServerOAuthMetadata(_ metadata: MCPServerOAuthMetadata?, serverId: String)
     func getMCPToolPermissionRawValue(for key: String) -> String?
     func setMCPToolPermissionRawValue(_ value: String, for key: String)
     func setMCPToolPermissionRawValues(_ value: String, for keys: [String])
@@ -82,10 +89,8 @@ protocol SettingsManagerProtocol: Sendable {
         servers: [MCPServerInfo],
         failedServerIds: Set<String>
     ) -> Bool
-    func getDismissedRemoteBannerKey() -> String?
-    func setDismissedRemoteBannerKey(_ value: String?)
-    var seenWhatsNewIDs: Set<String> { get nonmutating set }
-    var freshInstallVersion: String? { get nonmutating set }
+    func getEnabledSkillIds() -> [String]
+    func setEnabledSkillIds(_ ids: [String])
     func deleteAll()
 }
 

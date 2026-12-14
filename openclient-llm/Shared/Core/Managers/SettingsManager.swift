@@ -13,12 +13,13 @@ import Foundation
 final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     // MARK: - Properties
 
-    private enum Keys {
+    enum Keys {
         static let isOnboardingCompleted = "isOnboardingCompleted"
         static let isCloudSyncEnabled = "isCloudSyncEnabled"
         static let lastSuccessfulCloudSyncDate = "lastSuccessfulCloudSyncDate"
         static let acceptedCloudAccountFingerprint = "acceptedCloudAccountFingerprint"
         static let showTokenUsage = "showTokenUsage"
+        static let agentDebugDetails = "agentDebugDetails"
         static let isWebSearchEnabled = "isWebSearchEnabled"
         static let selectedTTSModelId = "selectedTTSModelId"
         static let ttsVoicePrefix = "tts_voice_"
@@ -33,22 +34,23 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let hasEnoughConversationsForMemoryTip = "hasEnoughConversationsForMemoryTip"
         static let builtInToolEnabledPrefix = "builtInToolEnabled."
         static let enabledMCPToolIds = "enabledMCPToolIds"
+        static let enabledSkillIds = "enabledSkillIds"
+        static let enabledSkillScope = "enabledSkillScope"
         static let mcpToolPermissionPrefix = "mcpToolPermission."
         static let mcpToolConfigurationPrefix = "mcpToolConfiguration."
         static let mcpDiscoverySequence = "mcpDiscoverySequence"
         static let publishedMCPDiscoverySequence = "publishedMCPDiscoverySequence"
         static let failedMCPServerIds = "failedMCPServerIds"
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
-        static let dismissedRemoteBannerKey = "dismissedRemoteBannerKey"
-        static let seenWhatsNewIDs = "seenWhatsNewIDs"
-        static let freshInstallVersion = "freshInstallVersion"
+        static let personalMCPServers = "personalMCPServers"
+        static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
 
         static func ttsVoiceKey(forModelId modelId: String) -> String {
             ttsVoicePrefix + LLMModel.serverWireID(for: modelId)
         }
     }
 
-    private enum LegacyKeys {
+    enum LegacyKeys {
         static let serverBaseURL = "serverBaseURL"
         static let apiKey = "apiKey"
     }
@@ -118,6 +120,14 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func setShowTokenUsage(_ value: Bool) {
         defaults.set(value, forKey: Keys.showTokenUsage)
+    }
+
+    func getShowAgentDebugDetails() -> Bool {
+        defaults.bool(forKey: Keys.agentDebugDetails)
+    }
+
+    func setShowAgentDebugDetails(_ value: Bool) {
+        defaults.set(value, forKey: Keys.agentDebugDetails)
     }
 
     func getIsWebSearchEnabled() -> Bool {
@@ -237,32 +247,27 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.set(value, forKey: Keys.hasEnoughConversationsForMemoryTip)
     }
 
-    func getDismissedRemoteBannerKey() -> String? {
-        defaults.string(forKey: Keys.dismissedRemoteBannerKey)
-    }
-
-    func setDismissedRemoteBannerKey(_ value: String?) {
-        defaults.set(value, forKey: Keys.dismissedRemoteBannerKey)
-    }
-
-    var seenWhatsNewIDs: Set<String> {
-        get { Set(defaults.stringArray(forKey: Keys.seenWhatsNewIDs) ?? []) }
-        set { defaults.set(Array(newValue), forKey: Keys.seenWhatsNewIDs) }
-    }
-
-    var freshInstallVersion: String? {
-        get { defaults.string(forKey: Keys.freshInstallVersion) }
-        set { defaults.set(newValue, forKey: Keys.freshInstallVersion) }
-    }
-
     func deleteAll() {
         let wasCloudSyncEnabled = getIsCloudSyncEnabled()
+        removeAllUserPreferenceDefaults()
+        keychainManager.deleteAll()
+        resetGlobalChatModelConfiguration()
+        resetModelCapabilityOverrides()
+        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
+        NotificationCenter.default.post(name: .serverConfigurationDidChange, object: nil)
+        if wasCloudSyncEnabled {
+            NotificationCenter.default.post(name: .cloudSyncIntentDidChange, object: nil)
+        }
+    }
+
+    private func removeAllUserPreferenceDefaults() {
         defaults.removeObject(forKey: Keys.isOnboardingCompleted)
         resetSelectedModel()
         defaults.removeObject(forKey: Keys.isCloudSyncEnabled)
         defaults.removeObject(forKey: Keys.lastSuccessfulCloudSyncDate)
         defaults.removeObject(forKey: Keys.acceptedCloudAccountFingerprint)
         defaults.removeObject(forKey: Keys.showTokenUsage)
+        defaults.removeObject(forKey: Keys.agentDebugDetails)
         defaults.removeObject(forKey: Keys.isWebSearchEnabled)
         defaults.removeObject(forKey: Keys.selectedTTSModelId)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.ttsVoicePrefix) {
@@ -281,6 +286,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
             defaults.removeObject(forKey: Keys.builtInToolEnabledPrefix + tool.rawValue)
         }
         defaults.removeObject(forKey: Keys.enabledMCPToolIds)
+        [Keys.enabledSkillIds, Keys.enabledSkillScope].forEach { defaults.removeObject(forKey: $0) }
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.mcpToolPermissionPrefix) {
             defaults.removeObject(forKey: key)
         }
@@ -291,19 +297,12 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.publishedMCPDiscoverySequence)
         defaults.removeObject(forKey: Keys.failedMCPServerIds)
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
-        defaults.removeObject(forKey: Keys.dismissedRemoteBannerKey)
-        defaults.removeObject(forKey: Keys.seenWhatsNewIDs)
-        defaults.removeObject(forKey: Keys.freshInstallVersion)
+        defaults.removeObject(forKey: Keys.personalMCPServers)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.personalMCPServerOAuthPrefix) {
+            defaults.removeObject(forKey: key)
+        }
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)
-        keychainManager.deleteAll()
-        resetGlobalChatModelConfiguration()
-        resetModelCapabilityOverrides()
-        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
-        NotificationCenter.default.post(name: .serverConfigurationDidChange, object: nil)
-        if wasCloudSyncEnabled {
-            NotificationCenter.default.post(name: .cloudSyncIntentDidChange, object: nil)
-        }
     }
 
     func getIsBuiltInToolEnabled(_ tool: BuiltInTool) -> Bool {
@@ -315,169 +314,5 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         guard getIsBuiltInToolEnabled(tool) != value else { return }
         defaults.set(value, forKey: Keys.builtInToolEnabledPrefix + tool.rawValue)
         NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
-    }
-}
-
-// MARK: - MCP settings
-
-extension SettingsManager {
-    func getEnabledMCPToolIds() -> [String] {
-        defaults.stringArray(forKey: Keys.enabledMCPToolIds) ?? []
-    }
-
-    func setEnabledMCPToolIds(_ ids: [String]) {
-        guard updateEnabledMCPToolIds(ids) else { return }
-        NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
-    }
-
-    func getMCPToolPermissionRawValue(for key: String) -> String? {
-        defaults.string(forKey: Keys.mcpToolPermissionPrefix + key)
-    }
-
-    func setMCPToolPermissionRawValue(_ value: String, for key: String) {
-        setMCPToolPermissionRawValues(value, for: [key])
-    }
-
-    func setMCPToolPermissionRawValues(_ value: String, for keys: [String]) {
-        let changedKeys = Set(keys).filter {
-            defaults.string(forKey: Keys.mcpToolPermissionPrefix + $0) != value
-        }
-        guard !changedKeys.isEmpty else { return }
-        for key in changedKeys {
-            defaults.set(value, forKey: Keys.mcpToolPermissionPrefix + key)
-        }
-        NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
-    }
-
-    func getMCPToolConfigurationKey(for toolId: String) -> String? {
-        defaults.string(forKey: Keys.mcpToolConfigurationPrefix + toolId)
-    }
-
-    func setMCPToolConfigurationKey(_ key: String, for toolId: String) {
-        let storageKey = Keys.mcpToolConfigurationPrefix + toolId
-        guard defaults.string(forKey: storageKey) != key else { return }
-        defaults.set(key, forKey: storageKey)
-        NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
-    }
-
-    func replaceMCPToolConfigurationKeys(_ keys: [String: String]) {
-        guard updateMCPToolConfigurationKeys(keys) else { return }
-        NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
-    }
-
-    func beginMCPToolDiscovery() -> Int {
-        let currentRevision = max(
-            defaults.integer(forKey: Keys.mcpDiscoverySequence),
-            defaults.integer(forKey: Keys.publishedMCPDiscoverySequence)
-        )
-        let revision = currentRevision + 1
-        defaults.set(revision, forKey: Keys.mcpDiscoverySequence)
-        return revision
-    }
-
-    func getPublishedMCPToolDiscoveryRevision() -> Int {
-        defaults.integer(forKey: Keys.publishedMCPDiscoverySequence)
-    }
-
-    func getFailedMCPServerIds() -> Set<String> {
-        Set(defaults.stringArray(forKey: Keys.failedMCPServerIds) ?? [])
-    }
-
-    func getIsMCPDiscoveryFailed() -> Bool {
-        defaults.bool(forKey: Keys.mcpDiscoveryFailed)
-    }
-
-    func publishMCPToolDiscoveryFailure(revision: Int) -> Bool {
-        let publishedRevision = defaults.integer(forKey: Keys.publishedMCPDiscoverySequence)
-        guard revision > publishedRevision else { return false }
-        let failureChanged = !defaults.bool(forKey: Keys.mcpDiscoveryFailed)
-        defaults.set(true, forKey: Keys.mcpDiscoveryFailed)
-        defaults.set(revision, forKey: Keys.publishedMCPDiscoverySequence)
-        if failureChanged {
-            NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
-        }
-        return true
-    }
-
-    func publishMCPToolDiscovery(
-        revision: Int,
-        configurationKeys: [String: String],
-        enabledToolIds: [String],
-        servers: [MCPServerInfo],
-        failedServerIds: Set<String>
-    ) -> Bool {
-        let publishedRevision = defaults.integer(forKey: Keys.publishedMCPDiscoverySequence)
-        guard revision > publishedRevision else { return false }
-        let publication = MCPToolDiscoveryPublication.merging(
-            existingConfigurationKeys: currentMCPToolConfigurationKeys(),
-            existingEnabledToolIds: getEnabledMCPToolIds(),
-            discoveredConfigurationKeys: configurationKeys,
-            discoveredEnabledToolIds: enabledToolIds,
-            serverState: MCPDiscoveryServerState(servers: servers, failedServerIds: failedServerIds)
-        )
-        let configurationChanged = updateMCPToolConfigurationKeys(publication.configurationKeys)
-        let enabledToolsChanged = updateEnabledMCPToolIds(publication.enabledToolIds)
-        let previousFailedServerIds = getFailedMCPServerIds()
-        let failedServersChanged = previousFailedServerIds != failedServerIds
-            || defaults.bool(forKey: Keys.mcpDiscoveryFailed)
-        defaults.set(failedServerIds.sorted(), forKey: Keys.failedMCPServerIds)
-        defaults.set(false, forKey: Keys.mcpDiscoveryFailed)
-        defaults.set(revision, forKey: Keys.publishedMCPDiscoverySequence)
-        if configurationChanged || enabledToolsChanged || failedServersChanged {
-            NotificationCenter.default.post(name: .mcpToolSettingsDidChange, object: nil)
-        }
-        return true
-    }
-}
-
-// MARK: - Helpers
-
-extension SettingsManager {
-    private func currentMCPToolConfigurationKeys() -> [String: String] {
-        defaults.dictionaryRepresentation().reduce(into: [String: String]()) { result, entry in
-            guard entry.key.hasPrefix(Keys.mcpToolConfigurationPrefix),
-                  let value = entry.value as? String else { return }
-            let toolId = String(entry.key.dropFirst(Keys.mcpToolConfigurationPrefix.count))
-            result[toolId] = value
-        }
-    }
-
-    private func updateEnabledMCPToolIds(_ ids: [String]) -> Bool {
-        guard Set(getEnabledMCPToolIds()) != Set(ids) else { return false }
-        defaults.set(ids.sorted(), forKey: Keys.enabledMCPToolIds)
-        return true
-    }
-
-    func updateMCPToolConfigurationKeys(_ keys: [String: String]) -> Bool {
-        let existingStorageKeys = defaults.dictionaryRepresentation().keys.filter {
-            $0.hasPrefix(Keys.mcpToolConfigurationPrefix)
-        }
-        let desiredStorageKeys = Set(keys.keys.map { Keys.mcpToolConfigurationPrefix + $0 })
-        var didChange = false
-
-        for storageKey in existingStorageKeys where !desiredStorageKeys.contains(storageKey) {
-            defaults.removeObject(forKey: storageKey)
-            didChange = true
-        }
-        for (toolId, key) in keys {
-            let storageKey = Keys.mcpToolConfigurationPrefix + toolId
-            guard defaults.string(forKey: storageKey) != key else { continue }
-            defaults.set(key, forKey: storageKey)
-            didChange = true
-        }
-        return didChange
-    }
-
-    private func migrateToKeychain() {
-        let legacyURL = defaults.string(forKey: LegacyKeys.serverBaseURL)
-        let legacyKey = defaults.string(forKey: LegacyKeys.apiKey)
-        guard legacyURL != nil || legacyKey != nil else { return }
-        let didMigrate = keychainManager.setServerConfiguration(
-            serverBaseURL: legacyURL ?? keychainManager.getServerBaseURL(),
-            apiKey: legacyKey ?? keychainManager.getAPIKey()
-        )
-        guard didMigrate else { return }
-        defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
-        defaults.removeObject(forKey: LegacyKeys.apiKey)
     }
 }

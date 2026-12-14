@@ -21,6 +21,7 @@ enum AgentEvent: Sendable {
     case promptUsage(Int?)
     case image(Data)
     case generatedImage(GeneratedImage)
+    case skillGeneratedFiles([SkillGeneratedFile])
     case completed
 }
 
@@ -181,12 +182,14 @@ private extension AgentStreamUseCase {
             let round = try await request(context: context, messages: guided, tools: tools)
             let response = round.response
             aggregateUsage = emitUsage(response.usage, aggregate: aggregateUsage, continuation: context.continuation)
+            yieldSkillGeneratedFiles(response.litellmGeneratedFiles, continuation: context.continuation)
             guard let choice = response.choices.first else { throw AgentStreamError.invalidResponse }
             let toolCalls = choice.message.toolCalls ?? []
+            let hasGeneratedFiles = !(response.litellmGeneratedFiles ?? []).isEmpty
             if round.streamed, !toolCalls.isEmpty || !hasPresentableFinalContent(choice) {
                 context.continuation.yield(.responseDiscarded)
             }
-            if toolCalls.isEmpty, hasPresentableFinalContent(choice) {
+            if toolCalls.isEmpty, hasPresentableFinalContent(choice) || hasGeneratedFiles {
                 await context.timeoutController.pause()
             }
 
@@ -202,12 +205,9 @@ private extension AgentStreamUseCase {
                         advertised: tools, nextIsFinal: iteration + 1 == Self.maxIterations, loop: context
                     )
                 )
-            } else if try await handleFinalChoice(
-                choice,
-                continuation: context.continuation,
-                delay: chunkDelay,
-                hasStreamedText: round.streamed
-            ) {
+            } else if try await handleFinalChoice(choice, continuation: context.continuation,
+                                                  delay: chunkDelay, hasStreamedText: round.streamed,
+                                                  hasGeneratedFiles: hasGeneratedFiles) {
                 guard !forceFinalResponse else { throw AgentStreamError.invalidResponse }
                 forceFinalResponse = true
             } else {
@@ -216,6 +216,18 @@ private extension AgentStreamUseCase {
             }
         }
         throw AgentStreamError.iterationLimitReached
+    }
+
+    func transcriptAssistantMessage(
+        for message: ChatCompletionResponse.Message,
+        toolCalls: [ToolCall]
+    ) -> ChatMessage {
+        ChatMessage(
+            role: .assistant,
+            content: message.content ?? "",
+            reasoningContent: message.reasoningContent.flatMap { $0.isEmpty ? nil : $0 },
+            toolCalls: toolCalls
+        )
     }
 
     func completeToolRound(
@@ -236,7 +248,7 @@ private extension AgentStreamUseCase {
         let executable = Array(toolCalls.prefix(executableCount))
         let rejected = Array(toolCalls.dropFirst(executableCount))
         toolCallCount += executable.count
-        let assistant = ChatMessage(role: .assistant, content: choice.message.content ?? "", toolCalls: toolCalls)
+        let assistant = transcriptAssistantMessage(for: choice.message, toolCalls: toolCalls)
         let willForceFinal = context.nextIsFinal || toolCallCount >= Self.maxToolCalls || !rejected.isEmpty
         let nextTools = willForceFinal ? [] : context.loop.toolRegistry.definitions
         let toolPlaceholders = toolCalls.map {
@@ -446,6 +458,14 @@ private extension AgentStreamUseCase {
         continuation.yield(.usage(updated))
         continuation.yield(.promptUsage(usage.promptTokens.flatMap { $0 > 0 ? $0 : nil }))
         return updated
+    }
+
+    func yieldSkillGeneratedFiles(
+        _ files: [SkillGeneratedFile]?,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    ) {
+        guard let files, !files.isEmpty else { return }
+        continuation.yield(.skillGeneratedFiles(files))
     }
 
     func rebudgetedMessages(

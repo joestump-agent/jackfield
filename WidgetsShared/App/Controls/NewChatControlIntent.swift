@@ -11,13 +11,13 @@ import Foundation
 
 // MARK: - NewChatControlIntent
 
-/// AppIntent used by the Control Center widget to open OpenClient in a blank new conversation.
+/// AppIntent used by the Control Center widget to open Jackfield in a blank new conversation.
 /// Self-contained — does not depend on any app-target code.
 struct NewChatControlIntent: AppIntent {
     // MARK: - Metadata
 
     nonisolated static let title: LocalizedStringResource = "New Chat"
-    nonisolated static let description = IntentDescription("Opens OpenClient and starts a new conversation.")
+    nonisolated static let description = IntentDescription("Opens Jackfield and starts a new conversation.")
     nonisolated static let openAppWhenRun: Bool = true
 
     // MARK: - Perform

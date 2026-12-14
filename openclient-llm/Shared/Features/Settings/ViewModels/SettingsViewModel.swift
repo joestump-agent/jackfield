@@ -37,6 +37,7 @@ final class SettingsViewModel {
         case cloudAccountReviewDismissed
         case cloudAvailabilityRefresh
         case showTokenUsageToggled(Bool)
+        case agentDebugDetailsToggled(Bool)
         case modelConfigurationChanged(ChatModelConfiguration)
         case webSearchToolNameChanged(String)
         case webSearchMaxResultsChanged(Int)
@@ -50,6 +51,30 @@ final class SettingsViewModel {
         case mcpToolsToggled(toolIds: [String], enabled: Bool)
         case mcpToolPermissionChanged(toolId: String, permission: MCPToolPermission)
         case mcpToolsPermissionChanged(toolIds: [String], permission: MCPToolPermission)
+        case personalMCPServerEditorOpened(UUID?)
+        case personalMCPServerEditorCancelled
+        case personalMCPServerDisplayNameChanged(String)
+        case personalMCPServerURLChanged(String)
+        case personalMCPServerTransportChanged(MCPServerTransport)
+        case personalMCPServerAuthTypeChanged(MCPServerAuthType)
+        case personalMCPServerBearerTokenChanged(String)
+        case personalMCPServerSaved
+        case personalMCPServerDeleted
+        case personalMCPServerTestConnectionTapped
+        case personalMCPServerOAuthSignInTapped
+        case personalMCPServerOAuthSignOutTapped
+        case fetchSkillsTapped
+        case skillToggled(skillId: String, enabled: Bool)
+        case skillsToggled(skillIds: [String], enabled: Bool)
+        case skillUploadRequested(data: Data, fileName: String)
+        case skillDeleteRequested(skillId: String)
+        case fetchSkillHubTapped
+        case skillHubQueryChanged(String)
+        case skillHubTagChanged(String?)
+        case skillHubSortChanged(field: SkillHubSortField, order: SkillHubSortOrder)
+        case loadMoreSkillHubTapped
+        case skillHubSkillSelected(name: String)
+        case skillHubDetailDismissed
         case appIconSelected(AppIcon)
     }
 
@@ -71,6 +96,7 @@ final class SettingsViewModel {
         var serverPersistenceFailureCount: Int = 0
         var isCloudSyncEnabled: Bool = false
         var showTokenUsage: Bool = true
+        var showAgentDebugDetails = false
         var modelConfiguration: ChatModelConfiguration = .default
         var showCloudSyncConflictAlert: Bool = false
         var showCloudAccountReviewAlert: Bool = false
@@ -84,8 +110,6 @@ final class SettingsViewModel {
         var isPrivacyScreenEnabled: Bool = true
         var synchronizationResult: AppSynchronizationResult?
         var resetErrorMessage: String?
-        var isTipJarEnabled: Bool = false
-        var isFeedbackOptionVisible: Bool = true
         var availableMCPTools: [MCPToolInfo] = []
         var availableMCPServers: [MCPServerInfo] = []
         var failedMCPServerIds: Set<String> = []
@@ -95,11 +119,35 @@ final class SettingsViewModel {
         var mcpDiscoveryRevision: Int = 0
         var isLoadingMCPTools: Bool = false
         var mcpToolsError: String?
+        var personalMCPServers: [MCPServerConfiguration] = []
+        var personalMCPServerDraft: PersonalMCPServerDraft?
+        var personalMCPServerConnectionStatus: ConnectionStatus = .idle
+        var personalMCPServerError: String?
+        var availableSkills: [SkillInfo] = []
+        var enabledSkillIds: Set<String> = []
+        var isLoadingSkills: Bool = false
+        var skillsError: String?
+        var isUploadingSkill: Bool = false
+        var hubSkills: [SkillHubSkill] = []
+        var hubTags: [String] = []
+        var hubQuery: String = ""
+        var hubSelectedTag: String?
+        var hubSortBy: SkillHubSortField = .name
+        var hubSortOrder: SkillHubSortOrder = .asc
+        var hubNextOffset: Int?
+        /// The query that produced `hubSkills`, so later pages continue the same list.
+        var hubLoadedQuery: SkillHubQuery?
+        var hubTotalCount: Int = 0
+        var isLoadingHubSkills: Bool = false
+        var hubError: String?
+        var selectedHubSkill: SkillHubSkill?
+        var hubSkillContent: String?
+        var isLoadingHubSkillContent: Bool = false
+        var hubContentError: String?
         var selectedAppIcon: AppIcon = .defaultIcon
         var canChangeAppIcon: Bool = false
         var isChangingAppIcon: Bool = false
         var appIconError: String?
-        var visibleAppIconCategories: [AppIcon.Category] = AppIcon.Category.allCases
     }
 
     enum ConnectionStatus: Equatable {
@@ -110,7 +158,6 @@ final class SettingsViewModel {
     }
 
     var state: State
-    let supporter = SupporterViewModel()
 
     var cloudSyncStatus: CloudSyncStatus {
         cloudSyncRuntimeStore.status
@@ -125,7 +172,10 @@ final class SettingsViewModel {
     let checkLiteLLMHealthUseCase: CheckLiteLLMHealthUseCaseProtocol
     private let fetchSearchToolsUseCase: FetchSearchToolsUseCaseProtocol
     let fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol
+    let fetchSkillsUseCase: FetchSkillsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
+    let keychainManager: KeychainManagerProtocol
+    let mcpOAuthManager: MCPOAuthManager
     let cloudSyncManager: CloudSyncManagerProtocol
     let synchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol
     let cloudSyncCoordinator: CloudSyncRuntimeCoordinating
@@ -136,15 +186,20 @@ final class SettingsViewModel {
     private let checkNotificationPermissionUseCase: NotificationStatusCheckProtocol
     let notificationPermissionUseCase: NotificationPermissionUseCaseProtocol
     let appIconManager: AppIconManagerProtocol
-    private let remoteConfigManager: RemoteConfigManagerProtocol
-    private let isTipJarAvailable: Bool
     var synchronizationTask: Task<Void, Never>?
     var cloudEnableTask: Task<Void, Never>?
     var cloudSyncGeneration = 0
     var mcpSettingsObservationTask: Task<Void, Never>?
     var mcpDiscoveryTask: Task<Void, Never>?
+    var personalMCPObservationTask: Task<Void, Never>?
     var mcpDiscoveryGeneration = 0
     var observedMCPAuthorizationScope: String
+    var skillsDiscoveryTask: Task<Void, Never>?
+    var skillsDiscoveryGeneration = 0
+    var skillsSettingsObservationTask: Task<Void, Never>?
+    var skillHubTask: Task<Void, Never>?
+    var skillHubGeneration = 0
+    var skillHubDetailTask: Task<Void, Never>?
     var serverConnectionTask: Task<Void, Never>?
     var serverHealthTask: Task<Void, Never>?
     var serverConfigurationRevision = 0
@@ -158,7 +213,10 @@ final class SettingsViewModel {
         checkLiteLLMHealthUseCase: CheckLiteLLMHealthUseCaseProtocol = CheckLiteLLMHealthUseCase(),
         fetchSearchToolsUseCase: FetchSearchToolsUseCaseProtocol = FetchSearchToolsUseCase(),
         fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol = FetchMCPToolsUseCase(),
+        fetchSkillsUseCase: FetchSkillsUseCaseProtocol = FetchSkillsUseCase(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
+        keychainManager: KeychainManagerProtocol = KeychainManager(),
+        mcpOAuthManager: MCPOAuthManager = .shared,
         cloudSyncManager: CloudSyncManagerProtocol = CloudSyncManager(),
         synchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol = SynchronizeAppDataUseCase(),
         cloudSyncCoordinator: CloudSyncRuntimeCoordinating = ConversationCloudObserver.shared,
@@ -168,9 +226,7 @@ final class SettingsViewModel {
         resetAppUseCase: ResetAppDataUseCaseProtocol = ResetAppDataUseCase(),
         checkNotificationPermissionUseCase: NotificationStatusCheckProtocol = CheckNotificationPermissionUseCase(),
         notificationPermissionUseCase: NotificationPermissionUseCaseProtocol = NotificationPermissionUseCase(),
-        appIconManager: AppIconManagerProtocol = AppIconManager(),
-        remoteConfigManager: RemoteConfigManagerProtocol = RemoteConfigManager.shared,
-        isTipJarAvailable: Bool = RevenueCatManager.isConfigured
+        appIconManager: AppIconManagerProtocol = AppIconManager()
     ) {
         self.state = state
         self.saveServerConfigurationUseCase = saveServerConfigurationUseCase
@@ -178,7 +234,10 @@ final class SettingsViewModel {
         self.checkLiteLLMHealthUseCase = checkLiteLLMHealthUseCase
         self.fetchSearchToolsUseCase = fetchSearchToolsUseCase
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
+        self.fetchSkillsUseCase = fetchSkillsUseCase
         self.settingsManager = settingsManager
+        self.keychainManager = keychainManager
+        self.mcpOAuthManager = mcpOAuthManager
         self.observedMCPAuthorizationScope = settingsManager.getMCPAuthorizationScope()
         self.cloudSyncManager = cloudSyncManager
         self.synchronizeAppDataUseCase = synchronizeAppDataUseCase
@@ -190,14 +249,19 @@ final class SettingsViewModel {
         self.checkNotificationPermissionUseCase = checkNotificationPermissionUseCase
         self.notificationPermissionUseCase = notificationPermissionUseCase
         self.appIconManager = appIconManager
-        self.remoteConfigManager = remoteConfigManager
-        self.isTipJarAvailable = isTipJarAvailable
         observeMCPToolSettingsChanges()
+        observePersonalMCPConfigurations()
+        observeSkillSettingsChanges()
     }
 
     isolated deinit {
         mcpSettingsObservationTask?.cancel()
         mcpDiscoveryTask?.cancel()
+        personalMCPObservationTask?.cancel()
+        skillsDiscoveryTask?.cancel()
+        skillsSettingsObservationTask?.cancel()
+        skillHubTask?.cancel()
+        skillHubDetailTask?.cancel()
         serverConnectionTask?.cancel()
         serverHealthTask?.cancel()
     }
@@ -221,22 +285,31 @@ extension SettingsViewModel {
             chatIDHeaderName: settingsManager.getChatIDHeaderName(),
             isCloudSyncEnabled: settingsManager.getIsCloudSyncEnabled(),
             showTokenUsage: settingsManager.getShowTokenUsage(),
+            showAgentDebugDetails: settingsManager.getShowAgentDebugDetails(),
             modelConfiguration: settingsManager.getGlobalChatModelConfiguration(),
             webSearchToolName: settingsManager.getWebSearchToolName(),
             webSearchMaxResults: settingsManager.getWebSearchMaxResults(),
             availableSearchTools: settingsManager.getAvailableSearchTools(),
             isPrivacyScreenEnabled: settingsManager.getIsPrivacyScreenEnabled(),
-            isTipJarEnabled: isTipJarAvailable && (remoteConfigManager.currentConfig?.isTipJarEnabled ?? true),
-            isFeedbackOptionVisible: remoteConfigManager.currentConfig?.isFeedbackOptionVisible ?? true,
             enabledMCPToolIds: Set(settingsManager.getEnabledMCPToolIds()),
+            personalMCPServers: settingsManager.getPersonalMCPServers(),
+            enabledSkillIds: Set(settingsManager.getEnabledSkillIds()),
             selectedAppIcon: appIconManager.selectedIcon,
-            canChangeAppIcon: appIconManager.supportsAlternateIcons,
-            visibleAppIconCategories: AppIcon.Category.visibleCategories(
-                showIconPacks: remoteConfigManager.currentConfig?.showIconPacks
-            )
+            canChangeAppIcon: appIconManager.supportsAlternateIcons
         )
         state = .loaded(loadedState)
-        if loadedState.isCloudSyncEnabled {
+        publishCloudSyncAvailability(isEnabled: loadedState.isCloudSyncEnabled)
+        let serverURL = loadedState.serverURL
+        if !serverURL.isEmpty {
+            refreshLiteLLMHint(serverURL: serverURL, customHeaders: loadedState.customHeaders)
+        }
+        refreshNotificationStatus()
+        fetchMCPTools()
+        fetchSkills()
+    }
+
+    func publishCloudSyncAvailability(isEnabled: Bool) {
+        if isEnabled {
             switch cloudAccountAssociation.state() {
             case .unassociated, .changed:
                 cloudSyncRuntimeStore.publish(.failed(.init(
@@ -248,15 +321,9 @@ extension SettingsViewModel {
                     cloudSyncRuntimeStore.publish(.checkingAvailability)
                 }
             }
-        } else if !loadedState.isCloudSyncEnabled {
+        } else {
             cloudSyncRuntimeStore.publish(.disabled)
         }
-        let serverURL = loadedState.serverURL
-        if !serverURL.isEmpty {
-            refreshLiteLLMHint(serverURL: serverURL, customHeaders: loadedState.customHeaders)
-        }
-        refreshNotificationStatus()
-        fetchMCPTools()
     }
 
     func toggleShowTokenUsage(_ show: Bool) {
@@ -266,10 +333,19 @@ extension SettingsViewModel {
         state = .loaded(loadedState)
     }
 
+    func toggleAgentDebugDetails(_ show: Bool) {
+        guard case .loaded(var loadedState) = state else { return }
+        settingsManager.setShowAgentDebugDetails(show)
+        loadedState.showAgentDebugDetails = show
+        state = .loaded(loadedState)
+    }
+
     func handlePreferenceToggleEvent(_ event: Event) {
         switch event {
         case .showTokenUsageToggled(let show):
             toggleShowTokenUsage(show)
+        case .agentDebugDetailsToggled(let show):
+            toggleAgentDebugDetails(show)
         case .privacyScreenToggled(let enabled):
 #if os(iOS)
             togglePrivacyScreen(enabled)

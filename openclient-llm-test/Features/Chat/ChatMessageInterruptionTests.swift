@@ -49,19 +49,24 @@ final class ChatMessageInterruptionTests: XCTestCase {
         XCTAssertEqual(futureMessage.content, "Partial")
     }
 
-    func test_messageList_interruptedPlaceholderVisible_keepsToolTranscriptsAndLegacyEmptyMessagesHidden() {
+    func test_messageList_interruptedPlaceholderVisible_showsToolRoundsAndKeepsPayloadsAndLegacyEmptyMessagesHidden() {
         // Given
         let user = ChatMessage(role: .user, content: "Question")
         let legacy = ChatMessage(role: .assistant, content: "")
         let interrupted = ChatMessage(role: .assistant, content: "", responseInterruption: .backgroundTaskEnded)
-        let tool = ChatMessage(role: .tool, content: "Hidden", responseInterruption: .backgroundTaskEnded)
+        let tool = ChatMessage(
+            role: .tool, content: "Hidden", toolCallId: "call", toolName: "lookup",
+            responseInterruption: .backgroundTaskEnded
+        )
         let toolCall = ChatMessage(role: .assistant, content: "Hidden", toolCalls: [
             ToolCall(id: "call", type: "function", function: .init(name: "lookup", arguments: "{}"))
         ], responseInterruption: .backgroundTaskEnded)
         let state = ChatViewModel.LoadedState(messages: [user, legacy, toolCall, tool, interrupted])
 
         // When / Then
-        XCTAssertEqual(ChatMessageListState(loadedState: state).messages, [user, interrupted])
+        let listState = ChatMessageListState(loadedState: state)
+        XCTAssertEqual(listState.messages, [user, toolCall, interrupted])
+        XCTAssertEqual(listState.agentRounds[toolCall.id]?.toolCalls.map(\.result), ["Hidden"])
         XCTAssertFalse(tool.isInterruptedResponse)
         XCTAssertFalse(toolCall.isInterruptedResponse)
         let view = ChatView(viewModel: ChatViewModel(state: .loaded(state), settingsManager: MockSettingsManager()))

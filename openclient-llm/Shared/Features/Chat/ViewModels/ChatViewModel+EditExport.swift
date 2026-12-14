@@ -238,6 +238,8 @@ private extension ChatViewModel {
             generatedOnDevice: loadedState.isDeviceChat ? true : nil
         )
         loadedState.messages.append(message)
+        loadedState.agentRoundUsages = [:]
+        loadedState.pendingAgentRoundUsage = nil
         loadedState.isStreaming = true
         loadedState.errorMessage = nil
         loadedState.responseRevision += 1

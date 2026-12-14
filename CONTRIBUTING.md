@@ -1,115 +1,87 @@
-# Contributing to OpenClient
+# Contributing to Jackfield
 
-> [!IMPORTANT]
-> **OpenClient is not accepting external contributions at this time.** Please do not open pull requests.
-> You can still [report bugs or suggest features](#feedback) through GitHub Issues.
+Bug reports, ideas and code are all welcome. This page covers what to do for each one.
 
-## Getting Started
+## Report a bug
 
-To build OpenClient locally, [clone the repository](README.md#usage) and open the project in Xcode 26+.
+Use the **Bug report** form in [GitHub Issues](../../issues). A useful report has:
 
-## Development Setup
+- The app version and build, and the device and system version
+- The steps that cause the problem, what you expected and what happened
+- The server and model you used, with logs or screenshots if they help
 
-### Requirements
+Remove API keys, private addresses and personal data first. Issues are public.
 
-- Xcode 26+ (for building and running)
-- macOS 26+
-- A LiteLLM server for testing (optional — see [LiteLLM docs](https://docs.litellm.ai/))
+## Suggest a feature
 
-### Build
+Use the **Feature request** form. Start with what you are trying to do, because that helps more than a design. If neither form
+fits, open a blank issue.
 
-Create the gitignored configuration required by both app targets. Empty placeholders are sufficient to build; real
-credentials are required to use the in-app Votice feedback screen:
+Please write issues and pull requests in English. The forms add a label for you. Add others if you have permission.
 
-```bash
-cat > Secrets.xcconfig <<'EOF'
-VOTICE_API_KEY =
-VOTICE_API_SECRET =
-VOTICE_APP_ID =
-REVENUECAT_API_KEY =
-EOF
-```
+## Change the code
 
-Leave `REVENUECAT_API_KEY` empty for normal development. To test the Tip Jar, supply your own RevenueCat
-Apple public SDK key (`appl_...`). Both app targets embed this value in `Info.plist`; never use a secret or developer key.
+### Set up
+
+You need a Mac with macOS 26 and Xcode 26 or later. A LiteLLM server helps when you test server features, and
+[LiteLLM.md](LiteLLM.md) shows how to run one.
+
+Fork the repository, clone your fork, and open the project:
 
 ```bash
 open openclient-llm.xcodeproj
-# Or build from terminal:
+```
+
+You can also build in a terminal:
+
+```bash
 xcodebuild build -project openclient-llm.xcodeproj -scheme openclient-llm \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro Max'
 ```
 
-When using OpenCode with **XcodeBuildMCP**, the project skills under `.opencode/skills/` guide builds, launches, tests,
-SwiftLint fixes, test coverage, and opt-in LiteLLM integration checks.
+Simulator builds need no Apple developer account. To run on a device, or to test iCloud, widgets or sharing in a signed build,
+choose your own team in **Signing & Capabilities** for each target. The bundle ID, app group and iCloud container
+(`wtf.stump.jackfield`, `group.wtf.stump.jackfield` and `iCloud.wtf.stump.jackfield`) belong to the maintainer's account. Use your
+own while you work, and leave them out of your pull request.
 
-## Feedback
+If you use a coding agent, [AGENTS.md](AGENTS.md) has its instructions, and `.opencode/skills/` has skills for building and testing
+with XcodeBuildMCP.
 
-Write all GitHub issue titles and descriptions in English.
+### Make the change
 
-### Reporting Bugs
+1. Branch from `develop`. Name the branch `feature/...` for a feature or `bugfix/...` for a fix.
+2. Read the files in [specs/](specs) that cover the part you are changing. If your change alters what they describe, update them too.
+3. Add or update tests, and run the ones that cover your change. There are no tests against a real server yet.
+4. Build without warnings. SwiftLint runs as part of the build.
+5. Push to your fork and open a pull request to `develop`.
 
-- Use the **Bug report** form in GitHub Issues; it automatically applies the `bug` label
-- Include: app version and build, platform/OS version, steps to reproduce, expected vs actual behavior
-- Include device, backend/version, model, screenshots, or logs when relevant, with credentials and personal data removed
+The project uses Git Flow, so the maintainer handles release and hotfix branches.
 
-### Suggesting Features
+### Match the code around you
 
-- Use the **Feature request** form in GitHub Issues; it automatically applies the `enhancement` label
-- Describe the use case and why it would be useful
+| Topic | What we do |
+|---|---|
+| Language | Swift 6 with strict concurrency, and `async`/`await` in preference to Combine |
+| Interface | SwiftUI, with `@Observable` and not `ObservableObject` |
+| Isolation | The two app targets default to `MainActor`. Tests and extensions do not. |
+| Naming | The [Swift API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/) |
+| Files | One public type in each file, with the same name, and `// MARK: -` between sections |
+| Previews | Main screens and shared components have one, in the same file or in `Type+Previews.swift` |
+| Limits | [.swiftlint.yml](.swiftlint.yml) sets them. Force unwraps and force casts are errors. |
 
-### Issues
+### Write it up
 
-- Blank issues remain available for questions or topics that do not fit either form; write these in English too
-- Add the most appropriate label whenever possible when creating an issue
-- If a branch has already been created for the work, link it to the issue in GitHub's Development section
+Start each commit message with a verb that says what the commit does, such as `Fix model list not refreshing on reconnect`.
 
-## Maintainer Workflow
+In the pull request, cover one feature or fix, fill in the template, and say what changed and why. Link the issue it closes, for
+example `Closes #12`. Never commit a key or password.
 
-The project follows Git Flow. Create feature and bug-fix branches from `develop`, use the corresponding `feature/` or
-`bugfix/` prefix, and open Pull Requests targeting `develop`. Release and hotfix branches are managed according to the
-standard Git Flow lifecycle.
+## Text and images
 
-### Code Style
+[specs/brand-voice.instructions.md](specs/brand-voice.instructions.md) describes how Jackfield sounds. Do not bring in text or
+pictures from OpenClient's website, README or store pages. Take screenshots from Jackfield itself, running in the Simulator.
 
-- **Swift 6+** with strict concurrency
-- **SwiftUI** for all UI code
-- Use `@Observable` macro (not `ObservableObject`)
-- Prefer `async/await` over Combine
-- The iOS and macOS app targets default to `MainActor`; test and extension targets do not
-- Follow [Swift API Design Guidelines](https://www.swift.org/documentation/api-design-guidelines/)
-- One public type per file, file named after the type
-- Use `// MARK: -` for logical sections
-- Provide preview coverage for primary screens and reusable visual components, either in the same file or a dedicated
-  `Type+Previews.swift` file
-- SwiftLint warning/error limits are 120/150 lines for line length, 50/80 for function bodies, 300/400 for type
-  bodies, and 500/650 for files; force unwraps and force casts are errors
+## The agreements
 
-### Commit Messages
-
-Use clear, imperative-style commit messages:
-
-```
-Add chat streaming support
-Fix model list not refreshing on reconnect
-Update settings view for macOS layout
-```
-
-### Pull Request Guidelines
-
-- Complete the Pull Request template in English and add relevant existing labels whenever possible
-- Keep PRs focused — one feature or fix per PR
-- Provide a clear description of what changed and why
-- Reference related issues (e.g., `Closes #12`)
-- Ensure the project builds without warnings
-- Run the smallest relevant unit-test set. The repository currently has no real-server integration-test suite
-- Do not commit `Secrets.xcconfig`
-
-## Code of Conduct
-
-Be respectful and constructive. Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
-
-## License and Contributor Agreement
-
-Accepted contributions are published under the project's license. By submitting a contribution, you agree to the
-[Contributor License Agreement](CONTRIBUTOR_LICENSE_AGREEMENT.md).
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Contributions are published under the project's license, and by sending one
+you agree to the [Contributor License Agreement](CONTRIBUTOR_LICENSE_AGREEMENT.md).

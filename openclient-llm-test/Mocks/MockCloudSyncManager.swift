@@ -67,8 +67,13 @@ final class MockCloudSyncManager: CloudSyncManagerProtocol, @unchecked Sendable 
     var inventoryResult = CloudDataInventory(categories: [:])
     var deletionOutcomes: [CloudDataCategory: CloudDeletionCategoryOutcome] = [:]
     var requestedDeletionCategories: [Set<CloudDataCategory>] = []
+    var cloudMCPServers: [MCPServerConfiguration]?
+    var cloudMCPServerDeletionMarkers: [CloudDeletionMarker] = []
+    var deletedMCPServerIds: [UUID] = []
+    var mcpServerLoadError: Error?
+    var mcpServerApplyCallCount = 0
 
-    private let mockSession = CloudSyncSession(
+    let mockSession = CloudSyncSession(
         containerURL: URL(fileURLWithPath: "/mock-cloud"),
         identity: Data("mock-cloud".utf8)
     )
@@ -200,30 +205,6 @@ extension MockCloudSyncManager {
         try requireCloudAvailable()
         materializedConversationIds.append(conversation.id)
         return !pendingConversationDownloads
-    }
-
-    func loadConversationTombstonesFromCloud() throws -> [ConversationTombstone] {
-        if let loadError { throw loadError }
-        try requireCloudAvailable()
-        return cloudTombstones
-    }
-
-    func saveConversationTombstonesToCloud(_ tombstones: [ConversationTombstone]) throws {
-        if let syncError { throw syncError }
-        try requireCloudAvailable()
-        cloudTombstones = tombstones
-    }
-
-    func loadConversationDeleteAllMarkerFromCloud() throws -> ConversationDeleteAllMarker? {
-        if let loadError { throw loadError }
-        try requireCloudAvailable()
-        return cloudDeleteAllMarker
-    }
-
-    func saveConversationDeleteAllMarkerToCloud(_ marker: ConversationDeleteAllMarker) throws {
-        if let syncError { throw syncError }
-        try requireCloudAvailable()
-        cloudDeleteAllMarker = marker
     }
 
     func loadProfileSyncSnapshot() async throws -> CloudUserProfileSnapshot {
@@ -493,7 +474,7 @@ extension MockCloudSyncManager {
 
     // MARK: - Private
 
-    private func requireCloudAvailable() throws {
+    func requireCloudAvailable() throws {
         guard cloudAvailable else { throw CloudSyncError.containerUnavailable }
     }
 

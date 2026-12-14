@@ -462,6 +462,31 @@ extension ChatViewModel {
         )
     }
 
+    func skillGeneratedFileAttachment(
+        _ file: SkillGeneratedFile,
+        state _: LoadedState
+    ) -> ChatMessage.Attachment? {
+        guard let data = file.data, !data.isEmpty else { return nil }
+        guard data.count <= SkillGeneratedFile.maximumBytes else {
+            LogManager.warning(
+                "skillGeneratedFileAttachment: \(file.name) is \(data.count) bytes, over the "
+                    + "\(SkillGeneratedFile.maximumBytes) byte limit — skipping"
+            )
+            return nil
+        }
+        let mimeType = SkillGeneratedFileInspector.resolveMimeType(
+            data: data, declared: file.mimeType, fileName: file.name
+        )
+        let type: ChatMessage.AttachmentType = SkillGeneratedFileInspector.isImage(mimeType: mimeType) ? .image : .pdf
+        return ChatMessage.Attachment(
+            type: type,
+            fileName: file.name.isEmpty ? String(localized: "Generated File") : file.name,
+            mimeType: mimeType,
+            fileRelativePath: "",
+            transientData: data
+        )
+    }
+
     func scheduleErrorDismiss() {
         errorDismissTask?.cancel()
         errorDismissTask = Task {

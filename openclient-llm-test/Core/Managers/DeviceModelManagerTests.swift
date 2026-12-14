@@ -108,7 +108,7 @@ final class DeviceModelManagerTests: XCTestCase {
         var updated = offer
         updated.capabilities = ["thinking", "vision", "functionCalling", "future", "functionCalling"]
         offers = [updated]
-        notifications.post(name: .deviceModelOffersDidChange, object: nil)
+        manager.reloadOffers()
         XCTAssertEqual(manager.readyModels.first?.capabilities, [.text, .thinking, .functionCalling])
 
         let unsupported = makeManager(Store(installed: [try installation(updated)]))

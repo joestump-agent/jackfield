@@ -15,7 +15,7 @@ final class URLSchemeParserTests: XCTestCase {
 
     func test_parse_newChat_returnsAction() throws {
         // Given
-        let url = try XCTUnwrap(URL(string: "openclient://new-chat"))
+        let url = try XCTUnwrap(URL(string: "jackfield://new-chat"))
 
         // When
         let result = URLSchemeParser.parse(url)
@@ -26,7 +26,7 @@ final class URLSchemeParserTests: XCTestCase {
 
     func test_parse_search_returnsAction() throws {
         // Given
-        let url = try XCTUnwrap(URL(string: "openclient://search"))
+        let url = try XCTUnwrap(URL(string: "jackfield://search"))
 
         // When
         let result = URLSchemeParser.parse(url)
@@ -38,14 +38,14 @@ final class URLSchemeParserTests: XCTestCase {
     // MARK: - chat?text=
 
     func test_parse_chatText_returnsAction() throws {
-        let url = try XCTUnwrap(URL(string: "openclient://chat?text=Hello%20world"))
+        let url = try XCTUnwrap(URL(string: "jackfield://chat?text=Hello%20world"))
         let result = URLSchemeParser.parse(url)
         XCTAssertEqual(result, .chat(text: "Hello world", url: nil))
     }
 
     func test_parse_chatText_emptyText_returnsNil() throws {
         // Both query params missing → no action
-        let url = try XCTUnwrap(URL(string: "openclient://chat"))
+        let url = try XCTUnwrap(URL(string: "jackfield://chat"))
         let result = URLSchemeParser.parse(url)
         XCTAssertNil(result)
     }
@@ -53,13 +53,13 @@ final class URLSchemeParserTests: XCTestCase {
     // MARK: - chat?url=
 
     func test_parse_chatURL_returnsAction() throws {
-        let url = try XCTUnwrap(URL(string: "openclient://chat?url=https://example.com"))
+        let url = try XCTUnwrap(URL(string: "jackfield://chat?url=https://example.com"))
         let result = URLSchemeParser.parse(url)
         XCTAssertEqual(result, .chat(text: nil, url: "https://example.com"))
     }
 
     func test_parse_chatTextAndURL_returnsAction() throws {
-        let url = try XCTUnwrap(URL(string: "openclient://chat?text=Look&url=https://example.com"))
+        let url = try XCTUnwrap(URL(string: "jackfield://chat?text=Look&url=https://example.com"))
         let result = URLSchemeParser.parse(url)
         XCTAssertEqual(result, .chat(text: "Look", url: "https://example.com"))
     }
@@ -68,34 +68,40 @@ final class URLSchemeParserTests: XCTestCase {
 
     func test_parse_conversation_validUUID_returnsAction() throws {
         let id = UUID()
-        let url = try XCTUnwrap(URL(string: "openclient://conversation?id=\(id.uuidString)"))
+        let url = try XCTUnwrap(URL(string: "jackfield://conversation?id=\(id.uuidString)"))
         let result = URLSchemeParser.parse(url)
         XCTAssertEqual(result, .conversation(id: id))
     }
 
     func test_parse_conversation_invalidUUID_returnsNil() throws {
-        let url = try XCTUnwrap(URL(string: "openclient://conversation?id=not-a-uuid"))
+        let url = try XCTUnwrap(URL(string: "jackfield://conversation?id=not-a-uuid"))
         let result = URLSchemeParser.parse(url)
         XCTAssertNil(result)
     }
 
     func test_parse_conversation_missingID_returnsNil() throws {
-        let url = try XCTUnwrap(URL(string: "openclient://conversation"))
+        let url = try XCTUnwrap(URL(string: "jackfield://conversation"))
         let result = URLSchemeParser.parse(url)
         XCTAssertNil(result)
     }
 
     // MARK: - Unknown / Invalid
 
+    func test_parse_oauthCallback_returnsAction() throws {
+        let url = try XCTUnwrap(URL(string: "jackfield://oauth-callback?code=abc123&state=xyz"))
+        let result = URLSchemeParser.parse(url)
+        XCTAssertEqual(result, .oauthCallback(url: url.absoluteString))
+    }
+
     func test_parse_unknownHost_returnsNil() throws {
-        let url = try XCTUnwrap(URL(string: "openclient://unknown"))
+        let url = try XCTUnwrap(URL(string: "jackfield://unknown"))
         let result = URLSchemeParser.parse(url)
         XCTAssertNil(result)
     }
 
     func test_parse_shareHost_returnsNil() throws {
         // "share" is handled separately by ShareManager, not URLSchemeParser
-        let url = try XCTUnwrap(URL(string: "openclient://share"))
+        let url = try XCTUnwrap(URL(string: "jackfield://share"))
         let result = URLSchemeParser.parse(url)
         XCTAssertNil(result)
     }
@@ -106,8 +112,15 @@ final class URLSchemeParserTests: XCTestCase {
         XCTAssertNil(result)
     }
 
+    func test_parse_originalAppScheme_returnsNil() throws {
+        // OpenClient can be installed next to Jackfield and keeps its own scheme.
+        let url = try XCTUnwrap(URL(string: "openclient://new-chat"))
+        let result = URLSchemeParser.parse(url)
+        XCTAssertNil(result)
+    }
+
     func test_parse_schemeCaseInsensitive() throws {
-        let url = try XCTUnwrap(URL(string: "OpenClient://chat?text=Hi"))
+        let url = try XCTUnwrap(URL(string: "Jackfield://chat?text=Hi"))
         let result = URLSchemeParser.parse(url)
         XCTAssertEqual(result, .chat(text: "Hi", url: nil))
     }

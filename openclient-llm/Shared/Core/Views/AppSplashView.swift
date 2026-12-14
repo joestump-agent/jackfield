@@ -34,11 +34,11 @@ struct AppSplashView: View {
                     .frame(maxWidth: 144, maxHeight: 144)
 
                 VStack(spacing: 5) {
-                    Text(String(localized: "OpenClient"))
+                    Text(String(localized: "Jackfield"))
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
 
-                    Text(String(localized: "Your AI conversations"))
+                    Text(String(localized: "Patch through to the model you want."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

@@ -11,21 +11,12 @@ import SwiftUI
 struct HomeView: View {
     // MARK: - Properties
 
-    let remoteBanner: RemoteBanner?
-    let onRemoteBannerDismiss: () -> Void
-    @Binding var remoteWhatsNew: RemoteWhatsNew?
     @Binding private var pendingSpotlightConversationID: UUID?
-    let onExternalEntry: () -> Void
-    let onNewsAppeared: () -> Void
-    @Environment(\.openURL) var openURL
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State var announcementWebPage: AnnouncementWebPage?
 
     @State private var viewModel = HomeViewModel()
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
-    @State private var requestedSettingsPresentation: SettingsPresentation?
 
 #if os(macOS)
     @State private var macHistory = ConversationListViewModel()
@@ -38,8 +29,6 @@ struct HomeView: View {
 #endif
 
 #if os(iOS)
-    private var centersNewsInWindow: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State var mobileHistory = ConversationListViewModel()
     @State var showsFolderDrawer = false
     private var folderScope: ConversationFolderScope { mobileHistory.requestedScope }
@@ -53,20 +42,8 @@ struct HomeView: View {
 
     // MARK: - Init
 
-    init(
-        remoteBanner: RemoteBanner? = nil,
-        onRemoteBannerDismiss: @escaping () -> Void = {},
-        remoteWhatsNew: Binding<RemoteWhatsNew?> = .constant(nil),
-        pendingSpotlightConversationID: Binding<UUID?> = .constant(nil),
-        onExternalEntry: @escaping () -> Void = {},
-        onNewsAppeared: @escaping () -> Void = {}
-    ) {
-        self.remoteBanner = remoteBanner
-        self.onRemoteBannerDismiss = onRemoteBannerDismiss
-        _remoteWhatsNew = remoteWhatsNew
+    init(pendingSpotlightConversationID: Binding<UUID?> = .constant(nil)) {
         _pendingSpotlightConversationID = pendingSpotlightConversationID
-        self.onExternalEntry = onExternalEntry
-        self.onNewsAppeared = onNewsAppeared
     }
 
     // MARK: - View
@@ -75,25 +52,17 @@ struct HomeView: View {
         Group {
 #if os(macOS)
             macOSLayout
-                .overlay(alignment: .center) { newsOverlay }
 #else
             iOSLayout
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    remoteBannerInset
-                }
                 .modifier(MobileFolderDrawerPresentation(
                     history: mobileHistory,
                     isPresented: $showsFolderDrawer,
                     onSelect: selectMobileFolder
                 ))
-                .overlay(alignment: .center) {
-                    if centersNewsInWindow { newsOverlay }
-                }
 #endif
         }
         .onChange(of: pendingSpotlightConversationID, initial: true) {
             guard let id = pendingSpotlightConversationID else { return }
-            onExternalEntry()
             pendingSpotlightConversationID = nil
             viewModel.send(.spotlightConversationRequested(id))
         }
@@ -136,19 +105,12 @@ struct HomeView: View {
 #if os(iOS)
         .onChange(of: viewModel.hasPendingShare, initial: true) {
             guard viewModel.hasPendingShare else { return }
-            onExternalEntry()
             viewModel.send(.shareItemReceived)
         }
 #endif
         .onChange(of: viewModel.pendingURLSchemeAction, initial: true) {
             guard viewModel.pendingURLSchemeAction != nil else { return }
-            onExternalEntry()
             viewModel.send(.urlSchemeActionReceived)
-        }
-        .animation(.smooth, value: remoteBanner?.id)
-        .modifier(WhatsNewBackdrop())
-        .sheet(item: $announcementWebPage) { page in
-            WebContentView(title: page.title, url: page.url)
         }
     }
 }
@@ -217,7 +179,7 @@ private extension HomeView {
                 }
             }
             Tab(value: AppTab.settings) {
-                SettingsView(requestedPresentation: $requestedSettingsPresentation)
+                SettingsView()
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
             } label: {
                 Label {
@@ -275,15 +237,11 @@ private extension HomeView {
                 ChatView(isPrivateChat: true)
             }
         }
-        .overlay(alignment: horizontalSizeClass == .regular ? .bottomTrailing : .bottom) {
-            if !centersNewsInWindow { newsOverlay }
-        }
     }
 
 #endif
 
     func handleShortcutAction(_ action: ShortcutAction) {
-        onExternalEntry()
         switch action {
         case .newChat:
             viewModel.send(.newChatShortcutTriggered)
@@ -310,16 +268,13 @@ private extension HomeView {
     var macOSLayout: some View {
         NavigationSplitView {
             MacChatSidebar(
-                selection: Binding(get: { sidebarDestination }, set: selectMacDestination),
+                selection: Binding(get: { sidebarDestination }, set: { selectMacDestination($0) }),
                 history: macHistory,
                 showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory
             )
         } detail: {
             detailContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            remoteBannerInset
         }
         .task {
             macHistory.send(.viewAppeared)
@@ -380,7 +335,7 @@ private extension HomeView {
         case .models:
             ModelsView()
         case .settings:
-            SettingsView(requestedPresentation: $requestedSettingsPresentation)
+            SettingsView()
         }
     }
 #endif
@@ -415,66 +370,9 @@ private extension HomeView {
         )
         .id(conversation.id)
     }
-
-    var newsOverlay: some View {
-        ZStack {
-            if let news = visibleNews {
-                WhatsNewView(
-                    news: news,
-                    onContinue: { dismissNews(news, performAction: false) },
-                    onAction: { dismissNews(news, performAction: true) }
-                )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .transition(reduceMotion ? .opacity : .offset(y: 10).combined(with: .opacity))
-                .onAppear(perform: onNewsAppeared)
-            }
-        }
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.24), value: visibleNews?.id)
-    }
-
-    @ViewBuilder
-    var remoteBannerInset: some View {
-        if let remoteBanner {
-            RemoteBannerView(
-                banner: remoteBanner,
-                onDismiss: onRemoteBannerDismiss,
-                onAction: handleRemoteBannerAction
-            )
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .transition(.move(edge: .top).combined(with: .opacity))
-        }
-    }
 }
 
 extension HomeView {
-    var visibleNews: RemoteWhatsNew? {
-        guard let remoteWhatsNew, selectedConversation == nil, !isPrivateChatActive,
-              !hasPendingExternalEntry, !LaunchAnnouncementSession.shared.hasExternalEntry else { return nil }
-#if os(iOS)
-        guard selectedTab == .chats, !isSidebarSearchActive, !showsFolderDrawer else { return nil }
-#else
-        guard isShowingMacHistory, !macSearchRequested else { return nil }
-        if case .loaded(let loaded) = macHistory.state, !loaded.searchQuery.isEmpty { return nil }
-#endif
-        return remoteWhatsNew
-    }
-
-    private var hasPendingExternalEntry: Bool {
-        pendingSpotlightConversationID != nil || viewModel.pendingURLSchemeAction != nil
-            || viewModel.pendingShortcutAction != nil || viewModel.hasPendingShare
-    }
-
-    func routeToSettings(_ presentation: SettingsPresentation) {
-#if os(iOS)
-        selectedTab = .settings
-#else
-        selectMacDestination(.settings)
-#endif
-        requestedSettingsPresentation = presentation
-    }
-
     func openConversation(_ conversation: Conversation?) {
         newChatPlacement = nil
         selectedConversation = conversation

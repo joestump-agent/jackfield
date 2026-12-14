@@ -224,19 +224,68 @@ final class SettingsCustomHeadersTests: XCTestCase {
         XCTAssertEqual(connection.testedCustomHeaders, [])
     }
 
+    func test_send_testConnection_detectsLiteLLM_enablesAutomaticHeaderWithLiteLLMName() async throws {
+        let health = MockCheckLiteLLMHealthUseCase()
+        health.result = true
+        let settings = MockSettingsManager()
+        settings.serverBaseURL = "https://example.invalid"
+        settings.apiKey = "test-key"
+        let sut = makeViewModel(health: health, settings: settings)
+        XCTAssertNil(try loadedState(sut).chatIDHeaderName)
+        sut.send(.testConnectionTapped)
+        await sut.serverConnectionTask?.value
+        await sut.serverHealthTask?.value
+        XCTAssertEqual(try loadedState(sut).chatIDHeaderName, "x-litellm-session-id")
+        XCTAssertEqual(try loadedState(sut).chatIDHeaderNameDraft, "x-litellm-session-id")
+        XCTAssertEqual(settings.chatIDHeaderName, "x-litellm-session-id")
+        XCTAssertFalse(try loadedState(sut).showLiteLLMHint)
+    }
+
+    func test_send_testConnection_detectsLiteLLM_keepsExistingAutomaticHeaderName() async throws {
+        let health = MockCheckLiteLLMHealthUseCase()
+        health.result = true
+        let settings = MockSettingsManager()
+        settings.chatIDHeaderName = "X-Conversation-ID"
+        let sut = makeViewModel(chatIDHeaderName: "X-Conversation-ID", health: health, settings: settings)
+        sut.send(.testConnectionTapped)
+        await sut.serverConnectionTask?.value
+        await sut.serverHealthTask?.value
+        XCTAssertEqual(try loadedState(sut).chatIDHeaderName, "X-Conversation-ID")
+        XCTAssertEqual(settings.chatIDHeaderName, "X-Conversation-ID")
+    }
+
+    func test_send_testConnection_notLiteLLM_leavesAutomaticHeaderDisabled() async throws {
+        let health = MockCheckLiteLLMHealthUseCase()
+        health.result = false
+        let settings = MockSettingsManager()
+        let sut = makeViewModel(health: health, settings: settings)
+        sut.send(.testConnectionTapped)
+        await sut.serverConnectionTask?.value
+        await sut.serverHealthTask?.value
+        XCTAssertNil(try loadedState(sut).chatIDHeaderName)
+        XCTAssertNil(settings.chatIDHeaderName)
+        XCTAssertTrue(try loadedState(sut).showLiteLLMHint)
+    }
+
     private func makeViewModel(
         headers: [ServerHTTPHeader] = [],
+        chatIDHeaderName: String? = nil,
         save: MockSaveServerConfigurationUseCase = MockSaveServerConfigurationUseCase(),
-        connection: MockTestServerConnectionUseCase = MockTestServerConnectionUseCase()
+        connection: MockTestServerConnectionUseCase = MockTestServerConnectionUseCase(),
+        health: MockCheckLiteLLMHealthUseCase = MockCheckLiteLLMHealthUseCase(),
+        settings: MockSettingsManager = MockSettingsManager()
     ) -> SettingsViewModel {
         SettingsViewModel(
-            state: .loaded(.init(serverURL: "https://example.invalid", apiKey: "test-key", customHeaders: headers)),
+            state: .loaded(.init(
+                serverURL: "https://example.invalid", apiKey: "test-key", customHeaders: headers,
+                chatIDHeaderName: chatIDHeaderName
+            )),
             saveServerConfigurationUseCase: save,
             testServerConnectionUseCase: connection,
-            checkLiteLLMHealthUseCase: MockCheckLiteLLMHealthUseCase(),
+            checkLiteLLMHealthUseCase: health,
             fetchSearchToolsUseCase: MockFetchSearchToolsUseCase(),
             fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            settingsManager: MockSettingsManager(),
+            settingsManager: settings,
             cloudSyncManager: MockCloudSyncManager(),
             synchronizeAppDataUseCase: MockSynchronizeAppDataUseCase(),
             cloudSyncCoordinator: MockEnableCloudSyncUseCase(),
@@ -244,8 +293,7 @@ final class SettingsCustomHeadersTests: XCTestCase {
             cloudSyncRuntimeStore: CloudSyncRuntimeStore(),
             cloudAccountAssociation: MockCloudAccountAssociation(),
             resetAppUseCase: MockResetAppDataUseCase(),
-            appIconManager: MockAppIconManager(),
-            remoteConfigManager: MockRemoteConfigManager()
+            appIconManager: MockAppIconManager()
         )
     }
 }

@@ -1,13 +1,12 @@
 {
-  "originHash" : "fb9e04e54f500216fe4816d4ad00d6a68008759e2be4e048403a3c05f0a6f045",
   "pins" : [
     {
-      "identity" : "confettiswiftui",
+      "identity" : "appauth-ios",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/simibac/ConfettiSwiftUI",
+      "location" : "https://github.com/openid/AppAuth-iOS",
       "state" : {
-        "revision" : "9ae5bc2ce2149980884d4612321c3a266d6bf82c",
-        "version" : "3.0.0"
+        "revision" : "4f9e72bbebe597420d014e4a24ea154bc45adb77",
+        "version" : "3.1.0"
       }
     },
     {
@@ -35,15 +34,6 @@
       "state" : {
         "revision" : "ca661dc6885f8603e911746838b60d312439a368",
         "version" : "3.33.0"
-      }
-    },
-    {
-      "identity" : "purchases-ios-spm",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/RevenueCat/purchases-ios-spm.git",
-      "state" : {
-        "revision" : "8e4e3828e261c1def7ba148412c1269d4ba14a0a",
-        "version" : "5.109.0"
       }
     },
     {
@@ -125,15 +115,6 @@
       "state" : {
         "revision" : "ef7d692fc6706e8f5628e26bcafaefa445c58a97",
         "version" : "0.65.1"
-      }
-    },
-    {
-      "identity" : "votice-sdk",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/ArtCC/votice-sdk",
-      "state" : {
-        "revision" : "caed570854fb16a9ff3963184adee575aa9232a4",
-        "version" : "1.1.0"
       }
     },
     {

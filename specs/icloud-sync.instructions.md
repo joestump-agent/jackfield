@@ -6,8 +6,8 @@ description: "Use when implementing or changing iCloud synchronization, iCloud D
 
 ## Scope
 
-OpenClient synchronizes conversations, their text drafts, attachments and folder organization, the user profile, memory items, custom prompt templates, and
-their deletion metadata through the private iCloud Documents container. The contract is file based through `Codable` and
+Jackfield synchronizes conversations, their text drafts, attachments and folder organization, the user profile, memory items, custom prompt templates, personal
+MCP server configurations, and their deletion metadata through the private iCloud Documents container. The contract is file based through `Codable` and
 `FileManager`; SwiftData, CloudKit records, third-party databases, and server-side synchronization are outside its scope.
 
 ## Data-Safety Guarantees
@@ -26,7 +26,7 @@ their deletion metadata through the private iCloud Documents container. The cont
 
 ## Version 1 Container And Layout
 
-Both app targets use the private ubiquity container `iCloud.com.artcc.openclient-llm` with the `CloudDocuments` service.
+Both app targets use the private ubiquity container `iCloud.wtf.stump.jackfield` with the `CloudDocuments` service.
 Neither the developer nor the configured LiteLLM server can access it.
 
 ```text
@@ -46,6 +46,8 @@ Documents/
   PromptTemplateTombstones/<template UUID>.json
   Memory.json
   MemoryTombstones.json
+  MCPServerConfigurations.json
+  MCPServerTombstones.json
   CloudPurgeMarker.json
   CloudPurgeJournal.json
   SyncManifest.json
@@ -63,7 +65,7 @@ is empty or unsupported. When present, the additive manifest is:
 
 ```json
 {
-  "format": "com.artcc.openclient-llm.icloud-sync",
+  "format": "wtf.stump.jackfield.icloud-sync",
   "schemaVersion": 1,
   "minimumReaderVersion": 1
 }
@@ -73,8 +75,10 @@ Version 1 payload files use the compatible `Codable` models and defaults impleme
 templates, user profiles, tombstones, and purge metadata. Adding a required field that existing Version 1 readers cannot
 decode is an incompatible schema change.
 
-- `format` matches exactly. Versions are positive, `minimumReaderVersion <= schemaVersion`, and mutation is allowed only
-  when `minimumReaderVersion` is supported. Unknown fields are ignored.
+- `format` matches exactly. It names the manifest format, not the app or its container. Never change it once a build has
+  been released: existing cloud data would become read-only. Versions are positive,
+  `minimumReaderVersion <= schemaVersion`, and mutation is allowed only when `minimumReaderVersion` is supported. Unknown
+  fields are ignored.
 - A malformed manifest, unknown format, invalid version range, or unsupported minimum reader version makes cloud storage
   read-only for that run: no write, migration, or deletion is allowed.
 - An incompatible layout requires a new schema version and explicit tested migration. Migration writes, reads back, and
@@ -138,6 +142,9 @@ deterministically; persist and verify local then cloud output; and apply deletio
   membership edit. The provisional marker is neither synchronized nor exported.
 - Memory is merged by `MemoryItem.id`, and custom templates by `PromptTemplate.id`, using their modification values and
   durable per-item deletion metadata. Built-in templates are not cloud user data.
+- Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport
+  and authentication preferences travel inside the configuration payload; server credentials stay in the Keychain and
+  never sync. Each device removes its own credentials when a server deletion reaches it.
 - The profile is a singleton resolved by modification metadata and `UserProfileDeletion.json`. Unsafe automatic choices
   remain conflicts.
 - Equal modification values with different content are deterministic conflicts; the losing valid representation is

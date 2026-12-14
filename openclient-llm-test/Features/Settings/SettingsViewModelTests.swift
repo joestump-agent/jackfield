@@ -27,7 +27,7 @@ final class SettingsViewModelTests: XCTestCase {
     var cloudSyncRuntimeStore: CloudSyncRuntimeStore!
     var mockCloudAccountAssociation: MockCloudAccountAssociation!
     var mockFetchMCPTools: MockFetchMCPToolsUseCase!
-    var mockRemoteConfigManager: MockRemoteConfigManager!
+    var mockFetchSkills: MockFetchSkillsUseCase!
     var mockAppIconManager: MockAppIconManager!
 
     // MARK: - Setup
@@ -48,18 +48,19 @@ final class SettingsViewModelTests: XCTestCase {
         cloudSyncRuntimeStore = CloudSyncRuntimeStore()
         mockCloudAccountAssociation = MockCloudAccountAssociation()
         mockFetchMCPTools = MockFetchMCPToolsUseCase()
-        mockRemoteConfigManager = MockRemoteConfigManager()
+        mockFetchSkills = MockFetchSkillsUseCase()
         mockAppIconManager = MockAppIconManager()
-        sut = makeSettingsViewModel(isTipJarAvailable: true)
+        sut = makeSettingsViewModel()
     }
 
-    func makeSettingsViewModel(isTipJarAvailable: Bool) -> SettingsViewModel {
+    func makeSettingsViewModel() -> SettingsViewModel {
         SettingsViewModel(
             saveServerConfigurationUseCase: mockSaveServerConfig,
             testServerConnectionUseCase: mockTestConnection,
             checkLiteLLMHealthUseCase: mockCheckLiteLLMHealth,
             fetchSearchToolsUseCase: mockFetchSearchTools,
             fetchMCPToolsUseCase: mockFetchMCPTools,
+            fetchSkillsUseCase: mockFetchSkills,
             settingsManager: mockSettingsManager,
             cloudSyncManager: mockCloudSyncManager,
             synchronizeAppDataUseCase: mockSynchronizeAppData,
@@ -68,9 +69,7 @@ final class SettingsViewModelTests: XCTestCase {
             cloudSyncRuntimeStore: cloudSyncRuntimeStore,
             cloudAccountAssociation: mockCloudAccountAssociation,
             resetAppUseCase: mockResetUseCase,
-            appIconManager: mockAppIconManager,
-            remoteConfigManager: mockRemoteConfigManager,
-            isTipJarAvailable: isTipJarAvailable
+            appIconManager: mockAppIconManager
         )
     }
 
@@ -89,7 +88,7 @@ final class SettingsViewModelTests: XCTestCase {
         cloudSyncRuntimeStore = nil
         mockCloudAccountAssociation = nil
         mockFetchMCPTools = nil
-        mockRemoteConfigManager = nil
+        mockFetchSkills = nil
         mockAppIconManager = nil
 
         try await super.tearDown()

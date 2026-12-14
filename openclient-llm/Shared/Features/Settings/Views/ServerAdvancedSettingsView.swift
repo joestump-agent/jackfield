@@ -126,7 +126,7 @@ private extension ServerAdvancedSettingsView {
     ServerAdvancedSettingsView(
         headers: [
             ServerHTTPHeader(name: "x-opencode-session", value: "example-session"),
-            ServerHTTPHeader(name: "User-Agent", value: "OpenClient")
+            ServerHTTPHeader(name: "User-Agent", value: "Jackfield")
         ],
         onEvent: { _ in },
         isPresented: .constant(true)

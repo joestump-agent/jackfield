@@ -32,6 +32,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var lastSuccessfulCloudSyncDate: Date?
     var acceptedCloudAccountFingerprint: String?
     var showTokenUsage: Bool = true
+    var showAgentDebugDetails: Bool = false
     var globalChatModelConfiguration: ChatModelConfiguration = .default
     var isWebSearchEnabled: Bool = false
     var webSearchToolName: String = "brave-search"
@@ -42,6 +43,10 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var disabledBuiltInTools: Set<BuiltInTool> = []
     var enabledMCPToolIds: [String] = []
     var enabledMCPToolWriteCount = 0
+    var personalMCPServers: [MCPServerConfiguration] = []
+    var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
+    var enabledSkillIds: [String] = []
+    var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
     var mcpPermissionBatchWriteCount = 0
     var mcpToolConfigurationKeys: [String: String] = [:]
@@ -49,9 +54,6 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var publishedMCPDiscoverySequence = 0
     var publishedFailedMCPServerIds: Set<String> = []
     var mcpDiscoveryFailed = false
-    var dismissedRemoteBannerKey: String?
-    var seenWhatsNewIDs: Set<String> = []
-    var freshInstallVersion: String?
     var deleteAllCalled: Bool = false
 
     // MARK: - Public
@@ -144,6 +146,14 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func setShowTokenUsage(_ value: Bool) {
         showTokenUsage = value
+    }
+
+    func getShowAgentDebugDetails() -> Bool {
+        showAgentDebugDetails
+    }
+
+    func setShowAgentDebugDetails(_ value: Bool) {
+        showAgentDebugDetails = value
     }
 
     func getIsWebSearchEnabled() -> Bool {
@@ -242,6 +252,69 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         hasEnoughConversationsForMemoryTip = value
     }
 
+    func deleteAll() {
+        modelCapabilityOverrides = [:]
+        globalChatModelConfiguration = .default
+        isOnboardingCompleted = false
+        serverBaseURL = ""
+        apiKey = ""
+        selectedModelId = nil
+        requiresModelSelection = false
+        selectedTTSModelId = nil
+        selectedSTTModelId = nil
+        selectedRealtimeModelId = nil
+        selectedVisionModelId = nil
+        selectedImageGenerationModelId = nil
+        lastSuccessfulCloudSyncDate = nil
+        acceptedCloudAccountFingerprint = nil
+        ttsVoices = [:]
+        enabledMCPToolIds = []
+        enabledSkillIds = []
+        mcpToolPermissions = [:]
+        mcpToolConfigurationKeys = [:]
+        mcpDiscoverySequence = 0
+        publishedMCPDiscoverySequence = 0
+        publishedFailedMCPServerIds = []
+        mcpDiscoveryFailed = false
+        mcpAuthorizationScope = UUID().uuidString
+        hasEnoughConversationsForMemoryTip = false
+        disabledBuiltInTools = []
+        deleteAllCalled = true
+        customHeaders = []
+        chatIDHeaderName = nil
+    }
+}
+
+extension MockSettingsManager {
+    func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
+    func getChatIDHeaderName() -> String? { chatIDHeaderName }
+
+    @discardableResult
+    func setChatIDHeaderName(_ name: String?) -> Bool {
+        chatIDHeaderName = name
+        return true
+    }
+
+    @discardableResult
+    func setServerConfiguration(
+        serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
+    ) -> Bool {
+        let endpointChanged = MCPToolInfo.normalizedServerURL(self.serverBaseURL)
+            != MCPToolInfo.normalizedServerURL(serverBaseURL)
+        let headersChanged = !ServerHTTPHeader.hasSameValues(self.customHeaders, customHeaders)
+        if endpointChanged || self.apiKey != apiKey || headersChanged
+            || self.chatIDHeaderName?.lowercased() != chatIDHeaderName?.lowercased() {
+            mcpAuthorizationScope = UUID().uuidString
+        }
+        self.serverBaseURL = serverBaseURL
+        self.apiKey = apiKey
+        self.customHeaders = customHeaders
+        self.chatIDHeaderName = chatIDHeaderName
+        return true
+    }
+}
+
+extension MockSettingsManager {
     func getEnabledMCPToolIds() -> [String] {
         enabledMCPToolIds
     }
@@ -261,6 +334,24 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     func setEnabledMCPToolIds(_ ids: [String]) {
         enabledMCPToolWriteCount += 1
         enabledMCPToolIds = ids
+    }
+
+    func getPersonalMCPServers() -> [MCPServerConfiguration] {
+        personalMCPServers
+    }
+
+    func setPersonalMCPServers(_ servers: [MCPServerConfiguration]) {
+        personalMCPServers = servers.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+
+    func getPersonalMCPServerOAuthMetadata(serverId: String) -> MCPServerOAuthMetadata? {
+        personalMCPServerOAuthMetadata[serverId]
+    }
+
+    func setPersonalMCPServerOAuthMetadata(
+        _ metadata: MCPServerOAuthMetadata?, serverId: String
+    ) {
+        personalMCPServerOAuthMetadata[serverId] = metadata
     }
 
     func getMCPToolPermissionRawValue(for key: String) -> String? {
@@ -337,68 +428,12 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         return true
     }
 
-    func getDismissedRemoteBannerKey() -> String? {
-        dismissedRemoteBannerKey
+    func getEnabledSkillIds() -> [String] {
+        enabledSkillIds
     }
 
-    func setDismissedRemoteBannerKey(_ value: String?) {
-        dismissedRemoteBannerKey = value
-    }
-
-    func deleteAll() {
-        modelCapabilityOverrides = [:]
-        globalChatModelConfiguration = .default
-        isOnboardingCompleted = false
-        serverBaseURL = ""
-        apiKey = ""
-        selectedModelId = nil
-        requiresModelSelection = false
-        selectedTTSModelId = nil
-        selectedSTTModelId = nil
-        selectedRealtimeModelId = nil
-        selectedVisionModelId = nil
-        selectedImageGenerationModelId = nil
-        lastSuccessfulCloudSyncDate = nil
-        acceptedCloudAccountFingerprint = nil
-        ttsVoices = [:]
-        enabledMCPToolIds = []
-        mcpToolPermissions = [:]
-        mcpToolConfigurationKeys = [:]
-        mcpDiscoverySequence = 0
-        publishedMCPDiscoverySequence = 0
-        publishedFailedMCPServerIds = []
-        mcpDiscoveryFailed = false
-        mcpAuthorizationScope = UUID().uuidString
-        hasEnoughConversationsForMemoryTip = false
-        disabledBuiltInTools = []
-        dismissedRemoteBannerKey = nil
-        seenWhatsNewIDs = []
-        freshInstallVersion = nil
-        deleteAllCalled = true
-        customHeaders = []
-        chatIDHeaderName = nil
-    }
-}
-
-extension MockSettingsManager {
-    func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
-    func getChatIDHeaderName() -> String? { chatIDHeaderName }
-
-    @discardableResult
-    func setServerConfiguration(
-        serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
-    ) -> Bool {
-        let endpointChanged = MCPToolInfo.normalizedServerURL(self.serverBaseURL)
-            != MCPToolInfo.normalizedServerURL(serverBaseURL)
-        let headersChanged = !ServerHTTPHeader.hasSameValues(self.customHeaders, customHeaders)
-        if endpointChanged || self.apiKey != apiKey || headersChanged
-            || self.chatIDHeaderName?.lowercased() != chatIDHeaderName?.lowercased() {
-            mcpAuthorizationScope = UUID().uuidString
-        }
-        self.serverBaseURL = serverBaseURL
-        self.apiKey = apiKey
-        self.customHeaders = customHeaders
-        self.chatIDHeaderName = chatIDHeaderName
-        return true
+    func setEnabledSkillIds(_ ids: [String]) {
+        enabledSkillWriteCount += 1
+        enabledSkillIds = ids
     }
 }

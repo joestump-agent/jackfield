@@ -101,6 +101,8 @@ extension ChatViewModel {
             role: .assistant, content: "", generatedOnDevice: model.isOnDevice ? true : nil
         )
         loadedState.messages.append(assistantMessage)
+        loadedState.agentRoundUsages = [:]
+        loadedState.pendingAgentRoundUsage = nil
         loadedState.responseRevision += 1
         refreshContextUsage(in: &loadedState)
         if loadedState.conversation?.title.isEmpty == true {

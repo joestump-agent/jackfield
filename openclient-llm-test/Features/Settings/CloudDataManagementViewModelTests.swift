@@ -47,7 +47,8 @@ final class CloudDataManagementViewModelTests: XCTestCase {
                 content: "  User prefers concise\nanswers.  ",
                 updatedAt: Date()
             )])),
-            templates: .available(.promptTemplates([]))
+            templates: .available(.promptTemplates([])),
+            mcpServers: .available(.mcpServers([]))
         )
 
         // When
@@ -129,7 +130,8 @@ final class CloudDataManagementViewModelTests: XCTestCase {
                 .conversations: .deleted,
                 .profile: .failed(.fileAccess),
                 .memory: .deleted,
-                .promptTemplates: .deleted
+                .promptTemplates: .deleted,
+                .mcpServers: .deleted
             ]
         )
         useCase.inventoryResult = emptyInventory()
@@ -275,7 +277,8 @@ final class CloudDataManagementViewModelTests: XCTestCase {
                 .conversations: .deleted,
                 .profile: .failed(.fileAccess),
                 .memory: .deleted,
-                .promptTemplates: .failed(.pendingDownload)
+                .promptTemplates: .failed(.pendingDownload),
+                .mcpServers: .deleted
             ]
         )
         sut.send(.deleteAllRequested)
@@ -327,13 +330,15 @@ final class CloudDataManagementViewModelTests: XCTestCase {
         conversations: CloudInventoryCategoryResult,
         profile: CloudInventoryCategoryResult,
         memory: CloudInventoryCategoryResult,
-        templates: CloudInventoryCategoryResult
+        templates: CloudInventoryCategoryResult,
+        mcpServers: CloudInventoryCategoryResult
     ) -> CloudDataInventory {
         CloudDataInventory(categories: [
             .conversations: conversations,
             .profile: profile,
             .memory: memory,
-            .promptTemplates: templates
+            .promptTemplates: templates,
+            .mcpServers: mcpServers
         ])
     }
 
@@ -342,7 +347,8 @@ final class CloudDataManagementViewModelTests: XCTestCase {
             conversations: .available(.conversations([])),
             profile: .available(.profileCount(0)),
             memory: .available(.memory([])),
-            templates: .available(.promptTemplates([]))
+            templates: .available(.promptTemplates([])),
+            mcpServers: .available(.mcpServers([]))
         )
     }
 

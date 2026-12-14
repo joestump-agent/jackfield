@@ -28,6 +28,36 @@ final class CompactConversationUseCaseTests: XCTestCase {
         XCTAssertEqual(summary?.cursorMessageId, messages.first?.id)
     }
 
+    func test_execute_singleOversizedToolTurn_summarySourceOmitsRoundReasoning() async throws {
+        // Given
+        let repository = RecordingChatRepository()
+        let sut = CompactConversationUseCase(repository: repository)
+        let call = ToolCall(
+            id: "call", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}")
+        )
+        let round = ChatMessage(role: .assistant, content: "", reasoningContent: "Round thinking", toolCalls: [call])
+        let tool = ChatMessage(
+            role: .tool,
+            content: String(repeating: "a", count: 5_000),
+            toolCallId: "call",
+            toolName: "web_search"
+        )
+        let answer = ChatMessage(role: .assistant, content: "Answer", reasoningContent: "Final reasoning")
+
+        // When
+        _ = try await sut.execute(
+            messages: [ChatMessage(role: .user, content: "Question"), round, tool, answer],
+            configuration: configuration()
+        )
+
+        // Then
+        let sentSource = repository.requests.map { request in request.map(\.content).joined() }.joined()
+        XCTAssertFalse(sentSource.isEmpty)
+        XCTAssertFalse(sentSource.contains("Round thinking"))
+        XCTAssertTrue(sentSource.contains("web_search"))
+        XCTAssertTrue(sentSource.contains("[Reasoning: Final reasoning]"))
+    }
+
     func test_execute_historyFitsContext_returnsNilWithoutCompletion() async throws {
         // Given
         let repository = MockChatRepository()

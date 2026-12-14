@@ -23,6 +23,8 @@ final class ConversationCloudObserverTests: XCTestCase {
             "UserProfileDeletion.json",
             "Memory.json",
             "MemoryTombstones.json",
+            "MCPServerConfigurations.json",
+            "MCPServerTombstones.json",
             "/PromptTemplates",
             "/PromptTemplateTombstones",
             "/Conversations",

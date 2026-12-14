@@ -10,15 +10,15 @@ import Foundation
 
 // MARK: - URLSchemeParser
 
-/// Parses `openclient://` deep-link URLs into `URLSchemeAction` values.
+/// Parses `jackfield://` deep-link URLs into `URLSchemeAction` values.
 /// Stateless — all methods are static.
 enum URLSchemeParser {
     // MARK: - Public
 
     /// Returns a `URLSchemeAction` for the given URL, or `nil` if the URL is
-    /// not a recognised `openclient://` deep link.
+    /// not a recognised `jackfield://` deep link.
     static func parse(_ url: URL) -> URLSchemeAction? {
-        guard url.scheme?.lowercased() == "openclient" else { return nil }
+        guard url.scheme?.lowercased() == "jackfield" else { return nil }
 
         switch url.host?.lowercased() {
         case "new-chat":
@@ -29,6 +29,8 @@ enum URLSchemeParser {
             return parseChat(url)
         case "conversation":
             return parseConversation(url)
+        case "oauth-callback":
+            return .oauthCallback(url: url.absoluteString)
         default:
             return nil
         }

@@ -41,6 +41,11 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 - Advanced Server Settings offers a separate, disabled-by-default Send Chat ID option above static headers. The user supplies
   only a header name; store it as optional `chatIDHeaderName` in the same Keychain record. Missing or nil means disabled.
   Older stored records remain compatible, and legacy server/credential setters preserve this option.
+- When the LiteLLM health check detects LiteLLM and no automatic header name is configured, enable the option
+  automatically with the header name `x-litellm-session-id`, the only name LiteLLM respects for session identity, and
+  persist the enablement with the current server configuration so chat clients carry it without a manual Save.
+  Onboarding applies the same auto-enablement when its health check detects LiteLLM. Keep a user-configured name
+  unchanged.
 - Reuse the existing conversation UUID, or its existing pending session UUID before persistence and for Private Chat.
   Sending, regenerating, editing/resending, and reopening a conversation retain its ID; new chats and forks use their own
   existing IDs. Do not generate substitute IDs for requests without a conversation.
@@ -158,13 +163,46 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   Search behavior belongs to `web-browsing.instructions.md`.
 - `GET /v1/mcp/server` discovers MCP servers, `GET /mcp-rest/tools/list?server_id=...` discovers their tools, and
   `POST /mcp-rest/tools/call` executes a tool with server ID, original tool name, and parsed object arguments.
+- Skills use the Anthropic-compatible endpoints with `custom_llm_provider=litellm_proxy` and `?beta=true`:
+  `GET /v1/skills` lists skills (cursor pagination via `after_id`/`before_id`, with `first_id`/`last_id`/`has_more`
+  on the response), `POST /v1/skills` uploads a skill as multipart form-data (`display_title` plus a `files[]` .zip
+  whose single top-level folder contains SKILL.md), and `DELETE /v1/skills/{skill_id}` removes one. The LiteLLM-hosted
+  registry requires a database-backed server.
+- The Skill Hub catalog layers on the same database-backed store: `GET /skill-hub/skills` lists hub skills with
+  `query`, `tag`, `security_scan_passed`, `sort_by` (`name`, `created_at`, `updated_at`, `download_count`,
+  `created_by`, `published_by`, `approved_by`, `security_scan_passed`), `sort_order` (`asc`/`desc`), `offset`, and
+  `limit` (max 100) parameters, returning `skills`, `count`, `next_offset`, and the full `tags` universe.
+  `GET /skill-hub/skills/{name}` reads one skill, and `GET /skill-hub/skills/{name}/content` returns its SKILL.md as
+  text/markdown. Settings > Skills offers a read-only Hub browser with search, tag filter, sort, and offset-based
+  load-more pagination; tapping a skill shows its metadata, keywords, download count, and rendered SKILL.md. Hub
+  browsing never changes the enabled-skill selection used by chat completions.
+- Only the Skill Hub list response carries `download_count`; keep the list value when the single-skill response replaces
+  an entry. The content endpoint answers 404 for skills without a stored archive, which is an empty state rather than an
+  error, and its YAML front matter is not displayed. Load more repeats the query that produced the visible list, not
+  unsubmitted search text or a filter whose request failed. Changing the server configuration clears the Hub catalog.
+  Publishers control `homepage`, so only HTTP and HTTPS values become links.
+- Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
+  each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
+  client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,
+  so skill-enabled chat completions and agent rounds request `stream: false` and re-emit the result as chunks. Files the
+  sandbox produces arrive as top-level `_litellm_generated_files: [{name, mime_type, content_base64}]`; attach them to
+  the assistant message like generated images, resolving the real content type from magic bytes before falling back to
+  the declared MIME type and the file extension. Enforce the shared size limit and skip oversized files with a warning.
+- Enabled skill IDs persist under the MCP authorization scope they were saved with. A server switch or credential
+  rotation invalidates them, so the next successful skills discovery starts from an empty selection; prune against the
+  discovered IDs and re-persist the normalized set.
+- Skill-enabled completions keep skills on user sends, agent rounds, and image generation. Context compaction and the
+  delegated image-analysis repository run without the skill container.
 - After successful tool discovery, absent or empty server `allowed_tools` metadata adds no client-side restriction:
   LiteLLM can redact it to `[]` for route-restricted virtual keys, while the tools endpoint enforces server permissions.
   Nonempty lists still filter discovered tools. An empty successful tool response removes previous tools. For failed-server
   retention, preserve the conservative policy: an explicit empty list does not retain previous tools or enabled IDs.
-- Missing search or MCP endpoints disable only those optional features. They must not prevent model listing or chat.
-- Connection testing uses `GET /models`. LiteLLM detection separately uses `GET /health/readiness` and requires a successful
-  JSON response containing `litellm_version`.
+- Missing search, MCP, or Skills endpoints disable only those optional features. They must not prevent model listing
+  or chat.
+- Connection testing uses `GET /models`. LiteLLM detection separately uses `GET /health/readiness`, which must
+  return a successful JSON object. `litellm_version` in that object identifies LiteLLM. Newer LiteLLM versions omit it
+  from the public response, so when it is missing, `GET /health/liveliness` must return the JSON string `"I'm alive!"`.
+  Both probes send custom server headers but never the API key.
 - Audio transcription uses `POST /v1/audio/transcriptions`; speech synthesis uses `POST /v1/audio/speech`.
 - Read Aloud uses the selected `audio_speech` model and its stored voice (default `alloy`). Trim surrounding whitespace
   from custom voice IDs and retain the previous voice on empty input. Resetting app data clears all per-model voices.

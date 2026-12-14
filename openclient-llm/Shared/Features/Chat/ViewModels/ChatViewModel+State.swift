@@ -61,6 +61,10 @@ extension ChatViewModel {
         var isSearchingWeb: Bool = false
         var activeToolCallIds: Set<String> = []
         var activeToolNamesById: [String: String] = [:]
+        var liveAgentToolCalls: [AgentLiveToolCall] = []
+        var pendingAgentRoundUsage: TokenUsage?
+        var agentRoundUsages: [UUID: TokenUsage] = [:]
+        var showAgentDebugDetails = false
         var imageToolModelNames: [String: String] = [:]
         var isMCPSupported: Bool = false
         var availableMCPTools: [MCPToolInfo] = []

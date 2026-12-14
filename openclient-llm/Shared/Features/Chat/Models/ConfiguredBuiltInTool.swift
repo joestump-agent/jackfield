@@ -26,7 +26,7 @@ struct ConfiguredBuiltInTool: ChatToolProtocol {
     func execute(arguments: String) async throws -> ToolExecutionResult {
         try Task.checkCancellation()
         guard isEnabled else {
-            return ToolExecutionResult(text: "This tool is disabled in OpenClient settings. Do not retry it.")
+            return ToolExecutionResult(text: "This tool is disabled in Jackfield settings. Do not retry it.")
         }
         return try await tool.execute(arguments: arguments)
     }

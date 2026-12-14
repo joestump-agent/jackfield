@@ -39,8 +39,13 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Append each complete assistant/tool transcript to the loop context and emit a persistence checkpoint before issuing the
   next completion request. Emit generated images immediately so the consumer can checkpoint them as they arrive. Private
   Chat retains checkpoints only in memory.
-- Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history. Hide internal tool messages and assistant
-  tool-call messages from normal chat presentation without removing them from model context or persistence.
+- Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history without removing them from model context or
+  persistence. Presentation keeps `role: "tool"` messages out of the message list and shows each assistant tool-call message
+  as a collapsed activity round, following `chat-visual-style.instructions.md`.
+- Attach a tool-call round's `reasoningContent` to its transcript assistant message. That reasoning is display-only history:
+  never send it back to a model, include it in compaction, or count it toward conversation token usage or cost.
+- Emit `toolCallStarted` and `toolCallCompleted` only for calls that pass authorization and begin executing, carrying the
+  bounded result text. Denied and budget-rejected calls produce no live events and appear only in the transcript.
 - Tool text is model-facing; typed data such as `searchResults` and `GeneratedImage` travels separately in
   `ToolExecutionResult` and `AgentEvent`.
 
@@ -75,7 +80,34 @@ description: "Use when changing automatic agent routing, tool registration, tool
 ## MCP Tools
 
 - Discover servers and tools through the LiteLLM endpoints defined in `litellm-api.instructions.md`, using one captured
-  endpoint/credential/header configuration. Discovery failure must not affect ordinary chat.
+  endpoint/credential/header configuration, and merge them with user-configured personal MCP servers. A discovery failure
+  on one source never affects ordinary chat or the other source.
+- Personal MCP servers are configured in Settings and addressed by their server UUID. Each server selects Streamable HTTP
+  (POST JSON-RPC with an SSE response stream and `Mcp-Session-Id`) or legacy HTTP + SSE (GET SSE stream carrying an
+  endpoint event, POSTs for requests, responses on the stream). `Auto` tries Streamable HTTP first and falls back to
+  legacy HTTP + SSE when the server rejects POST with 405.
+- Direct connections are lazy per agent round: initialize once per server per round, reuse the negotiated session, and
+  re-initialize after iOS suspension or session loss (a 404 resets the session). No persistent sockets are kept between
+  rounds.
+- Request ids are unique within a direct session, because parallel tool calls share it. A legacy SSE message endpoint must
+  share the configured server's origin, since requests to it carry the server credentials, and its stream is closed after
+  the last response.
+- Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the app's
+  URL scheme callback. Discovery follows the `WWW-Authenticate` `resource_metadata` parameter, then the RFC 9728 well-known
+  locations, then the server origin, and reads RFC 8414 metadata without requiring OpenID Connect fields. Sign-in registers
+  a client dynamically and only starts from Settings.
+- A 401 refreshes OAuth credentials once and retries. Concurrent refreshes share one exchange, a response without a refresh
+  token keeps the current one, and only an explicit rejection by the authorization server invalidates stored credentials.
+  Changing a server's origin or authentication type, or deleting it, removes the secrets it no longer uses. Per-server
+  secrets live in the Keychain under `wtf.stump.jackfield.mcpServer.<serverId>.*`; non-sensitive preferences live in
+  `UserDefaults` through `SettingsManager`.
+- When LiteLLM discovery fails while personal servers load, LiteLLM servers with enabled tools are reported as failed, not
+  absent, so their enablement survives the outage.
+- Personal MCP server configurations sync through iCloud as `Documents/MCPServerConfigurations.json` with per-server
+  tombstones in `Documents/MCPServerTombstones.json`, following the file-based category contract in
+  `icloud-sync.instructions.md`.
+- Permission identity for a direct server hashes the server's own normalized URL with a stable per-server scope, so
+  permissions survive LiteLLM configuration changes.
 - Advertise only selected, enabled, non-denied tools from a successful, current discovery scope whose decoded input
   schema has an object root.
   Preserve the raw schema in the definition and validate the constraints represented by the local schema model before

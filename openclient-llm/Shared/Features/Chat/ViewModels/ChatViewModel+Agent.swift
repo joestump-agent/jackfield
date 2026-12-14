@@ -89,9 +89,12 @@ extension ChatViewModel {
         let modelID = context.modelId
         let generatesImages = context.selectedModel.supportsNativeImageGeneration
             || registry.definitions.contains { ["generate_image", "edit_image"].contains($0.function.name) }
+        // Skill-enabled rounds buffer one completion while LiteLLM runs the sandbox loop
+        // server-side, so they get the same generous execution budget as image generation.
+        let hasSkills = !settingsManager.getEnabledSkillIds().isEmpty
         return AgentToolContext(
             toolRegistry: registry,
-            additionalExecutionTime: generatesImages ? .seconds(600) : .zero,
+            additionalExecutionTime: (generatesImages || hasSkills) ? .seconds(600) : .zero,
             isConfigurationCurrent: { [weak self, settingsManager] in
                 guard local else { return settingsManager.getMCPAuthorizationScope() == scope }
                 guard let self, self.isActiveStream(assistantID), case .loaded(let current) = self.state,
@@ -108,17 +111,30 @@ extension ChatViewModel {
         case .toolCallStarted(let toolCall):
             state.activeToolCallIds.insert(toolCall.id)
             state.activeToolNamesById[toolCall.id] = toolCall.function.name
+            state.liveAgentToolCalls.removeAll { $0.toolCall.id == toolCall.id }
+            state.liveAgentToolCalls.append(AgentLiveToolCall(toolCall: toolCall))
+            // New activity rows grow the list without text, so scroll follow needs its own signal.
+            state.streamingRevision += 1
             state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
             return
-        case .toolCallCompleted(let toolCallId, _, let searchResults):
+        case .toolCallCompleted(let toolCallId, let result, let searchResults):
             state.activeToolCallIds.remove(toolCallId)
             state.activeToolNamesById.removeValue(forKey: toolCallId)
+            if let liveIndex = state.liveAgentToolCalls.firstIndex(where: { $0.toolCall.id == toolCallId }) {
+                state.liveAgentToolCalls[liveIndex].result = result
+            }
             state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
             mergeSearchResults(searchResults, into: &state, assistantMessageId: assistantMessageId)
             return
         case .transcriptAppended(let messages):
             guard let index = state.messages.firstIndex(where: { $0.id == assistantMessageId }) else { return }
             state.messages.insert(contentsOf: messages, at: index)
+            state.liveAgentToolCalls = []
+            if let usage = state.pendingAgentRoundUsage, let roundId = messages.first?.id {
+                state.agentRoundUsages[roundId] = usage
+            }
+            state.pendingAgentRoundUsage = nil
+            state.streamingRevision += 1
             refreshContextUsage(in: &state)
             return
         case .completed:
@@ -143,26 +159,46 @@ extension ChatViewModel {
             state.messages[index].reasoningContent = nil
             state.streamingRevision += 1
         case .usage(let usage):
+            state.pendingAgentRoundUsage = agentRoundUsage(usage, since: state.messages[index].tokenUsage)
             state.messages[index].tokenUsage = usage
         case .promptUsage(let promptTokens):
             refreshContextUsage(in: &state, calibratedPromptTokens: promptTokens)
         case .image(let imageData):
-            if let attachment = generatedImageAttachment(data: imageData, state: state) {
-                state.messages[index].attachments.append(attachment)
-            }
+            appendGeneratedImageAttachment(imageData, mimeType: nil, at: index, in: &state)
         case .generatedImage(let image):
-            if let attachment = generatedImageAttachment(data: image.data, mimeType: image.mimeType, state: state) {
-                state.messages[index].attachments.append(attachment)
-            }
+            appendGeneratedImageAttachment(image.data, mimeType: image.mimeType, at: index, in: &state)
+        case .skillGeneratedFiles(let files):
+            appendSkillGeneratedFiles(files, at: index, in: &state)
         default:
             break
         }
+    }
+
+    func agentRoundUsage(_ usage: TokenUsage, since previous: TokenUsage?) -> TokenUsage {
+        let promptTokens = max(0, usage.promptTokens - (previous?.promptTokens ?? 0))
+        let completionTokens = max(0, usage.completionTokens - (previous?.completionTokens ?? 0))
+        return TokenUsage(
+            promptTokens: promptTokens,
+            completionTokens: completionTokens,
+            totalTokens: promptTokens + completionTokens
+        )
     }
 }
 
 // MARK: - Private
 
 private extension ChatViewModel {
+    func appendGeneratedImageAttachment(
+        _ data: Data,
+        mimeType: String?,
+        at index: Int,
+        in state: inout LoadedState
+    ) {
+        if let attachment = generatedImageAttachment(data: data, mimeType: mimeType, state: state) {
+            state.messages[index].attachments.append(attachment)
+        }
+    }
+
     func handleAgentStreamFailure(_ error: Error, assistantMessageId: UUID, modelId: String) async {
         guard !Task.isCancelled, isActiveStream(assistantMessageId) else { return }
         flushStreamingTextUpdates(for: assistantMessageId)
@@ -179,6 +215,7 @@ private extension ChatViewModel {
         currentState.isSearchingWeb = false
         currentState.activeToolCallIds = []
         currentState.activeToolNamesById = [:]
+        currentState.liveAgentToolCalls = []
         currentState.errorMessage = error.localizedDescription
         refreshContextUsage(in: &currentState)
         state = .loaded(currentState)
@@ -210,7 +247,7 @@ private extension ChatViewModel {
             state = .loaded(currentState)
         }
         switch event {
-        case .transcriptAppended, .generatedImage, .image:
+        case .transcriptAppended, .generatedImage, .image, .skillGeneratedFiles:
             await persistConversation()
         default:
             break
@@ -285,64 +322,6 @@ private extension ChatViewModel {
         if let providedState { return providedState }
         guard case .loaded(let loadedState) = state else { return nil }
         return loadedState
-    }
-
-    func appendMCPTools(from loadedState: LoadedState, to tools: inout [any ChatToolProtocol]) {
-        guard loadedState.mcpDiscoveryScope == settingsManager.getMCPAuthorizationScope() else { return }
-        guard !settingsManager.getIsMCPDiscoveryFailed() else { return }
-        let sharedFailedServerIds = settingsManager.getFailedMCPServerIds()
-        let repository = MCPRepository(apiClient: makeChatAPIClient(chatID: loadedState.chatID))
-        for tool in loadedState.availableMCPTools
-            where loadedState.enabledMCPToolIds.contains(tool.id)
-                && !loadedState.failedMCPServerIds.contains(tool.serverId)
-                && !sharedFailedServerIds.contains(tool.serverId)
-                && tool.isInputSchemaSupported {
-            let expectedPermissionKey = permissionKey(for: tool)
-            guard settingsManager.getMCPToolConfigurationKey(for: tool.id) == expectedPermissionKey else { continue }
-            tools.append(makeMCPTool(
-                tool,
-                permission: loadedState.mcpToolPermissions[tool.id] ?? .ask,
-                permissionKey: expectedPermissionKey,
-                repository: repository
-            ))
-        }
-    }
-
-    func makeMCPTool(
-        _ tool: MCPToolInfo,
-        permission: MCPToolPermission,
-        permissionKey: String,
-        repository: MCPRepositoryProtocol
-    ) -> MCPTool {
-        MCPTool(
-            serverId: tool.serverId,
-            toolName: tool.prefixedName,
-            rawName: tool.name,
-            description: tool.description ?? tool.name,
-            parameters: MCPTool.toolParameters(from: tool),
-            repository: repository,
-            inputSchema: tool.inputSchema,
-            serverName: tool.serverName,
-            permissionKey: permissionKey,
-            permission: permission,
-            permissionProvider: { [settingsManager] in
-                settingsManager.getMCPToolPermission(for: permissionKey)
-            },
-            isEnabled: { [settingsManager] in
-                settingsManager.getEnabledMCPToolIds().contains(tool.id)
-            },
-            isConfigurationCurrent: { [weak self, settingsManager] in
-                guard let self, case .loaded(let currentState) = self.state,
-                      self.allowsServerTools(in: currentState),
-                      !currentState.failedMCPServerIds.contains(tool.serverId),
-                      !settingsManager.getIsMCPDiscoveryFailed(),
-                      !settingsManager.getFailedMCPServerIds().contains(tool.serverId) else { return false }
-                return permissionKey == tool.permissionKey(
-                    serverBaseURL: settingsManager.getServerBaseURL(),
-                    authorizationScope: settingsManager.getMCPAuthorizationScope()
-                ) && settingsManager.getMCPToolConfigurationKey(for: tool.id) == permissionKey
-            }
-        )
     }
 
     func buildAgentSystemPrompt(_ conversationSystemPrompt: String, webSearchEnabled: Bool) -> String {
@@ -450,6 +429,7 @@ private extension ChatViewModel {
         finalState.isSearchingWeb = false
         finalState.activeToolCallIds = []
         finalState.activeToolNamesById = [:]
+        finalState.liveAgentToolCalls = []
 
         if let index = finalState.messages.firstIndex(where: { $0.id == assistantId }),
            finalState.messages[index].content.isEmpty,

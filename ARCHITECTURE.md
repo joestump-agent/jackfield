@@ -1,6 +1,6 @@
 # Architecture
 
-OpenClient follows **MVVM + UseCase + Repository + Manager** with Swift strict concurrency and `async/await`.
+Jackfield follows **MVVM + UseCase + Repository + Manager** with Swift strict concurrency and `async/await`.
 
 ```
 View → ViewModel → UseCase → Repository → APIClient / LocalStorage
@@ -72,7 +72,7 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── Foundation/
 │   │   │   └── SwiftUI/
 │   │   ├── Managers/              # Settings, sync, device models, routing and SDKs
-│   │   ├── Models/                # Remote Config, app-side share payload and other core models
+│   │   ├── Models/                # App-side share payload and other core models
 │   │   ├── Networking/
 │   │   │   └── Models/
 │   │   ├── Tips/
@@ -126,12 +126,20 @@ openclient-llm-test/               # iOS-hosted unit tests
 │       └── Models/
 ├── Mocks/                         # Reusable protocol-backed test doubles
 └── Support/                       # Shared test harnesses and infrastructure
+
+website/                           # Docusaurus site, published with GitHub Pages
+├── docs/                          # User guides
+├── scripts/                       # Checks for the built site
+└── src/                           # Home page and theme
+
+docs/                              # Privacy policy, terms and shared assets, copied into the site as is
+├── assets/
+├── css/
+└── legal/                         # Translated pages that the app opens
 ```
 
 The Xcode project contains six native targets: `openclient-llm`, `openclient-llm-macOS`,
-`openclient-llm-test`, `ShareExtension`, `WidgetsExtension-iOS`, and `WidgetsExtension-macOS`. App Store builds
-configure RevenueCat at launch when an Apple public SDK key is present. The shared `TipJarManager` loads the current
-offering and delegates purchases and restoration to RevenueCat, which owns transaction processing.
+`openclient-llm-test`, `ShareExtension`, `WidgetsExtension-iOS`, and `WidgetsExtension-macOS`.
 
 ## Layer Responsibilities
 
@@ -145,8 +153,9 @@ offering and delegates purchases and restoration to RevenueCat, which owns trans
 | **APIClient** | Sends requests and streams responses from the configured LiteLLM/OpenAI-compatible server using `URLSession`. |
 
 `SettingsManager` exposes preferences from `UserDefaults` and delegates server configuration, credentials and the
-MCP authorization scope to `KeychainManager`. Remote Config and model downloads use separate network clients that
-do not inherit the configured server's credentials, custom headers or chat ID.
+MCP authorization scope to `KeychainManager`. `DirectMCPRepository` connects directly to personal MCP servers
+and sends each one only the credentials saved for it. Model downloads use a separate network client that
+does not inherit the configured server's credentials, custom headers or chat ID.
 
 ## Platform Strategy
 
@@ -156,18 +165,21 @@ do not inherit the configured server's credentials, custom headers or chat ID.
   because a standard background task cannot keep using Metal.
 - **`openclient-llm/`** (outside Shared) — iOS/iPadOS app entry point, app and scene delegates, and platform resources.
 - **`openclient-llm-macOS/`** — macOS-specific views, app entry point, macOS resources. No shared logic duplicated here.
-- **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It uses
-  `app_update.macos_dmg` for updates and skips banners, What's New, App Store reviews, and RevenueCat.
+- **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It
+  skips App Store reviews.
 - **`ShareExtension/`** — The extension and app maintain compatible `ShareExtensionItem` and `ShareExtensionStore`
-  types independently. They exchange JSON and attachments through `group.com.artcc.openclient-llm`; the extension
+  types independently. They exchange JSON and attachments through `group.wtf.stump.jackfield`; the extension
   does not link `Shared/`.
 - **`WidgetsShared/`** — Seven widgets and a New Chat control compiled into the native iOS/iPadOS and macOS widget
   extensions. The widget UI does not link the shared feature layer; both extensions read snapshots from the App Group and
-  navigate through `openclient://` deep links. `AppGroupStore`, `WidgetConversation`, and `WidgetControlStore` also compile
+  navigate through `jackfield://` deep links. OpenClient can be installed alongside, so do not register its scheme.
+  `AppGroupStore`, `WidgetConversation`, and `WidgetControlStore` also compile
   into both apps. The widget extensions also use the apps' shared string catalog.
 - **`WidgetsExtension-iOS/` / `WidgetsExtension-macOS/`** — Platform-owned plists and entitlements. Only the iOS extension
   enables complete Data Protection so sensitive widgets are hidden while the device is locked.
 - **`#if os(iOS)` / `#if os(macOS)`** — Used inside shared views for platform-specific UI variations.
+- **`website/`** — The public website. It is separate from the Xcode project, and its Node packages never reach the apps.
+  It reads `docs/`, `LiteLLM.md`, `Ollama.md`, `assets/branding/` and the app icon previews instead of copying them.
 - The macOS main window uses its navigation sidebar to select chat folders. The sidebar and history share the scene's
   conversation list ViewModel; the detail pane displays the selected history or conversation.
 - On iOS and iPadOS, the Chats history, compact folder drawer and iPad tab sidebar share one scene-owned history
@@ -182,7 +194,7 @@ tests that access app-isolated types declare `@MainActor` explicitly.
   (such as Ollama) and **Cloud** entries use the server transport.
 - **On Device** — `DeviceModelManager` publishes Apple Intelligence availability and verified MLX installations
   independently of server discovery. It coordinates downloads and model use across windows.
-- **Download offers** — `RemoteConfigManager` caches `on_device_models` separately for development and production.
+- **Download offers** — `DeviceModelOffer.builtIn` lists the models the app offers; changing it needs an app release.
   Each offer supplies a display name, repository ID, pinned revision and capabilities. Removing an offer does not
   uninstall a model. `DeviceModelManager` applies capability changes to matching installations across open windows.
 
@@ -212,7 +224,7 @@ During local preparation, the chat keeps a checkpoint so a rejected prompt can r
 
 Models with `.functionCalling` use `AgentStreamUseCase` and `ToolRegistry`; dedicated image models use the separate
 image generation flow. Foundation Models uses guided generation to choose an answer or a tool call. MLX requires
-both `functionCalling` in the cached offer for the installed revision and a compatible verified template. The same
+both `functionCalling` in the built-in offer for the installed revision and a compatible verified template. The same
 registry controls offline date, time and memory tools. Server tools require explicit consent scoped to the open chat,
 model and server authorization scope. Speech actions require separate confirmation.
 
@@ -235,9 +247,9 @@ Other App (Telegram, Safari...)
     └── Share Sheet → ShareViewController (extension)
                           ├── Writes attachment binaries   → App Group container/SharePending/
                           ├── Writes ShareExtensionItem JSON → App Group container/share_pending.json
-                          └── Opens openclient://share
+                          └── Opens jackfield://share
 
-openclient://share → SceneDelegate.handle(url:)
+jackfield://share → SceneDelegate.handle(url:)
     └── ShareManager.shared.hasPendingShare = true
 
 HomeView.onChange(hasPendingShare)
@@ -263,14 +275,14 @@ Both paths populate the composer without sending a message.
 ```text
 ConversationRepository
     ├── Builds recent and pinned conversation snapshots plus a list of tag names
-    ├── AppGroupStore → group.com.artcc.openclient-llm
+    ├── AppGroupStore → group.wtf.stump.jackfield
     └── WidgetCenter.reloadTimelines(ofKind:)
 
 WidgetsExtension-iOS / WidgetsExtension-macOS
     ├── Read WidgetConversation snapshots from AppGroupStore
     ├── Filter the recent snapshot by the selected tag for Tagged Conversations
     ├── Render the shared WidgetsShared views and providers
-    └── Open openclient://new-chat, search, or conversation deep links
+    └── Open jackfield://new-chat, search, or conversation deep links
 
 NewChatControlWidget → NewChatControlIntent
     └── WidgetControlStore.requestNewChat()

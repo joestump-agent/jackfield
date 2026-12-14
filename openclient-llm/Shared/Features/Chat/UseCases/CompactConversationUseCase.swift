@@ -158,7 +158,10 @@ private extension CompactConversationUseCase {
             let calls = message.toolCalls?.map {
                 "[Tool call: \($0.function.name) \($0.function.arguments)]"
             }.joined(separator: " ") ?? ""
-            let reasoning = message.reasoningContent.map { "[Reasoning: \($0)]" } ?? ""
+            // Tool-call reasoning is display-only history and was never summarized.
+            let reasoning = message.toolCalls?.isEmpty == false
+                ? ""
+                : (message.reasoningContent.map { "[Reasoning: \($0)]" } ?? "")
             return "\(message.role.rawValue): \(message.content) \(reasoning) \(attachments) \(calls)"
         }.joined(separator: "\n")
     }

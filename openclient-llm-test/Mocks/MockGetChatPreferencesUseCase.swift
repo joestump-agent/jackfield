@@ -15,6 +15,7 @@ final class MockGetChatPreferencesUseCase: GetChatPreferencesUseCaseProtocol, @u
 
     var selectedModelId: String?
     var showTokenUsage: Bool = true
+    var showAgentDebugDetails: Bool = false
     var isWebSearchEnabled: Bool = false
     var webSearchToolName: String = ""
     var ttsVoice: String = ""
@@ -27,6 +28,10 @@ final class MockGetChatPreferencesUseCase: GetChatPreferencesUseCaseProtocol, @u
 
     func getShowTokenUsage() -> Bool {
         showTokenUsage
+    }
+
+    func getShowAgentDebugDetails() -> Bool {
+        showAgentDebugDetails
     }
 
     func getIsWebSearchEnabled() -> Bool {

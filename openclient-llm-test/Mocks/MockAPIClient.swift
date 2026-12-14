@@ -38,6 +38,17 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var rawDataError: Error?
     var downloadResult: (data: Data, mimeType: String)?
     var downloadError: Error?
+    var lastSkillDisplayTitle: String?
+    var lastDeletedSkillId: String?
+    var lastListSkillsLimit: Int?
+    var lastSkillHubQuery: String?
+    var lastSkillHubTag: String?
+    var lastSkillHubSortBy: SkillHubSortField?
+    var lastSkillHubSortOrder: SkillHubSortOrder?
+    var lastSkillHubOffset: Int?
+    var lastSkillHubLimit: Int?
+    var lastSkillHubDetailName: String?
+    var lastSkillHubContentName: String?
 
     // MARK: - Public
 
@@ -87,6 +98,7 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
         endpoint: String,
         fields: [String: String],
         files: [MultipartFileData],
+        queryItems: [URLQueryItem]?,
         timeoutInterval: TimeInterval
     ) async throws -> T {
         lastMultipartEndpoint = endpoint
@@ -166,6 +178,77 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
         lastMCPServerId = serverId
         lastMCPToolName = toolName
         lastMCPArguments = arguments
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? String else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func listSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse {
+        lastListSkillsLimit = limit
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? SkillsListResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func createSkill(displayTitle: String?, file: MultipartFileData) async throws -> SkillInfo {
+        lastSkillDisplayTitle = displayTitle
+        if let error = multipartError ?? requestError {
+            throw error
+        }
+        guard let result = multipartResult as? SkillInfo else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func deleteSkill(skillId: String) async throws -> DeleteSkillResponse {
+        lastDeletedSkillId = skillId
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? DeleteSkillResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        lastSkillHubQuery = query.query
+        lastSkillHubTag = query.tag
+        lastSkillHubSortBy = query.sortBy
+        lastSkillHubSortOrder = query.sortOrder
+        lastSkillHubOffset = query.offset
+        lastSkillHubLimit = query.limit
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? SkillHubListResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func getSkillHubSkill(name: String) async throws -> SkillHubSkill {
+        lastSkillHubDetailName = name
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? SkillHubSkill else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func getSkillHubSkillContent(name: String) async throws -> String {
+        lastSkillHubContentName = name
         if let error = requestError {
             throw error
         }

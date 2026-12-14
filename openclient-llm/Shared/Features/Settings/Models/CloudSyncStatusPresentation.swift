@@ -263,6 +263,7 @@ private extension CloudSyncStatusPresentation {
             case .profile: String(localized: "Profile")
             case .memory: String(localized: "Memory")
             case .promptTemplates: String(localized: "Prompt templates")
+            case .mcpServers: String(localized: "Personal MCPs")
             }
         }
         return ListFormatter.localizedString(byJoining: names)

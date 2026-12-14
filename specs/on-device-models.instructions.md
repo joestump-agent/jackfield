@@ -1,6 +1,6 @@
 ---
 description: "Use when implementing on-device model discovery, installation, inference, chat selection, or server tool access from an on-device chat."
-applyTo: "{openclient-llm/Shared/Features/{Models,Chat,Home,Launch}/**/*.swift,openclient-llm/Shared/Core/Managers/**/*.swift,openclient-llm/Shared/Core/Models/RemoteConfig*.swift,openclient-llm-macOS/Views/MenuBar*.swift,config.json,config-dev.json}"
+applyTo: "{openclient-llm/Shared/Features/{Models,Chat,Home,Launch}/**/*.swift,openclient-llm/Shared/Core/Managers/**/*.swift,openclient-llm-macOS/Views/MenuBar*.swift}"
 ---
 
 # On-Device Models
@@ -18,8 +18,8 @@ between local and server inference.
 
 ## Catalog And Availability
 
-Show **On Device** separately from **Local** (server-hosted Ollama, LM Studio, etc.) and **Cloud**. Use Remote Config
-for MLX download offers. Resolve Apple availability and installed models locally, independently of those offers.
+Show **On Device** separately from **Local** (server-hosted Ollama, LM Studio, etc.) and **Cloud**. Use the app's
+built-in list for MLX download offers. Resolve Apple availability and installed models independently of those offers.
 
 | Model | Exact source | Selection criterion |
 |---|---|---|
@@ -29,8 +29,8 @@ for MLX download offers. Resolve Apple availability and installed models locally
 | Qwen3.5 2B | `mlx-community/Qwen3.5-2B-4bit` | Third-party conversion listed in `LLMRegistry` |
 | Qwen3 4B | `Qwen/Qwen3-4B-MLX-4bit` | First-party, higher memory requirement |
 
-These are initial candidates, not a hardcoded inventory. Only offer downloads that pass the provenance and runtime
-checks below. Never substitute a different model, precision, or source.
+`DeviceModelOffer.builtIn` currently offers the three first-party Qwen3 models. Only offer downloads that pass the
+provenance and runtime checks below. Never substitute a different model, precision, or source.
 
 - Keep on-device availability independent of `FetchModelsUseCase` server discovery. Publish local results without
   awaiting `/models`, enrichment, Keychain access, or MCP. Skip server discovery without a configured server.
@@ -46,52 +46,32 @@ checks below. Never substitute a different model, precision, or source.
   Recheck available storage before download and memory before loading. File size and total device RAM alone are not
   evidence of safe execution. Explain incompatibility or temporary resource pressure and keep server chat usable.
 
-## Remote Download Catalog
+## Download Catalog
 
-Use an optional top-level `on_device_models` array in Remote Config schema version 1. Declare the display name,
-Hugging Face repository ID, pinned commit and capabilities together. No separately hosted per-model JSON is required.
+`DeviceModelOffer.builtIn` is the complete, ordered list of MLX download offers. Declare the display name, Hugging Face
+repository ID, pinned commit and capabilities together. The app never fetches this list, so changing it needs a release.
 
-```json
-{
-  "on_device_models": [
-    {
-      "name": "Qwen3 1.7B",
-      "repo_id": "Qwen/Qwen3-1.7B-MLX-4bit",
-      "revision": "21457c6f51ed54a7c16e988c0844db973815c137",
-      "capabilities": ["text", "thinking", "functionCalling"]
-    }
-  ]
-}
-```
-
-- Reuse `RemoteConfigManager` and its environment-specific refresh and cache behavior. Keep the development and
-  production catalogs independent. Bound the list and field sizes. Require a nonblank `name`, a canonical
-  `owner/repository` ID, and a full 40-hex commit SHA. Reject URLs, path traversal, branches, tags, and abbreviated
-  revisions. Derive model identity from the namespaced repository ID, never the name, array position, or revision.
+- Require a nonblank `name`, a canonical `owner/repository` ID, and a full 40-hex commit SHA. Reject URLs, path
+  traversal, branches, tags, and abbreviated revisions. Derive model identity from the namespaced repository ID, never
+  the name, array position, or revision. Keep repository IDs unique.
 - `capabilities` uses `LLMModel.Capability` raw values. MLX supports `text` (baseline for older offers), `thinking`
   and `functionCalling`. Ignore unknown or unsupported capabilities. Limit the list to 16 identifiers, each 1–64 ASCII
   letters, digits or underscores. Do not infer native vision, image generation or web access from tool support.
 - Show declared capabilities before download. For installed models, require both `functionCalling` in the current
-  cached offer for that exact repository and commit and a compatible verified template. A withdrawal or replacement
-  cannot restore tool access from an old receipt. Apply changes across windows between turns without reinstalling.
-  Use the existing tool settings and chat consent, never a separate per-model preference.
-- The array is the complete ordered offer list. Add, rename, reorder, or remove entries without an app release.
-  Never maintain parallel model, revision, or size tables in Swift. Derive runtime limits from verified configuration,
+  offer for that exact repository and commit and a compatible verified template. A withdrawal or replacement
+  cannot restore tool access from an old receipt. Use the existing tool settings and chat consent, never a separate
+  per-model preference.
+- Do not maintain parallel model, revision, or size tables. Derive runtime limits from verified configuration,
   file sizes and device resources. Use the packaged tokenizer template and MLX reasoning strategy without injecting
-  model-specific prompt fragments. Any future per-offer setting belongs in this remote contract, subject to local
-  validation and the same hard safety ceilings.
-  A valid empty array explicitly withdraws all new downloads. Treat missing, malformed, or conflicting data as a
-  failed catalog update, never as an empty list. Decode independently of maintenance, forced updates, and announcements.
-- Validate the list locally and reject duplicate repository IDs before replacing the last valid catalog atomically.
-  Use the cached list offline, or show installed models and Apple alone if none exists. Listing offers, launching,
-  and chatting never query the Hub. An unsupported or unavailable offer must not hide other compatible entries.
-- Remote changes never initiate downloads, overwrite or delete installed files, interrupt a turn, or change defaults.
-  Keep the local installation record for offline use and removal even after delisting. Pin each user-initiated
-  transfer to its repository and revision; never silently resume against a replacement.
+  model-specific prompt fragments. Any future per-offer setting belongs in `DeviceModelOffer`, subject to the same
+  validation and hard safety ceilings.
+- Listing offers, launching, and chatting never query the Hub. An unsupported or unavailable offer must not hide other
+  compatible entries.
+- A changed list never initiates downloads, overwrites or deletes installed files, or changes defaults. Keep the local
+  installation record for offline use and removal even after delisting. Pin each user-initiated transfer to its
+  repository and revision; never silently resume against a replacement.
 - The app enforces trusted publisher identities, exact third-party registry membership, supported runtime profiles,
-  resource ceilings, and tool eligibility locally, including for cached offers. Remote data cannot add engine support,
-  add trusted publishers, supply executable code, or override consent. New models within those limits can be added
-  remotely; changes to the limits or engine support require an app release.
+  resource ceilings, and tool eligibility for every offer, including the built-in ones.
 
 ## Publisher And Artifact Verification
 
@@ -113,7 +93,7 @@ Hugging Face repository ID, pinned commit and capabilities together. No separate
   to the intended chat variant. Resolve missing or conflicting lineage (including Base versus chat) with independent
   evidence before inclusion. If provenance cannot be established, omit the download.
 - Show the original developer and a link to the exact release in model details. Identify third-party conversions by
-  publisher, never as official releases. Derive publisher identity from the validated repository, not the remote name.
+  publisher, never as official releases. Derive publisher identity from the validated repository, not the offer's display name.
   These rules apply to app-provided downloads, not the user's configured server catalog.
 
 ## Installation And Storage
@@ -193,7 +173,7 @@ Hugging Face repository ID, pinned commit and capabilities together. No separate
   `streamAgentCompletion` as a real stream for tool-capable models, including forced-final rounds. Emit one terminal
   `.completed` response on success. Never rely on the protocol's buffered `agentCompletion` fallback for streaming.
   Unsupported agent operations fail locally before generation.
-- Project OpenClient's prepared messages into the engine's supported template or transcript exactly once. Preserve
+- Project Jackfield's prepared messages into the engine's supported template or transcript exactly once. Preserve
   role boundaries, system instructions, summary, ordered tool calls and results, and extracted document text. Treat
   historical calls as data. Do not append a second SDK-maintained history or reuse session state across chats.
   Represent rejected historical arguments as escaped data. Reject unreadable PDFs on the current turn; mark missing
@@ -262,9 +242,9 @@ Hugging Face repository ID, pinned commit and capabilities together. No separate
 
 ## Acceptance
 
-- Exercise remote additions, renames, ordering, withdrawal, and empty lists. Verify offline startup, independent
-  environment caches, older clients, unsupported profiles, and delisting during a transfer. An invalid catalog
-  cannot suppress a forced update or block installed models.
+- Exercise offer additions, renames, ordering, withdrawal, and empty lists. Verify offline startup, unsupported
+  profiles, and delisting during a transfer. Every built-in offer must be trusted and unique, and an empty list
+  cannot block installed models.
 - Verify no Hub traffic before a download request. Cover missing or mismatched revision metadata, incomplete
   listings, Git blob and weight digest mismatches, and retry without switching revisions.
 - Reject unlisted third-party variants, lookalike repository names, unreviewed revisions, conflicting provenance, and changed

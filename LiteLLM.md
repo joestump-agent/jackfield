@@ -1,18 +1,18 @@
-# Running LiteLLM with Docker
+# Connect Jackfield to LiteLLM
 
-This guide shows how to self-host [LiteLLM](https://docs.litellm.ai) as an OpenAI-compatible proxy using Docker Compose so you can use it as a backend with OpenClient. It covers the full stack: Postgres for persistence, a reference `config.yaml` with both local (Ollama) and cloud models, and common operational commands.
+[LiteLLM](https://docs.litellm.ai) is a server that puts many AI providers behind one address. Jackfield talks to LiteLLM, and
+LiteLLM passes each message to the right model, whether that is OpenAI, Anthropic or Ollama on a computer at home.
 
-Configure OpenClient with the proxy root, for example `http://your-server:4000`, not
-`http://your-server:4000/v1`. OpenClient appends endpoint paths verbatim: core requests use `/models`,
-`/model/info`, and `/chat/completions`; audio and search requests use their explicit `/v1/...` paths.
+This guide sets it up with Docker Compose. You will create three files, start two containers (LiteLLM and its Postgres
+database) and connect the app.
 
-## Reference
+> [!IMPORTANT]
+> In Jackfield, enter the server address without `/v1`, for example `http://your-server:4000`. The app adds the rest of each
+> path itself.
 
-- https://docs.litellm.ai/docs/proxy/deploy
-- https://docs.litellm.ai/docs/proxy/configs
-- https://github.com/BerriAI/litellm
+## 1. Describe the containers
 
-## docker-compose.yml
+Save this as `docker-compose.yml`:
 
 ```yaml
 services:
@@ -52,12 +52,20 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
       BRAVE_API_KEY: ${BRAVE_API_KEY}
+      LINKUP_API_KEY: ${LINKUP_API_KEY}
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
 ```
 
-## Reference .env
+The database stores virtual keys, spending records and Skills. If you need none of those, you can use the smaller
+`litellm:main-stable` image without Postgres. The `extra_hosts` lines let LiteLLM reach Ollama when Ollama runs on the same
+machine, at `http://host.docker.internal:11434`.
+
+## 2. Add your keys
+
+Save this as `.env` in the same folder, and replace the values. Remove the providers you do not use here, in
+`docker-compose.yml` and in `config.yaml`.
 
 ```env
 LITELLM_MASTER_KEY=sk-your-master-key
@@ -69,11 +77,33 @@ GOOGLE_API_KEY=your-google-api-key
 DEEPSEEK_API_KEY=your-deepseek-api-key
 FIRECRAWL_API_KEY=your-firecrawl-api-key
 BRAVE_API_KEY=your-brave-api-key
+LINKUP_API_KEY=your-linkup-api-key
 ```
 
-## Reference config.yaml
+`LITELLM_MASTER_KEY` is the password for your server, and it must start with `sk-`. This command makes a good one:
 
-Create at `/opt/docker/litellm/config.yaml`:
+```bash
+echo "sk-$(openssl rand -hex 32)"
+```
+
+Keep `.env` private and out of version control.
+
+## 3. List your models
+
+Make a folder for LiteLLM's data:
+
+```bash
+sudo mkdir -p /opt/docker/litellm
+sudo chown -R 1000:1000 /opt/docker/litellm
+```
+
+Open a new configuration file in it:
+
+```bash
+sudo nano /opt/docker/litellm/config.yaml
+```
+
+Then paste this example and edit it. Each `model_name` is the name that Jackfield shows.
 
 ```yaml
 model_list:
@@ -151,75 +181,145 @@ litellm_settings:
   route_all_chat_openai_to_responses: true
 ```
 
-## Operational notes
+The `search_tools` part is optional. It adds web search, and you only need one provider.
 
-Prepare the data directory:
-
-```bash
-sudo mkdir -p /opt/docker/litellm
-sudo chown -R 1000:1000 /opt/docker/litellm
-```
-
-Create the configuration file:
-
-```bash
-sudo nano /opt/docker/litellm/config.yaml
-```
-
-Start the service:
+## 4. Start it and check the line
 
 ```bash
 docker compose up -d
 ```
 
-Verify the proxy is running:
+Is the server ready?
 
 ```bash
 curl http://localhost:4000/health/readiness
 ```
 
-List available models:
+Which models does it offer?
 
 ```bash
 curl http://localhost:4000/models \
   -H "Authorization: Bearer sk-your-master-key"
 ```
 
-Test a chat completion against a local model:
+Does a model answer?
 
 ```bash
 curl http://localhost:4000/chat/completions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer sk-your-master-key" \
   -d '{
-    "model": "qwen3:14b",
+    "model": "gemma4:12b",
     "messages": [{"role": "user", "content": "Hello"}]
   }'
 ```
 
-Internal DNS (e.g. Pi-hole):
-
-- `litellm.yourdomain.com` → `192.168.x.x`
-
-## Notes
-
-- `LITELLM_MASTER_KEY` must start with `sk-`. Generate one with:
-
-```bash
-echo "sk-$(openssl rand -hex 32)"
-```
-
-  It is used in the `Authorization` header for every API call:
+If all three work, open Jackfield, go to **Settings**, enter the address and your key, then test the connection. Every app that
+uses the server sends the key in the same way:
 
 ```bash
 Authorization: Bearer sk-xxxxxxxx...
 ```
 
-Any client (app, n8n, curl, etc.) must include it to use LiteLLM.
+LiteLLM also has an admin page at `/ui` on the same address.
 
-- `host.docker.internal` resolves to the host IP via `extra_hosts`, required for LiteLLM to reach Ollama running on the host.
-- The `litellm-database` image includes Postgres support for virtual keys and cost tracking. Use `litellm:main-stable` if you don't need a database.
-- The admin dashboard is available at `https://litellm.yourdomain.com/ui`.
-- OpenClient's basic model listing and chat work without `/model/info`; model metadata and capabilities are then best-effort.
-- Image output is supported when a configured model/provider returns image data in chat-completion stream chunks.
-  OpenClient does not call LiteLLM's dedicated image-generation endpoint.
+## Skills
+
+A Skill is a folder with a `SKILL.md` file that teaches a model how to do a task. LiteLLM keeps Skills in its database, so the
+setup above is ready for them.
+
+Manage them in Jackfield under **Settings → Skills → Manage Skills**. You can load the list, turn each Skill on or off, delete one,
+or upload a new one as a `.zip`. The archive must hold a single folder with `SKILL.md` directly inside it.
+
+### What happens in a chat
+
+1. Jackfield sends the IDs of the Skills you turned on with each message.
+2. LiteLLM adds their instructions to the chat and offers each Skill to the model as a tool.
+3. If a Skill has code, LiteLLM runs it in a sandbox on the server. This needs Docker, Podman or Kubernetes there.
+4. Files that the code makes come back with the answer, and Jackfield attaches them to the message.
+
+LiteLLM can only run that code on a complete answer. With a Skill on, Jackfield therefore asks for the whole answer at once
+(`stream: false`), and you do not see it arrive word by word.
+
+The request looks like this:
+
+```bash
+curl http://localhost:4000/chat/completions \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -d '{
+    "model": "gpt-5.6-sol",
+    "messages": [{"role": "user", "content": "Summarize the attached PDF"}],
+    "container": {"skills": [{"skill_id": "litellm_skill_abc123"}]}
+  }'
+```
+
+### Manage Skills from the command line
+
+These are the same calls that Jackfield makes:
+
+```bash
+# List skills
+curl "http://localhost:4000/v1/skills?beta=true&limit=100&custom_llm_provider=litellm_proxy" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Upload a skill (zip with one top-level folder containing SKILL.md)
+curl -X POST "http://localhost:4000/v1/skills?beta=true" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -F "display_title=PDF Summarizer" \
+  -F "custom_llm_provider=litellm_proxy" \
+  -F "files[]=@pdf-summarizer.zip"
+
+# Delete a skill
+curl -X DELETE "http://localhost:4000/v1/skills/litellm_skill_abc123?beta=true" \
+  -H "Authorization: Bearer sk-your-master-key"
+```
+
+### Skill Hub
+
+The Skill Hub is a catalog of the Skills in your LiteLLM database. It needs LiteLLM 1.115.0 or later, and adds search, tags,
+sorting, download counts, and a choice between public and private Skills.
+
+To look through it in Jackfield, open **Settings → Skills → Browse Skill Hub**. You can search, filter by tag, sort the list
+and read a Skill's details and its `SKILL.md`. Browsing does not turn any Skill on or off in your chats.
+
+These are the calls behind it:
+
+```bash
+# List hub skills with search, tag, sort, and offset pagination
+curl "http://localhost:4000/skill-hub/skills?query=pdf&tag=documents&sort_by=download_count&sort_order=desc&offset=0&limit=50" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Read one skill's SKILL.md
+curl "http://localhost:4000/skill-hub/skills/pdf-summarizer/content" \
+  -H "Authorization: Bearer sk-your-master-key"
+```
+
+You can sort by `name`, `created_at`, `updated_at`, `download_count`, `created_by`, `published_by`, `approved_by` or
+`security_scan_passed`. The reply holds `skills`, `count`, `next_offset`, and `tags`, the full list of tags to filter by.
+
+### Optional settings
+
+| Setting | What it does |
+|---|---|
+| `litellm_settings.skill_search_embedding_model` | Lets you search Skills by meaning, with `GET /v1/skills?custom_llm_provider=litellm_proxy&query=...&top_k=...`. |
+| `litellm.public_skills_index: true` | Publishes the list of Skills and their archives at `/.well-known/agent-skills/index.json` and `/.well-known/skills/index.json`. Anyone who can reach the server can read them without a key. |
+
+## Which addresses Jackfield uses
+
+This helps when a proxy or firewall sits in front of your server.
+
+| Feature | Path |
+|---|---|
+| Model list | `/models` |
+| Model details and prices | `/model/info`. Chat works without it, with less detail about each model. |
+| Chat, including models that answer with images | `/chat/completions` |
+| Models made only for images | `/images/generations` and `/images/edits` |
+| Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}` and `/skill-hub/skills/{name}/content` |
+| Speech and web search | Paths under `/v1/` |
+
+## Read more
+
+- [Deploy LiteLLM](https://docs.litellm.ai/docs/proxy/deploy)
+- [LiteLLM configuration](https://docs.litellm.ai/docs/proxy/configs)
+- [LiteLLM on GitHub](https://github.com/BerriAI/litellm)

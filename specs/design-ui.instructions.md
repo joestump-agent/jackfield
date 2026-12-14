@@ -1,12 +1,12 @@
 ---
-description: "Use when changing OpenClient SwiftUI visuals, interaction feedback, accessibility, localization, or visible UI states."
+description: "Use when changing Jackfield SwiftUI visuals, interaction feedback, accessibility, localization, or visible UI states."
 ---
 
-# OpenClient UI Design
+# Jackfield UI Design
 
 ## Contract
 
-- These rules define OpenClient's stable visual and interaction constraints. UI changes must follow them or update this
+- These rules define Jackfield's stable visual and interaction constraints. UI changes must follow them or update this
   specification deliberately in the same change.
 - Use the surrounding feature code for concrete details not specified here, such as exact icons, copy, spacing, navigation,
   and animation values. Those details do not override this contract.
@@ -28,12 +28,12 @@ description: "Use when changing OpenClient SwiftUI visuals, interaction feedback
 ## Typography And Symbols
 
 - Use semantic system text styles for the interface by default.
-- Keep Poppins as a selective display accent where OpenClient already establishes it; do not turn it into the default UI
+- Keep Poppins as a selective display accent where Jackfield already establishes it; do not turn it into the default UI
   typeface.
 - Ensure custom typography scales relative to a Dynamic Type text style and does not clip at accessibility sizes.
-- Prefer SF Symbols for generic actions, status, and concepts. Preserve custom artwork for OpenClient and provider branding.
-- Use `AppLogoImage` for static OpenClient branding across the apps, including the privacy cover and the final launch
-  still. The selected Home Screen icon appears in-app only in the Settings icon row and picker on iOS and iPadOS.
+- Prefer SF Symbols for generic actions, status, and concepts. Preserve custom artwork for Jackfield and provider branding.
+- Use `AppLogoImage` for static Jackfield branding across the apps, including the privacy cover and the launch
+  screen. The selected Home Screen icon appears in-app only in the Settings icon row and picker on iOS and iPadOS.
 
 ## Interaction
 
@@ -59,16 +59,15 @@ description: "Use when changing OpenClient SwiftUI visuals, interaction feedback
 
 ## Launch Presentation
 
-- During launch loading, play the silent, transparent blue OpenClient logo once on iOS, iPadOS, and macOS, regardless
-  of the selected app icon. Use an ice-white or midnight-blue background following system appearance. Expand a soft
-  blue and cyan glow behind the logo as the antenna lights up. Fade in the Poppins SemiBold wordmark with a subtle
-  rise that settles as the robot winks. With Reduce Motion, show the final still, steady glow, and wordmark immediately.
-  Start playback only during launch.
-- Use the existing loading interval. Never wait for playback to advance launch. Show a still and a small progress
-  indicator if loading continues beyond the animation. Fade into destinations other than welcome over 200 ms.
+- During launch loading, fade and scale in the Jackfield mark over a soft blue and cyan glow on iOS, iPadOS, and macOS,
+  regardless of the selected app icon. Use an ice-white or midnight-blue background following system appearance. Fade in
+  the Poppins SemiBold wordmark with a subtle rise. With Reduce Motion, show the final mark, glow, and wordmark
+  immediately.
+- Never wait for the animation to advance launch. Show a small progress indicator if loading continues beyond it.
+  Fade into destinations other than welcome over 200 ms.
 - On first run, keep the same logo, wordmark, and glow mounted as they rise into the welcome layout. Reveal the
   introduction, benefits, and actions progressively. With Reduce Motion, present the layout immediately. Returning
-  from server configuration shows the final still without replaying the animation.
+  from server configuration shows the final mark without replaying the animation.
 - Welcome offers server setup and one secondary action to set up later. Keep the progress indicator off welcome;
   count only server configuration and confirmation as steps 1 and 2, including for VoiceOver.
 - On macOS, present both setup steps in a centered, content-sized card over the adaptive launch background and glow.
@@ -76,35 +75,18 @@ description: "Use when changing OpenClient SwiftUI visuals, interaction feedback
 
 ## Launch Announcements
 
-- In `MACOS_DMG` builds, show only update prompts from `app_update.macos_dmg`, never a banner or What's New.
-  Global maintenance still takes priority over updates. Omit automatic App Store review requests and the
-  Settings rating action in this distribution.
-- Keep the banner in its existing Home inset with independent close and action targets. Reflow the text action below
-  the copy when it cannot fit beside it; support Dynamic Type and narrow windows.
-- What's New is a nonmodal floating card over the Home history for selected installed releases, not a first-install or
-  required-update screen. Center it in the Home window on iPad and macOS, including the sidebar in the alignment. On iPhone,
-  anchor it above the tab bar in compact layouts or at the bottom trailing edge of the detail area in wider layouts.
-  Dim the entire Home window behind the card with translucent black, including safe areas. Leave
-  surrounding navigation interactive; never follow the user into a chat. Fit the card to its
-  contents with a 400-point maximum width, scroll notes only when needed, and keep the footer accessible. Use a fade
-  instead of spatial motion with Reduce Motion. Present when no update or external entry takes priority. Offer a
-  prominent Continue button and at most one secondary localized contextual action. Both dismissal and action acknowledge
-  the ID; opening the App Store does not mean a review was submitted. Never automatically request a rating in a process
-  that presented What's New.
-- Show at most one kind of announcement per app process, including across windows. After What's New closes, leave the
-  banner eligible for a later launch without recording a banner dismissal.
+- The app never fetches remote configuration. Do not add remotely controlled maintenance screens, forced updates,
+  banners, or release notes.
+- Omit automatic App Store review requests in `MACOS_DMG` builds.
 
 ## Settings Support
 
-- Show the Votice “Suggest Features” row unless `settings_section.feedback_option` is `false`.
-- Offer the Tip Jar only when RevenueCat is configured and `settings_section.tip_option` is not `false`.
-  Apply this to Settings, requested presentations, banners, and What's New actions. Keep release notes visible
-  when their tip action is unavailable.
-- Keep the coffee row for non-subscribers. For active supporters, show a thank-you row with a text badge,
-  accent styling for monthly support and a warm gold gradient with sparkles for annual support. Allow the
-  badge to wrap below the title. Subscription checks must not block the rest of Settings.
-- In the Tip Jar, replace subscription offers for active supporters with their current plan and optional
-  one-time tips. Keep subscription management and restoration available even when the catalog fails to load.
+- Show Help. Do not add tips, subscriptions, or third-party feedback SDKs. Add a rating row only once Jackfield has its own
+  App Store listing.
+- In About, link the source code, license, and original project, and keep the footer crediting OpenClient and Arturo
+  Carretero Calvo with the license and no-warranty notice. The AGPL requires these notices.
+- In About, also link Privacy Policy and Terms of Use. They open the hosted pages under `Constants.URLs.website` and stay
+  hidden if it is `nil`.
 
 ## Model Parameter Editor
 
@@ -146,7 +128,7 @@ description: "Use when changing OpenClient SwiftUI visuals, interaction feedback
 
 - Settings > Server opens Advanced Server Settings as a native shared sheet, with Send Chat ID above Custom Headers.
 - Send Chat ID is disabled by default and reveals a header-name field when enabled. Explain that the option is needed only
-  for servers requiring a conversation identifier, that OpenClient supplies a stable ID for each chat, and that model listing
+  for servers requiring a conversation identifier, that Jackfield supplies a stable ID for each chat, and that model listing
   and connection tests omit it. Never ask the user to enter the ID value. Validate the name and collisions with static headers.
 - Each row edits a name and an initially concealed, revealable value, and supports explicit deletion. Add Header creates
   a draft row. Show validation errors beside the affected fields and disable Done while the draft is invalid.
@@ -156,6 +138,16 @@ description: "Use when changing OpenClient SwiftUI visuals, interaction feedback
   omitting the automatic chat-ID header.
 - Applying changed headers clears the saved/connection status. A failed save retains the draft and the existing persistence
   error/retry presentation. Editing server configuration cancels checks and rejects their stale completions.
+
+## Skills
+
+- The Settings Skills section stays compact: a status row, a refresh action, and one destination row that opens the
+  management sheet, matching the MCP servers and Tools patterns instead of listing every discovered skill inline.
+- The sheet is a native shared NavigationStack with the skill list, an upload action, and Refresh/Done toolbar items.
+  Each row shows the skill name and description with an enable toggle and a delete action.
+- Deleting a skill removes it from the server for every user. Confirm it with a destructive alert that names the skill.
+- Reuse the section's loading, empty, and failed presentations inside the sheet, and keep the upload progress state
+  visible on the upload row while a .zip archive is being sent.
 
 ## Visible States
 

@@ -27,7 +27,7 @@ enum AudioRecordingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .permissionDenied:
-            String(localized: "Microphone access is denied. Allow OpenClient to use the microphone in Settings.")
+            String(localized: "Microphone access is denied. Allow Jackfield to use the microphone in Settings.")
         case .startFailed:
             String(localized: "Audio recording could not start. Check your microphone and try again.")
         case .interrupted:

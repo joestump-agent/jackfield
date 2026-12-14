@@ -20,13 +20,9 @@
 		8033EC2230398605005D593A /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
 		8033EC2330398605005D593A /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E687812F9A24A000AC491E /* SwiftUI.framework */; };
 		8033EC3230398606005D593A /* WidgetsExtension-macOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8033EC2130398605005D593A /* WidgetsExtension-macOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		8042FA682F7B01E800F0E933 /* VoticeSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 8042FA672F7B01E800F0E933 /* VoticeSDK */; };
-		8042FA6B2F7B01F800F0E933 /* VoticeSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 8042FA6A2F7B01F800F0E933 /* VoticeSDK */; };
-		8084C87F2F9CC4D300F4BDC3 /* ConfettiSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8084C87E2F9CC4D300F4BDC3 /* ConfettiSwiftUI */; };
-		8084C8812F9CC4DD00F4BDC3 /* ConfettiSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8084C8802F9CC4DD00F4BDC3 /* ConfettiSwiftUI */; };
 		8090B5C82F9365D7006E9DAE /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		809E9E1A30CD42F10085D142 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 809E9E1930CD42F10085D142 /* RevenueCat */; };
-		809E9E1C30CD43000085D142 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 809E9E1B30CD43000085D142 /* RevenueCat */; };
+		80A17E0430CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0230CD42F10085D142 /* AppAuth */; };
+		80A17E0530CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0330CD42F10085D142 /* AppAuth */; };
 		80E687802F9A24A000AC491E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
 		80E687822F9A24A000AC491E /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E687812F9A24A000AC491E /* SwiftUI.framework */; };
 		80E687912F9A24A200AC491E /* WidgetsExtension-iOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 80E6877D2F9A24A000AC491E /* WidgetsExtension-iOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -94,9 +90,8 @@
 /* Begin PBXFileReference section */
 		8033EC2130398605005D593A /* WidgetsExtension-macOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "WidgetsExtension-macOS.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		805E798B2F79AC9B0070CBB3 /* openclient-llm.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "openclient-llm.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		8080773A2F7A66EF009BC8C4 /* OpenClient.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OpenClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8080773A2F7A66EF009BC8C4 /* Jackfield.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Jackfield.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8080774A2F7A67CD009BC8C4 /* openclient-llm-test.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "openclient-llm-test.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		8089F4102F7D000500465D6C /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 		8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		80E6877D2F9A24A000AC491E /* WidgetsExtension-iOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "WidgetsExtension-iOS.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		80E6877F2F9A24A000AC491E /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
@@ -110,7 +105,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				App/AppDelegate.swift,
-				App/OpenClientApp.swift,
+				App/JackfieldApp.swift,
 				App/SceneDelegate.swift,
 				Resources/Info.plist,
 			);
@@ -312,12 +307,10 @@
 			files = (
 				8030C0FC30CE81E400619DE8 /* MLXLLM in Frameworks */,
 				8030C0FA30CE81E400619DE8 /* MLXHuggingFace in Frameworks */,
-				809E9E1A30CD42F10085D142 /* RevenueCat in Frameworks */,
 				8030C10730CE826400619DE8 /* HuggingFace in Frameworks */,
 				80FEAFD82F9D11C300ED2905 /* StoreKit.framework in Frameworks */,
 				8030C10C30CE828E00619DE8 /* Tokenizers in Frameworks */,
-				8084C87F2F9CC4D300F4BDC3 /* ConfettiSwiftUI in Frameworks */,
-				8042FA682F7B01E800F0E933 /* VoticeSDK in Frameworks */,
+				80A17E0430CD42F10085D142 /* AppAuth in Frameworks */,
 				8030C0FE30CE81E400619DE8 /* MLXLMCommon in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -328,12 +321,10 @@
 			files = (
 				8030C10230CE81F800619DE8 /* MLXLLM in Frameworks */,
 				8030C10030CE81F800619DE8 /* MLXHuggingFace in Frameworks */,
-				809E9E1C30CD43000085D142 /* RevenueCat in Frameworks */,
 				8030C10930CE827100619DE8 /* HuggingFace in Frameworks */,
 				80FEAFDA2F9D11D300ED2905 /* StoreKit.framework in Frameworks */,
 				8030C10E30CE829D00619DE8 /* Tokenizers in Frameworks */,
-				8084C8812F9CC4DD00F4BDC3 /* ConfettiSwiftUI in Frameworks */,
-				8042FA6B2F7B01F800F0E933 /* VoticeSDK in Frameworks */,
+				80A17E0530CD42F10085D142 /* AppAuth in Frameworks */,
 				8030C10430CE81F800619DE8 /* MLXLMCommon in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -372,7 +363,6 @@
 				8080773B2F7A66EF009BC8C4 /* openclient-llm-macOS */,
 				8080774B2F7A67CD009BC8C4 /* openclient-llm-test */,
 				805E798C2F79AC9B0070CBB3 /* Products */,
-				8089F4102F7D000500465D6C /* Secrets.xcconfig */,
 				8090B5BF2F9365D6006E9DAE /* ShareExtension */,
 				802F82FC302CBFFE0067B4DF /* TestFlight */,
 				80E687832F9A24A000AC491E /* WidgetsExtension-iOS */,
@@ -385,7 +375,7 @@
 			isa = PBXGroup;
 			children = (
 				805E798B2F79AC9B0070CBB3 /* openclient-llm.app */,
-				8080773A2F7A66EF009BC8C4 /* OpenClient.app */,
+				8080773A2F7A66EF009BC8C4 /* Jackfield.app */,
 				8080774A2F7A67CD009BC8C4 /* openclient-llm-test.xctest */,
 				8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */,
 				80E6877D2F9A24A000AC491E /* WidgetsExtension-iOS.appex */,
@@ -451,9 +441,7 @@
 			);
 			name = "openclient-llm";
 			packageProductDependencies = (
-				8042FA672F7B01E800F0E933 /* VoticeSDK */,
-				8084C87E2F9CC4D300F4BDC3 /* ConfettiSwiftUI */,
-				809E9E1930CD42F10085D142 /* RevenueCat */,
+				80A17E0230CD42F10085D142 /* AppAuth */,
 				8030C0F930CE81E400619DE8 /* MLXHuggingFace */,
 				8030C0FB30CE81E400619DE8 /* MLXLLM */,
 				8030C0FD30CE81E400619DE8 /* MLXLMCommon */,
@@ -485,9 +473,7 @@
 			);
 			name = "openclient-llm-macOS";
 			packageProductDependencies = (
-				8042FA6A2F7B01F800F0E933 /* VoticeSDK */,
-				8084C8802F9CC4DD00F4BDC3 /* ConfettiSwiftUI */,
-				809E9E1B30CD43000085D142 /* RevenueCat */,
+				80A17E0330CD42F10085D142 /* AppAuth */,
 				8030C0FF30CE81F800619DE8 /* MLXHuggingFace */,
 				8030C10130CE81F800619DE8 /* MLXLLM */,
 				8030C10330CE81F800619DE8 /* MLXLMCommon */,
@@ -495,7 +481,7 @@
 				8030C10D30CE829D00619DE8 /* Tokenizers */,
 			);
 			productName = "openclient-llm-macOS";
-			productReference = 8080773A2F7A66EF009BC8C4 /* OpenClient.app */;
+			productReference = 8080773A2F7A66EF009BC8C4 /* Jackfield.app */;
 			productType = "com.apple.product-type.application";
 		};
 		808077492F7A67CD009BC8C4 /* openclient-llm-test */ = {
@@ -574,7 +560,7 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2660;
-				ORGANIZATIONNAME = "Arturo Carretero Calvo";
+				ORGANIZATIONNAME = "Joe Stump";
 				TargetAttributes = {
 					8033EC2030398605005D593A = {
 						CreatedOnToolsVersion = 26.6;
@@ -622,9 +608,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
-				8042FA662F7B01E800F0E933 /* XCRemoteSwiftPackageReference "votice-sdk" */,
-				8084C87D2F9CC4D300F4BDC3 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */,
-				809E9E1830CD42F10085D142 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */,
+				80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
 				8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
 				8030C10530CE826400619DE8 /* XCRemoteSwiftPackageReference "swift-huggingface" */,
 				8030C10A30CE828E00619DE8 /* XCRemoteSwiftPackageReference "swift-transformers" */,
@@ -809,7 +793,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
@@ -824,8 +808,8 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-macOS/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -833,7 +817,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm.macos-widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.macos-widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
@@ -856,7 +840,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
@@ -871,8 +855,8 @@
 				ENABLE_RESOURCE_ACCESS_USB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-macOS/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -880,7 +864,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm.macos-widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.macos-widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
@@ -929,7 +913,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -947,7 +931,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -997,7 +981,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -1009,7 +993,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -1024,39 +1008,38 @@
 		};
 		805E79972F79AC9C0070CBB3 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 8089F4102F7D000500465D6C /* Secrets.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Arctic Aurora Berry BloodMoon Blueprint CandyCane Copper GhostNight GoldenNoel HauntedSlime Holo Honeydew Lavender Mars Midnight Mono NorthPole Ocean PumpkinNight Retro Sakura SantaGlow SilentNight Solar Sunset Terminal Ultraviolet Violet WitchingHour";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Midnight Mono Ocean Terminal";
 				ASSETCATALOG_COMPILER_APPICON_NAME = Default;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "openclient-llm/Resources/openclient-llm.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "openclient-llm/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSCameraUsageDescription = "OpenClient uses the camera to capture photos for sending to the AI model.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "OpenClient needs access to your local network to connect to your self-hosted LiteLLM server.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenClient uses the microphone to record audio for transcription by the AI model.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Jackfield uses the camera to capture photos for sending to the AI model.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save generated images to your photo library.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "OpenClient uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1073,39 +1056,38 @@
 		};
 		805E79982F79AC9C0070CBB3 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 8089F4102F7D000500465D6C /* Secrets.xcconfig */;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Arctic Aurora Berry BloodMoon Blueprint CandyCane Copper GhostNight GoldenNoel HauntedSlime Holo Honeydew Lavender Mars Midnight Mono NorthPole Ocean PumpkinNight Retro Sakura SantaGlow SilentNight Solar Sunset Terminal Ultraviolet Violet WitchingHour";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "Midnight Mono Ocean Terminal";
 				ASSETCATALOG_COMPILER_APPICON_NAME = Default;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "openclient-llm/Resources/openclient-llm.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "openclient-llm/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSCameraUsageDescription = "OpenClient uses the camera to capture photos for sending to the AI model.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "OpenClient needs access to your local network to connect to your self-hosted LiteLLM server.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenClient uses the microphone to record audio for transcription by the AI model.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Jackfield uses the camera to capture photos for sending to the AI model.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save generated images to your photo library.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "OpenClient uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -1122,7 +1104,6 @@
 		};
 		808077432F7A66F1009BC8C4 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 8089F4102F7D000500465D6C /* Secrets.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Default;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -1132,7 +1113,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER = readwrite;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1151,21 +1132,21 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "openclient-llm-macOS/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "OpenClient needs access to your local network to connect to your self-hosted LiteLLM server.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenClient uses the microphone to record audio for transcription by the AI model.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "OpenClient uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm";
-				PRODUCT_NAME = OpenClient;
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
+				PRODUCT_NAME = Jackfield;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1179,7 +1160,6 @@
 		};
 		808077442F7A66F1009BC8C4 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 8089F4102F7D000500465D6C /* Secrets.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = Default;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -1189,7 +1169,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER = readwrite;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -1208,21 +1188,21 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "openclient-llm-macOS/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "OpenClient needs access to your local network to connect to your self-hosted LiteLLM server.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "OpenClient uses the microphone to record audio for transcription by the AI model.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "OpenClient uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm";
-				PRODUCT_NAME = OpenClient;
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
+				PRODUCT_NAME = Jackfield;
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = macosx;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1241,11 +1221,11 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm-test";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield-test";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1264,11 +1244,11 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm-test";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield-test";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1287,19 +1267,19 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareExtension/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm.ShareExtension";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.ShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1318,19 +1298,19 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareExtension/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm.ShareExtension";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.ShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1351,19 +1331,19 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-iOS/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1384,19 +1364,19 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = Q4X55987WE;
+				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-iOS/Resources/Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = OpenClient;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.6;
+				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.8.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.artcc.openclient-llm.widgets";
+				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1505,14 +1485,6 @@
 			traits = (
 			);
 		};
-		8042FA662F7B01E800F0E933 /* XCRemoteSwiftPackageReference "votice-sdk" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ArtCC/votice-sdk";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.20;
-			};
-		};
 		808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/SimplyDanny/SwiftLintPlugins";
@@ -1521,20 +1493,12 @@
 				minimumVersion = 0.63.2;
 			};
 		};
-		8084C87D2F9CC4D300F4BDC3 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */ = {
+		80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/simibac/ConfettiSwiftUI";
+			repositoryURL = "https://github.com/openid/AppAuth-iOS";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 3.0.0;
-			};
-		};
-		809E9E1830CD42F10085D142 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 5.109.0;
+				minimumVersion = 3.1.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -1590,35 +1554,15 @@
 			package = 8030C10A30CE828E00619DE8 /* XCRemoteSwiftPackageReference "swift-transformers" */;
 			productName = Tokenizers;
 		};
-		8042FA672F7B01E800F0E933 /* VoticeSDK */ = {
+		80A17E0230CD42F10085D142 /* AppAuth */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 8042FA662F7B01E800F0E933 /* XCRemoteSwiftPackageReference "votice-sdk" */;
-			productName = VoticeSDK;
+			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
+			productName = AppAuth;
 		};
-		8042FA6A2F7B01F800F0E933 /* VoticeSDK */ = {
+		80A17E0330CD42F10085D142 /* AppAuth */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 8042FA662F7B01E800F0E933 /* XCRemoteSwiftPackageReference "votice-sdk" */;
-			productName = VoticeSDK;
-		};
-		8084C87E2F9CC4D300F4BDC3 /* ConfettiSwiftUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8084C87D2F9CC4D300F4BDC3 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */;
-			productName = ConfettiSwiftUI;
-		};
-		8084C8802F9CC4DD00F4BDC3 /* ConfettiSwiftUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8084C87D2F9CC4D300F4BDC3 /* XCRemoteSwiftPackageReference "ConfettiSwiftUI" */;
-			productName = ConfettiSwiftUI;
-		};
-		809E9E1930CD42F10085D142 /* RevenueCat */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 809E9E1830CD42F10085D142 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
-			productName = RevenueCat;
-		};
-		809E9E1B30CD43000085D142 /* RevenueCat */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 809E9E1830CD42F10085D142 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */;
-			productName = RevenueCat;
+			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
+			productName = AppAuth;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

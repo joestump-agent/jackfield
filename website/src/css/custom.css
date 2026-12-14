@@ -1,0 +1,134 @@
+/* Colors follow docs/css/style.css, which styles the legal pages, and assets/branding/icon.svg. */
+
+@font-face {
+  font-family: Poppins;
+  src: url('/assets/poppins-semibold.woff') format('woff');
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --ifm-color-primary: #005fc9;
+  --ifm-color-primary-dark: #0056b5;
+  --ifm-color-primary-darker: #0051ab;
+  --ifm-color-primary-darkest: #00438d;
+  --ifm-color-primary-light: #0069dd;
+  --ifm-color-primary-lighter: #006de7;
+  --ifm-color-primary-lightest: #007aff;
+
+  --ifm-background-color: #f7faff;
+  --ifm-font-color-base: #14181d;
+  --ifm-heading-font-family: Poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --ifm-heading-font-weight: 600;
+  --ifm-font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --ifm-code-font-size: 90%;
+  --ifm-navbar-background-color: var(--ifm-background-color);
+  --ifm-navbar-shadow: none;
+  --ifm-footer-background-color: transparent;
+  --ifm-link-decoration: underline;
+
+  --jf-panel: #fff;
+  --jf-rule: #d5dde7;
+  --jf-jack: #c1cbd6;
+  --jf-muted: #515c70;
+  --jf-patch: #2f7bff;
+  --jf-live: #20b868;
+  --jf-button: #0064d7;
+  --jf-focus: #005fc9;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #79baff;
+  --ifm-color-primary-dark: #58a9ff;
+  --ifm-color-primary-darker: #47a1ff;
+  --ifm-color-primary-darkest: #1688ff;
+  --ifm-color-primary-light: #9accff;
+  --ifm-color-primary-lighter: #abd4ff;
+  --ifm-color-primary-lightest: #dceeff;
+
+  --ifm-background-color: #050a18;
+  --ifm-background-surface-color: #0c1323;
+  --ifm-font-color-base: #f0f4f8;
+
+  --jf-panel: #0c1323;
+  --jf-rule: #232e42;
+  --jf-jack: #3d4a5e;
+  --jf-muted: #b0bdd2;
+  --jf-live: #35d07f;
+  --jf-focus: #79baff;
+}
+
+a {
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--jf-focus);
+  outline-offset: 3px;
+}
+
+/* Navigation is clearly made of links, so it does not need underlines. */
+.navbar a,
+.menu a,
+.table-of-contents a,
+.breadcrumbs a,
+.pagination-nav a,
+.button {
+  text-decoration: none;
+}
+
+.navbar {
+  border-bottom: 1px solid var(--jf-rule);
+}
+
+.navbar__title {
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.button {
+  --ifm-button-border-radius: 12px;
+}
+
+.button--primary {
+  --ifm-button-color: #fff;
+  --ifm-button-background-color: var(--jf-button);
+  --ifm-button-border-color: var(--jf-button);
+}
+
+.button--primary:hover {
+  --ifm-button-background-color: #0053b4;
+  --ifm-button-border-color: #0053b4;
+}
+
+.button--secondary,
+.button--secondary:hover {
+  color: var(--ifm-font-color-base);
+  background-color: transparent;
+  border-color: var(--jf-jack);
+}
+
+.button--secondary:hover {
+  background-color: var(--jf-panel);
+  border-color: var(--jf-muted);
+}
+
+.footer {
+  border-top: 1px solid var(--jf-rule);
+}
+
+.footer__copyright {
+  color: var(--jf-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
