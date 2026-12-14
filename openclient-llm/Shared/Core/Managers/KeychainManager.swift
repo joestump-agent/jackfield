@@ -20,10 +20,29 @@ protocol KeychainManagerProtocol: Sendable {
     ) -> Bool
     func getMCPAuthorizationScope() -> String?
     @discardableResult func setMCPAuthorizationScope(_ value: String) -> Bool
+    func getMCPServerBearerToken(serverId: String) -> String?
+    @discardableResult func setMCPServerBearerToken(_ value: String, serverId: String) -> Bool
+    func deleteMCPServerBearerToken(serverId: String)
+    func getMCPServerOAuthCredentials(serverId: String) -> MCPServerOAuthCredentials?
+    @discardableResult func setMCPServerOAuthCredentials(
+        accessToken: String, refreshToken: String?, serverId: String
+    ) -> Bool
+    func deleteMCPServerOAuthCredentials(serverId: String)
+    func getMCPServerOAuthClient(serverId: String) -> MCPServerOAuthClient?
+    @discardableResult func setMCPServerOAuthClient(
+        clientID: String, clientSecret: String?, serverId: String
+    ) -> Bool
+    func deleteMCPServerOAuthClient(serverId: String)
     func deleteAll()
 }
 
 extension KeychainManagerProtocol {
+    func deleteMCPServerSecrets(serverId: String) {
+        deleteMCPServerBearerToken(serverId: serverId)
+        deleteMCPServerOAuthCredentials(serverId: serverId)
+        deleteMCPServerOAuthClient(serverId: serverId)
+    }
+
     @discardableResult
     func setServerConfiguration(serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader]) -> Bool {
         setServerConfiguration(
@@ -48,6 +67,11 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         static let apiKey = "com.openclient-llm.apiKey"
         static let serverConfiguration = "com.openclient-llm.serverConfiguration"
         static let mcpAuthorizationScope = "com.openclient-llm.mcpAuthorizationScope"
+        static let mcpServerPrefix = "com.openclient-llm.mcpServer."
+
+        static func mcpServerKey(_ suffix: String, serverId: String) -> String {
+            "\(mcpServerPrefix)\(serverId).\(suffix)"
+        }
     }
 
     private let service: String
@@ -111,11 +135,82 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         setString(value, forKey: Keys.mcpAuthorizationScope)
     }
 
+    func getMCPServerBearerToken(serverId: String) -> String? {
+        getString(forKey: Keys.mcpServerKey("bearerToken", serverId: serverId))
+    }
+
+    @discardableResult
+    func setMCPServerBearerToken(_ value: String, serverId: String) -> Bool {
+        setString(value, forKey: Keys.mcpServerKey("bearerToken", serverId: serverId))
+    }
+
+    func deleteMCPServerBearerToken(serverId: String) {
+        deleteItem(forKey: Keys.mcpServerKey("bearerToken", serverId: serverId))
+    }
+
+    func getMCPServerOAuthCredentials(serverId: String) -> MCPServerOAuthCredentials? {
+        guard let accessToken = getString(forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
+        else { return nil }
+        return MCPServerOAuthCredentials(
+            accessToken: accessToken,
+            refreshToken: getString(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+        )
+    }
+
+    @discardableResult
+    func setMCPServerOAuthCredentials(
+        accessToken: String, refreshToken: String?, serverId: String
+    ) -> Bool {
+        guard setString(accessToken, forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
+        else { return false }
+        if let refreshToken {
+            guard setString(refreshToken, forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+            else { return false }
+        } else {
+            deleteItem(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+        }
+        return true
+    }
+
+    func deleteMCPServerOAuthCredentials(serverId: String) {
+        deleteItem(forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
+        deleteItem(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+    }
+
+    func getMCPServerOAuthClient(serverId: String) -> MCPServerOAuthClient? {
+        guard let clientID = getString(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
+        else { return nil }
+        return MCPServerOAuthClient(
+            clientID: clientID,
+            clientSecret: getString(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+        )
+    }
+
+    @discardableResult
+    func setMCPServerOAuthClient(clientID: String, clientSecret: String?, serverId: String) -> Bool {
+        guard setString(clientID, forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId)) else {
+            return false
+        }
+        if let clientSecret {
+            guard setString(clientSecret, forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+            else { return false }
+        } else {
+            deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+        }
+        return true
+    }
+
+    func deleteMCPServerOAuthClient(serverId: String) {
+        deleteItem(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
+        deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+    }
+
     func deleteAll() {
         deleteItem(forKey: Keys.serverBaseURL)
         deleteItem(forKey: Keys.apiKey)
         deleteItem(forKey: Keys.serverConfiguration)
         deleteItem(forKey: Keys.mcpAuthorizationScope)
+        deleteItems(accountPrefix: Keys.mcpServerPrefix)
     }
 }
 
@@ -206,5 +301,24 @@ private extension KeychainManager {
         ]
 
         SecItemDelete(query as CFDictionary)
+    }
+
+    func deleteItems(accountPrefix: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecUseDataProtectionKeychain as String: true
+        ]
+
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else { return }
+        for item in items {
+            guard let account = item[kSecAttrAccount as String] as? String,
+                  account.hasPrefix(accountPrefix) else { continue }
+            deleteItem(forKey: account)
+        }
     }
 }

@@ -32,6 +32,13 @@ extension SettingsViewModel {
              .fetchSkillsTapped, .skillToggled, .skillsToggled,
              .skillUploadRequested, .skillDeleteRequested:
             handleServerDiscoveryEvent(event)
+        case .personalMCPServerEditorOpened, .personalMCPServerEditorCancelled,
+             .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
+             .personalMCPServerTransportChanged, .personalMCPServerAuthTypeChanged,
+             .personalMCPServerBearerTokenChanged, .personalMCPServerSaved,
+             .personalMCPServerDeleted, .personalMCPServerTestConnectionTapped,
+             .personalMCPServerOAuthSignInTapped, .personalMCPServerOAuthSignOutTapped:
+            handlePersonalMCPServerEvent(event)
         default:
             handleCoreEvent(event)
         }

@@ -20,6 +20,7 @@ struct SynchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol {
     private let userProfileManager: UserProfileManagerProtocol
     private let memoryManager: MemoryManagerProtocol
     private let promptTemplateRepository: PromptTemplateRepositoryProtocol
+    private let mcpServerSyncManager: MCPServerSyncManagerProtocol
     private let settingsManager: SettingsManagerProtocol
     private let synchronizationGate: FullAppSynchronizationGate
     private let mutationGate: CloudSynchronizationMutationGate
@@ -34,6 +35,7 @@ struct SynchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol {
         userProfileManager: UserProfileManagerProtocol = UserProfileManager(),
         memoryManager: MemoryManagerProtocol = MemoryManager(),
         promptTemplateRepository: PromptTemplateRepositoryProtocol = PromptTemplateRepository(),
+        mcpServerSyncManager: MCPServerSyncManagerProtocol = MCPServerSyncManager(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         synchronizationGate: FullAppSynchronizationGate = .shared,
         mutationGate: CloudSynchronizationMutationGate = .shared,
@@ -45,6 +47,7 @@ struct SynchronizeAppDataUseCase: SynchronizeAppDataUseCaseProtocol {
         self.userProfileManager = userProfileManager
         self.memoryManager = memoryManager
         self.promptTemplateRepository = promptTemplateRepository
+        self.mcpServerSyncManager = mcpServerSyncManager
         self.settingsManager = settingsManager
         self.synchronizationGate = synchronizationGate
         self.mutationGate = mutationGate
@@ -138,25 +141,32 @@ private extension SynchronizeAppDataUseCase {
     func executeCategories() async -> AppSynchronizationResult {
         var outcomes: [AppSynchronizationResult.Category: AppSynchronizationResult.Outcome] = [:]
         var reasons: [AppSynchronizationResult.Category: CloudSyncStatus.FailureReason] = [:]
-        guard !Task.isCancelled else { return .init(outcomes: outcomes, isCancelled: true) }
-        if let blockedResult = accountAssociationResult() { return blockedResult }
-        outcomes[.conversations] = await conversationOutcome()
-        if outcomes[.conversations] == .failed { reasons[.conversations] = .other }
-        guard !Task.isCancelled else { return .init(outcomes: outcomes, isCancelled: true) }
-        if let blockedResult = accountAssociationResult() { return blockedResult }
-        let profile = await profileOutcome()
-        outcomes[.profile] = profile.outcome
-        reasons[.profile] = profile.reason
-        guard !Task.isCancelled else { return .init(outcomes: outcomes, isCancelled: true) }
-        if let blockedResult = accountAssociationResult() { return blockedResult }
-        let memory = await throwingOutcome { try await memoryManager.synchronize() }
-        outcomes[.memory] = memory.outcome
-        reasons[.memory] = memory.reason
-        guard !Task.isCancelled else { return .init(outcomes: outcomes, isCancelled: true) }
-        if let blockedResult = accountAssociationResult() { return blockedResult }
-        let templates = await throwingOutcome { _ = try await promptTemplateRepository.loadAll() }
-        outcomes[.promptTemplates] = templates.outcome
-        reasons[.promptTemplates] = templates.reason
+        for category in AppSynchronizationResult.Category.allCases {
+            guard !Task.isCancelled else { return .init(outcomes: outcomes, isCancelled: true) }
+            if let blockedResult = accountAssociationResult() { return blockedResult }
+            switch category {
+            case .conversations:
+                let outcome = await conversationOutcome()
+                outcomes[.conversations] = outcome
+                if outcome == .failed { reasons[.conversations] = .other }
+            case .profile:
+                let profile = await profileOutcome()
+                outcomes[.profile] = profile.outcome
+                reasons[.profile] = profile.reason
+            case .memory:
+                let memory = await throwingOutcome { try await memoryManager.synchronize() }
+                outcomes[.memory] = memory.outcome
+                reasons[.memory] = memory.reason
+            case .promptTemplates:
+                let templates = await throwingOutcome { _ = try await promptTemplateRepository.loadAll() }
+                outcomes[.promptTemplates] = templates.outcome
+                reasons[.promptTemplates] = templates.reason
+            case .mcpServers:
+                let mcpServers = await throwingOutcome { try await mcpServerSyncManager.synchronize() }
+                outcomes[.mcpServers] = mcpServers.outcome
+                reasons[.mcpServers] = mcpServers.reason
+            }
+        }
         return AppSynchronizationResult(outcomes: outcomes, failureReasons: reasons)
     }
 

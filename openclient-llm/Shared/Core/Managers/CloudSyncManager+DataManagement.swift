@@ -15,6 +15,7 @@ extension CloudSyncManager {
         categories[.profile] = await profileInventoryResult()
         categories[.memory] = await memoryInventoryResult()
         categories[.promptTemplates] = await templateInventoryResult()
+        categories[.mcpServers] = await mcpServerInventoryResult()
         return CloudDataInventory(categories: categories)
     }
 
@@ -140,6 +141,22 @@ private extension CloudSyncManager {
         }
     }
 
+    func mcpServerInventoryResult() async -> CloudInventoryCategoryResult {
+        do {
+            let snapshot = try await loadMCPServerSyncSnapshot()
+            let items = (snapshot.servers ?? []).map {
+                CloudMCPServerInventoryItem(
+                    id: $0.id,
+                    displayName: sanitizedInventoryTitle($0.displayName),
+                    updatedAt: $0.updatedAt
+                )
+            }.sorted { $0.id.uuidString < $1.id.uuidString }
+            return .available(.mcpServers(items))
+        } catch {
+            return .failed(inventoryFailure(for: error))
+        }
+    }
+
     func inventoryFailure(for error: Error) -> CloudInventoryFailure {
         if error is CloudSyncManifest.ValidationError { return .unsupportedSchema }
         guard let cloudError = error as? CloudSyncError else {
@@ -224,6 +241,7 @@ private extension CloudSyncManager {
         let profile = try await loadProfileSyncSnapshot()
         let memory = try await loadMemorySyncSnapshot()
         let templates = try await loadTemplatesFromCloud()
+        let mcpServers = try await loadMCPServerSyncSnapshot()
         var revisions = conversations.conversations.values.map(\.updatedAt)
         revisions += conversations.folderState.revisions
         revisions += conversations.drafts.values.map(\.updatedAt)
@@ -241,11 +259,14 @@ private extension CloudSyncManager {
         revisions += memory.deletionMarkers.map(\.deletedAt)
         revisions += templates.rawTemplates.values.map(\.updatedAt)
         revisions += templates.deletionMarkers.values.map(\.deletedAt)
+        revisions += (mcpServers.servers ?? []).map(\.updatedAt)
+        revisions += mcpServers.deletionMarkers.map(\.deletedAt)
         revisions += [
             conversations.purgeMarker?.deletedAt,
             profile.purgeMarker?.deletedAt,
             memory.purgeMarker?.deletedAt,
-            templates.purgeMarker?.deletedAt
+            templates.purgeMarker?.deletedAt,
+            mcpServers.purgeMarker?.deletedAt
         ].compactMap { $0 }
         return revisions
     }
@@ -264,6 +285,8 @@ private extension CloudSyncManager {
                 try manager.purgeMemory(in: documentsURL, marker: marker)
             case .promptTemplates:
                 try manager.purgeTemplates(in: documentsURL, marker: marker)
+            case .mcpServers:
+                try manager.purgeMCPServers(in: documentsURL, marker: marker)
             }
             try manager.updatePurgeState(
                 .cloudCleanupCompleted,
@@ -344,6 +367,12 @@ private extension CloudSyncManager {
             guard !template.isBuiltIn, template.updatedAt <= marker.deletedAt else { continue }
             try removeCategoryItemIfPresent(at: url)
         }
+    }
+
+    func purgeMCPServers(in documentsURL: URL, marker: CloudPurgeMarker) throws {
+        let url = documentsURL.appendingPathComponent("MCPServerConfigurations.json")
+        guard let servers = try decodeIfPresent([MCPServerConfiguration].self, at: url) else { return }
+        try writeMCPServerValue(servers.filter { $0.updatedAt > marker.deletedAt }, to: url)
     }
 
     func nextPurgeRevision(after revision: Date) -> Date {

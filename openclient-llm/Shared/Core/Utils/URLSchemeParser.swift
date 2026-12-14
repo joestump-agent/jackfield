@@ -29,6 +29,8 @@ enum URLSchemeParser {
             return parseChat(url)
         case "conversation":
             return parseConversation(url)
+        case "oauth-callback":
+            return .oauthCallback(url: url.absoluteString)
         default:
             return nil
         }

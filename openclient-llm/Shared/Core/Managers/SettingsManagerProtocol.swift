@@ -63,6 +63,10 @@ protocol SettingsManagerProtocol: Sendable {
     func setIsBuiltInToolEnabled(_ value: Bool, for tool: BuiltInTool)
     func getEnabledMCPToolIds() -> [String]
     func setEnabledMCPToolIds(_ ids: [String])
+    func getPersonalMCPServers() -> [MCPServerConfiguration]
+    func setPersonalMCPServers(_ servers: [MCPServerConfiguration])
+    func getPersonalMCPServerOAuthMetadata(serverId: String) -> MCPServerOAuthMetadata?
+    func setPersonalMCPServerOAuthMetadata(_ metadata: MCPServerOAuthMetadata?, serverId: String)
     func getMCPToolPermissionRawValue(for key: String) -> String?
     func setMCPToolPermissionRawValue(_ value: String, for key: String)
     func setMCPToolPermissionRawValues(_ value: String, for keys: [String])

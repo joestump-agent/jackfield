@@ -40,6 +40,13 @@ nonisolated protocol CloudSyncManagerProtocol: Sendable {
         basedOn snapshot: MemoryCloudSyncSnapshot
     ) async throws
     func deleteMemoryItemFromCloud(_ itemId: UUID, deletedAt: Date) async throws
+    func loadMCPServerSyncSnapshot() async throws -> MCPServerCloudSyncSnapshot
+    func applyMCPServerSyncOutput(
+        servers: [MCPServerConfiguration],
+        deletionMarkers: [CloudDeletionMarker],
+        basedOn snapshot: MCPServerCloudSyncSnapshot
+    ) async throws
+    func deleteMCPServerFromCloud(_ serverId: UUID, deletedAt: Date) async throws
     func loadCloudInventory() async -> CloudDataInventory
     func loadCloudPurgeJournal() async throws -> CloudPurgeJournal?
     func deleteCloudData(
@@ -131,6 +138,43 @@ nonisolated struct CloudSyncManager: CloudSyncManagerProtocol, @unchecked Sendab
                 let effectiveDeletionDate = markers.first { $0.id == itemId }?.deletedAt ?? deletedAt
                 items.removeAll { $0.id == itemId && $0.updatedAt <= effectiveDeletionDate }
                 try manager.writeMemoryValue(items, to: memoryURL)
+            }
+        }
+    }
+
+    func loadMCPServerSyncSnapshot() async throws -> MCPServerCloudSyncSnapshot {
+        try await loadMCPServerSnapshot()
+    }
+
+    func applyMCPServerSyncOutput(
+        servers: [MCPServerConfiguration],
+        deletionMarkers: [CloudDeletionMarker],
+        basedOn snapshot: MCPServerCloudSyncSnapshot
+    ) async throws {
+        try await applyMCPServerOutput(
+            servers: servers,
+            deletionMarkers: deletionMarkers,
+            basedOn: snapshot
+        )
+    }
+
+    func deleteMCPServerFromCloud(_ serverId: UUID, deletedAt: Date) async throws {
+        try await mutateCategory { manager, documentsURL in
+            var markers = try manager.loadMCPServerDeletionMarkers(in: documentsURL)
+            let marker = CloudDeletionMarker(id: serverId, deletedAt: deletedAt)
+            if let index = markers.firstIndex(where: { $0.id == serverId }) {
+                if markers[index].deletedAt < deletedAt { markers[index] = marker }
+            } else {
+                markers.append(marker)
+            }
+            markers.sort { $0.id.uuidString < $1.id.uuidString }
+            let markersURL = documentsURL.appendingPathComponent("MCPServerTombstones.json")
+            try manager.writeMCPServerValue(markers, to: markersURL)
+            let configurationsURL = documentsURL.appendingPathComponent("MCPServerConfigurations.json")
+            if var servers = try manager.decodeIfPresent([MCPServerConfiguration].self, at: configurationsURL) {
+                let effectiveDeletionDate = markers.first { $0.id == serverId }?.deletedAt ?? deletedAt
+                servers.removeAll { $0.id == serverId && $0.updatedAt <= effectiveDeletionDate }
+                try manager.writeMCPServerValue(servers, to: configurationsURL)
             }
         }
     }

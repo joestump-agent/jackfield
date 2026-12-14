@@ -30,6 +30,7 @@ struct SettingsView: View {
     @State var isShowingTipJar = false
     @State private var showResetAlert = false
     @State var mcpServerSheet: MCPServerInfo?
+    @State var isPersonalBearerTokenVisible = false
     @State var isShowingSkills = false
     @State var isShowingSkillFileImporter = false
     @State var presentedWebURL: WebDestination?
@@ -303,6 +304,7 @@ private extension SettingsView {
                 toolsSection
                 webSearchSection(loadedState)
                 mcpSection(loadedState)
+                personalMCPServersSection(loadedState)
                 skillsSection(loadedState)
                 supportSection(loadedState)
                 legalSection()
@@ -319,6 +321,19 @@ private extension SettingsView {
 #if os(macOS)
                 .frame(width: 700, height: 500)
 #endif
+        }
+        .sheet(isPresented: Binding(
+            get: {
+                guard case .loaded(let loadedState) = viewModel.state else { return false }
+                return loadedState.personalMCPServerDraft != nil
+            },
+            set: { newValue in
+                if !newValue {
+                    viewModel.send(.personalMCPServerEditorCancelled)
+                }
+            }
+        )) {
+            personalMCPServerEditorContent
         }
         .sheet(isPresented: $isShowingSkills) {
             skillsSheet(loadedState)

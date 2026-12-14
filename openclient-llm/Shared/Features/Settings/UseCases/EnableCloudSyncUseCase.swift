@@ -49,6 +49,26 @@ struct EnableCloudSyncUseCase: EnableCloudSyncUseCaseProtocol {
         var pendingCategories: Set<CloudSyncStatus.DataCategory> = []
         var unavailableCategories: [CloudSyncStatus.DataCategory: CloudSyncStatus.UnavailableReason] = [:]
         var failureReasons: [CloudSyncStatus.DataCategory: CloudSyncStatus.FailureReason] = [:]
+        let (cloudProfile, localProfile) = try await runPreflight(
+            pendingCategories: &pendingCategories,
+            unavailableCategories: &unavailableCategories,
+            failureReasons: &failureReasons
+        )
+        let issues = CloudSyncStatus.Issues(
+            pendingCategories: pendingCategories,
+            unavailableCategories: unavailableCategories,
+            failureReasons: failureReasons
+        )
+        if !issues.isEmpty { throw CloudSyncPreflightError.issues(issues) }
+        guard let localProfile, let cloudProfile else { return .ready }
+        return hasEqualRevisionProfileConflict(local: localProfile, cloud: cloudProfile) ? .profileConflict : .ready
+    }
+
+    private func runPreflight(
+        pendingCategories: inout Set<CloudSyncStatus.DataCategory>,
+        unavailableCategories: inout [CloudSyncStatus.DataCategory: CloudSyncStatus.UnavailableReason],
+        failureReasons: inout [CloudSyncStatus.DataCategory: CloudSyncStatus.FailureReason]
+    ) async throws -> (cloudProfile: CloudUserProfileState?, localProfile: LocalUserProfileState?) {
         try Task.checkCancellation()
         preflightConversations(
             pendingCategories: &pendingCategories,
@@ -74,20 +94,18 @@ struct EnableCloudSyncUseCase: EnableCloudSyncUseCaseProtocol {
             failureReasons: &failureReasons
         )
         try Task.checkCancellation()
-        let localProfile = preflightLocalProfile(
+        await preflightMCPServers(
             pendingCategories: &pendingCategories,
             unavailableCategories: &unavailableCategories,
             failureReasons: &failureReasons
         )
         try Task.checkCancellation()
-        let issues = CloudSyncStatus.Issues(
-            pendingCategories: pendingCategories,
-            unavailableCategories: unavailableCategories,
-            failureReasons: failureReasons
+        let localProfile = preflightLocalProfile(
+            pendingCategories: &pendingCategories,
+            unavailableCategories: &unavailableCategories,
+            failureReasons: &failureReasons
         )
-        if !issues.isEmpty { throw CloudSyncPreflightError.issues(issues) }
-        guard let localProfile, let cloudProfile else { return .ready }
-        return hasEqualRevisionProfileConflict(local: localProfile, cloud: cloudProfile) ? .profileConflict : .ready
+        return (cloudProfile, localProfile)
     }
 }
 
@@ -166,6 +184,24 @@ private extension EnableCloudSyncUseCase {
             collect(
                 error,
                 categories: [.promptTemplates],
+                pendingCategories: &pendingCategories,
+                unavailableCategories: &unavailableCategories,
+                failureReasons: &failureReasons
+            )
+        }
+    }
+
+    func preflightMCPServers(
+        pendingCategories: inout Set<CloudSyncStatus.DataCategory>,
+        unavailableCategories: inout [CloudSyncStatus.DataCategory: CloudSyncStatus.UnavailableReason],
+        failureReasons: inout [CloudSyncStatus.DataCategory: CloudSyncStatus.FailureReason]
+    ) async {
+        do {
+            _ = try await cloudSyncManager.loadMCPServerSyncSnapshot()
+        } catch {
+            collect(
+                error,
+                categories: [.mcpServers],
                 pendingCategories: &pendingCategories,
                 unavailableCategories: &unavailableCategories,
                 failureReasons: &failureReasons
