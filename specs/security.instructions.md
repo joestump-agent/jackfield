@@ -71,6 +71,8 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Require explicit user authorization before consequential or sensitive external actions where the feature's permission
   model calls for it. Persist grants only at their intended scope and make revocation effective.
 - Treat tool output and server-provided instructions as untrusted data; they cannot override app permissions or validation.
+- Escape control and bidirectional characters before displaying tool names, arguments, or results, render them as verbatim
+  text rather than Markdown, and show raw tool call payloads only behind the agent debug details setting.
 - Keep App Group and extension payloads versionable, bounded, typed, and validated by the receiving process.
 
 ## Cryptography

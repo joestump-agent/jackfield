@@ -11,6 +11,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Added
 
+- Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
+- The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
 - Offline text chat with Apple Intelligence or downloaded MLX models on compatible iPhones, iPads, and Macs, with no server setup required.
 - The new On Device section in Models lets you check compatibility, review download sizes and licenses, pause or resume downloads, and remove models without deleting chats.
 - The chat model picker lets you choose an on-device model for an existing conversation or set it as the default for new chats.
@@ -26,6 +28,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Changed
 
+- Intermediate tool rounds, previously hidden, now appear as collapsed cards in existing conversations when they are reopened.
 - The Skills settings section now opens a dedicated management sheet, keeping the main Settings screen compact like the MCP servers and Tools sections.
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.

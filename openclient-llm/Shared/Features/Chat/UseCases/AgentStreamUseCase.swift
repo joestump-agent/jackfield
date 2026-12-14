@@ -218,6 +218,18 @@ private extension AgentStreamUseCase {
         throw AgentStreamError.iterationLimitReached
     }
 
+    func transcriptAssistantMessage(
+        for message: ChatCompletionResponse.Message,
+        toolCalls: [ToolCall]
+    ) -> ChatMessage {
+        ChatMessage(
+            role: .assistant,
+            content: message.content ?? "",
+            reasoningContent: message.reasoningContent.flatMap { $0.isEmpty ? nil : $0 },
+            toolCalls: toolCalls
+        )
+    }
+
     func completeToolRound(
         choice: ChatCompletionResponse.Choice,
         conversationMessages: inout [ChatMessage],
@@ -236,7 +248,7 @@ private extension AgentStreamUseCase {
         let executable = Array(toolCalls.prefix(executableCount))
         let rejected = Array(toolCalls.dropFirst(executableCount))
         toolCallCount += executable.count
-        let assistant = ChatMessage(role: .assistant, content: choice.message.content ?? "", toolCalls: toolCalls)
+        let assistant = transcriptAssistantMessage(for: choice.message, toolCalls: toolCalls)
         let willForceFinal = context.nextIsFinal || toolCallCount >= Self.maxToolCalls || !rejected.isEmpty
         let nextTools = willForceFinal ? [] : context.loop.toolRegistry.definitions
         let toolPlaceholders = toolCalls.map {

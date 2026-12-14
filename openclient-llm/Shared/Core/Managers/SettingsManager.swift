@@ -20,6 +20,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let lastSuccessfulCloudSyncDate = "lastSuccessfulCloudSyncDate"
         static let acceptedCloudAccountFingerprint = "acceptedCloudAccountFingerprint"
         static let showTokenUsage = "showTokenUsage"
+        static let agentDebugDetails = "agentDebugDetails"
         static let isWebSearchEnabled = "isWebSearchEnabled"
         static let selectedTTSModelId = "selectedTTSModelId"
         static let ttsVoicePrefix = "tts_voice_"
@@ -137,6 +138,14 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func setShowTokenUsage(_ value: Bool) {
         defaults.set(value, forKey: Keys.showTokenUsage)
+    }
+
+    func getShowAgentDebugDetails() -> Bool {
+        defaults.bool(forKey: Keys.agentDebugDetails)
+    }
+
+    func setShowAgentDebugDetails(_ value: Bool) {
+        defaults.set(value, forKey: Keys.agentDebugDetails)
     }
 
     func getIsWebSearchEnabled() -> Bool {
@@ -294,6 +303,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.lastSuccessfulCloudSyncDate)
         defaults.removeObject(forKey: Keys.acceptedCloudAccountFingerprint)
         defaults.removeObject(forKey: Keys.showTokenUsage)
+        defaults.removeObject(forKey: Keys.agentDebugDetails)
         defaults.removeObject(forKey: Keys.isWebSearchEnabled)
         defaults.removeObject(forKey: Keys.selectedTTSModelId)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.ttsVoicePrefix) {

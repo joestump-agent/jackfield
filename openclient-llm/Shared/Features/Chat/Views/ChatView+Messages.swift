@@ -11,9 +11,26 @@ import SwiftUI
 extension ChatView {
     // MARK: - Messages List
 
+    @ViewBuilder
+    fileprivate func agentRoundCards(
+        for message: ChatMessage,
+        isStreaming: Bool,
+        state: ChatMessageListState
+    ) -> some View {
+        if isStreaming, let liveRound = state.liveAgentRound {
+            AgentRoundCardView(state: liveRound)
+                .transition(.opacity)
+        }
+        if let round = state.agentRounds[message.id] {
+            AgentRoundCardView(state: round)
+                .id(message.id)
+                .transition(.opacity)
+        }
+    }
+
     func messagesList(_ state: ChatMessageListState) -> some View {
         let tipMessageId = state.messages.last {
-            $0.role == .assistant && !$0.content.isEmpty
+            $0.role == .assistant && !$0.content.isEmpty && ($0.toolCalls?.isEmpty ?? true)
         }?.id
         let lastMessageId = state.messages.last?.id
         let canReattachImages = !state.isStreaming && state.canAttachImages
@@ -23,7 +40,8 @@ extension ChatView {
             ForEach(state.messages) { message in
                 let isLast = message.id == lastMessageId
                 let isStreamingMsg = state.isStreaming && isLast
-                if shouldRenderMessage(message, isStreaming: isStreamingMsg) {
+                agentRoundCards(for: message, isStreaming: isStreamingMsg, state: state)
+                if state.agentRounds[message.id] == nil, shouldRenderMessage(message, isStreaming: isStreamingMsg) {
                     MessageBubbleView(
                         message: message,
                         blocksRemoteImages: state.deviceChatID != nil,
@@ -87,6 +105,7 @@ extension ChatView {
             && message.content.isEmpty
             && (message.reasoningContent ?? "").isEmpty
             && message.attachments.isEmpty
+            && (message.toolCalls?.isEmpty ?? true)
         return !isEmptyAssistant || isStreaming || message.isInterruptedResponse
     }
 

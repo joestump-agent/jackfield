@@ -141,6 +141,127 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         XCTAssertEqual(api.streamRequestCount, 1)
     }
 
+    func test_applyAgentEvent_toolCallLifecycle_showsLiveRoundUntilTranscriptLands() {
+        // Given
+        let sut = makeViewModel()
+        let user = ChatMessage(role: .user, content: "Question")
+        let assistant = ChatMessage(role: .assistant, content: "")
+        let call = ToolCall(
+            id: "call-1", type: "function", function: ToolCallFunction(name: "get_current_datetime", arguments: "{}")
+        )
+        var state = ChatViewModel.LoadedState(messages: [user, assistant], isStreaming: true)
+
+        // When
+        sut.applyAgentEvent(.toolCallStarted(call), to: &state, assistantMessageId: assistant.id)
+        let running = ChatMessageListState(loadedState: state)
+        sut.applyAgentEvent(
+            .usage(TokenUsage(promptTokens: 120, completionTokens: 20, totalTokens: 140)),
+            to: &state, assistantMessageId: assistant.id
+        )
+        sut.applyAgentEvent(
+            .toolCallCompleted(toolCallId: "call-1", result: "10:00", searchResults: nil),
+            to: &state, assistantMessageId: assistant.id
+        )
+        let completed = ChatMessageListState(loadedState: state)
+        let transcript = [
+            ChatMessage(role: .assistant, content: "", toolCalls: [call]),
+            ChatMessage(role: .tool, content: "10:00", toolCallId: "call-1", toolName: "get_current_datetime")
+        ]
+        sut.applyAgentEvent(.transcriptAppended(transcript), to: &state, assistantMessageId: assistant.id)
+        let settled = ChatMessageListState(loadedState: state)
+
+        // Then
+        XCTAssertEqual(running.liveAgentRound?.toolCalls.map(\.outcome), [.running])
+        XCTAssertEqual(completed.liveAgentRound?.toolCalls.map(\.outcome), [.completed])
+        XCTAssertEqual(completed.liveAgentRound?.usage?.totalTokens, 140)
+        XCTAssertNil(settled.liveAgentRound)
+        XCTAssertTrue(state.liveAgentToolCalls.isEmpty)
+        XCTAssertEqual(settled.agentRounds[transcript[0].id]?.toolCalls.map(\.result), ["10:00"])
+        XCTAssertEqual(settled.agentRounds[transcript[0].id]?.roundIndex, 1)
+        XCTAssertEqual(
+            state.agentRoundUsages,
+            [transcript[0].id: TokenUsage(promptTokens: 120, completionTokens: 20, totalTokens: 140)]
+        )
+        XCTAssertEqual(settled.messages.map(\.id), [user.id, transcript[0].id, assistant.id])
+    }
+
+    func test_applyAgentEvent_usageAcrossRounds_recordsOnlyEachRoundDelta() {
+        // Given
+        let sut = makeViewModel()
+        let assistant = ChatMessage(role: .assistant, content: "")
+        var state = ChatViewModel.LoadedState(messages: [assistant], isStreaming: true)
+        let transcript = [ChatMessage(role: .assistant, content: "", toolCalls: [
+            ToolCall(id: "call-1", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}"))
+        ])]
+
+        // When
+        sut.applyAgentEvent(
+            .usage(TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110)),
+            to: &state, assistantMessageId: assistant.id
+        )
+        let firstDelta = state.pendingAgentRoundUsage
+        sut.applyAgentEvent(.transcriptAppended(transcript), to: &state, assistantMessageId: assistant.id)
+        sut.applyAgentEvent(
+            .usage(TokenUsage(promptTokens: 230, completionTokens: 35, totalTokens: 265)),
+            to: &state, assistantMessageId: assistant.id
+        )
+
+        // Then
+        XCTAssertEqual(firstDelta, TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110))
+        XCTAssertEqual(
+            state.agentRoundUsages,
+            [transcript[0].id: TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110)]
+        )
+        XCTAssertEqual(
+            state.pendingAgentRoundUsage,
+            TokenUsage(promptTokens: 130, completionTokens: 25, totalTokens: 155)
+        )
+        XCTAssertEqual(state.messages[1].tokenUsage?.totalTokens, 265)
+    }
+
+    func test_send_toolFailureDuringToolCall_clearsLiveToolCalls() async throws {
+        // Given
+        agent.events = [.toolCallStarted(ToolCall(
+            id: "call", type: "function", function: ToolCallFunction(name: "get_current_datetime", arguments: "{}")
+        ))]
+        agent.error = APIError.serverUnreachable
+        let sut = makeViewModel()
+
+        // When
+        let state = try await send(sut)
+
+        // Then
+        XCTAssertTrue(state.liveAgentToolCalls.isEmpty)
+        XCTAssertNotNil(state.errorMessage)
+    }
+
+    func test_send_backgroundExpirationDuringToolCall_clearsLiveToolCalls() async throws {
+        // Given
+        agent.events = [.toolCallStarted(ToolCall(
+            id: "call", type: "function", function: ToolCallFunction(name: "get_current_datetime", arguments: "{}")
+        ))]
+        agent.waitsForCancellation = true
+        let started = expectation(description: "Agent started")
+        agent.onExecute = { started.fulfill() }
+        let sut = makeViewModel()
+        sut.send(.inputChanged("Question"))
+        sut.send(.sendTapped)
+        let task = try XCTUnwrap(sut.streamTask)
+        await fulfillment(of: [started], timeout: 1)
+        guard case .loaded(let active) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertEqual(active.liveAgentToolCalls.count, 1)
+
+        // When
+        background.expire()
+        await task.value
+        _ = await sut.persistenceTask?.value
+
+        // Then
+        guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertTrue(state.liveAgentToolCalls.isEmpty)
+        XCTAssertTrue(state.activeToolCallIds.isEmpty)
+    }
+
     // MARK: - Private
 
     private func send(_ sut: ChatViewModel) async throws -> ChatViewModel.LoadedState {

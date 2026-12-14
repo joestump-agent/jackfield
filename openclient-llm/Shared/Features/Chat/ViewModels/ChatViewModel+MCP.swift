@@ -46,6 +46,7 @@ extension ChatViewModel {
             ),
             mcpToolPermissions: mcpToolPermissions(for: mcpTools)
         )
+        loadedState.showAgentDebugDetails = getChatPreferencesUseCase.getShowAgentDebugDetails()
         loadedState.resolveSelection(preferred: getChatPreferencesUseCase.getSelectedModelId())
         refreshContextUsage(in: &loadedState)
         return loadedState

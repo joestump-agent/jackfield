@@ -31,6 +31,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var lastSuccessfulCloudSyncDate: Date?
     var acceptedCloudAccountFingerprint: String?
     var showTokenUsage: Bool = true
+    var showAgentDebugDetails: Bool = false
     var globalChatModelConfiguration: ChatModelConfiguration = .default
     var isWebSearchEnabled: Bool = false
     var webSearchToolName: String = "brave-search"
@@ -146,6 +147,14 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func setShowTokenUsage(_ value: Bool) {
         showTokenUsage = value
+    }
+
+    func getShowAgentDebugDetails() -> Bool {
+        showAgentDebugDetails
+    }
+
+    func setShowAgentDebugDetails(_ value: Bool) {
+        showAgentDebugDetails = value
     }
 
     func getIsWebSearchEnabled() -> Bool {

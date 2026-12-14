@@ -37,6 +37,7 @@ final class SettingsViewModel {
         case cloudAccountReviewDismissed
         case cloudAvailabilityRefresh
         case showTokenUsageToggled(Bool)
+        case agentDebugDetailsToggled(Bool)
         case modelConfigurationChanged(ChatModelConfiguration)
         case webSearchToolNameChanged(String)
         case webSearchMaxResultsChanged(Int)
@@ -88,6 +89,7 @@ final class SettingsViewModel {
         var serverPersistenceFailureCount: Int = 0
         var isCloudSyncEnabled: Bool = false
         var showTokenUsage: Bool = true
+        var showAgentDebugDetails = false
         var modelConfiguration: ChatModelConfiguration = .default
         var showCloudSyncConflictAlert: Bool = false
         var showCloudAccountReviewAlert: Bool = false
@@ -265,6 +267,7 @@ extension SettingsViewModel {
             chatIDHeaderName: settingsManager.getChatIDHeaderName(),
             isCloudSyncEnabled: settingsManager.getIsCloudSyncEnabled(),
             showTokenUsage: settingsManager.getShowTokenUsage(),
+            showAgentDebugDetails: settingsManager.getShowAgentDebugDetails(),
             modelConfiguration: settingsManager.getGlobalChatModelConfiguration(),
             webSearchToolName: settingsManager.getWebSearchToolName(),
             webSearchMaxResults: settingsManager.getWebSearchMaxResults(),
@@ -317,10 +320,19 @@ extension SettingsViewModel {
         state = .loaded(loadedState)
     }
 
+    func toggleAgentDebugDetails(_ show: Bool) {
+        guard case .loaded(var loadedState) = state else { return }
+        settingsManager.setShowAgentDebugDetails(show)
+        loadedState.showAgentDebugDetails = show
+        state = .loaded(loadedState)
+    }
+
     func handlePreferenceToggleEvent(_ event: Event) {
         switch event {
         case .showTokenUsageToggled(let show):
             toggleShowTokenUsage(show)
+        case .agentDebugDetailsToggled(let show):
+            toggleAgentDebugDetails(show)
         case .privacyScreenToggled(let enabled):
 #if os(iOS)
             togglePrivacyScreen(enabled)

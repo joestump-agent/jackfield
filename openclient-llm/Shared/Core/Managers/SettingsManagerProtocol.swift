@@ -33,6 +33,8 @@ protocol SettingsManagerProtocol: Sendable {
     func setAcceptedCloudAccountFingerprint(_ value: String)
     func getShowTokenUsage() -> Bool
     func setShowTokenUsage(_ value: Bool)
+    func getShowAgentDebugDetails() -> Bool
+    func setShowAgentDebugDetails(_ value: Bool)
     func getGlobalChatModelConfiguration() -> ChatModelConfiguration
     func setGlobalChatModelConfiguration(_ configuration: ChatModelConfiguration)
     func getIsWebSearchEnabled() -> Bool
