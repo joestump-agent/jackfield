@@ -326,7 +326,10 @@ private extension ChatViewModel {
 
     func fetchAndBuildInitialState() async {
         guard !Task.isCancelled else { return }
+        // The reminder tool's cached authorization must not hold up loading; it is read alongside the catalog.
+        async let reminderAuthorization: Void = SetReminderTool.refreshAuthorization()
         await fetchAndBuildServerCatalog()
+        _ = await reminderAuthorization
     }
 
 }

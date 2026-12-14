@@ -75,7 +75,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, and `ask_user`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, and `set_reminder`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
   guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
@@ -87,7 +87,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   fallbacks.
 - Built-ins use the same `alwaysAllow`, `ask`, and `deny` permissions as MCP tools, stored per tool name and reviewed in the
   same batched approval sheet. Read-only built-ins default to `alwaysAllow` and mutating built-ins to `ask`, except the
-  memory tools, which are always allow so their behavior stays unchanged. A built-in that needs an operating-system permission
+  memory tools and `set_reminder`, which are always allow: a local notification changes nothing the user stored, and the
+  issue that requested the tool asks for Always Allow. A built-in that needs an operating-system permission
   is disabled by default until that permission is granted. `deny` removes the built-in from advertising. Recheck enablement and permission before execution; a call reviewed as `ask` must not run unreviewed.
 - Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
@@ -108,6 +109,19 @@ description: "Use when changing automatic agent routing, tool registration, tool
   when location services are enabled and access is not denied or restricted; an undecided prompt stays advertised so the
   first call can present it. Opening the Tools screen requests when-in-use authorization while the tool is enabled and the
   status is undecided. Its result is ephemeral.
+- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for server chats,
+  including Private Chat, and on-device chats. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
+  of at most 180 characters, an optional `title` of at most 64 characters (defaulting to "Reminder"), and exactly one of
+  `delay_seconds` (1 to 31,536,000) or `fire_at`. A `fire_at` with a UTC offset or `Z` is that instant; without one it is a
+  wall-clock time in the device's current time zone, resolved by the device calendar. Empty or control-character-only text,
+  over-long text, non-positive or excessive delays, past times, and times more than 365 days ahead are returned to the model
+  as a failed tool message before any prompt. Arguments are validated before authorization.
+- `set_reminder` is advertised only when notification authorization is not denied; an undecided prompt stays advertised so
+  the first call can present it, and the system shows that prompt once. The first call requests authorization only while
+  undecided, and a denied decision fails the call with a message telling the user to allow notifications in system settings.
+  Opening the Tools screen requests authorization while the tool is enabled and the status is undecided. Before scheduling,
+  the tool reads the pending notification count and fails with a clear message at 64 pending notifications on iOS, iPadOS,
+  and macOS. Its result is not ephemeral and states the fire time with its time zone and the notification identifier.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
 
 ## MCP Tools
