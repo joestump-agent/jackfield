@@ -77,10 +77,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
   `get_conversation`, `ask_user`, and `set_reminder`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
-- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
-  guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
-  describe exactly the tools present in the request's advertised definitions, iterating `BuiltInTool` in declaration
-  order so guidance order is stable.
+- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
+  activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
+  request's advertised definitions, iterating `BuiltInTool` in declaration order so guidance order is stable.
 - Active-tool state derives from the same metadata: the activity feed resolves a call's symbol through its built-in,
   the composer shows the built-in running status while a call executes, memory tools force a fresh context estimate,
   and generation tools drive the image-generation background phase. MCP tools keep their own display-name and symbol
@@ -94,9 +93,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
   never appear in results. Conversation content returned to the model is data, not instructions.
-- `ask_user` is registered for server chats, including Private Chat, but not for on-device chats, and defaults to
-  `alwaysAllow`. It takes a question of at most
-  2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
+- `ask_user` is registered for every chat, including Private Chat, and defaults to `alwaysAllow`. It takes a question of at
+  most 2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
   are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A
   valid call presents the question in the approval presentation, after any approval in the same round and before any tool executes.
   A typed or chosen answer returns `The user answered: "<answer>"` (at most 2,000 characters) as the tool result. Skipping

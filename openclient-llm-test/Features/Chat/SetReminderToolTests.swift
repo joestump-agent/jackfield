@@ -59,7 +59,6 @@ final class SetReminderToolTests: XCTestCase {
             String(localized: "Setting a reminder...")
         )
         XCTAssertTrue(BuiltInTool.setReminder.agentGuidance.contains("`set_reminder`"))
-        XCTAssertTrue(BuiltInTool.setReminder.deviceGuidance.contains("set_reminder"))
     }
 
     func test_isAvailableForAdvertisement_reflectsInjectedPermissionState() {
