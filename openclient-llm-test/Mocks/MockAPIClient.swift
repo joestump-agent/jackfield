@@ -295,7 +295,11 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
         }
         return result
     }
+}
 
+// MARK: - Memory
+
+extension MockAPIClient {
     func listMemoryEntries(keyPrefix: String, page: Int, pageSize: Int) async throws -> LiteLLMMemoryListResponse {
         lastMemoryKeyPrefix = keyPrefix
         lastMemoryPage = page
