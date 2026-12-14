@@ -148,21 +148,17 @@ The Xcode project contains six native targets: `openclient-llm`, `openclient-llm
 | **View** | SwiftUI views. Observes ViewModel state, sends events. No business logic. |
 | **ViewModel** | `@Observable @MainActor`. Receives events through `send(_:)`; coordinates UseCases and selected Managers. Most expose a State enum; Home exposes focused observable routing properties. |
 | **UseCase** | Single business operation. Calls Repositories and Managers. |
-| **Repository** | Adapts server APIs, on-device inference engines and local storage to feature protocols. |
+| **Repository** | Adapts server APIs and local storage to feature protocols. |
 | **Manager** | Transversal storage, device, sync, routing, and SDK coordination used where needed across layers. |
 | **APIClient** | Sends requests and streams responses from the configured LiteLLM/OpenAI-compatible server using `URLSession`. |
 
 `SettingsManager` exposes preferences from `UserDefaults` and delegates server configuration, credentials and the
 MCP authorization scope to `KeychainManager`. `DirectMCPRepository` connects directly to personal MCP servers
-and sends each one only the credentials saved for it. Model downloads use a separate network client that
-does not inherit the configured server's credentials, custom headers or chat ID.
+and sends each one only the credentials saved for it.
 
 ## Platform Strategy
 
 - **`Shared/`** — Business logic, models, networking, ViewModels, UseCases, Repositories, Managers, and most views. Referenced by both app targets.
-- **On-device inference** — Only the two apps run Foundation Models and MLX. The macOS menu bar chat can use a ready
-  on-device model without a configured server. On iOS and iPadOS, entering the background interrupts MLX generation
-  because a standard background task cannot keep using Metal.
 - **`openclient-llm/`** (outside Shared) — iOS/iPadOS app entry point, app and scene delegates, and platform resources.
 - **`openclient-llm-macOS/`** — macOS-specific views, app entry point, macOS resources. No shared logic duplicated here.
 - **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It
@@ -188,45 +184,34 @@ does not inherit the configured server's credentials, custom headers or chat ID.
 The iOS and macOS app targets set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. The test and extension targets do not;
 tests that access app-isolated types declare `@MainActor` explicitly.
 
-## Model Discovery and Installation
+## Model Discovery
 
 - **Server models** — `FetchModelsUseCase` loads and enriches the configured server's catalog. Both **Local**
   (such as Ollama) and **Cloud** entries use the server transport.
-- **On Device** — `DeviceModelManager` publishes Apple Intelligence availability and verified MLX installations
-  independently of server discovery. It coordinates downloads and model use across windows.
-- **Download offers** — `DeviceModelOffer.builtIn` lists the models the app offers; changing it needs an app release.
-  Each offer supplies a display name, repository ID, pinned revision and capabilities. Removing an offer does not
-  uninstall a model. `DeviceModelManager` applies capability changes to matching installations across open windows.
 
-When the user requests download details, `DeviceModelStore` fetches metadata from Hugging Face at the pinned
-revision and checks provenance, configuration and MLX support. Weight transfer requires a separate confirmation.
-The store verifies file sizes and digests before atomically publishing an installation in the backup-excluded
-`Application Support/DeviceModels` directory. Apple manages its own system model.
+Legacy `openclient:device:` model IDs from earlier builds resolve like any unknown ID: the preferred model
+first, then catalog order. Models downloaded by earlier builds are removed from disk at launch.
 
 ## Chat Execution
 
 `ChatViewModel` resolves the conversation's saved model before the new-chat default and captures it for each turn.
 Server IDs that collide with the reserved `openclient:device:` namespace are escaped in the catalog and restored
-on the wire. An unavailable on-device model leaves the history accessible and generation disabled until the model
-becomes available or the user selects another one. Switching an on-device chat to a server model requires confirmation.
+on the wire. Choosing a model for a chat that already has messages requires confirmation before those earlier
+messages and attachments are sent to the server.
 
 ```text
 ChatViewModel → StreamMessageUseCase / AgentStreamUseCase / CompactConversationUseCase
                     └── ChatRepositoryProtocol
-                         ├── ChatRepository      → APIClient → configured server
-                         ├── AppleChatRepository → Foundation Models
-                         └── MLXChatRepository   → MLXChatRuntime → verified local files
+                         └── ChatRepository → APIClient → configured server
 ```
 
-The same engine handles the response and any context summaries. `MLXChatRuntime` keeps one resident model and runs
-one generation at a time across windows. Cancellation waits for the generation worker before releasing the reservation.
-During local preparation, the chat keeps a checkpoint so a rejected prompt can restore the draft or prior response.
+The same engine handles the response and any context summaries. Cancellation waits for the generation worker
+before releasing the reservation. During preparation, the chat keeps a checkpoint so a rejected prompt can restore
+the draft or prior response.
 
 Models with `.functionCalling` use `AgentStreamUseCase` and `ToolRegistry`; dedicated image models use the separate
-image generation flow. Foundation Models uses guided generation to choose an answer or a tool call. MLX requires
-both `functionCalling` in the built-in offer for the installed revision and a compatible verified template. The same
-registry controls offline date, time and memory tools. Server tools require explicit consent scoped to the open chat,
-model and server authorization scope. Speech actions require separate confirmation.
+image generation flow. The same registry controls date, time and memory tools. Server tools require explicit consent
+scoped to the open chat, model and server authorization scope. Speech actions require separate confirmation.
 
 ## Conversation Storage and Sync
 
@@ -236,8 +221,8 @@ shares a `ConversationStorage` actor for local JSON and a `ConversationSyncCoord
 Private Chat keeps its transcript and draft in memory.
 
 When enabled, `CloudSyncManager` uses private iCloud Documents for conversations, drafts, attachments, folders,
-profile, memories and custom prompt templates. On-device inference uses the same sync preference as server chat.
-Conversation backups and sync carry the model ID, never downloaded weights, runtime caches or tool consent.
+profile, memories and custom prompt templates.
+Conversation backups and sync carry the model ID, never runtime caches or tool consent.
 Opening restored history does not trigger a model download.
 
 ## Share Extension Data Flow

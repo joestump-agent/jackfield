@@ -8,11 +8,11 @@ type Route = {id: string; label: string; title: string; text: string; link: stri
 const routes: Route[] = [
   {
     id: 'device',
-    label: 'On device',
-    title: 'Chat on your device',
-    text: 'Use Apple Intelligence or a downloaded MLX model. Text chat works offline, with no server.',
-    link: 'On-device models',
-    to: '/docs/on-device-models',
+    label: 'Your server',
+    title: 'Connect your server',
+    text: 'Enter one address for LiteLLM, Ollama, LM Studio or another OpenAI-compatible server, then test the connection.',
+    link: 'Getting started',
+    to: '/docs/getting-started',
   },
   {
     id: 'litellm',

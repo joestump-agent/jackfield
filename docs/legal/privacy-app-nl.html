@@ -29,8 +29,7 @@
       <h2>Samenvatting</h2>
       <p>Jackfield werkt voornamelijk op uw apparaat. Afhankelijk van de configuratie kan de app contact maken met
         uw server en de bijbehorende aanbieders, Apple Speech, iCloud en MCP-servers die u toevoegt. De
-        app maakt contact met Hugging Face wanneer u een model voor gebruik op het apparaat bekijkt of
-        downloadt. De app maakt geen contact met diensten die door de ontwikkelaar worden beheerd.</p>
+        app maakt geen contact met diensten die door de ontwikkelaar worden beheerd.</p>
 
       <h2>Diensten van de ontwikkelaar</h2>
       <p>Jackfield gebruikt geen backend van de ontwikkelaar voor gesprekken, feedback, analyses, telemetrie,
@@ -55,8 +54,8 @@
           (titel, model, voorbeeld van laatste bericht en datum). De Deel-extensie en Opdrachten plaatsen tijdelijk tekst,
           URL's, afbeeldingen of pdf's totdat de app ze gebruikt of wist. Deze gegevens blijven op het apparaat en worden
           alleen gedeeld tussen de hoofdapp en de bijbehorende extensies.</li>
-        <li><strong>Modellen op het apparaat</strong> — modellen die u downloadt, blijven op uw apparaat. Ze
-          worden niet opgenomen in apparaatback-ups of iCloud-synchronisatie.</li>
+        <li><strong>Chatmodellen</strong> — Elk gesprek bewaart de identificatie van het model dat het
+          gebruikt.</li>
       </ul>
 
       <h2>Communicatie met de server</h2>
@@ -84,24 +83,19 @@
       <h2>Persoonlijke MCP-servers</h2>
       <p>Als u een persoonlijke MCP-server toevoegt, maakt de app rechtstreeks verbinding met het adres dat u
         invoert. Wanneer een chat de tools van die server gebruikt, ontvangt de server de invoer voor de
-        tools, die inhoud uit uw chat kan bevatten. Dit geldt ook voor chats op het apparaat wanneer u
-        servertools toestaat. De beheerder van die server verwerkt deze gegevens volgens zijn eigen
+        tools, die inhoud uit uw chat kan bevatten. Dit geldt ook wanneer u
+        servertools voor een chat toestaat. De beheerder van die server verwerkt deze gegevens volgens zijn eigen
         beleid.</p>
       <p>Servernamen, adressen en verbindingsinstellingen worden op uw apparaat opgeslagen en meegenomen in
         iCloud-synchronisatie wanneer die aanstaat. Bearer-tokens en OAuth-inloggegevens worden alleen in
         de sleutelhanger van het apparaat opgeslagen. Als een server OAuth gebruikt, logt u in op de
         pagina van de bijbehorende autorisatieserver. De app ziet uw wachtwoord niet.</p>
 
-      <h2>Modellen op het apparaat</h2>
-      <p>U kunt chatten met het on-devicemodel van Apple Intelligence of met een model dat u downloadt. Deze
-        chats worden op uw apparaat verwerkt. De inhoud gaat alleen naar uw server als u servertools voor een
-        chat toestaat, de spraakfuncties van uw server gebruikt of de chat overzet naar een servermodel. De app
-        vraagt eerst om bevestiging.</p>
-      <p>Wanneer u de downloadgrootte en licentie van een model bekijkt of het model downloadt, maakt de app
-        contact met Hugging Face. Hugging Face en het bijbehorende distributienetwerk ontvangen dan uw IP-adres,
-        de naam van het model en basisgegevens over de app en het systeem volgens het <a
-        href="https://huggingface.co/privacy">privacybeleid</a> van Hugging Face. De app stuurt hun geen chats,
-        servergegevens of account.</p>
+      <h2>Chatmodellen</h2>
+      <p>U chattet met een model op de server die u configureert. Chats worden naar die server gestuurd, en die
+        kan ze doorsturen naar de aanbieders die u daarop hebt geconfigureerd. Wanneer u een model kiest voor
+        een gesprek dat al berichten heeft, vraagt de app eerst om bevestiging voordat eerdere berichten en
+        bijlagen naar de server worden gestuurd.</p>
 
       <h2>Gedeelde en geïmporteerde inhoud</h2>
       <p>Inhoud die wordt ontvangen via de Deel-extensie, het aangepaste URL-schema (<code>jackfield://</code>), slepen
@@ -110,8 +104,8 @@
         inhoud niet op een andere manier.</p>
 
       <h2>Afhankelijkheden van derden en analyses</h2>
-      <p>Jackfield gebruikt opensourcebibliotheken, waaronder MLX en de Swift-pakketten van Hugging Face, om
-        modellen op uw apparaat uit te voeren. De app bevat geen SDK's voor analyse, reclame of betalingen. De
+      <p>Jackfield gebruikt opensourcebibliotheken voor chat, spraakfuncties en MCP-verbindingen.
+        De app bevat geen SDK's voor analyse, reclame of betalingen. De
         app analyseert uw gesprekken niet voor statistische doeleinden en volgt u niet voor reclame. Er zijn
         geen aankopen of abonnementen. SwiftLint wordt alleen gebruikt bij het bouwen van de app.</p>
       <p>Links in het gedeelte ‘Over’ van Instellingen openen GitHub-pagina's binnen de app. GitHub ontvangt dan uw

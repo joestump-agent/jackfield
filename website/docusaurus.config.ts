@@ -80,7 +80,6 @@ const config: Config = {
           title: 'Docs',
           items: [
             {label: 'Getting started', to: '/docs/getting-started'},
-            {label: 'On-device models', to: '/docs/on-device-models'},
             {label: 'MCP servers', to: '/docs/mcp-servers'},
             {label: 'Build from source', to: '/docs/build-from-source'},
           ],

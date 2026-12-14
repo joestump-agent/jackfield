@@ -7,16 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		8030C0FA30CE81E400619DE8 /* MLXHuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C0F930CE81E400619DE8 /* MLXHuggingFace */; };
-		8030C0FC30CE81E400619DE8 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C0FB30CE81E400619DE8 /* MLXLLM */; };
-		8030C0FE30CE81E400619DE8 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C0FD30CE81E400619DE8 /* MLXLMCommon */; };
-		8030C10030CE81F800619DE8 /* MLXHuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C0FF30CE81F800619DE8 /* MLXHuggingFace */; };
-		8030C10230CE81F800619DE8 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C10130CE81F800619DE8 /* MLXLLM */; };
-		8030C10430CE81F800619DE8 /* MLXLMCommon in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C10330CE81F800619DE8 /* MLXLMCommon */; };
-		8030C10730CE826400619DE8 /* HuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C10630CE826400619DE8 /* HuggingFace */; };
-		8030C10930CE827100619DE8 /* HuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C10830CE827100619DE8 /* HuggingFace */; };
-		8030C10C30CE828E00619DE8 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C10B30CE828E00619DE8 /* Tokenizers */; };
-		8030C10E30CE829D00619DE8 /* Tokenizers in Frameworks */ = {isa = PBXBuildFile; productRef = 8030C10D30CE829D00619DE8 /* Tokenizers */; };
 		8033EC2230398605005D593A /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
 		8033EC2330398605005D593A /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E687812F9A24A000AC491E /* SwiftUI.framework */; };
 		8033EC3230398606005D593A /* WidgetsExtension-macOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8033EC2130398605005D593A /* WidgetsExtension-macOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -305,13 +295,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8030C0FC30CE81E400619DE8 /* MLXLLM in Frameworks */,
-				8030C0FA30CE81E400619DE8 /* MLXHuggingFace in Frameworks */,
-				8030C10730CE826400619DE8 /* HuggingFace in Frameworks */,
 				80FEAFD82F9D11C300ED2905 /* StoreKit.framework in Frameworks */,
-				8030C10C30CE828E00619DE8 /* Tokenizers in Frameworks */,
 				80A17E0430CD42F10085D142 /* AppAuth in Frameworks */,
-				8030C0FE30CE81E400619DE8 /* MLXLMCommon in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -319,13 +304,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8030C10230CE81F800619DE8 /* MLXLLM in Frameworks */,
-				8030C10030CE81F800619DE8 /* MLXHuggingFace in Frameworks */,
-				8030C10930CE827100619DE8 /* HuggingFace in Frameworks */,
 				80FEAFDA2F9D11D300ED2905 /* StoreKit.framework in Frameworks */,
-				8030C10E30CE829D00619DE8 /* Tokenizers in Frameworks */,
 				80A17E0530CD42F10085D142 /* AppAuth in Frameworks */,
-				8030C10430CE81F800619DE8 /* MLXLMCommon in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -442,11 +422,6 @@
 			name = "openclient-llm";
 			packageProductDependencies = (
 				80A17E0230CD42F10085D142 /* AppAuth */,
-				8030C0F930CE81E400619DE8 /* MLXHuggingFace */,
-				8030C0FB30CE81E400619DE8 /* MLXLLM */,
-				8030C0FD30CE81E400619DE8 /* MLXLMCommon */,
-				8030C10630CE826400619DE8 /* HuggingFace */,
-				8030C10B30CE828E00619DE8 /* Tokenizers */,
 			);
 			productName = "openclient-llm";
 			productReference = 805E798B2F79AC9B0070CBB3 /* openclient-llm.app */;
@@ -474,11 +449,6 @@
 			name = "openclient-llm-macOS";
 			packageProductDependencies = (
 				80A17E0330CD42F10085D142 /* AppAuth */,
-				8030C0FF30CE81F800619DE8 /* MLXHuggingFace */,
-				8030C10130CE81F800619DE8 /* MLXLLM */,
-				8030C10330CE81F800619DE8 /* MLXLMCommon */,
-				8030C10830CE827100619DE8 /* HuggingFace */,
-				8030C10D30CE829D00619DE8 /* Tokenizers */,
 			);
 			productName = "openclient-llm-macOS";
 			productReference = 8080773A2F7A66EF009BC8C4 /* Jackfield.app */;
@@ -609,9 +579,6 @@
 			packageReferences = (
 				808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
 				80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
-				8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */,
-				8030C10530CE826400619DE8 /* XCRemoteSwiftPackageReference "swift-huggingface" */,
-				8030C10A30CE828E00619DE8 /* XCRemoteSwiftPackageReference "swift-transformers" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 805E798C2F79AC9B0070CBB3 /* Products */;
@@ -1461,34 +1428,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 3.33.0;
-			};
-		};
-		8030C10530CE826400619DE8 /* XCRemoteSwiftPackageReference "swift-huggingface" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/huggingface/swift-huggingface.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.2;
-			};
-			traits = (
-			);
-		};
-		8030C10A30CE828E00619DE8 /* XCRemoteSwiftPackageReference "swift-transformers" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/huggingface/swift-transformers";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.4.0;
-			};
-			traits = (
-			);
-		};
 		808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/SimplyDanny/SwiftLintPlugins";
@@ -1508,56 +1447,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		8030C0F930CE81E400619DE8 /* MLXHuggingFace */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXHuggingFace;
-		};
-		8030C0FB30CE81E400619DE8 /* MLXLLM */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLLM;
-		};
-		8030C0FD30CE81E400619DE8 /* MLXLMCommon */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLMCommon;
-		};
-		8030C0FF30CE81F800619DE8 /* MLXHuggingFace */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXHuggingFace;
-		};
-		8030C10130CE81F800619DE8 /* MLXLLM */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLLM;
-		};
-		8030C10330CE81F800619DE8 /* MLXLMCommon */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C0F830CE81E400619DE8 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */;
-			productName = MLXLMCommon;
-		};
-		8030C10630CE826400619DE8 /* HuggingFace */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C10530CE826400619DE8 /* XCRemoteSwiftPackageReference "swift-huggingface" */;
-			productName = HuggingFace;
-		};
-		8030C10830CE827100619DE8 /* HuggingFace */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C10530CE826400619DE8 /* XCRemoteSwiftPackageReference "swift-huggingface" */;
-			productName = HuggingFace;
-		};
-		8030C10B30CE828E00619DE8 /* Tokenizers */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C10A30CE828E00619DE8 /* XCRemoteSwiftPackageReference "swift-transformers" */;
-			productName = Tokenizers;
-		};
-		8030C10D30CE829D00619DE8 /* Tokenizers */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 8030C10A30CE828E00619DE8 /* XCRemoteSwiftPackageReference "swift-transformers" */;
-			productName = Tokenizers;
-		};
 		80A17E0230CD42F10085D142 /* AppAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;

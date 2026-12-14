@@ -101,8 +101,6 @@ extension ChatViewModel {
 
         guard validateDeviceImages(loadedState.messages[messageIndex].attachments, in: loadedState),
               reserveModel(model, in: loadedState) else { return }
-        deviceTurn?.edit = RejectedEdit(messageID: id, text: newContent)
-        loadedState.rejectedEdit = nil
         // Update content and remove all messages after it (including previous assistant response)
         loadedState.messages[messageIndex].content = trimmed
         loadedState.messages[messageIndex].imageGenerationAttempted = nil

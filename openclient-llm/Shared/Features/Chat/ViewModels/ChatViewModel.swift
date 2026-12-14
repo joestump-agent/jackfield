@@ -24,9 +24,6 @@ final class ChatViewModel {
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
 
     let fetchModelsUseCase: FetchModelsUseCaseProtocol
-    let deviceModels: any DeviceChatModels
-    @ObservationIgnored var deviceObservationTask: Task<Void, Never>?
-    @ObservationIgnored var deviceResetObserver: NSObjectProtocol?
     let prepareImageAttachmentUseCase: PrepareImageAttachmentUseCaseProtocol
     let attachmentRepository: AttachmentRepositoryProtocol
     let streamMessageUseCase: StreamMessageUseCaseProtocol?
@@ -69,7 +66,6 @@ final class ChatViewModel {
     var persistenceGeneration = 0
     var persistenceResetGeneration = 0
     var loadTask: Task<Void, Never>?
-    @ObservationIgnored var deviceTurn: DeviceTurn?
     var activeAssistantMessageId: UUID?
     var activeModelConfiguration: ChatModelConfiguration?
     var modelConfigurationObservationTask: Task<Void, Never>?
@@ -103,7 +99,6 @@ final class ChatViewModel {
         draftStore: ChatDraftStore = .shared,
         state: State = .loading,
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
-        deviceModels: any DeviceChatModels = DeviceModelManager.shared,
         prepareImageAttachmentUseCase: PrepareImageAttachmentUseCaseProtocol = PrepareImageAttachmentUseCase(),
         attachmentRepository: AttachmentRepositoryProtocol = AttachmentRepository(),
         streamMessageUseCase: StreamMessageUseCaseProtocol? = nil,
@@ -146,7 +141,6 @@ final class ChatViewModel {
         self.isPrivateChat = isPrivateChat
         self.draftStore = draftStore
         self.fetchModelsUseCase = fetchModelsUseCase
-        self.deviceModels = deviceModels
         self.prepareImageAttachmentUseCase = prepareImageAttachmentUseCase
         self.attachmentRepository = attachmentRepository
         self.streamMessageUseCase = streamMessageUseCase
@@ -191,7 +185,6 @@ final class ChatViewModel {
         observeMCPToolSettingsChanges()
         observeBuiltInToolSettingsChanges()
         observeModelConfigurationChanges()
-        observeDeviceModels()
     }
 
     isolated deinit {
@@ -211,10 +204,6 @@ final class ChatViewModel {
         mcpSettingsObservationTask?.cancel()
         builtInToolSettingsObservationTask?.cancel()
         modelConfigurationObservationTask?.cancel()
-        deviceObservationTask?.cancel()
-        if let deviceResetObserver {
-            NotificationCenter.default.removeObserver(deviceResetObserver)
-        }
         loadTask?.cancel()
         mcpDiscoveryTask?.cancel()
     }
@@ -337,63 +326,12 @@ private extension ChatViewModel {
 
     func fetchAndBuildInitialState() async {
         guard !Task.isCancelled else { return }
-        Task { [deviceModels] in await deviceModels.refresh() }
-        publishLocalCatalogIfReady()
-        await Task.yield()
-        guard !Task.isCancelled else { return }
         await fetchAndBuildServerCatalog()
     }
 
 }
 
 extension ChatViewModel {
-    func publishLocalCatalogIfReady() {
-        guard case .loading = state, loadTask != nil else { return }
-        let saved = pendingConversation?.modelId ?? ""
-        let preferred = saved.isEmpty ? getChatPreferencesUseCase.getSelectedModelId() ?? "" : saved
-        let local = deviceModels.readyModels
-        let awaitingSelection = saved.isEmpty && settingsManager.requiresModelSelection
-        if !local.isEmpty || LLMModel.isDeviceID(preferred) || awaitingSelection {
-            publishInitialState(models: local, localOnly: true)
-        }
-    }
-
-    func fetchAndBuildServerCatalog() async {
-        guard fetchModelsUseCase.isConfigured else {
-            if case .loading = state { publishInitialState(models: deviceModels.readyModels, localOnly: true) }
-            loadTask = nil
-            return
-        }
-        let catalogScope = settingsManager.getMCPAuthorizationScope()
-        observedMCPAuthorizationScope = catalogScope
-        var resolvedModels: [LLMModel] = []
-        var modelError: String?
-
-        do {
-            resolvedModels = try await fetchModelsUseCase.execute()
-        } catch {
-            modelError = error.localizedDescription
-        }
-
-        guard !Task.isCancelled else { return }
-        guard catalogScope == settingsManager.getMCPAuthorizationScope() else {
-            loadTask = Task { await fetchAndBuildServerCatalog() }
-            return
-        }
-        finishServerCatalog(resolvedModels, scope: catalogScope, error: modelError)
-    }
-
-    func finishServerCatalog(_ models: [LLMModel], scope: String, error: String?) {
-        if case .loaded(var current) = state {
-            mergeServerCatalog(models, scope: scope, error: error, into: &current)
-            state = .loaded(current)
-        } else {
-            publishInitialState(models: models + deviceModels.readyModels, error: error)
-        }
-        loadTask = nil
-        refreshMCPTools()
-    }
-
     func handleConfigurationEvent(_ event: Event) {
         switch event {
         case .modelSelected(let model): selectModel(model)
@@ -418,7 +356,6 @@ extension ChatViewModel {
                   !loadedState.isTranscribing, loadedState.availableModels.contains(model) else { return }
             cancelMCPDiscovery()
             loadedState.deviceToolConsent = nil
-            loadedState.unavailableDeviceID = nil
             loadedState.awaitingDeviceReplacement = false
             loadedState.isLoadingMCPTools = false
             clearMCPTools(scope: "", in: &loadedState)
