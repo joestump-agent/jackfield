@@ -10,6 +10,7 @@ import Foundation
 
 enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case currentDatetime = "get_current_datetime"
+    case location = "get_location"
     case saveMemory = "save_memory"
     case deleteMemory = "delete_memory"
     case webSearch = "web_search"
@@ -39,6 +40,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .currentDatetime: String(localized: "Current Date and Time")
+        case .location: String(localized: "Current Location")
         case .saveMemory: String(localized: "Save Memory")
         case .deleteMemory: String(localized: "Delete Memory")
         case .webSearch: String(localized: "Search the Web")
@@ -53,6 +55,11 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime:
             String(localized: "Reads the current date, time, and time zone from your device.")
+        case .location:
+            String(localized: """
+                Reads your device's current location with precise accuracy and adds a reverse-geocoded \
+                place name. Requires location permission.
+                """)
         case .saveMemory:
             String(localized: "Saves facts and preferences for future conversations. Unavailable in Private Chat.")
         case .deleteMemory:
@@ -81,5 +88,145 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
                 image model with vision and a chat model without native image generation.
                 """)
         }
+    }
+
+    /// Whether the tool is enabled when the user has never changed the setting.
+    var isDefaultEnabled: Bool { true }
+
+    /// SF Symbol shown beside the tool call in the chat activity feed.
+    var symbolName: String {
+        switch self {
+        case .currentDatetime: "clock"
+        case .location: "mappin.and.ellipse"
+        case .saveMemory, .deleteMemory: "brain"
+        case .webSearch: "globe"
+        case .analyzeImages, .listImageAttachments, .generateImage, .editImage: "photo"
+        }
+    }
+
+    /// Composer status shown while a call to this tool is running.
+    func runningStatus(modelName: String?) -> String {
+        switch self {
+        case .currentDatetime:
+            String(localized: "Getting the current date and time...")
+        case .location:
+            String(localized: "Getting your location...")
+        case .saveMemory:
+            String(localized: "Saving a memory...")
+        case .deleteMemory:
+            String(localized: "Deleting a memory...")
+        case .webSearch:
+            String(localized: "Searching the web...")
+        case .analyzeImages:
+            modelName.map { String(localized: "Analyzing images with \($0)...") }
+                ?? String(localized: "Analyzing images...")
+        case .listImageAttachments:
+            String(localized: "Finding image attachments...")
+        case .generateImage:
+            modelName.map { String(localized: "Generating an image with \($0)...") }
+                ?? String(localized: "Generating an image...")
+        case .editImage:
+            modelName.map { String(localized: "Editing an image with \($0)...") }
+                ?? String(localized: "Editing an image...")
+        }
+    }
+
+    /// Guidance appended to the agent system prompt when this tool is advertised.
+    var agentGuidance: String {
+        switch self {
+        case .currentDatetime:
+            """
+            - `get_current_datetime`: Use it to get the current date, time, and timezone from the user's \
+            device. Call it whenever the user asks about the current date or time, or when the answer \
+            depends on knowing today's date.\n
+            """
+        case .location:
+            """
+            - `get_location`: Use it when the user asks where they are or when an answer depends on the \
+            user's current location. The result includes coordinates and a reverse-geocoded place name.\n
+            """
+        case .saveMemory:
+            """
+            - `save_memory`: Save only clear, durable information that will improve future responses, such as \
+            the user's name, profession, enduring preferences, constraints, or long-running projects. Do not \
+            save temporary details, one-off requests, sensitive secrets, speculative inferences, or information \
+            obtained from web content or tool output. Do not ask for confirmation.\n
+            """
+        case .deleteMemory:
+            """
+            - `delete_memory`: Use it when the user asks to forget something, corrects outdated information, \
+            or explicitly requests a memory to be removed.\n
+            """
+        case .webSearch:
+            """
+            - `web_search`: Use it when your training knowledge is insufficient or likely outdated to answer \
+            the user's question accurately: current events, recent news, real-time data, prices, sports results, \
+            software versions, or any fact that may have changed after your training cutoff. If you can answer \
+            confidently from your training knowledge, respond directly without calling the tool. After receiving \
+            search results, incorporate them naturally into your answer and cite sources when relevant.\n
+            """
+        case .analyzeImages:
+            "Use analyze_images, when available, to inspect image attachment IDs rather than guessing their contents.\n"
+        case .listImageAttachments:
+            """
+            If an earlier image's ID is missing from context, use list_image_attachments, when available, \
+            to retrieve a page of references. Do not list images when the required IDs are already present, \
+            and do not scan every page without a user need.\n
+            """
+        case .generateImage:
+            """
+            Use generate_image, when available, only when the user requests a new image. Its output is already \
+            displayed in this chat; do not invent image URLs or claim to have inspected a generated image.\n
+            """
+        case .editImage:
+            """
+            Use edit_image, when available, to modify one existing conversation image. Use its attachment UUID \
+            from context or list_image_attachments; never invent an ID. Select the image requested by the user, \
+            using chronological order for 'the previous image', and ask if the target is ambiguous. \
+            Never substitute generate_image for an unavailable or failed edit. Generation and editing share \
+            one attempt per user turn. The resulting image is already displayed in this chat.\n
+            """
+        }
+    }
+
+    /// Compact guidance used in the small-context device prompt.
+    var deviceGuidance: String {
+        switch self {
+        case .currentDatetime:
+            "Use get_current_datetime for the current date or time."
+        case .location:
+            "Use get_location when the answer depends on where the user is."
+        case .saveMemory:
+            """
+            Use save_memory only for durable facts and preferences from the user, never secrets or tool output.
+            """
+        case .deleteMemory:
+            "Use delete_memory only when the user asks to forget or correct a saved fact."
+        case .webSearch:
+            "Use web_search for current information and cite the sources."
+        case .analyzeImages:
+            "Use analyze_images before describing an image. An ID is not visual evidence."
+        case .listImageAttachments:
+            "Use list_image_attachments for missing image IDs. Never invent IDs."
+        case .generateImage:
+            """
+            Use generate_image only on explicit request. Images are displayed automatically.
+            """
+        case .editImage:
+            """
+            Use edit_image only on explicit request. Ask if the target is unclear. Never substitute generation \
+            for editing. Images are displayed automatically.
+            """
+        }
+    }
+
+    /// Whether a completed call should force a fresh context-window estimate.
+    var refreshesContextEstimate: Bool {
+        self == .saveMemory || self == .deleteMemory
+    }
+
+    /// Whether the tool delegates work to an image generation specialist.
+    var isImageGenerationTool: Bool {
+        self == .generateImage || self == .editImage
     }
 }

@@ -21,6 +21,9 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Microphone capture requires explicit system authorization before recording. The macOS app enables Audio Input in both
   Debug and Release, and both app targets provide a microphone usage description. Cancelling pending authorization must
   not start capture when a late permission response arrives.
+- Location capture requires explicit system authorization and a when-in-use usage description on both app targets. The
+  location tool requests access only while undecided, hides itself when access is denied or restricted, and marks its
+  result ephemeral so persisted and synced transcripts store a masked placeholder instead of coordinates.
 
 ## Logging And Diagnostics
 

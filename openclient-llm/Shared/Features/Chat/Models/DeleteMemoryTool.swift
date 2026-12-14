@@ -17,7 +17,7 @@ struct DeleteMemoryTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "delete_memory",
+                name: BuiltInTool.deleteMemory.rawValue,
                 description: "Delete a specific memory item that is no longer accurate or relevant. " +
                     "Use this when the user asks to forget something, corrects outdated information, " +
                     "or explicitly requests a memory to be removed. Match by the content of the item.",

@@ -307,7 +307,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func getIsBuiltInToolEnabled(_ tool: BuiltInTool) -> Bool {
         let key = Keys.builtInToolEnabledPrefix + tool.rawValue
-        return defaults.object(forKey: key) == nil ? tool.isEnabledByDefault : defaults.bool(forKey: key)
+        return defaults.object(forKey: key) == nil ? tool.isDefaultEnabled : defaults.bool(forKey: key)
     }
 
     func setIsBuiltInToolEnabled(_ value: Bool, for tool: BuiltInTool) {
