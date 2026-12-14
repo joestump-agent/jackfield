@@ -109,6 +109,7 @@ extension SettingsViewModel {
         if configurationChanged {
             fetchMCPTools(replacingCurrent: true)
             fetchSkills(replacingCurrent: true)
+            resetSkillHub()
         }
     }
 

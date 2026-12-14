@@ -184,6 +184,38 @@ final class SkillHubModelsTests: XCTestCase {
         XCTAssertTrue(response.tags.isEmpty)
     }
 
+    func test_decodeSkillHubListResponse_withMalformedSkill_throws() {
+        // Given
+        let data = Data(#"{"skills":[{"id":"hub_skill_a"}],"count":1,"next_offset":null,"tags":[]}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+
+        // Then
+        XCTAssertThrowsError(try decoder.decode(SkillHubListResponse.self, from: data))
+    }
+
+    func test_homepageURL_acceptsOnlyWebLinks() {
+        // Given
+        let homepages = [
+            "https://acme.com/skill", "HTTP://acme.com", "tel:5551234", "javascript:alert(1)",
+            "acme.com", "https://", ""
+        ]
+
+        // When
+        let urls = homepages.map { SkillHubSkill(id: "a", name: "a", homepage: $0).homepageURL?.absoluteString }
+
+        // Then
+        XCTAssertEqual(urls, ["https://acme.com/skill", "HTTP://acme.com", nil, nil, nil, nil, nil])
+    }
+
+    func test_removingFrontMatter_onlyDropsCompleteLeadingBlock() {
+        // Then
+        XCTAssertEqual(SkillHubSkill.removingFrontMatter(from: "---\r\nname: a\r\n---\r\n# A"), "# A")
+        XCTAssertEqual(SkillHubSkill.removingFrontMatter(from: "---\nname: a\n# A"), "---\nname: a\n# A")
+        XCTAssertEqual(SkillHubSkill.removingFrontMatter(from: "# A\n---\nB\n---"), "# A\n---\nB\n---")
+        XCTAssertEqual(SkillHubSkill.removingFrontMatter(from: ""), "")
+    }
+
     func test_skillHubSortField_rawValuesMatchLiteLLM() {
         // Then
         XCTAssertEqual(SkillHubSortField.name.rawValue, "name")

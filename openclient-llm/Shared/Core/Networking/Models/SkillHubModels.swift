@@ -52,7 +52,8 @@ nonisolated struct SkillHubSkill: Codable, Equatable, Hashable, Identifiable, Se
     let author: SkillHubAuthor?
     let category: String?
     let homepage: String?
-    let downloadCount: Int?
+    /// Reported by the list endpoint only; LiteLLM leaves it null on `GET /skill-hub/skills/{name}`.
+    var downloadCount: Int?
 
     init(
         id: String,
@@ -109,6 +110,23 @@ nonisolated struct SkillHubSkill: Codable, Equatable, Hashable, Identifiable, Se
     var displayDescription: String? {
         description?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : description
     }
+
+    /// The homepage as a web link. Publishers choose this value, so other schemes are not opened.
+    var homepageURL: URL? {
+        guard let homepage, let url = URL(string: homepage),
+              let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              url.host()?.isEmpty == false else { return nil }
+        return url
+    }
+
+    /// Drops the leading YAML block of a SKILL.md, which is metadata rather than readable content.
+    static func removingFrontMatter(from markdown: String) -> String {
+        let lines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let isDelimiter = { (line: Substring) in line.trimmingCharacters(in: .whitespaces) == "---" }
+        guard let first = lines.first, isDelimiter(first),
+              let end = lines.dropFirst().firstIndex(where: isDelimiter) else { return markdown }
+        return lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .newlines)
+    }
 }
 
 // MARK: - Skill Hub list response
@@ -129,7 +147,7 @@ nonisolated struct SkillHubListResponse: Decodable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        skills = (try? container.decode([SkillHubSkill].self, forKey: .skills)) ?? []
+        skills = try container.decode([SkillHubSkill].self, forKey: .skills)
         count = (try? container.decode(Int.self, forKey: .count)) ?? skills.count
         nextOffset = try container.decodeIfPresent(Int.self, forKey: .nextOffset)
         tags = (try? container.decode([String].self, forKey: .tags)) ?? []
@@ -166,7 +184,7 @@ nonisolated enum SkillHubSortOrder: String, CaseIterable, Codable, Equatable, Se
 // MARK: - Skill Hub query
 
 /// Filter bundle for `GET /skill-hub/skills`, mirroring the endpoint's query parameters.
-nonisolated struct SkillHubQuery: Sendable {
+nonisolated struct SkillHubQuery: Equatable, Sendable {
     var query: String?
     var tag: String?
     var securityScanPassed: Bool?
