@@ -1,0 +1,54 @@
+.figure {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+}
+
+.jack,
+.live,
+.outline,
+.patch,
+.thin {
+  fill: none;
+  stroke: var(--jf-jack);
+  stroke-width: 6;
+}
+
+.live {
+  stroke: var(--jf-live);
+}
+
+.patch,
+.thin {
+  stroke: var(--jf-patch);
+  stroke-width: 28;
+  stroke-linecap: round;
+}
+
+.thin {
+  stroke-width: 10;
+}
+
+.node,
+.end,
+.switchOn {
+  fill: var(--jf-patch);
+}
+
+.liveEnd {
+  fill: var(--jf-live);
+}
+
+.line,
+.switch {
+  fill: var(--jf-jack);
+}
+
+.lineOn {
+  fill: var(--jf-muted);
+}
+
+.hole {
+  fill: var(--jf-panel);
+}

@@ -34,3 +34,8 @@ Secrets.xcconfig
 .derivedData/
 .worktrees/
 .derivedData-mac/
+
+# Website
+website/node_modules/
+website/build/
+website/.docusaurus/
