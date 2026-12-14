@@ -31,6 +31,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 - The app is now Jackfield, an independently maintained fork of OpenClient by Arturo Carretero Calvo, with a new logo, app icons, launch animation, and menu bar icon.
 - The app uses the `wtf.stump.jackfield` bundle identifier, its own App Group and iCloud container, and the `jackfield://` URL scheme, so it installs alongside OpenClient and does not read its data.
+- Server settings and iCloud data are now stored under Jackfield’s own identifiers. Earlier Jackfield test builds need their server details entered again.
+- The Mac app’s copyright line credits both Arturo Carretero Calvo and Joe Stump.
 - The privacy policy and terms are rewritten for Jackfield in all ten languages.
 - The Skills settings section now opens a dedicated management sheet, keeping the main Settings screen compact like the MCP servers and Tools sections.
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.

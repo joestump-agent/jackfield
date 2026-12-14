@@ -13,7 +13,7 @@ import XCTest
 final class SettingsManagerSkillsTests: XCTestCase {
     func test_getEnabledSkillIds_legacyRecordsWithoutScope_returnStoredIds() throws {
         // Given
-        let suite = "com.openclient-llm.tests.skills-legacy.\(UUID().uuidString)"
+        let suite = "wtf.stump.jackfield.tests.skills-legacy.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sut = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())
@@ -28,7 +28,7 @@ final class SettingsManagerSkillsTests: XCTestCase {
 
     func test_setEnabledSkillIds_roundTripsUnderCurrentScope() throws {
         // Given
-        let suite = "com.openclient-llm.tests.skills-roundtrip.\(UUID().uuidString)"
+        let suite = "wtf.stump.jackfield.tests.skills-roundtrip.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sut = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())
@@ -46,7 +46,7 @@ final class SettingsManagerSkillsTests: XCTestCase {
 
     func test_getEnabledSkillIds_afterScopeRotation_returnsEmptyUntilRewritten() throws {
         // Given
-        let suite = "com.openclient-llm.tests.skills-rotation.\(UUID().uuidString)"
+        let suite = "wtf.stump.jackfield.tests.skills-rotation.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sut = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())
@@ -68,7 +68,7 @@ final class SettingsManagerSkillsTests: XCTestCase {
 
     func test_setEnabledSkillIds_postsNotificationOnlyWhenValuesChange() throws {
         // Given
-        let suite = "com.openclient-llm.tests.skills-notification.\(UUID().uuidString)"
+        let suite = "wtf.stump.jackfield.tests.skills-notification.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let sut = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())

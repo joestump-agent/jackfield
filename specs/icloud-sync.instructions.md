@@ -65,7 +65,7 @@ is empty or unsupported. When present, the additive manifest is:
 
 ```json
 {
-  "format": "com.artcc.openclient-llm.icloud-sync",
+  "format": "wtf.stump.jackfield.icloud-sync",
   "schemaVersion": 1,
   "minimumReaderVersion": 1
 }
@@ -75,9 +75,10 @@ Version 1 payload files use the compatible `Codable` models and defaults impleme
 templates, user profiles, tombstones, and purge metadata. Adding a required field that existing Version 1 readers cannot
 decode is an incompatible schema change.
 
-- `format` matches exactly. It names the manifest format, not the app or its container, and keeps its original value.
-  Versions are positive, `minimumReaderVersion <= schemaVersion`, and mutation is allowed only
-  when `minimumReaderVersion` is supported. Unknown fields are ignored.
+- `format` matches exactly. It names the manifest format, not the app or its container. Never change it once a build has
+  been released: existing cloud data would become read-only. Versions are positive,
+  `minimumReaderVersion <= schemaVersion`, and mutation is allowed only when `minimumReaderVersion` is supported. Unknown
+  fields are ignored.
 - A malformed manifest, unknown format, invalid version range, or unsupported minimum reader version makes cloud storage
   read-only for that run: no write, migration, or deletion is allowed.
 - An incompatible layout requires a new schema version and explicit tested migration. Migration writes, reads back, and
