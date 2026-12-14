@@ -1,29 +1,18 @@
 ---
 title: Getting started
-description: Install Jackfield from source, then chat with a model on your device or on your own server.
+description: Install Jackfield from source, then chat with a model on your own server.
 ---
 
-Jackfield is a chat app for iPhone, iPad and Mac. It can run a model on your device, or connect to an AI server that you choose. You do not need a Jackfield account.
+Jackfield is a chat app for iPhone, iPad and Mac. It connects to an AI server that you choose. You do not need a Jackfield account.
 
 ## Before you start
 
 - iOS 26.5, iPadOS 26.5 or macOS 26.6, or later.
 - A Mac with Xcode 26 or later. There is no App Store, TestFlight or `.dmg` download yet, so you [build the app from source](./build-from-source.md).
 
-## Chat on your device
-
-This needs no server.
-
-1. On the welcome screen, choose **Set Up Later**.
-2. Open **Models** and find **On Device**.
-3. Choose Apple Intelligence if it is ready, or download one of the listed models.
-4. Start a new chat.
-
-See [On-device models](./on-device-models.md) for what each option needs.
-
 ## Chat with your server
 
-1. On the welcome screen, choose **Set Up Your Server**. You can also do this later in **Settings**.
+1. On the welcome screen, choose **Set Up Your Server**. You can also choose **Set Up Later** and add the server in **Settings** whenever you are ready.
 2. Enter the server URL:
 
    | Server | URL |
@@ -47,7 +36,7 @@ Any other server works for basic chat if it supports `GET /models` and `POST /ch
 
 ## Where your data goes
 
-Chats with an on-device model are processed on your device. Chats with a server model go straight to the server you set, and that server may pass them to the providers you configured on it. The app has no analytics. The [privacy policy](pathname:///privacy.html) has the full details.
+Chats go straight to the server you set, and that server may pass them to the providers you configured on it. The app has no analytics. The [privacy policy](pathname:///privacy.html) has the full details.
 
 ## Next steps
 

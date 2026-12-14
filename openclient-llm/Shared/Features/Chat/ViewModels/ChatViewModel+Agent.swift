@@ -22,13 +22,9 @@ extension ChatViewModel {
     func requestSystemPrompt(
         _ conversationSystemPrompt: String,
         modelCapabilities: [LLMModel.Capability],
-        webSearchEnabled: Bool,
-        deviceTools: [ToolDefinition]? = nil
+        webSearchEnabled: Bool
     ) -> String {
         guard modelCapabilities.contains(.functionCalling) else { return conversationSystemPrompt }
-        if let deviceTools {
-            return deviceAgentPrompt(conversationSystemPrompt, tools: deviceTools)
-        }
         return buildAgentSystemPrompt(conversationSystemPrompt, webSearchEnabled: webSearchEnabled)
     }
 
@@ -204,7 +200,6 @@ private extension ChatViewModel {
         flushStreamingTextUpdates(for: assistantMessageId)
         guard case .loaded(var currentState) = state else { return }
         LogManager.error("performAgentStreaming failed type=\(type(of: error))")
-        restoreRejectedDeviceTurn(in: &currentState)
         if let index = currentState.messages.firstIndex(where: { $0.id == assistantMessageId }),
            currentState.messages[index].content.isEmpty,
            (currentState.messages[index].reasoningContent ?? "").isEmpty,
@@ -228,7 +223,6 @@ private extension ChatViewModel {
     }
 
     func processAgentStreamEvent(_ event: AgentEvent, assistantMessageId: UUID) async -> Bool {
-        updateDeviceTurn(for: event)
         if let phase = streamingBackgroundPhase(for: event) {
             streamingBackgroundUseCase.update(phase)
         }
@@ -284,8 +278,7 @@ private extension ChatViewModel {
             systemPrompt: requestSystemPrompt(
                 context.systemPrompt,
                 modelCapabilities: context.modelCapabilities,
-                webSearchEnabled: context.webSearchEnabled,
-                deviceTools: context.selectedModel.isOnDevice ? tools : nil
+                webSearchEnabled: context.webSearchEnabled
             ),
             tools: tools
         )

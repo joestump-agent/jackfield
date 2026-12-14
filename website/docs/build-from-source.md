@@ -39,8 +39,6 @@ Simulator builds need no Apple developer account. To run on a device, or to test
 
 Keep those changes out of any pull request.
 
-Downloaded on-device models need a physical device with Apple silicon. They do not run in the iOS Simulator.
-
 ## Contribute
 
 The [contributing guide](https://github.com/joestump-agent/jackfield/blob/develop/CONTRIBUTING.md) covers branches, code style and tests. Pull requests go to `develop`.
