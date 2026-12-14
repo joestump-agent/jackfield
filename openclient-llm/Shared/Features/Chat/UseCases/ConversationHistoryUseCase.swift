@@ -55,10 +55,10 @@ protocol ConversationHistoryUseCaseProtocol: Sendable {
 struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
     // MARK: - Properties
 
-    static let defaultLimit = 20
-    static let maximumLimit = 50
-    static let maximumMessageCharacters = 4_000
-    static let snippetCharacters = 160
+    nonisolated static let defaultLimit = 20
+    nonisolated static let maximumLimit = 50
+    nonisolated static let maximumMessageCharacters = 4_000
+    nonisolated static let snippetCharacters = 160
 
     private let loadConversationsUseCase: LoadConversationsUseCaseProtocol
 
@@ -121,7 +121,7 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
             if let snippet { snippets[conversation.id] = snippet }
         }
         return ConversationHistoryPage(
-            summaries: page.map(Self.summary),
+            summaries: page.map { Self.summary($0.0) },
             matchSnippets: snippets,
             total: matches.count,
             offset: pageOffset,
