@@ -174,6 +174,11 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   text/markdown. Settings > Skills offers a read-only Hub browser with search, tag filter, sort, and offset-based
   load-more pagination; tapping a skill shows its metadata, keywords, download count, and rendered SKILL.md. Hub
   browsing never changes the enabled-skill selection used by chat completions.
+- Only the Skill Hub list response carries `download_count`; keep the list value when the single-skill response replaces
+  an entry. The content endpoint answers 404 for skills without a stored archive, which is an empty state rather than an
+  error, and its YAML front matter is not displayed. Load more repeats the query that produced the visible list, not
+  unsubmitted search text or a filter whose request failed. Changing the server configuration clears the Hub catalog.
+  Publishers control `homepage`, so only HTTP and HTTPS values become links.
 - Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
   each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
   client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,

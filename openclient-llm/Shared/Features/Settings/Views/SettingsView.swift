@@ -303,12 +303,12 @@ private extension SettingsView {
                 .frame(width: 700, height: 500)
 #endif
             }
-            .sheet(isPresented: $isShowingSkillHub) {
+            .sheet(isPresented: $isShowingSkillHub, onDismiss: { viewModel.send(.skillHubDetailDismissed) }, content: {
                 skillHubSheet(loadedState)
 #if os(macOS)
                 .frame(width: 700, height: 600)
 #endif
-            }
+            })
     }
 
     func chatSection(_ loadedState: SettingsViewModel.LoadedState) -> some View {
