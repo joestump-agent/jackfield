@@ -22,7 +22,7 @@ final class AskUserToolTests: XCTestCase {
         XCTAssertEqual(sut.definition.function.parameters.required, ["question"])
         XCTAssertEqual(BuiltInTool(rawValue: "ask_user"), .askUser)
         XCTAssertEqual(BuiltInTool.askUser.defaultPermission, .alwaysAllow)
-        XCTAssertTrue(BuiltInTool.askUser.isEnabledByDefault)
+        XCTAssertTrue(BuiltInTool.askUser.isDefaultEnabled)
     }
 
     // MARK: - Tests — userQuestion

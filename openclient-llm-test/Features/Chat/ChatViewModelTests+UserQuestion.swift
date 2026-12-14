@@ -100,16 +100,19 @@ extension ChatViewModelTests {
         let viewModel = ChatViewModel(settingsManager: settings)
 
         // When
-        let registry = viewModel.makeToolRegistry(webSearchEnabled: false)
+        let current = ChatViewModel.LoadedState(
+            selectedModel: LLMModel(id: "tool-model", capabilities: [.functionCalling]), modelCatalogScope: nil
+        )
+        let definitions = viewModel.agentToolDefinitions(for: current)
         let prompt = viewModel.requestSystemPrompt(
             "",
             modelCapabilities: [.functionCalling],
-            advertisedTools: registry.definitions,
+            advertisedTools: definitions,
             usesDeviceGuidance: false
         )
 
         // Then
-        XCTAssertFalse(registry.definitions.contains { $0.function.name == AskUserTool.name })
+        XCTAssertFalse(definitions.contains { $0.function.name == AskUserTool.name })
         XCTAssertFalse(prompt.contains("ask_user"))
     }
 }
