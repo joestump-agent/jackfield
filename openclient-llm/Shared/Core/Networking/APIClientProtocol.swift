@@ -60,6 +60,9 @@ protocol APIClientProtocol: Sendable {
     func createMemoryEntry(payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry
     func upsertMemoryEntry(key: String, payload: LiteLLMMemoryWriteRequest) async throws -> LiteLLMMemoryEntry
     func deleteMemoryEntry(key: String) async throws -> LiteLLMMemoryDeleteResponse
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
+    func getSkillHubSkill(name: String) async throws -> SkillHubSkill
+    func getSkillHubSkillContent(name: String) async throws -> String
 }
 
 extension APIClientProtocol {

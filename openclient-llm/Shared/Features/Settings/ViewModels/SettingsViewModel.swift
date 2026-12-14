@@ -67,6 +67,13 @@ final class SettingsViewModel {
         case skillsToggled(skillIds: [String], enabled: Bool)
         case skillUploadRequested(data: Data, fileName: String)
         case skillDeleteRequested(skillId: String)
+        case fetchSkillHubTapped
+        case skillHubQueryChanged(String)
+        case skillHubTagChanged(String?)
+        case skillHubSortChanged(field: SkillHubSortField, order: SkillHubSortOrder)
+        case loadMoreSkillHubTapped
+        case skillHubSkillSelected(name: String)
+        case skillHubDetailDismissed
         case appIconSelected(AppIcon)
         case memoryCloudSyncToggled(Bool)
         case memoryCloudNamespaceChanged(String)
@@ -121,6 +128,20 @@ final class SettingsViewModel {
         var isLoadingSkills: Bool = false
         var skillsError: String?
         var isUploadingSkill: Bool = false
+        var hubSkills: [SkillHubSkill] = []
+        var hubTags: [String] = []
+        var hubQuery: String = ""
+        var hubSelectedTag: String?
+        var hubSortBy: SkillHubSortField = .name
+        var hubSortOrder: SkillHubSortOrder = .asc
+        var hubNextOffset: Int?
+        var hubTotalCount: Int = 0
+        var isLoadingHubSkills: Bool = false
+        var hubError: String?
+        var selectedHubSkill: SkillHubSkill?
+        var hubSkillContent: String?
+        var isLoadingHubSkillContent: Bool = false
+        var hubContentError: String?
         var selectedAppIcon: AppIcon = .defaultIcon
         var canChangeAppIcon: Bool = false
         var isChangingAppIcon: Bool = false
@@ -181,6 +202,8 @@ final class SettingsViewModel {
     var skillsDiscoveryTask: Task<Void, Never>?
     var skillsDiscoveryGeneration = 0
     var skillsSettingsObservationTask: Task<Void, Never>?
+    var skillHubTask: Task<Void, Never>?
+    var skillHubGeneration = 0
     var serverConnectionTask: Task<Void, Never>?
     var serverHealthTask: Task<Void, Never>?
     var serverConfigurationRevision = 0
@@ -245,6 +268,7 @@ final class SettingsViewModel {
         personalMCPObservationTask?.cancel()
         skillsDiscoveryTask?.cancel()
         skillsSettingsObservationTask?.cancel()
+        skillHubTask?.cancel()
         serverConnectionTask?.cancel()
         serverHealthTask?.cancel()
     }

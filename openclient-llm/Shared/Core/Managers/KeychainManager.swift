@@ -67,11 +67,11 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     // MARK: - Properties
 
     private enum Keys {
-        static let serverBaseURL = "com.openclient-llm.serverBaseURL"
-        static let apiKey = "com.openclient-llm.apiKey"
-        static let serverConfiguration = "com.openclient-llm.serverConfiguration"
-        static let mcpAuthorizationScope = "com.openclient-llm.mcpAuthorizationScope"
-        static let mcpServerPrefix = "com.openclient-llm.mcpServer."
+        static let serverBaseURL = "wtf.stump.jackfield.serverBaseURL"
+        static let apiKey = "wtf.stump.jackfield.apiKey"
+        static let serverConfiguration = "wtf.stump.jackfield.serverConfiguration"
+        static let mcpAuthorizationScope = "wtf.stump.jackfield.mcpAuthorizationScope"
+        static let mcpServerPrefix = "wtf.stump.jackfield.mcpServer."
 
         static func mcpServerKey(_ suffix: String, serverId: String) -> String {
             "\(mcpServerPrefix)\(serverId).\(suffix)"
@@ -82,7 +82,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     // MARK: - Init
 
-    init(service: String = "com.openclient-llm") {
+    init(service: String = "wtf.stump.jackfield") {
         self.service = service
     }
 

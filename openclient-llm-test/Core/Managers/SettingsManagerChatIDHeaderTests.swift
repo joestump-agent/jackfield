@@ -12,7 +12,7 @@ import XCTest
 @MainActor
 final class SettingsManagerChatIDHeaderTests: XCTestCase {
     func test_setServerConfiguration_automaticHeaderChanges_rotateAuthorizationExceptForCapitalization() throws {
-        let suite = "com.openclient-llm.tests.chat-header.\(UUID().uuidString)"
+        let suite = "wtf.stump.jackfield.tests.chat-header.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let keychain = MockKeychainManager()
@@ -38,7 +38,7 @@ final class SettingsManagerChatIDHeaderTests: XCTestCase {
     }
 
     func test_execute_legacyServerSave_preservesAutomaticHeaderAndAuthorization() throws {
-        let suite = "com.openclient-llm.tests.chat-header.\(UUID().uuidString)"
+        let suite = "wtf.stump.jackfield.tests.chat-header.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let keychain = MockKeychainManager()

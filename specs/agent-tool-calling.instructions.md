@@ -94,7 +94,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - A 401 refreshes OAuth credentials once and retries. Concurrent refreshes share one exchange, a response without a refresh
   token keeps the current one, and only an explicit rejection by the authorization server invalidates stored credentials.
   Changing a server's origin or authentication type, or deleting it, removes the secrets it no longer uses. Per-server
-  secrets live in the Keychain under `com.openclient-llm.mcpServer.<serverId>.*`; non-sensitive preferences live in
+  secrets live in the Keychain under `wtf.stump.jackfield.mcpServer.<serverId>.*`; non-sensitive preferences live in
   `UserDefaults` through `SettingsManager`.
 - When LiteLLM discovery fails while personal servers load, LiteLLM servers with enabled tools are reported as failed, not
   absent, so their enablement survives the outage.

@@ -13,6 +13,7 @@ Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new ma
 • If your LiteLLM server has Skills, turn them on in Settings to use them in your chats.
 • Compatible models now find and load MCP tools as needed, leaving more room for your chat history.
 • Add your own MCP servers under Personal MCPs in Settings. Jackfield connects to them directly, with a bearer token or OAuth sign-in if they need one.
+• If your server runs LiteLLM, Jackfield now enables the Send Chat ID header automatically with x-litellm-session-id, so each conversation keeps a stable identity on the server.
 • We’ve also fixed bugs and refined a few details to make the app more reliable in everyday use.
 
 Thanks for using Jackfield. It is based on OpenClient by Arturo Carretero Calvo.
