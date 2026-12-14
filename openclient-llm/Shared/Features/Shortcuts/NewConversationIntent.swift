@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: - NewConversationIntent
 
-/// AppIntent that opens OpenClient and starts a new conversation.
+/// AppIntent that opens Jackfield and starts a new conversation.
 /// An optional pre-filled message can be provided.
 ///
 /// Routing:
@@ -22,7 +22,7 @@ struct NewConversationIntent: AppIntent {
     // MARK: - Metadata
 
     nonisolated static let title: LocalizedStringResource = "New Conversation"
-    nonisolated static let description = IntentDescription("Opens OpenClient and starts a new conversation.")
+    nonisolated static let description = IntentDescription("Opens Jackfield and starts a new conversation.")
     nonisolated static let openAppWhenRun: Bool = true
 
     // MARK: - Parameters

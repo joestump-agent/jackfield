@@ -1,9 +1,9 @@
 ---
-description: "Use when changing OpenClient chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling."
+description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling."
 applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
 ---
 
-# OpenClient Chat Visual Style
+# Jackfield Chat Visual Style
 
 ## Scope
 

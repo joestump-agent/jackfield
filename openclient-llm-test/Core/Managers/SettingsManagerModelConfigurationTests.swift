@@ -13,7 +13,7 @@ import XCTest
 final class SettingsManagerModelConfigurationTests: XCTestCase {
     private var defaults: UserDefaults!
     private var sut: SettingsManager!
-    private let suiteName = "com.artcc.openclient-llm.test.model-configuration.\(UUID().uuidString)"
+    private let suiteName = "wtf.stump.jackfield.test.model-configuration.\(UUID().uuidString)"
 
     override func setUp() async throws {
         try await super.setUp()

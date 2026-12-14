@@ -103,8 +103,6 @@ final class SettingsViewModel {
         var isPrivacyScreenEnabled: Bool = true
         var synchronizationResult: AppSynchronizationResult?
         var resetErrorMessage: String?
-        var isTipJarEnabled: Bool = false
-        var isFeedbackOptionVisible: Bool = true
         var availableMCPTools: [MCPToolInfo] = []
         var availableMCPServers: [MCPServerInfo] = []
         var failedMCPServerIds: Set<String> = []
@@ -127,7 +125,6 @@ final class SettingsViewModel {
         var canChangeAppIcon: Bool = false
         var isChangingAppIcon: Bool = false
         var appIconError: String?
-        var visibleAppIconCategories: [AppIcon.Category] = AppIcon.Category.allCases
     }
 
     enum ConnectionStatus: Equatable {
@@ -138,7 +135,6 @@ final class SettingsViewModel {
     }
 
     var state: State
-    let supporter = SupporterViewModel()
 
     var cloudSyncStatus: CloudSyncStatus {
         cloudSyncRuntimeStore.status
@@ -167,8 +163,6 @@ final class SettingsViewModel {
     private let checkNotificationPermissionUseCase: NotificationStatusCheckProtocol
     let notificationPermissionUseCase: NotificationPermissionUseCaseProtocol
     let appIconManager: AppIconManagerProtocol
-    private let remoteConfigManager: RemoteConfigManagerProtocol
-    private let isTipJarAvailable: Bool
     var synchronizationTask: Task<Void, Never>?
     var cloudEnableTask: Task<Void, Never>?
     var cloudSyncGeneration = 0
@@ -206,9 +200,7 @@ final class SettingsViewModel {
         resetAppUseCase: ResetAppDataUseCaseProtocol = ResetAppDataUseCase(),
         checkNotificationPermissionUseCase: NotificationStatusCheckProtocol = CheckNotificationPermissionUseCase(),
         notificationPermissionUseCase: NotificationPermissionUseCaseProtocol = NotificationPermissionUseCase(),
-        appIconManager: AppIconManagerProtocol = AppIconManager(),
-        remoteConfigManager: RemoteConfigManagerProtocol = RemoteConfigManager.shared,
-        isTipJarAvailable: Bool = RevenueCatManager.isConfigured
+        appIconManager: AppIconManagerProtocol = AppIconManager()
     ) {
         self.state = state
         self.saveServerConfigurationUseCase = saveServerConfigurationUseCase
@@ -231,8 +223,6 @@ final class SettingsViewModel {
         self.checkNotificationPermissionUseCase = checkNotificationPermissionUseCase
         self.notificationPermissionUseCase = notificationPermissionUseCase
         self.appIconManager = appIconManager
-        self.remoteConfigManager = remoteConfigManager
-        self.isTipJarAvailable = isTipJarAvailable
         observeMCPToolSettingsChanges()
         observePersonalMCPConfigurations()
         observeSkillSettingsChanges()
@@ -273,16 +263,11 @@ extension SettingsViewModel {
             webSearchMaxResults: settingsManager.getWebSearchMaxResults(),
             availableSearchTools: settingsManager.getAvailableSearchTools(),
             isPrivacyScreenEnabled: settingsManager.getIsPrivacyScreenEnabled(),
-            isTipJarEnabled: isTipJarAvailable && (remoteConfigManager.currentConfig?.isTipJarEnabled ?? true),
-            isFeedbackOptionVisible: remoteConfigManager.currentConfig?.isFeedbackOptionVisible ?? true,
             enabledMCPToolIds: Set(settingsManager.getEnabledMCPToolIds()),
             personalMCPServers: settingsManager.getPersonalMCPServers(),
             enabledSkillIds: Set(settingsManager.getEnabledSkillIds()),
             selectedAppIcon: appIconManager.selectedIcon,
-            canChangeAppIcon: appIconManager.supportsAlternateIcons,
-            visibleAppIconCategories: AppIcon.Category.visibleCategories(
-                showIconPacks: remoteConfigManager.currentConfig?.showIconPacks
-            )
+            canChangeAppIcon: appIconManager.supportsAlternateIcons
         )
         state = .loaded(loadedState)
         publishCloudSyncAvailability(isEnabled: loadedState.isCloudSyncEnabled)

@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: - SearchConversationsIntent
 
-/// AppIntent that opens OpenClient and activates the conversation search UI.
+/// AppIntent that opens Jackfield and activates the conversation search UI.
 ///
 /// Routing: sets `ShortcutManager.pendingAction = .search`, which `HomeView` picks up
 /// via its existing `.onChange(of: viewModel.pendingShortcutAction)` observer.
@@ -20,7 +20,7 @@ struct SearchConversationsIntent: AppIntent {
 
     nonisolated static let title: LocalizedStringResource = "Search Conversations"
     nonisolated static let description = IntentDescription(
-        "Opens OpenClient with the conversation search field active."
+        "Opens Jackfield with the conversation search field active."
     )
     nonisolated static let openAppWhenRun: Bool = true
 

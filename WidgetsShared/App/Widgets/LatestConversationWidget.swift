@@ -11,7 +11,7 @@ import WidgetKit
 
 // MARK: - LatestConversationWidget
 
-/// Widget that opens the most recently updated conversation in OpenClient.
+/// Widget that opens the most recently updated conversation in Jackfield.
 struct LatestConversationWidget: Widget {
     // MARK: - Properties
 
@@ -101,7 +101,7 @@ private extension LatestConversationWidgetView {
 
     @ViewBuilder
     func conversationCard(_ conversation: WidgetConversation) -> some View {
-        if let url = URL(string: "openclient://conversation?id=\(conversation.id.uuidString)") {
+        if let url = URL(string: "jackfield://conversation?id=\(conversation.id.uuidString)") {
             Link(destination: url) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 7) {

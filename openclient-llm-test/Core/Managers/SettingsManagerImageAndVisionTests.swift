@@ -15,7 +15,7 @@ final class SettingsManagerImageAndVisionTests: XCTestCase {
 
     private var sut: SettingsManager!
     private var defaults: UserDefaults!
-    private let suiteName = "com.artcc.openclient-llm.test.image-vision.\(UUID().uuidString)"
+    private let suiteName = "wtf.stump.jackfield.test.image-vision.\(UUID().uuidString)"
 
     // MARK: - Setup
 

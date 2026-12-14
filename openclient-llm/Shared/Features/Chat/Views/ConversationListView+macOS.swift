@@ -14,7 +14,7 @@ nonisolated struct ChatFolderDrag: Codable, Transferable {
     let ids: [UUID]
 
     static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: UTType(exportedAs: "com.artcc.openclient-llm.chat-folder-drag",
+        CodableRepresentation(contentType: UTType(exportedAs: "wtf.stump.jackfield.chat-folder-drag",
                                                    conformingTo: .data))
             .visibility(.ownProcess)
     }

@@ -30,10 +30,6 @@ Secrets.xcconfig
 
 # VS Code
 .vscode/
-
-# Remote config
-config.json
-config-dev.json
 # Local build and worktree artifacts
 .derivedData/
 .worktrees/

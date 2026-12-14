@@ -6,7 +6,7 @@ description: "Use when implementing or changing iCloud synchronization, iCloud D
 
 ## Scope
 
-OpenClient synchronizes conversations, their text drafts, attachments and folder organization, the user profile, memory items, custom prompt templates, personal
+Jackfield synchronizes conversations, their text drafts, attachments and folder organization, the user profile, memory items, custom prompt templates, personal
 MCP server configurations, and their deletion metadata through the private iCloud Documents container. The contract is file based through `Codable` and
 `FileManager`; SwiftData, CloudKit records, third-party databases, and server-side synchronization are outside its scope.
 
@@ -26,7 +26,7 @@ MCP server configurations, and their deletion metadata through the private iClou
 
 ## Version 1 Container And Layout
 
-Both app targets use the private ubiquity container `iCloud.com.artcc.openclient-llm` with the `CloudDocuments` service.
+Both app targets use the private ubiquity container `iCloud.wtf.stump.jackfield` with the `CloudDocuments` service.
 Neither the developer nor the configured LiteLLM server can access it.
 
 ```text
@@ -75,7 +75,8 @@ Version 1 payload files use the compatible `Codable` models and defaults impleme
 templates, user profiles, tombstones, and purge metadata. Adding a required field that existing Version 1 readers cannot
 decode is an incompatible schema change.
 
-- `format` matches exactly. Versions are positive, `minimumReaderVersion <= schemaVersion`, and mutation is allowed only
+- `format` matches exactly. It names the manifest format, not the app or its container, and keeps its original value.
+  Versions are positive, `minimumReaderVersion <= schemaVersion`, and mutation is allowed only
   when `minimumReaderVersion` is supported. Unknown fields are ignored.
 - A malformed manifest, unknown format, invalid version range, or unsupported minimum reader version makes cloud storage
   read-only for that run: no write, migration, or deletion is allowed.

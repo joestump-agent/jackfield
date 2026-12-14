@@ -1,8 +1,8 @@
 ---
-description: "Use when deciding how OpenClient SwiftUI code and behavior are shared or adapted across iOS, iPadOS, and macOS."
+description: "Use when deciding how Jackfield SwiftUI code and behavior are shared or adapted across iOS, iPadOS, and macOS."
 ---
 
-# OpenClient SwiftUI Multiplatform Structure
+# Jackfield SwiftUI Multiplatform Structure
 
 ## Contract
 

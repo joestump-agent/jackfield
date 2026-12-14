@@ -6,8 +6,8 @@
   Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 */
 
-"NSCameraUsageDescription" = "OpenClient utilizza la fotocamera per scattare foto da inviare al modello di IA.";
-"NSMicrophoneUsageDescription" = "OpenClient utilizza il microfono per registrare audio e trascriverlo con il modello di IA.";
-"NSLocalNetworkUsageDescription" = "OpenClient necessita di accedere alla rete locale per connettersi al server LiteLLM.";
+"NSCameraUsageDescription" = "Jackfield utilizza la fotocamera per scattare foto da inviare al modello di IA.";
+"NSMicrophoneUsageDescription" = "Jackfield utilizza il microfono per registrare audio e trascriverlo con il modello di IA.";
+"NSLocalNetworkUsageDescription" = "Jackfield necessita di accedere alla rete locale per connettersi al server LiteLLM.";
 "NSPhotoLibraryAddUsageDescription" = "Salva le immagini generate nella tua libreria foto.";
-"NSSpeechRecognitionUsageDescription" = "OpenClient usa il riconoscimento vocale di Apple per trascrivere i messaggi che detti. Apple può elaborare l’audio sui propri server.";
+"NSSpeechRecognitionUsageDescription" = "Jackfield usa il riconoscimento vocale di Apple per trascrivere i messaggi che detti. Apple può elaborare l’audio sui propri server.";

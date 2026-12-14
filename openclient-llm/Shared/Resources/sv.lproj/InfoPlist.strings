@@ -6,8 +6,8 @@
   Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 */
 
-"NSCameraUsageDescription" = "OpenClient använder kameran för att ta foton och skicka dem till AI-modellen.";
-"NSMicrophoneUsageDescription" = "OpenClient använder mikrofonen för att spela in ljud och transkribera det med AI-modellen.";
-"NSLocalNetworkUsageDescription" = "OpenClient behöver åtkomst till ditt lokala nätverk för att ansluta till din LiteLLM-server.";
+"NSCameraUsageDescription" = "Jackfield använder kameran för att ta foton och skicka dem till AI-modellen.";
+"NSMicrophoneUsageDescription" = "Jackfield använder mikrofonen för att spela in ljud och transkribera det med AI-modellen.";
+"NSLocalNetworkUsageDescription" = "Jackfield behöver åtkomst till ditt lokala nätverk för att ansluta till din LiteLLM-server.";
 "NSPhotoLibraryAddUsageDescription" = "Spara genererade bilder i ditt fotobibliotek.";
-"NSSpeechRecognitionUsageDescription" = "OpenClient använder Apples taligenkänning för att omvandla de meddelanden du dikterar till text. Apple kan behandla ljudet på sina servrar.";
+"NSSpeechRecognitionUsageDescription" = "Jackfield använder Apples taligenkänning för att omvandla de meddelanden du dikterar till text. Apple kan behandla ljudet på sina servrar.";

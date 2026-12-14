@@ -16,6 +16,26 @@ nonisolated struct DeviceModelOffer: Codable, Equatable, Sendable {
     let revision: String
     var capabilities: [String]?
 
+    /// The complete, ordered list of models the app offers. Review each revision before changing it,
+    /// as described in `specs/on-device-models.instructions.md`.
+    static let builtIn = [
+        DeviceModelOffer(
+            name: "Qwen3 0.6B", repoID: "Qwen/Qwen3-0.6B-MLX-4bit",
+            revision: "173234aa840d113125e9f2271100ddbaf16c9620",
+            capabilities: ["text", "thinking", "functionCalling"]
+        ),
+        DeviceModelOffer(
+            name: "Qwen3 1.7B", repoID: "Qwen/Qwen3-1.7B-MLX-4bit",
+            revision: "21457c6f51ed54a7c16e988c0844db973815c137",
+            capabilities: ["text", "thinking", "functionCalling"]
+        ),
+        DeviceModelOffer(
+            name: "Qwen3 4B", repoID: "Qwen/Qwen3-4B-MLX-4bit",
+            revision: "52a5ab34fa604bc8af6d3ce0cac0cab10b7eb495",
+            capabilities: ["text", "thinking", "functionCalling"]
+        )
+    ]
+
     var isTrusted: Bool {
         hasValidFormat && hasTrustedSource
     }
@@ -43,7 +63,7 @@ nonisolated struct DeviceModelOffer: Codable, Equatable, Sendable {
         }
     }
 
-    // Trust is attached to publisher accounts, independently of the models in the remote catalog.
+    // Trust is attached to publisher accounts, independently of the models in the catalog.
     private static let publishers: Set<Substring> = ["Qwen", "meta-llama", "google", "mistralai", "microsoft"]
 
     var hasTrustedSource: Bool {

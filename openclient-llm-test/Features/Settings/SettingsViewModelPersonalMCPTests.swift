@@ -46,8 +46,7 @@ final class SettingsViewModelPersonalMCPTests: XCTestCase {
             cloudSyncCoordinator: MockEnableCloudSyncUseCase(),
             userProfileManager: MockUserProfileManager(),
             cloudSyncRuntimeStore: CloudSyncRuntimeStore(),
-            cloudAccountAssociation: MockCloudAccountAssociation(),
-            remoteConfigManager: MockRemoteConfigManager()
+            cloudAccountAssociation: MockCloudAccountAssociation()
         )
         sut.send(.viewAppeared)
         sut.send(.personalMCPServerEditorOpened(server.id))

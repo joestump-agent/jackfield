@@ -4,11 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Política de privacidad — OpenClient</title>
+  <title>Política de privacidad — Jackfield</title>
   <meta name="description"
-    content="Política de privacidad de OpenClient, cliente nativo de Apple para Ollama, LiteLLM y cualquier servidor compatible con OpenAI.">
+    content="Política de privacidad de Jackfield, cliente nativo de Apple para Ollama, LiteLLM y cualquier servidor compatible con OpenAI.">
   <meta name="robots" content="noindex">
-  <link rel="icon" type="image/png" href="../assets/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <link rel="apple-touch-icon" href="../assets/icon_radius.png">
   <link rel="stylesheet" href="../css/style.css">
   <style>
@@ -27,14 +27,14 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Resumen</h2>
-      <p>OpenClient funciona principalmente en tu dispositivo. Según la configuración, puede comunicarse con tu
-        servidor y sus proveedores, Apple Speech, iCloud, Votice y RevenueCat. Si RevenueCat está configurado,
-        la aplicación se conecta a este servicio al iniciarse, aunque no compres nada.</p>
+      <p>Jackfield funciona principalmente en tu dispositivo. Según la configuración, puede comunicarse con tu
+        servidor y sus proveedores, Apple Speech, iCloud y los servidores MCP que añadas. Se comunica con
+        Hugging Face cuando consultas o descargas un modelo para usarlo en el dispositivo. No se comunica
+        con ningún servicio operado por el desarrollador.</p>
 
       <h2>Servicios del desarrollador</h2>
-      <p>OpenClient no usa un backend del desarrollador para conversaciones, analíticas, telemetría, seguimiento de uso
-        ni informes de fallos. Configurar, abrir o usar el panel de comentarios puede contactar con el servicio Votice
-        operado por el desarrollador, como se explica más abajo.</p>
+      <p>Jackfield no usa un backend del desarrollador para conversaciones, comentarios, analíticas, telemetría,
+        seguimiento de uso ni informes de fallos.</p>
 
       <h2>Almacenamiento local e iCloud</h2>
       <p>Salvo las transmisiones descritas a continuación, los datos gestionados por la aplicación se almacenan en tu
@@ -42,11 +42,11 @@
       <ul>
         <li><strong>Contenido</strong> — se guardan localmente las conversaciones; los archivos binarios de adjuntos por
           separado, incluidos documentos e imágenes generadas; el perfil JSON; la memoria JSON, incluida la creada por
-          modelos; las plantillas de prompts personalizadas; y los metadatos de eliminación.</li>
+          modelos; las plantillas de prompts personalizadas; y los metadatos de eliminación o marcadores de borrado.</li>
         <li><strong>Sincronización con iCloud</strong> — este contenido solo se sincroniza si iCloud está disponible y el
           ajuste de sincronización de la aplicación está activo. Desactivarlo detiene futuras sincronizaciones de la
           aplicación, pero no elimina automáticamente los archivos que ya estén en iCloud.</li>
-        <li><strong>Ajustes</strong> — permanecen en el dispositivo.</li>
+        <li><strong>Configuración</strong> — permanecen en el dispositivo.</li>
         <li><strong>Claves de API y URL del servidor</strong> — almacenadas exclusivamente en el Llavero del dispositivo
           mediante el framework Security de iOS/macOS. Nunca se transmiten al desarrollador.</li>
         <li><strong>Índice de Spotlight</strong> — los títulos de las conversaciones y fragmentos de mensajes se indexan
@@ -56,12 +56,16 @@
           recientes (título, modelo, vista previa del último mensaje y fecha). La Extensión de compartir y Atajos
           preparan temporalmente texto, URL, imágenes o PDF hasta que la aplicación los consume o borra. Estos datos
           permanecen en el dispositivo y solo se comparten entre la aplicación principal y sus extensiones.</li>
+        <li><strong>Modelos en el dispositivo</strong> — los modelos que descargas permanecen en tu
+          dispositivo. No se incluyen en las copias de seguridad del dispositivo ni en la sincronización con
+          iCloud.</li>
       </ul>
 
       <h2>Comunicación con el servidor</h2>
       <p>La aplicación envía solicitudes a la URL que proporcionas: una instancia de Ollama, un proxy de LiteLLM u otro
         backend compatible con OpenAI. Según su configuración, ese servidor puede reenviar contenido a proveedores
-        ascendentes de modelos o búsquedas, que pueden registrarlo, conservarlo o tratarlo según sus propias políticas.</p>
+        ascendentes de modelos o búsquedas, que pueden registrarlo, conservarlo o tratarlo según sus propias políticas. Las
+        solicitudes pueden incluir:</p>
       <ul>
         <li>Mensajes y contexto; en chats no privados, el contexto efectivo puede incluir perfil y memoria</li>
         <li>Imágenes y documentos adjuntos a los mensajes (Vision)</li>
@@ -75,67 +79,66 @@
           el servidor (p. ej., Brave, Tavily, DuckDuckGo). La aplicación nunca contacta directamente con los proveedores
           de búsqueda.</li>
         <li>Entradas y salidas de llamadas a herramientas cuando el modo agente está activo</li>
+        <li>Las skills que subes a tu servidor LiteLLM y cuáles están activadas en tus chats</li>
       </ul>
       <p>El desarrollador no recibe esta comunicación salvo que opere el servidor o proveedor que configures.</p>
 
+      <h2>Servidores MCP personales</h2>
+      <p>Si añades un servidor MCP personal, la aplicación se conecta directamente a la dirección que introduces.
+        Cuando un chat usa las herramientas de ese servidor, este recibe los datos de entrada de las
+        herramientas, que pueden incluir contenido de tu chat. Esto también se aplica a los chats en el
+        dispositivo cuando permites las herramientas del servidor. El operador de ese servidor trata estos
+        datos según sus propias políticas.</p>
+      <p>Los nombres, las direcciones y los ajustes de conexión de los servidores se guardan en tu dispositivo y se
+        incluyen en la sincronización con iCloud cuando está activada. Los tokens Bearer y las
+        credenciales de OAuth se guardan solo en el Llavero del dispositivo. Si un servidor usa OAuth,
+        inicias sesión en la página de su servidor de autorización y la aplicación no ve tu contraseña.</p>
+
+      <h2>Modelos en el dispositivo</h2>
+      <p>Puedes chatear con el modelo en el dispositivo de Apple Intelligence o con un modelo que descargues.
+        Estos chats se procesan en tu dispositivo. Su contenido solo se envía a tu servidor si permites las
+        herramientas del servidor en un chat, usas las funciones de voz de tu servidor o cambias el chat a un
+        modelo del servidor. La app te pide confirmación antes.</p>
+      <p>Cuando consultas el tamaño de descarga y la licencia de un modelo, o lo descargas, la app se comunica
+        con Hugging Face. Hugging Face y su red de distribución reciben entonces tu dirección IP, el nombre del
+        modelo y datos básicos de la app y del sistema, conforme a la <a
+        href="https://huggingface.co/privacy">política de privacidad</a> de Hugging Face. La app no les envía
+        tus chats, los datos de tu servidor ni ninguna cuenta.</p>
+
       <h2>Contenido compartido e importado</h2>
       <p>El contenido recibido a través de la Extensión de compartir, el esquema de URL personalizado
-        (<code>openclient://</code>), arrastrar y soltar, o los Atajos de Apple se procesa íntegramente en tu
-        dispositivo y puede enviarse al servidor configurado y sus proveedores ascendentes cuando lo uses en una
-        solicitud. El desarrollador no lo recibe de otro modo.</p>
+        (<code>jackfield://</code>), arrastrar y soltar, o los Atajos de Apple se procesa en tu dispositivo y
+        puede enviarse al servidor configurado y sus proveedores ascendentes cuando lo uses en una solicitud. El
+        desarrollador no lo recibe de otro modo.</p>
 
       <h2>Dependencias de terceros y analíticas</h2>
-      <p>OpenClient incluye VoticeSDK, ConfettiSwiftUI y RevenueCat. El desarrollador puede consultar en
-        RevenueCat el historial y las estadísticas de compras. OpenClient no analiza tus conversaciones con
-        fines estadísticos ni te rastrea con fines publicitarios. SwiftLint solo se utiliza durante la
-        compilación.</p>
-      <p>VoticeSDK ofrece el panel opcional de comentarios en Ajustes. Puedes enviar comentarios de forma anónima, sin
-        cuenta ni nombre obligatorio. Configurar, abrir o usar el panel puede enviar un identificador de dispositivo
-        aleatorio y persistente, además de datos técnicos como plataforma, idioma y versión/build, para gestionar
-        sugerencias, comentarios y votos y evitar duplicados. El identificador no contiene directamente nombre, correo,
-        credenciales de API ni conversaciones. El texto, las imágenes y el apodo opcionales solo se envían si decides
-        proporcionarlos. Los comentarios pueden ser visibles para otros usuarios.</p>
-
-      <h2>Compras y suscripciones con RevenueCat</h2>
-      <p>Apple procesa los pagos del App Store. Ni OpenClient ni RevenueCat reciben los datos de tu tarjeta.
-        RevenueCat, Inc. trata por cuenta del desarrollador un identificador seudónimo generado por el SDK y
-        datos técnicos como la dirección IP, la plataforma, la versión y la configuración regional. Al comprar,
-        restaurar o sincronizar compras anteriores tras una actualización, también puede tratar justificantes,
-        identificadores de transacción y de producto, precios, moneda, fechas y estado de la suscripción.</p>
-      <p>OpenClient desactiva la recogida automática de identificadores del dispositivo en RevenueCat. No le
-        envía tu nombre, correo electrónico, conversaciones, adjuntos, perfil, memoria, claves de API ni
-        configuración del servidor.</p>
-      <p>Cuando se aplica el RGPD, la ejecución del contrato es la base para validar tus compras y gestionar y
-        restaurar suscripciones. Las consultas al inicio y las estadísticas de compras se basan en el interés
-        legítimo del desarrollador en ofrecer opciones de apoyo, prevenir el fraude y analizar las aportaciones.
-        Los registros exigidos por ley se conservan para cumplir las obligaciones legales.</p>
-      <p>Los datos se conservan mientras sean necesarios para gestionar y restaurar compras, resolver
-        reclamaciones y cumplir los plazos legales. Borrar la aplicación no elimina esos registros. RevenueCat
-        trata datos en Estados Unidos. Su <a href="https://www.revenuecat.com/dpa/">acuerdo de tratamiento</a> prevé cláusulas contractuales tipo de
-        la UE cuando sean necesarias. Consulta también su <a href="https://www.revenuecat.com/privacy/">política de privacidad</a>.</p>
+      <p>Jackfield utiliza bibliotecas de código abierto, entre ellas MLX y los paquetes de Swift de Hugging
+        Face, para ejecutar modelos en tu dispositivo. No incluye ningún SDK de analíticas, publicidad ni pagos.
+        No analiza tus conversaciones con fines estadísticos ni te rastrea con fines publicitarios. No tiene
+        compras ni suscripciones. SwiftLint solo se utiliza durante la compilación.</p>
+      <p>Los enlaces de la sección Acerca de, en Configuración, abren páginas de GitHub dentro de la aplicación. GitHub recibe
+        entonces tu dirección IP y datos de tu navegador conforme a su propia política de privacidad.</p>
 
       <h2>Código abierto y auditable</h2>
-      <p>OpenClient es completamente de código abierto bajo la GNU Affero General Public License v3.0. Puedes
-        inspeccionar, auditar y
-        verificar cada línea de código en el <a href="https://github.com/ArtCC/openclient-llm">repositorio de
-          GitHub</a>. Esta transparencia permite revisar el tratamiento de datos de la aplicación.</p>
+      <p>Jackfield es de código abierto bajo la GNU Affero General Public License v3.0. Puedes inspeccionar, auditar y
+        verificar cada línea de código en el <a href="https://github.com/joestump-agent/openclient-llm">repositorio de GitHub</a>.
+        Es una versión modificada de <a href="https://github.com/artcc/openclient-llm">OpenClient</a>, de Arturo
+        Carretero Calvo, quien no es responsable de Jackfield.</p>
 
       <h2>Privacidad de menores</h2>
       <p>La aplicación no solicita conscientemente información personal de menores de 13 años. No envíes datos
-        personales de un menor mediante chats, adjuntos, voz, búsquedas o comentarios salvo autorización legal.</p>
+        personales de un menor mediante chats, adjuntos, voz o búsquedas salvo autorización legal.</p>
 
       <h2>Cambios en esta política</h2>
       <p>Si esta política se actualiza, los cambios se publicarán en esta página con una fecha de revisión actualizada.</p>
 
       <h2>Contacto</h2>
-      <p>El responsable del tratamiento es Arturo Carretero Calvo. Puedes solicitar el acceso, la rectificación,
-        la supresión, la limitación o la portabilidad de tus datos, así como oponerte al tratamiento cuando
-        proceda. Puedes presentar una reclamación ante la autoridad de protección de datos competente.</p>
-      <p>Para consultas privadas o para ejercer tus derechos, escribe a <a href="mailto:contacto@arturocarreterocalvo.com">contacto@arturocarreterocalvo.com</a>. Para preguntas generales puedes
-        usar <a href="https://github.com/ArtCC/openclient-llm/issues">GitHub</a>. No publiques allí recibos, identificadores ni datos personales.</p>
+      <p>Joe Stump se encarga del mantenimiento de Jackfield. Para preguntas o solicitudes sobre tus datos, abre una
+        incidencia en <a href="https://github.com/joestump-agent/openclient-llm/issues">GitHub</a>. Las incidencias son
+        públicas, así que no publiques allí credenciales, identificadores ni datos personales.</p>
     </div>
 
-    <p class="legal-updated">Última actualización: 12 de diciembre de 2026</p>
+    <p class="legal-updated">Última actualización: 13 de diciembre de 2026</p>
   </div>
 </body>
 

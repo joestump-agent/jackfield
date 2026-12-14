@@ -59,7 +59,7 @@ conformance:
 
 ## Validation
 
-- Ask the user before running any test, build, linter, or related validation command.
-- Once authorized, run the smallest relevant test target or class first. Broaden validation only when the change crosses
+- Run tests, builds, and SwiftLint without asking; see `AGENTS.md`.
+- Run the smallest relevant test target or class first. Broaden validation only when the change crosses
   shared boundaries or focused results justify it.
 - Report skipped validation and residual coverage risks explicitly.

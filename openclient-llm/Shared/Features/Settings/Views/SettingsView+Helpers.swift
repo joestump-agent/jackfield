@@ -21,13 +21,4 @@ extension SettingsView {
     var appBuild: String {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
     }
-
-    func requestAppReview() {
-        guard let url = Constants.URLs.writeReview else { return }
-#if os(iOS)
-        UIApplication.shared.open(url)
-#else
-        NSWorkspace.shared.open(url)
-#endif
-    }
 }
