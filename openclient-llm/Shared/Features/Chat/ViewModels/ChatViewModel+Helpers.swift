@@ -241,7 +241,7 @@ extension ChatViewModel {
             ? queuedPersistenceConversation
             : persistenceBase
 
-        conversation.messages = loadedState.messages
+        conversation.messages = ChatMessage.maskingEphemeralResults(in: loadedState.messages)
         conversation.systemPrompt = loadedState.systemPrompt
         conversation.modelParameters = loadedState.modelParameters
         conversation.contextWindowTokens = loadedState.contextWindowTokens

@@ -346,6 +346,13 @@ final class ToolRegistryTests: XCTestCase {
         XCTAssertTrue(names.contains("get_current_datetime"))
     }
 
+    func test_default_alwaysIncludesGetLocationTool() {
+        let sut = ToolRegistry.default(locationTool: GetLocationTool(isAuthorized: { true }))
+        let names = sut.definitions.map(\.function.name)
+        XCTAssertTrue(names.contains("get_current_datetime"))
+        XCTAssertTrue(names.contains("get_location"))
+    }
+
     func test_default_withMemoryToolsEnabled_includesMemoryTools() {
         let sut = ToolRegistry.default(includesMemoryTools: true)
         let names = sut.definitions.map(\.function.name)

@@ -10,6 +10,7 @@ import Foundation
 
 enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case currentDatetime = "get_current_datetime"
+    case location = "get_location"
     case saveMemory = "save_memory"
     case deleteMemory = "delete_memory"
     case webSearch = "web_search"
@@ -23,6 +24,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .currentDatetime: String(localized: "Current Date and Time")
+        case .location: String(localized: "Current Location")
         case .saveMemory: String(localized: "Save Memory")
         case .deleteMemory: String(localized: "Delete Memory")
         case .webSearch: String(localized: "Search the Web")
@@ -37,6 +39,11 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime:
             String(localized: "Reads the current date, time, and time zone from your device.")
+        case .location:
+            String(localized: """
+                Reads your device's current location with precise accuracy and adds a reverse-geocoded \
+                place name. Requires location permission.
+                """)
         case .saveMemory:
             String(localized: "Saves facts and preferences for future conversations. Unavailable in Private Chat.")
         case .deleteMemory:
@@ -74,6 +81,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     var symbolName: String {
         switch self {
         case .currentDatetime: "clock"
+        case .location: "mappin.and.ellipse"
         case .saveMemory, .deleteMemory: "brain"
         case .webSearch: "globe"
         case .analyzeImages, .listImageAttachments, .generateImage, .editImage: "photo"
@@ -85,6 +93,8 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime:
             String(localized: "Getting the current date and time...")
+        case .location:
+            String(localized: "Getting your location...")
         case .saveMemory:
             String(localized: "Saving a memory...")
         case .deleteMemory:
@@ -113,6 +123,11 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             - `get_current_datetime`: Use it to get the current date, time, and timezone from the user's \
             device. Call it whenever the user asks about the current date or time, or when the answer \
             depends on knowing today's date.\n
+            """
+        case .location:
+            """
+            - `get_location`: Use it when the user asks where they are or when an answer depends on the \
+            user's current location. The result includes coordinates and a reverse-geocoded place name.\n
             """
         case .saveMemory:
             """
@@ -163,6 +178,8 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime:
             "Use get_current_datetime for the current date or time."
+        case .location:
+            "Use get_location when the answer depends on where the user is."
         case .saveMemory:
             """
             Use save_memory only for durable facts and preferences from the user, never secrets or tool output.
