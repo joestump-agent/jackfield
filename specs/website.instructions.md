@@ -33,7 +33,8 @@ versions of the app keep the address they shipped with, and GitHub Pages does no
 - The LiteLLM and Ollama guides render `LiteLLM.md` and `Ollama.md` from the repository root. Keep those files valid both
   on GitHub and on the site, without relative links.
 - The site imports the wordmark from `assets/branding/` and the app icons from the app's icon previews.
-- `website/static/img/` holds reduced copies of two images from `assets/iPhone/`. Replace them when those screenshots change.
+- `website/static/img/` holds reduced copies of images from `assets/iPhone/`. Replace them when those screenshots change.
+- Leave out a screenshot that shows a removed feature until it is retaken, instead of describing around it.
 - Every screenshot must come from Jackfield running in the iOS Simulator, never from OpenClient. Use neutral demo chats, and
   keep server addresses, keys, and MCP server names out of the picture.
 

@@ -225,7 +225,7 @@ extension ChatViewModelModelConfigurationTests {
 
     func test_globalAgentContext_compactsBeforeStartingAgent() async {
         settings.globalChatModelConfiguration = ChatModelConfiguration(
-            parameters: ModelParameters(maxTokens: 512), contextWindowTokens: 3000
+            parameters: ModelParameters(maxTokens: 512), contextWindowTokens: 6000
         )
         let history = (0..<4).flatMap { _ in
             [
@@ -241,8 +241,8 @@ extension ChatViewModelModelConfigurationTests {
         await sendMessage()
 
         XCTAssertEqual(agent.receivedParameters, [ModelParameters(maxTokens: 512)])
-        XCTAssertEqual(agent.receivedContextWindows, [3000])
-        XCTAssertEqual(compaction.receivedConfigurations.first?.contextWindowTokens, 3000)
+        XCTAssertEqual(agent.receivedContextWindows, [6000])
+        XCTAssertEqual(compaction.receivedConfigurations.first?.contextWindowTokens, 6000)
         XCTAssertEqual(save.savedConversations.last?.contextSummary, "Earlier facts")
         XCTAssertNil(save.savedConversations.last?.contextWindowTokens)
     }

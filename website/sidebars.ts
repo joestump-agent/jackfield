@@ -5,7 +5,7 @@ const sidebars: SidebarsConfig = {
     'getting-started',
     {
       type: 'category',
-      label: 'Your own server',
+      label: 'Your stack',
       collapsible: false,
       items: ['litellm', 'ollama'],
     },
