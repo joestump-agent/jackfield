@@ -15,8 +15,8 @@ There is no App Store, TestFlight or `.dmg` download yet, so this is how you ins
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/joestump-agent/openclient-llm.git
-   cd openclient-llm
+   git clone https://github.com/joestump-agent/jackfield.git
+   cd jackfield
    ```
 
 2. Open the project in Xcode:
@@ -43,4 +43,4 @@ Downloaded on-device models need a physical device with Apple silicon. They do n
 
 ## Contribute
 
-The [contributing guide](https://github.com/joestump-agent/openclient-llm/blob/develop/CONTRIBUTING.md) covers branches, code style and tests. Pull requests go to `develop`.
+The [contributing guide](https://github.com/joestump-agent/jackfield/blob/develop/CONTRIBUTING.md) covers branches, code style and tests. Pull requests go to `develop`.

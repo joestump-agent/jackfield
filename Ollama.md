@@ -125,4 +125,4 @@ Chat works, and so do images and tools when the model supports them. Jackfield a
 `/api/show` address.
 
 Ollama does not offer web search tools, prices or LiteLLM Skills to Jackfield, and server speech depends on the server. If you want
-those, put [LiteLLM](https://github.com/joestump-agent/openclient-llm/blob/develop/LiteLLM.md) in front of Ollama.
+those, put [LiteLLM](https://github.com/joestump-agent/jackfield/blob/develop/LiteLLM.md) in front of Ollama.
