@@ -46,7 +46,7 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 | **Web search** | SearXNG, or a search API | Through LiteLLM. |
 | **Tools** | MCP servers over HTTP | Directly, or through LiteLLM. |
 | **Skills** | The Skills stored on your LiteLLM server | Through LiteLLM. |
-| **Speech** | Speech models with an OpenAI-compatible API | Through LiteLLM. |
+| **Speech** | Speech models with an OpenAI-compatible API, such as Speaches | Directly, or through LiteLLM. |
 
 You need only one server to start. Basic chat takes `GET /models` and `POST /chat/completions`, and you can add the rest when
 you want it.
