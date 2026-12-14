@@ -68,7 +68,7 @@ A server can pass your messages on to the providers set up behind it. That part 
 - **Permissions:** for each MCP tool, pick Ask Every Time, Always Allow or Deny.
 - **Tool search:** models look up the MCP tools they need, so a long list does not crowd out your chat.
 - **Skills:** turn on Skills that your LiteLLM server stores, or upload new ones.
-- **On-device chats:** the date, time and memory tools work offline. Server tools stay off until you allow them in that chat.
+- **Built-in tools:** models can use the date, time and memory tools.
 
 ### Find your way back
 
