@@ -57,6 +57,26 @@ final class ResetAppDataUseCaseTests: XCTestCase {
 
     // MARK: - Tests
 
+    func test_removeLegacyDeviceModelStorage_removesLegacyFolderAndKeepsNeighbors() throws {
+        let fileManager = FileManager.default
+        let legacy = URL.applicationSupportDirectory.appending(component: "DeviceModels", directoryHint: .isDirectory)
+        let neighbor = URL.applicationSupportDirectory.appending(
+            component: "LegacyStorageTestNeighbor", directoryHint: .isDirectory
+        )
+        try fileManager.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: neighbor, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: neighbor) }
+        try Data("weights".utf8).write(to: legacy.appending(component: "model.safetensors"))
+
+        ResetAppDataUseCase.removeLegacyDeviceModelStorage()
+
+        XCTAssertFalse(fileManager.fileExists(atPath: legacy.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: neighbor.path))
+
+        // A later launch finds nothing to remove and must not fail.
+        ResetAppDataUseCase.removeLegacyDeviceModelStorage()
+    }
+
     func test_execute_callsDeleteAll() async throws {
         // Given
         mockSettingsManager.serverBaseURL = "https://example.com"
