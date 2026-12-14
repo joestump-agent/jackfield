@@ -402,8 +402,8 @@ extension APIClient {
     // in the version segment, so a LiteLLM-style `v1/` endpoint must not repeat it.
     static func endpointURL(baseURL: String, endpoint: String) -> URL? {
         let trimmedBaseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let versionlessBaseURL = trimmedBaseURL.hasSuffix("/")
-            ? String(trimmedBaseURL.dropLast(while: { $0 == "/" })) : trimmedBaseURL
+        let base = Substring(trimmedBaseURL)
+        let versionlessBaseURL = String(base.reversed().drop(while: { $0 == "/" }).reversed())
         if versionlessBaseURL.lowercased().hasSuffix("/v1"), endpoint.lowercased().hasPrefix("v1/") {
             return URL(string: versionlessBaseURL)?.appendingPathComponent(String(endpoint.dropFirst(3)))
         }

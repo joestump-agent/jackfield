@@ -16,23 +16,39 @@ struct AudioTranscriptionRepository: AudioTranscriptionRepositoryProtocol {
     // MARK: - Properties
 
     private let apiClient: APIClientProtocol
+    private let settingsManager: any SettingsManagerProtocol
+    private let session: URLSession
 
     // MARK: - Init
 
-    init(apiClient: APIClientProtocol = APIClient()) {
+    init(
+        apiClient: APIClientProtocol = APIClient(),
+        settingsManager: any SettingsManagerProtocol = SettingsManager(),
+        session: URLSession = .shared
+    ) {
         self.apiClient = apiClient
+        self.settingsManager = settingsManager
+        self.session = session
     }
 
     // MARK: - Public
 
     func transcribe(audioData: Data, model: String, language: String?, fileName: String) async throws -> String {
-        LogManager.info("transcribe model=\(model) file=\(fileName) data=\(audioData.count) bytes")
-        var fields: [String: String] = ["model": LLMModel.serverWireID(for: model)]
+        // A separate speech server, when one is configured, receives the recording and names its own model.
+        let speechServer = settingsManager.getSpeechServerConfiguration()
+        let client: any APIClientProtocol = speechServer.usesServerTranscription
+            ? APIClient(session: session, serverBaseURL: speechServer.serverBaseURL, apiKey: speechServer.apiKey)
+            : apiClient
+        let wireModel = speechServer.usesServerTranscription
+            ? speechServer.transcriptionModelId
+            : LLMModel.serverWireID(for: model)
+        LogManager.info("transcribe model=\(wireModel) file=\(fileName) data=\(audioData.count) bytes")
+        var fields: [String: String] = ["model": wireModel]
         if let language, !language.isEmpty {
             fields["language"] = language
         }
 
-        let response: AudioTranscriptionResponse = try await apiClient.multipartRequest(
+        let response: AudioTranscriptionResponse = try await client.multipartRequest(
             endpoint: "v1/audio/transcriptions",
             fields: fields,
             file: MultipartFileData(

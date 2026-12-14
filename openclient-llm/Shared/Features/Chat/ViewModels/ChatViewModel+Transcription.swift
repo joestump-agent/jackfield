@@ -188,7 +188,7 @@ private extension ChatViewModel {
         if let transcribeAudioUseCase { return transcribeAudioUseCase }
         if modelID == LLMModel.appleSpeechRecognition.id { return TranscribeAudioUseCase() }
         return TranscribeAudioUseCase(repository: AudioTranscriptionRepository(
-            apiClient: makeChatAPIClient(chatID: chatID)
+            apiClient: makeChatAPIClient(chatID: chatID), settingsManager: settingsManager
         ))
     }
 

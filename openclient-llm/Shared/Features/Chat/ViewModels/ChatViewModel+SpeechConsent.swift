@@ -39,7 +39,7 @@ extension ChatViewModel {
         } else {
             guard let scope = current.modelCatalogScope, !scope.isEmpty,
                   scope == settingsManager.getMCPAuthorizationScope(),
-                  let url = URLComponents(string: settingsManager.getServerBaseURL()),
+                  let url = URLComponents(string: voiceServerURL(for: action)),
                   let scheme = url.scheme, ["http", "https"].contains(scheme.lowercased()),
                   let host = url.host, !host.isEmpty else { return nil }
             let server = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
@@ -50,6 +50,15 @@ extension ChatViewModel {
         return VoiceConsent(
             chatID: current.chatID, modelID: modelID, audioModelID: audioModelID, destination: destination
         )
+    }
+
+    // Recordings and messages go to the speech server when one is configured, and to the chat server otherwise.
+    func voiceServerURL(for action: VoiceAction) -> String {
+        let speechServer = settingsManager.getSpeechServerConfiguration()
+        let usesSpeechServer = action == .record
+            ? speechServer.usesServerTranscription
+            : speechServer.usesServerSpeech
+        return usesSpeechServer ? speechServer.serverBaseURL : settingsManager.getServerBaseURL()
     }
 
     func allowsVoice(_ action: VoiceAction, consent: VoiceConsent?) -> Bool {
