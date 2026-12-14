@@ -192,8 +192,10 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   retention, preserve the conservative policy: an explicit empty list does not retain previous tools or enabled IDs.
 - Missing search, MCP, or Skills endpoints disable only those optional features. They must not prevent model listing
   or chat.
-- Connection testing uses `GET /models`. LiteLLM detection separately uses `GET /health/readiness` and requires a successful
-  JSON response containing `litellm_version`.
+- Connection testing uses `GET /models`. LiteLLM detection separately uses `GET /health/readiness`, which must
+  return a successful JSON object. `litellm_version` in that object identifies LiteLLM. Newer LiteLLM versions omit it
+  from the public response, so when it is missing, `GET /health/liveliness` must return the JSON string `"I'm alive!"`.
+  Both probes send custom server headers but never the API key.
 - Audio transcription uses `POST /v1/audio/transcriptions`; speech synthesis uses `POST /v1/audio/speech`.
 - Read Aloud uses the selected `audio_speech` model and its stored voice (default `alloy`). Trim surrounding whitespace
   from custom voice IDs and retain the previous voice on empty input. Resetting app data clears all per-model voices.
