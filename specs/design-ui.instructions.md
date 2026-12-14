@@ -97,11 +97,16 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 
 ## Models Catalog
 
+- Use the same provider logo in model rows, audio rows, and model details. Match the provider, not the model ID.
+  Tint monochrome templates (OpenAI, Groq, xAI, LM Studio) with the primary color in both appearances;
+  preserve full-color artwork.
 - While the initial server catalog loads, center one spinner below the storage text in the On Device footer so it
   has no row background, separator or visible label. Keep available models interactive. For subsequent refreshes,
   center progress over the refresh icon without resizing the button or inserting rows. During pull-to-refresh,
   use only the native list indicator.
 - Show the initial on-device inventory check in the storage footer. Keep download progress with its model.
+- Present model details from the Models screen so catalog updates keep the sheet open. Resolve on-device details
+  by model ID to reflect live download progress.
 
 ## Model Capability Editor
 

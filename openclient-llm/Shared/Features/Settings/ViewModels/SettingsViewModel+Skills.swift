@@ -143,22 +143,31 @@ extension SettingsViewModel {
 
     static let skillHubPageSize = 50
 
-    func fetchSkillHub(resettingOffset: Bool = false) {
+    func fetchSkillHub() {
         guard case .loaded(let loadedState) = state else { return }
-        guard !loadedState.isLoadingHubSkills || resettingOffset else { return }
+        loadSkillHub(SkillHubQuery(
+            query: loadedState.hubQuery.isEmpty ? nil : loadedState.hubQuery,
+            tag: loadedState.hubSelectedTag,
+            sortBy: loadedState.hubSortBy,
+            sortOrder: loadedState.hubSortOrder,
+            offset: 0,
+            limit: Self.skillHubPageSize
+        ), appending: false)
+    }
+
+    func loadMoreSkillHub() {
+        guard case .loaded(let loadedState) = state, !loadedState.isLoadingHubSkills,
+              let nextOffset = loadedState.hubNextOffset,
+              var hubQuery = loadedState.hubLoadedQuery else { return }
+        hubQuery.offset = nextOffset
+        loadSkillHub(hubQuery, appending: true)
+    }
+
+    private func loadSkillHub(_ hubQuery: SkillHubQuery, appending: Bool) {
+        guard case .loaded(var update) = state else { return }
         skillHubTask?.cancel()
         skillHubGeneration += 1
         let generation = skillHubGeneration
-        let hubQuery = SkillHubQuery(
-            query: loadedState.hubQuery.isEmpty ? nil : loadedState.hubQuery,
-            tag: loadedState.hubSelectedTag,
-            securityScanPassed: nil,
-            sortBy: loadedState.hubSortBy,
-            sortOrder: loadedState.hubSortOrder,
-            offset: resettingOffset ? 0 : (loadedState.hubNextOffset ?? 0),
-            limit: Self.skillHubPageSize
-        )
-        var update = loadedState
         update.isLoadingHubSkills = true
         update.hubError = nil
         state = .loaded(update)
@@ -168,7 +177,7 @@ extension SettingsViewModel {
                 let response = try await fetchUseCase.fetchSkillHubSkills(hubQuery)
                 guard let self else { return }
                 guard !Task.isCancelled, generation == self.skillHubGeneration else { return }
-                self.applySkillHubResponse(response, resettingOffset: resettingOffset)
+                self.applySkillHubResponse(response, for: hubQuery, appending: appending)
             } catch {
                 guard let self else { return }
                 guard !Task.isCancelled, generation == self.skillHubGeneration else { return }
@@ -178,16 +187,21 @@ extension SettingsViewModel {
         }
     }
 
-    private func applySkillHubResponse(_ response: SkillHubListResponse, resettingOffset: Bool) {
+    private func applySkillHubResponse(
+        _ response: SkillHubListResponse,
+        for hubQuery: SkillHubQuery,
+        appending: Bool
+    ) {
         guard case .loaded(var currentState) = state else { return }
-        if resettingOffset {
-            currentState.hubSkills = response.skills
-        } else {
+        if appending {
             var seenIds = Set(currentState.hubSkills.map(\.id))
             for skill in response.skills where seenIds.insert(skill.id).inserted {
                 currentState.hubSkills.append(skill)
             }
+        } else {
+            currentState.hubSkills = response.skills
         }
+        currentState.hubLoadedQuery = hubQuery
         currentState.hubTags = response.tags
         currentState.hubTotalCount = response.count
         currentState.hubNextOffset = response.nextOffset
@@ -212,7 +226,7 @@ extension SettingsViewModel {
         guard case .loaded(var loadedState) = state else { return }
         loadedState.hubSelectedTag = loadedState.hubSelectedTag == tag ? nil : tag
         state = .loaded(loadedState)
-        fetchSkillHub(resettingOffset: true)
+        fetchSkillHub()
     }
 
     func updateSkillHubSort(field: SkillHubSortField, order: SkillHubSortOrder) {
@@ -220,53 +234,85 @@ extension SettingsViewModel {
         loadedState.hubSortBy = field
         loadedState.hubSortOrder = order
         state = .loaded(loadedState)
-        fetchSkillHub(resettingOffset: true)
-    }
-
-    func loadMoreSkillHub() {
-        guard case .loaded(let loadedState) = state else { return }
-        guard loadedState.hubNextOffset != nil else { return }
-        fetchSkillHub(resettingOffset: false)
+        fetchSkillHub()
     }
 
     func selectSkillHubSkill(name: String) {
         guard case .loaded(var loadedState) = state else { return }
+        skillHubDetailTask?.cancel()
         loadedState.selectedHubSkill = loadedState.hubSkills.first { $0.name == name }
         loadedState.hubSkillContent = nil
         loadedState.hubContentError = nil
         loadedState.isLoadingHubSkillContent = true
         state = .loaded(loadedState)
         let fetchUseCase = fetchSkillsUseCase
-        Task { [weak self] in
+        skillHubDetailTask = Task { [weak self] in
+            async let detailRequest = fetchUseCase.fetchSkillHubSkill(name: name)
+            async let contentRequest = fetchUseCase.fetchSkillHubSkillContent(name: name)
+            let detail: SkillHubSkill?
             do {
-                async let detailTask = fetchUseCase.fetchSkillHubSkill(name: name)
-                async let contentTask = fetchUseCase.fetchSkillHubSkillContent(name: name)
-                let (detail, content) = try await (detailTask, contentTask)
-                guard let self else { return }
-                guard case .loaded(var currentState) = self.state else { return }
-                guard currentState.selectedHubSkill?.name == name else { return }
-                currentState.selectedHubSkill = detail
-                currentState.hubSkillContent = content
-                currentState.isLoadingHubSkillContent = false
-                self.state = .loaded(currentState)
+                detail = try await detailRequest
             } catch {
-                guard let self else { return }
-                LogManager.error("Skill Hub detail failed: \(error)")
-                guard case .loaded(var currentState) = self.state else { return }
-                guard currentState.selectedHubSkill?.name == name else { return }
-                currentState.isLoadingHubSkillContent = false
-                currentState.hubContentError = error.localizedDescription
-                self.state = .loaded(currentState)
+                // The list entry on screen already carries this metadata.
+                LogManager.warning("Skill Hub detail failed: \(error)")
+                detail = nil
             }
+            let content: Result<String, Error>
+            do {
+                content = .success(try await contentRequest)
+            } catch {
+                content = .failure(error)
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.applySkillHubDetail(detail, content: content)
         }
     }
 
+    private func applySkillHubDetail(_ detail: SkillHubSkill?, content: Result<String, Error>) {
+        guard case .loaded(var currentState) = state else { return }
+        if var detail {
+            detail.downloadCount = detail.downloadCount ?? currentState.selectedHubSkill?.downloadCount
+            currentState.selectedHubSkill = detail
+        }
+        switch content {
+        case .success(let markdown):
+            currentState.hubSkillContent = SkillHubSkill.removingFrontMatter(from: markdown)
+        case .failure(APIError.httpError(statusCode: 404)):
+            // LiteLLM lists skills that have no stored archive, and so no SKILL.md to read.
+            break
+        case .failure(let error):
+            LogManager.error("Skill Hub content failed: \(error)")
+            currentState.hubContentError = error.localizedDescription
+        }
+        currentState.isLoadingHubSkillContent = false
+        state = .loaded(currentState)
+    }
+
     func dismissSkillHubDetail() {
+        skillHubDetailTask?.cancel()
         guard case .loaded(var loadedState) = state else { return }
         loadedState.selectedHubSkill = nil
         loadedState.hubSkillContent = nil
         loadedState.hubContentError = nil
         loadedState.isLoadingHubSkillContent = false
+        state = .loaded(loadedState)
+    }
+
+    /// Forgets the catalog when the server changes, because it belongs to the previous one.
+    func resetSkillHub() {
+        skillHubTask?.cancel()
+        skillHubGeneration += 1
+        dismissSkillHubDetail()
+        guard case .loaded(var loadedState) = state else { return }
+        loadedState.hubSkills = []
+        loadedState.hubTags = []
+        loadedState.hubQuery = ""
+        loadedState.hubSelectedTag = nil
+        loadedState.hubNextOffset = nil
+        loadedState.hubLoadedQuery = nil
+        loadedState.hubTotalCount = 0
+        loadedState.isLoadingHubSkills = false
+        loadedState.hubError = nil
         state = .loaded(loadedState)
     }
 }
