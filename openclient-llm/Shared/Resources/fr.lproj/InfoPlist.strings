@@ -7,6 +7,7 @@
 */
 
 "NSCameraUsageDescription" = "Jackfield utilise l'appareil photo pour capturer des photos à envoyer au modèle d'IA.";
+"NSContactsUsageDescription" = "Jackfield utilise vos contacts pour rechercher des numéros de téléphone et des adresses e-mail lorsque vous le demandez.";
 "NSMicrophoneUsageDescription" = "Jackfield utilise le microphone pour enregistrer de l'audio et le transcrire avec le modèle d'IA.";
 "NSLocationWhenInUseUsageDescription" = "Jackfield utilise votre position pour répondre aux questions qui dépendent de l'endroit où vous vous trouvez.";
 "NSLocalNetworkUsageDescription" = "Jackfield a besoin d'accéder à votre réseau local pour se connecter à votre serveur LiteLLM.";

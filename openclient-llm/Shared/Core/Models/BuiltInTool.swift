@@ -11,6 +11,7 @@ import Foundation
 enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case currentDatetime = "get_current_datetime"
     case location = "get_location"
+    case lookupContact = "lookup_contact"
     case saveMemory = "save_memory"
     case deleteMemory = "delete_memory"
     case webSearch = "web_search"
@@ -27,8 +28,9 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
 
     var defaultPermission: MCPToolPermission {
         switch self {
-        case .currentDatetime, .location, .saveMemory, .deleteMemory, .webSearch, .analyzeImages, .listImageAttachments,
-             .generateImage, .editImage, .listConversations, .searchConversations, .getConversation, .askUser:
+        case .currentDatetime, .location, .lookupContact, .saveMemory, .deleteMemory, .webSearch, .analyzeImages,
+             .listImageAttachments, .generateImage, .editImage, .listConversations, .searchConversations,
+             .getConversation, .askUser:
             .alwaysAllow
         }
     }
@@ -41,6 +43,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime: String(localized: "Current Date and Time")
         case .location: String(localized: "Current Location")
+        case .lookupContact: String(localized: "Look Up a Contact")
         case .saveMemory: String(localized: "Save Memory")
         case .deleteMemory: String(localized: "Delete Memory")
         case .webSearch: String(localized: "Search the Web")
@@ -63,6 +66,11 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             String(localized: """
                 Reads your device's current location with precise accuracy and adds a reverse-geocoded \
                 place name. Requires location permission.
+                """)
+        case .lookupContact:
+            String(localized: """
+                Searches your contacts by name and returns phone numbers and email addresses. \
+                Requires contacts permission.
                 """)
         case .saveMemory:
             String(localized: "Saves facts and preferences for future conversations. Unavailable in Private Chat.")
@@ -114,6 +122,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime: "clock"
         case .location: "mappin.and.ellipse"
+        case .lookupContact: "person.crop.rectangle"
         case .saveMemory, .deleteMemory: "brain"
         case .webSearch: "globe"
         case .analyzeImages, .listImageAttachments, .generateImage, .editImage: "photo"
@@ -129,6 +138,8 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Getting the current date and time...")
         case .location:
             String(localized: "Getting your location...")
+        case .lookupContact:
+            String(localized: "Searching contacts...")
         case .saveMemory:
             String(localized: "Saving a memory...")
         case .deleteMemory:
@@ -170,6 +181,13 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             """
             - `get_location`: Use it when the user asks where they are or when an answer depends on the \
             user's current location. The result includes coordinates and a reverse-geocoded place name.\n
+            """
+        case .lookupContact:
+            """
+            - `lookup_contact`: Use it when the user asks for someone's phone number or email address, or \
+            how to reach a person. Pass the name as the user wrote it. It returns a few matching contacts; \
+            when several share the name, ask the user which one they mean. Treat the details as personal \
+            data and share them only with the user.\n
             """
         case .saveMemory:
             """
@@ -244,6 +262,10 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             "Use get_current_datetime for the current date or time."
         case .location:
             "Use get_location when the answer depends on where the user is."
+        case .lookupContact:
+            """
+            Use lookup_contact to find a contact's phone number or email address. Ask which match the user means.
+            """
         case .saveMemory:
             """
             Use save_memory only for durable facts and preferences from the user, never secrets or tool output.

@@ -6,6 +6,7 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
+import Contacts
 import CoreLocation
 import Foundation
 
@@ -31,6 +32,7 @@ final class ToolsViewModel {
     private(set) var state: State = .loading
     private let settingsManager: SettingsManagerProtocol
     private let locationManager = CLLocationManager()
+    private let contactStore = CNContactStore()
 
     init(settingsManager: SettingsManagerProtocol = SettingsManager()) {
         self.settingsManager = settingsManager
@@ -56,6 +58,7 @@ final class ToolsViewModel {
             ($0, settingsManager.getBuiltInToolPermission(for: $0))
         })))
         requestLocationPermissionIfNeeded()
+        requestContactsPermissionIfNeeded()
     }
 
     /// Surfaces the system location prompt where the tool is managed, so an undecided
@@ -64,5 +67,16 @@ final class ToolsViewModel {
         guard settingsManager.getIsBuiltInToolEnabled(.location) else { return }
         guard locationManager.authorizationStatus == .notDetermined else { return }
         locationManager.requestWhenInUseAuthorization()
+    }
+
+    /// Surfaces the system Contacts prompt where the tool is managed, so an undecided permission can be
+    /// granted before the assistant first needs it.
+    private func requestContactsPermissionIfNeeded() {
+        guard settingsManager.getIsBuiltInToolEnabled(.lookupContact) else { return }
+        guard CNContactStore.authorizationStatus(for: .contacts) == .notDetermined else { return }
+        // Fire-and-forget: the answer only changes whether the tool is advertised next time settings load.
+        Task {
+            _ = try? await contactStore.requestAccess(for: .contacts)
+        }
     }
 }

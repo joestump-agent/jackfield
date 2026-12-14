@@ -249,9 +249,10 @@ struct ToolRegistry: Sendable {
         includesMemoryTools: Bool = true,
         webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase(),
         memoryManager: MemoryManagerProtocol? = nil,
-        locationTool: GetLocationTool = GetLocationTool()
+        locationTool: GetLocationTool = GetLocationTool(),
+        contactTool: LookupContactTool = LookupContactTool()
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), locationTool]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), locationTool, contactTool]
         if includesMemoryTools {
             let resolvedMemoryManager = memoryManager ?? MemoryManager()
             tools.append(SaveMemoryTool(memoryManager: resolvedMemoryManager))
