@@ -14,13 +14,13 @@ final class SettingsViewModelTests: XCTestCase {
     // MARK: - Properties
 
     var sut: SettingsViewModel!
-    private var mockSaveServerConfig: MockSaveServerConfigurationUseCase!
-    private var mockTestConnection: MockTestServerConnectionUseCase!
-    private var mockCheckLiteLLMHealth: MockCheckLiteLLMHealthUseCase!
+    var mockSaveServerConfig: MockSaveServerConfigurationUseCase!
+    var mockTestConnection: MockTestServerConnectionUseCase!
+    var mockCheckLiteLLMHealth: MockCheckLiteLLMHealthUseCase!
     var mockSettingsManager: MockSettingsManager!
     var mockCloudSyncManager: MockCloudSyncManager!
     var mockUserProfileManager: MockUserProfileManager!
-    private var mockResetUseCase: MockResetAppDataUseCase!
+    var mockResetUseCase: MockResetAppDataUseCase!
     var mockFetchSearchTools: MockFetchSearchToolsUseCase!
     var mockSynchronizeAppData: MockSynchronizeAppDataUseCase!
     var mockEnableCloudSync: MockEnableCloudSyncUseCase!

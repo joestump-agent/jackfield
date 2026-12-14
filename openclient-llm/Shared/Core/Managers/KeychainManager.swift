@@ -87,7 +87,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         guard ServerHTTPHeader.validationError(in: customHeaders, chatIDHeaderName: chatIDHeaderName) == nil else {
             return false
         }
-        let existing = try? getData(forKey: Keys.serverConfiguration)
+        let existing = getData(forKey: Keys.serverConfiguration)
             .flatMap { try? JSONDecoder().decode(StoredServerConfiguration.self, from: $0) }
         let configuration = StoredServerConfiguration(
             serverBaseURL: serverBaseURL, apiKey: apiKey,
@@ -180,7 +180,7 @@ private extension KeychainManager {
         var configuration = getServerConfiguration()
         mutate(&configuration)
         guard let data = try? JSONEncoder().encode(configuration) else { return }
-        setData(data, forKey: Keys.serverConfiguration)
+        _ = setData(data, forKey: Keys.serverConfiguration)
     }
 
     func getString(forKey key: String) -> String? {
