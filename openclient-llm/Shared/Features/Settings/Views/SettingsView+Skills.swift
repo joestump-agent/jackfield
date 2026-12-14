@@ -114,6 +114,24 @@ extension SettingsView {
                 ) { result in
                     handleSkillImportResult(result)
                 }
+                .alert(
+                    String(localized: "Delete Skill"),
+                    isPresented: Binding(
+                        get: { skillPendingDeletion != nil },
+                        set: { if !$0 { skillPendingDeletion = nil } }
+                    ),
+                    presenting: skillPendingDeletion
+                ) { skill in
+                    Button(String(localized: "Delete"), role: .destructive) {
+                        viewModel.send(.skillDeleteRequested(skillId: skill.id))
+                    }
+                    Button(String(localized: "Cancel"), role: .cancel) {}
+                } message: { skill in
+                    Text(String(localized: """
+                        This deletes “\(skill.displayName)” from your LiteLLM server for everyone who uses it. \
+                        This action cannot be undone.
+                        """))
+                }
         }
     }
 
@@ -180,7 +198,7 @@ extension SettingsView {
             }
             .labelsHidden()
             Button {
-                viewModel.send(.skillDeleteRequested(skillId: skill.id))
+                skillPendingDeletion = skill
             } label: {
                 Image(systemName: "trash")
                     .foregroundStyle(.secondary)

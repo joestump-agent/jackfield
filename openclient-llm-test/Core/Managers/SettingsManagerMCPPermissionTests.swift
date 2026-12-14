@@ -16,7 +16,7 @@ final class SettingsManagerMCPPermissionTests: XCTestCase {
     private var sut: SettingsManager!
     private var defaults: UserDefaults!
     private var keychain: MockKeychainManager!
-    private let suiteName = "com.artcc.openclient-llm.test.mcp-permissions"
+    private let suiteName = "wtf.stump.jackfield.test.mcp-permissions"
 
     // MARK: - Setup
 

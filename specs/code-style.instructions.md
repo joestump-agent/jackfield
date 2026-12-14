@@ -19,7 +19,7 @@ applyTo: "**/*.swift"
 ## Files And Types
 
 - Every Swift file starts with the repository copyright header used by nearby files. Use the owning target name for new
-  target-specific files; preserve historical headers unless changing them is the task.
+  target-specific files. Never alter or remove an existing header; see the copyright rule in `AGENTS.md`.
 - Prefer one primary type per file named after that type. Tightly coupled supporting types and private helpers may remain
   together; cohesive large types may use `Type+Concern.swift` files.
 - Prefer `struct` for value semantics and `enum` for closed states or options.

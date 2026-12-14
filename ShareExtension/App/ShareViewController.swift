@@ -26,7 +26,7 @@ final class ShareViewController: SLComposeServiceViewController {
             let item = await buildShareItem(composedText: trimmedText, from: inputItems)
             try? ShareExtensionStore.save(item)
             context?.completeRequest(returningItems: []) { _ in
-                guard let appURL = URL(string: "openclient://share") else { return }
+                guard let appURL = URL(string: "jackfield://share") else { return }
                 Task { @MainActor in
                     self.openContainingApp(url: appURL)
                 }

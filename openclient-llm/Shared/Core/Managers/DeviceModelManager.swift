@@ -6,7 +6,6 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Combine
 import Foundation
 
 extension Notification.Name {
@@ -39,7 +38,7 @@ final class DeviceModelManager {
             return DeviceModelManager(store: nil, runtime: .live, catalog: { [] })
         }
         return DeviceModelManager(store: DeviceModelStore.shared, runtime: .live) {
-            RemoteConfigManager.shared.deviceModelOffers
+            DeviceModelOffer.builtIn
         }
     }()
 
@@ -90,7 +89,6 @@ final class DeviceModelManager {
     var transfers: [String: Transfer] = [:]
     @ObservationIgnored private var inventoryTask: Task<DeviceModelInventory, Error>?
     @ObservationIgnored private var inventoryID = UUID()
-    @ObservationIgnored private var catalogChanges: AnyCancellable?
 
     var totalBytes: Int64? {
         guard let inventory else { return nil }
@@ -132,9 +130,6 @@ final class DeviceModelManager {
         self.runtime = runtime
         self.notifications = notifications
         self.catalog = catalog
-        // The catalog can change while only a chat window is open.
-        catalogChanges = notifications.publisher(for: .deviceModelOffersDidChange)
-            .sink { [weak self] _ in self?.reloadOffers() }
     }
 
     // MARK: - Availability
@@ -292,7 +287,7 @@ extension DeviceModelManager {
         if installation == nil && current == nil && transfer?.task == nil {
             reason = String(localized: "This release is no longer offered. Cancel to discard the pending download.")
         }
-        // A receipt may predate a capability withdrawal. Only the matching cached catalog can enable tools.
+        // A receipt may predate a capability withdrawal. Only the matching offer can enable tools.
         let supportsTools = current != nil && (installation?.supportsTools ?? true)
         let context = installation == nil ? plan?.context : installation?.context
         let window = context?.window(cacheBudget: runtime.mlxCacheBudget(plan?.totalBytes ?? 0))

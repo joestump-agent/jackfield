@@ -10,9 +10,9 @@ import AppIntents
 import Foundation
 import UniformTypeIdentifiers
 
-// MARK: - OpenClientIntentError
+// MARK: - JackfieldIntentError
 
-enum OpenClientIntentError: LocalizedError {
+enum JackfieldIntentError: LocalizedError {
     case unsupportedFileType
     case fileWriteFailed
 
@@ -29,7 +29,7 @@ enum OpenClientIntentError: LocalizedError {
 // MARK: - SendFileToChatIntent
 
 /// AppIntent that receives an image or PDF file from Apple Shortcuts and opens
-/// OpenClient with that file already attached to a new conversation.
+/// Jackfield with that file already attached to a new conversation.
 ///
 /// Routing: writes the file to the App Group container via `ShareExtensionStore`,
 /// then sets `ShareManager.hasPendingShare = true`. `HomeViewModel` picks this up
@@ -40,7 +40,7 @@ struct SendFileToChatIntent: AppIntent {
 
     nonisolated static let title: LocalizedStringResource = "Send File to Chat"
     nonisolated static let description = IntentDescription(
-        "Sends an image or PDF to a new OpenClient conversation."
+        "Sends an image or PDF to a new Jackfield conversation."
     )
     nonisolated static let openAppWhenRun: Bool = true
 
@@ -57,7 +57,7 @@ struct SendFileToChatIntent: AppIntent {
         let isPDF = fileType?.conforms(to: .pdf) ?? false
 
         guard isImage || isPDF else {
-            throw OpenClientIntentError.unsupportedFileType
+            throw JackfieldIntentError.unsupportedFileType
         }
 
         let mimeType = fileType?.preferredMIMEType ?? (isImage ? "image/jpeg" : "application/pdf")
@@ -80,7 +80,7 @@ struct SendFileToChatIntent: AppIntent {
                 try ShareExtensionStore.save(item)
             }
         } catch {
-            throw OpenClientIntentError.fileWriteFailed
+            throw JackfieldIntentError.fileWriteFailed
         }
 
         await MainActor.run {

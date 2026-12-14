@@ -394,7 +394,7 @@ private extension MCPOAuthManager {
     }
 
     static func oauthRedirectURL() -> URL {
-        guard let url = URL(string: "openclient://oauth-callback") else {
+        guard let url = URL(string: "jackfield://oauth-callback") else {
             return URL(fileURLWithPath: "/")
         }
         return url

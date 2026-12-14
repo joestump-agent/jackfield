@@ -62,7 +62,7 @@ private extension ToolsView {
                 }
             } footer: {
                 Text(String(localized: """
-                    Choose which OpenClient tools the assistant can use. \
+                    Choose which Jackfield tools the assistant can use. \
                     Tools require a model that supports tool calling. \
                     Image tools may make additional model requests.
                     """))

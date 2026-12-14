@@ -128,7 +128,7 @@ final class BackgroundTaskManager: BackgroundTaskManagerProtocol {
     // MARK: - Private
 
     private static func makeIdentifier() -> String {
-        "\(Bundle.main.bundleIdentifier ?? "com.artcc.openclient-llm").streaming.\(UUID().uuidString)"
+        "\(Bundle.main.bundleIdentifier ?? "wtf.stump.jackfield").streaming.\(UUID().uuidString)"
     }
 }
 

@@ -26,6 +26,7 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
 
     // MARK: - Properties
 
+    /// Names the file format, not the app. Keep it so OpenClient and Jackfield can read each other's exports.
     static let formatIdentifier = "com.artcc.openclient-llm.conversations"
     static let currentVersion = 1
 

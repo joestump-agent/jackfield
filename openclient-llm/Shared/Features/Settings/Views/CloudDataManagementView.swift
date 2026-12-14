@@ -419,6 +419,7 @@ private extension CloudDataManagementView {
                 - Personal Context
                 - Memory
                 - Custom Templates
+                - Personal MCPs
 
                 Newer data created after this deletion can synchronize again. This action cannot be undone.
                 """)

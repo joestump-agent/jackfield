@@ -97,7 +97,7 @@ nonisolated struct MLXChatRequest: Sendable {
 }
 
 private nonisolated extension MLXChatRequest {
-    // These templates associate results by position, even when OpenClient carries explicit call IDs.
+    // These templates associate results by position, even when Jackfield carries explicit call IDs.
     func validatedTranscript() throws -> [ChatMessage] {
         var history = messages
         var pending: ArraySlice<ToolCall> = []

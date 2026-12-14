@@ -1,9 +1,9 @@
 # Running LiteLLM with Docker
 
-This guide shows how to self-host [LiteLLM](https://docs.litellm.ai) as an OpenAI-compatible proxy using Docker Compose so you can use it as a backend with OpenClient. It covers the full stack: Postgres for persistence, a reference `config.yaml` with both local (Ollama) and cloud models, and common operational commands.
+This guide shows how to self-host [LiteLLM](https://docs.litellm.ai) as an OpenAI-compatible proxy using Docker Compose so you can use it as a backend with Jackfield. It covers the full stack: Postgres for persistence, a reference `config.yaml` with both local (Ollama) and cloud models, and common operational commands.
 
-Configure OpenClient with the proxy root, for example `http://your-server:4000`, not
-`http://your-server:4000/v1`. OpenClient appends endpoint paths verbatim: core requests use `/models`,
+Configure Jackfield with the proxy root, for example `http://your-server:4000`, not
+`http://your-server:4000/v1`. Jackfield appends endpoint paths verbatim: core requests use `/models`,
 `/model/info`, and `/chat/completions`; audio and search requests use their explicit `/v1/...` paths.
 
 ## Reference
@@ -207,7 +207,7 @@ Skills are folders containing a `SKILL.md` that LiteLLM stores in its database a
 LiteLLM-hosted registry requires a database-backed server, which the reference stack above already provides
 (`DATABASE_URL` + the `litellm-db` service). Skill IDs are prefixed `litellm_skill_`.
 
-OpenClient manages skills from Settings → Skills → Manage Skills: load the registry, upload a skill as a `.zip` (the
+Jackfield manages skills from Settings → Skills → Manage Skills: load the registry, upload a skill as a `.zip` (the
 archive must contain a single top-level folder with `SKILL.md` at its root), enable or disable individual skills, and
 delete them. Enabled skills ride along on every chat completion as a `container` payload:
 
@@ -223,11 +223,11 @@ curl http://localhost:4000/chat/completions \
 ```
 
 LiteLLM converts each enabled skill into a tool, injects its `SKILL.md` into the system prompt, and executes any
-sandboxed code server-side. The sandbox loop only runs on complete responses, so OpenClient requests skill-enabled
+sandboxed code server-side. The sandbox loop only runs on complete responses, so Jackfield requests skill-enabled
 chats with `stream: false` and re-emits the result as chunks. Files the sandbox produces come back as
-`_litellm_generated_files` on the completion and are attached to the message in OpenClient like generated images.
+`_litellm_generated_files` on the completion and are attached to the message in Jackfield like generated images.
 
-Direct API access (what OpenClient calls under the hood):
+Direct API access (what Jackfield calls under the hood):
 
 ```bash
 # List skills
@@ -274,6 +274,6 @@ Any client (app, n8n, curl, etc.) must include it to use LiteLLM.
 - `host.docker.internal` resolves to the host IP via `extra_hosts`, required for LiteLLM to reach Ollama running on the host.
 - The `litellm-database` image includes Postgres support for virtual keys and cost tracking. Use `litellm:main-stable` if you don't need a database.
 - The admin dashboard is available at `https://litellm.yourdomain.com/ui`.
-- OpenClient's basic model listing and chat work without `/model/info`; model metadata and capabilities are then best-effort.
+- Jackfield's basic model listing and chat work without `/model/info`; model metadata and capabilities are then best-effort.
 - Image output is supported when a configured model/provider returns image data in chat-completion stream chunks.
-  OpenClient does not call LiteLLM's dedicated image-generation endpoint.
+  Jackfield does not call LiteLLM's dedicated image-generation endpoint.

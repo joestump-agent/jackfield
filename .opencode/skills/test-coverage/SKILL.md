@@ -23,8 +23,7 @@ from the request and nearby tests. Do not demand a coverage percentage when crit
 5. Reuse protocol-backed mocks. Add a shared mock under `openclient-llm-test/Mocks/` only when multiple tests benefit;
    keep a one-off helper private to its test file.
 6. Follow the repository's Given-When-Then structure, test naming, file header, `@MainActor`, and concurrency rules.
-7. Ask the user before running tests unless their request already explicitly includes verification. When approved, load
-   `xcode-verify` and run the smallest relevant test set first.
+7. Load `xcode-verify` and run the smallest relevant test set first. No approval is needed.
 
 ## Coverage Guidance
 
@@ -40,4 +39,4 @@ of failing when its covered behavior regresses.
 ## Completion
 
 Report the behavior covered, files added or changed, and any important gaps. If tests ran, report their result; otherwise
-state that verification awaits approval.
+state why verification could not run.

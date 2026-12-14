@@ -11,12 +11,12 @@ import WidgetKit
 
 // MARK: - NewChatWidget
 
-/// Small WidgetKit widget that provides a one-tap shortcut to open OpenClient
+/// Small WidgetKit widget that provides a one-tap shortcut to open Jackfield
 /// in a new blank conversation from the home screen.
 struct NewChatWidget: Widget {
     // MARK: - Properties
 
-    static let kind: String = "com.artcc.openclient-llm.widget.new-chat"
+    static let kind: String = "wtf.stump.jackfield.widget.new-chat"
 
     // MARK: - Body
 
@@ -26,7 +26,7 @@ struct NewChatWidget: Widget {
                 .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName(String(localized: "New Chat"))
-        .description(String(localized: "Open a new conversation in OpenClient."))
+        .description(String(localized: "Open a new conversation in Jackfield."))
         .supportedFamilies([.systemSmall])
     }
 }
@@ -35,7 +35,7 @@ struct NewChatWidget: Widget {
 
 private struct NewChatWidgetView: View {
     var body: some View {
-        if let url = URL(string: "openclient://new-chat") {
+        if let url = URL(string: "jackfield://new-chat") {
             Link(destination: url) {
                 VStack(alignment: .leading, spacing: 0) {
                     ZStack {

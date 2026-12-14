@@ -87,10 +87,6 @@ protocol SettingsManagerProtocol: Sendable {
     ) -> Bool
     func getEnabledSkillIds() -> [String]
     func setEnabledSkillIds(_ ids: [String])
-    func getDismissedRemoteBannerKey() -> String?
-    func setDismissedRemoteBannerKey(_ value: String?)
-    var seenWhatsNewIDs: Set<String> { get nonmutating set }
-    var freshInstallVersion: String? { get nonmutating set }
     func deleteAll()
 }
 

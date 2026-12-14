@@ -20,7 +20,7 @@ struct OnboardingConnectionIllustration: View {
             VStack(spacing: 0) {
                 AppLogoImage()
                     .frame(maxWidth: 72, maxHeight: 72)
-                Text("OpenClient")
+                Text("Jackfield")
                     .font(.caption2.weight(.medium))
             }
 

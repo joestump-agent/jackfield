@@ -12,7 +12,7 @@ import WidgetKit
 // MARK: - ConversationsOverviewWidget
 
 /// Large WidgetKit widget that shows up to 6 recent conversations (systemLarge) or 2 (systemMedium).
-/// Each row links directly to the conversation via `openclient://conversation?id=`.
+/// Each row links directly to the conversation via `jackfield://conversation?id=`.
 /// The header includes a "New Chat" link button.
 /// Data is read from the shared App Group container written by the main app.
 struct ConversationsOverviewWidget: Widget {
@@ -101,7 +101,7 @@ private extension ConversationsOverviewWidgetView {
                 .foregroundStyle(.primary)
             Spacer()
             HStack(spacing: 5) {
-                if let newChatURL = URL(string: "openclient://new-chat") {
+                if let newChatURL = URL(string: "jackfield://new-chat") {
                     Link(destination: newChatURL) {
                         ZStack {
                             Circle()
@@ -114,7 +114,7 @@ private extension ConversationsOverviewWidgetView {
                     }
                     .accessibilityLabel(String(localized: "New Chat"))
                 }
-                if let searchURL = URL(string: "openclient://search") {
+                if let searchURL = URL(string: "jackfield://search") {
                     Link(destination: searchURL) {
                         ZStack {
                             Circle()

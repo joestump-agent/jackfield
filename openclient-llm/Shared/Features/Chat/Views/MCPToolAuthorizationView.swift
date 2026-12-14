@@ -304,7 +304,7 @@ private extension MCPToolAuthorizationView {
                 id: UUID(),
                 toolCallId: "call-1",
                 toolName: "github-create_issue",
-                arguments: #"{"repository":"artcc/openclient-llm","title":"Improve MCP permissions"}"#,
+                arguments: #"{"repository":"example/jackfield","title":"Improve MCP permissions"}"#,
                 metadata: MCPToolAuthorizationMetadata(
                     toolId: "github-create_issue",
                     displayName: "create_issue",

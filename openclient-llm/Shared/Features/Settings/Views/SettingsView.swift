@@ -8,31 +8,27 @@
 
 import SwiftUI
 import TipKit
-import VoticeSDK
 
 struct SettingsView: View {
     // MARK: - Properties
-
-    @Binding var requestedPresentation: SettingsPresentation?
 
     @State var viewModel = SettingsViewModel()
     @State var serverURL: String = ""
     @State var apiKey: String = ""
     @State var isAPIKeyVisible = false
     @State var isShowingAdvancedServerSettings = false
-    @State var isShowingVotice = false
     @State private var isShowingUserProfile = false
     @State private var isShowingMemory = false
     @State private var isShowingTools = false
     @State private var isShowingModelParameters = false
     @State var isShowingCloudData = false
     @State var isShowingHelp = false
-    @State var isShowingTipJar = false
     @State private var showResetAlert = false
     @State var mcpServerSheet: MCPServerInfo?
     @State var isPersonalBearerTokenVisible = false
     @State var isShowingSkills = false
     @State var isShowingSkillFileImporter = false
+    @State var skillPendingDeletion: SkillInfo?
     @State var presentedWebURL: WebDestination?
     @State private var canShowMemoryTip = false
     @State private var shouldRequestReviewAfterSync = false
@@ -45,12 +41,6 @@ struct SettingsView: View {
     enum Field {
         case serverURL
         case apiKey
-    }
-
-    // MARK: - Init
-
-    init(requestedPresentation: Binding<SettingsPresentation?> = .constant(nil)) {
-        _requestedPresentation = requestedPresentation
     }
 
     // MARK: - View
@@ -90,9 +80,6 @@ private extension SettingsView {
             if let url = destination.url {
                 WebContentView(title: destination.title, url: url)
             }
-        }
-        .sheet(isPresented: $isShowingVotice) {
-            Votice.feedbackView()
         }
         .sheet(isPresented: $isShowingUserProfile) {
             UserProfileView()
@@ -145,28 +132,6 @@ private extension SettingsView {
 #if os(macOS)
                 .frame(width: 700, height: 500)
 #endif
-        }
-        .sheet(isPresented: $isShowingTipJar) {
-            TipJarView(supporter: viewModel.supporter)
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-        }
-        .task(id: requestedPresentation) {
-            guard let requestedPresentation else { return }
-            do {
-                try await Task.sleep(for: .milliseconds(500))
-            } catch {
-                return
-            }
-
-            switch requestedPresentation {
-            case .feedback:
-                isShowingVotice = true
-            case .tipJar:
-                isShowingTipJar = isTipJarEnabled
-            }
-            self.requestedPresentation = nil
         }
         .alert(
             String(localized: "Review iCloud Account"),
@@ -233,18 +198,6 @@ private extension SettingsView {
             }
             canShowMemoryTip = settingsManager.getHasEnoughConversationsForMemoryTip()
         }
-        .task(id: isTipJarEnabled) {
-            guard isTipJarEnabled else { return }
-            await viewModel.supporter.observe()
-        }
-        .task(id: isTipJarEnabled && scenePhase == .active && !isShowingTipJar) {
-            guard isTipJarEnabled, scenePhase == .active, !isShowingTipJar else { return }
-            await viewModel.supporter.refresh()
-        }
-        .task(id: isTipJarEnabled ? viewModel.supporter.expirationDate : nil) {
-            guard isTipJarEnabled else { return }
-            await viewModel.supporter.refreshAtExpiration()
-        }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 viewModel.send(.notificationStatusRefresh)
@@ -306,7 +259,7 @@ private extension SettingsView {
                 mcpSection(loadedState)
                 personalMCPServersSection(loadedState)
                 skillsSection(loadedState)
-                supportSection(loadedState)
+                supportSection
                 legalSection()
                 dangerSection()
             }
@@ -429,7 +382,7 @@ private extension SettingsView {
         } header: {
             Text(String(localized: "Integrations"))
         } footer: {
-            Text(String(localized: "Manage the built-in tools OpenClient makes available to the assistant."))
+            Text(String(localized: "Manage the built-in tools Jackfield makes available to the assistant."))
         }
     }
 
@@ -477,8 +430,6 @@ private extension SettingsView {
             Text(String(localized: "Deletes all local settings and credentials. iCloud data will not be affected."))
         }
     }
-
-    var isTipJarEnabled: Bool { currentLoadedState?.isTipJarEnabled == true }
 
     var currentLoadedState: SettingsViewModel.LoadedState? {
         guard case .loaded(let loadedState) = viewModel.state else { return nil }

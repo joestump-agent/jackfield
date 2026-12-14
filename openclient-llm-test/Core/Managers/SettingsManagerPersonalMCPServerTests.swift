@@ -16,7 +16,7 @@ final class SettingsManagerPersonalMCPServerTests: XCTestCase {
     private var sut: SettingsManager!
     private var defaults: UserDefaults!
     private var keychain: MockKeychainManager!
-    private let suiteName = "com.artcc.openclient-llm.test.personal-mcp"
+    private let suiteName = "wtf.stump.jackfield.test.personal-mcp"
 
     // MARK: - Setup
 

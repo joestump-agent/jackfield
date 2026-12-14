@@ -10,7 +10,7 @@ import SwiftUI
 
 struct AppLogoImage: View {
     var body: some View {
-        Image(.launchWink)
+        Image(.appMark)
             .resizable()
             .scaledToFit()
             .accessibilityHidden(true)

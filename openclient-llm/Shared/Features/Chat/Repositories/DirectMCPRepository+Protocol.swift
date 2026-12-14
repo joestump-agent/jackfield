@@ -14,7 +14,7 @@ extension DirectMCPRepository {
             "protocolVersion": .string(Self.preferredProtocolVersion),
             "capabilities": .object([:]),
             "clientInfo": .object([
-                "name": .string("openclient-llm"),
+                "name": .string("jackfield"),
                 "version": .string(Self.appVersion)
             ])
         ]

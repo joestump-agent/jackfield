@@ -86,7 +86,7 @@ struct DeviceModelDetailView: View {
                 case .available:
                     Button("Check Download Size and License") { manager.send(.prepare, for: entry) }
                         .disabled(!compatible)
-                    Text("OpenClient will request release details from Hugging Face before you confirm the download.")
+                    Text("Jackfield will request release details from Hugging Face before you confirm the download.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 case .downloading:

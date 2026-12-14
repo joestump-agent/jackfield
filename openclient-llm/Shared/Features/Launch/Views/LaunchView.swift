@@ -11,7 +11,6 @@ import SwiftUI
 struct LaunchView: View {
     // MARK: - Properties
 
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel = LaunchViewModel()
     @State private var pendingSpotlightConversationID: UUID?
@@ -40,7 +39,6 @@ struct LaunchView: View {
         .onContinueUserActivity(SpotlightConstants.activityType) { activity in
             guard let identifier = activity.userInfo?[SpotlightConstants.activityIdentifierKey] as? String,
                   let id = UUID(uuidString: identifier) else { return }
-            viewModel.send(.externalEntryRequested)
             pendingSpotlightConversationID = id
         }
         .task {
@@ -54,22 +52,6 @@ struct LaunchView: View {
             }
         }
         .onDisappear { viewModel.send(.viewDisappeared) }
-        .alert(
-            String(localized: "Update available"),
-            isPresented: availableUpdateAlertBinding
-        ) {
-            Button(String(localized: "Not Now"), role: .cancel) {
-                viewModel.send(.availableUpdateDismissed)
-            }
-            Button(String(localized: "Update")) {
-                if let update = viewModel.availableUpdate {
-                    openURL(update.updateURL)
-                }
-                viewModel.send(.availableUpdateDismissed)
-            }
-        } message: {
-            Text(availableUpdateMessage)
-        }
     }
 
     // MARK: - iOS
@@ -81,10 +63,6 @@ struct LaunchView: View {
                 Color.clear
             case .home:
                 homeView
-            case .maintenance:
-                MaintenanceView()
-            case .forceUpdate(let update):
-                ForceUpdateView(update: update)
             case .resetFailed:
                 resetFailureView
             }
@@ -109,16 +87,6 @@ struct LaunchView: View {
             }
 #endif
 
-            if viewModel.state == .maintenance {
-                MaintenanceView()
-                    .transition(.opacity)
-            }
-
-            if case .forceUpdate(let update) = viewModel.state {
-                ForceUpdateView(update: update)
-                    .transition(.opacity)
-            }
-
             if viewModel.state == .resetFailed {
                 resetFailureView
                     .transition(.opacity)
@@ -133,18 +101,10 @@ struct LaunchView: View {
 private extension LaunchView {
     var homeView: some View {
         HomeView(
-            remoteBanner: viewModel.remoteBanner,
-            onRemoteBannerDismiss: { viewModel.send(.remoteBannerDismissed) },
-            remoteWhatsNew: Binding(
-                get: { viewModel.remoteWhatsNew },
-                set: { if $0 == nil { viewModel.send(.remoteWhatsNewDismissed) } }
-            ),
             pendingSpotlightConversationID: Binding(
                 get: { viewModel.state == .home ? pendingSpotlightConversationID : nil },
                 set: { pendingSpotlightConversationID = $0 }
-            ),
-            onExternalEntry: { viewModel.send(.externalEntryRequested) },
-            onNewsAppeared: { viewModel.send(.remoteWhatsNewAppeared) }
+            )
         )
     }
 
@@ -161,27 +121,9 @@ private extension LaunchView {
         }
     }
 
-    var availableUpdateAlertBinding: Binding<Bool> {
-        Binding(
-            get: { viewModel.state == .home && viewModel.availableUpdate != nil },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.send(.availableUpdateDismissed)
-                }
-            }
-        )
-    }
-
-    var availableUpdateMessage: String {
-        guard let version = viewModel.availableUpdate?.latestVersion else { return "" }
-        return String(
-            localized: "OpenClient version \(version) is available. Would you like to update now?"
-        )
-    }
-
     var shouldCoverMacOSHome: Bool {
         switch viewModel.state {
-        case .loading, .onboarding, .maintenance, .forceUpdate, .resetFailed:
+        case .loading, .onboarding, .resetFailed:
             true
         case .home:
             false
