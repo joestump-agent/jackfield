@@ -140,6 +140,33 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   state as if it were a completed interruption. A process termination without a callback or before the final save may leave
   only the preceding checkpoint.
 
+## Agent Activity Feed
+
+- Present each persisted assistant tool-call message as a collapsed round card in the assistant content column, in
+  transcript order between the user message and the final answer. Never render the round's model-facing `content` or its
+  `role: "tool"` messages as ordinary bubbles.
+- A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
+  tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
+  status symbol, and a chevron. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result as
+  verbatim monospaced selectable text in scrollable fields; never render them as Markdown.
+- Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
+  accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
+  envelope first; treat it as best effort and never change what the model receives.
+- While a round executes, render its live round in the same position from the live tool events, with the next round index.
+  When the round's transcript is appended, the persisted round replaces the live one without reordering rows. Live rows
+  exist only for calls that were authorized and started; denied and budget-rejected calls appear when the transcript lands.
+- Derive round cards only from persisted messages, so reopening a conversation rebuilds the feed identically and existing
+  conversations gain it without migration. After an interruption, stop, or regeneration, show whatever transcript exists.
+- Round cards carry no message actions and are never read by Read Aloud. Web search sources keep merging into the final
+  message's sources disclosure.
+- With `Show Agent Debug Details` enabled in Settings, rows additionally show the tool call ID and raw argument JSON, the
+  card shows its round index and per-round token usage, and each row offers an Inspect menu with every stored field and a
+  copy action. Per-round token usage is transient and unavailable after the chat is reopened. Keep these payloads behind the
+  setting, off by default, because tool arguments and results can contain sensitive data and control characters.
+- Expose each row to assistive technologies as a button labelled with its tool name and status.
+- Treat a started live round and an appended round transcript as streamed content for scroll follow, so new rows stay
+  visible while following the bottom and never move a detached reader.
+
 ## Scroll Follow
 
 - Follow the bottom for initial entry and active responses only while follow mode is attached.

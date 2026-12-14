@@ -56,6 +56,20 @@ final class GetChatPreferencesUseCaseTests: XCTestCase {
         XCTAssertFalse(sut.getShowTokenUsage())
     }
 
+    // MARK: - Tests — getShowAgentDebugDetails
+
+    func test_getShowAgentDebugDetails_true_delegatesToSettingsManager() {
+        mockSettingsManager.showAgentDebugDetails = true
+
+        XCTAssertTrue(sut.getShowAgentDebugDetails())
+    }
+
+    func test_getShowAgentDebugDetails_false_delegatesToSettingsManager() {
+        mockSettingsManager.showAgentDebugDetails = false
+
+        XCTAssertFalse(sut.getShowAgentDebugDetails())
+    }
+
     // MARK: - Tests — getIsWebSearchEnabled
 
     func test_getIsWebSearchEnabled_true_delegatesToSettingsManager() {

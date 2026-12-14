@@ -111,17 +111,30 @@ extension ChatViewModel {
         case .toolCallStarted(let toolCall):
             state.activeToolCallIds.insert(toolCall.id)
             state.activeToolNamesById[toolCall.id] = toolCall.function.name
+            state.liveAgentToolCalls.removeAll { $0.toolCall.id == toolCall.id }
+            state.liveAgentToolCalls.append(AgentLiveToolCall(toolCall: toolCall))
+            // New activity rows grow the list without text, so scroll follow needs its own signal.
+            state.streamingRevision += 1
             state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
             return
-        case .toolCallCompleted(let toolCallId, _, let searchResults):
+        case .toolCallCompleted(let toolCallId, let result, let searchResults):
             state.activeToolCallIds.remove(toolCallId)
             state.activeToolNamesById.removeValue(forKey: toolCallId)
+            if let liveIndex = state.liveAgentToolCalls.firstIndex(where: { $0.toolCall.id == toolCallId }) {
+                state.liveAgentToolCalls[liveIndex].result = result
+            }
             state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
             mergeSearchResults(searchResults, into: &state, assistantMessageId: assistantMessageId)
             return
         case .transcriptAppended(let messages):
             guard let index = state.messages.firstIndex(where: { $0.id == assistantMessageId }) else { return }
             state.messages.insert(contentsOf: messages, at: index)
+            state.liveAgentToolCalls = []
+            if let usage = state.pendingAgentRoundUsage, let roundId = messages.first?.id {
+                state.agentRoundUsages[roundId] = usage
+            }
+            state.pendingAgentRoundUsage = nil
+            state.streamingRevision += 1
             refreshContextUsage(in: &state)
             return
         case .completed:
@@ -146,6 +159,7 @@ extension ChatViewModel {
             state.messages[index].reasoningContent = nil
             state.streamingRevision += 1
         case .usage(let usage):
+            state.pendingAgentRoundUsage = agentRoundUsage(usage, since: state.messages[index].tokenUsage)
             state.messages[index].tokenUsage = usage
         case .promptUsage(let promptTokens):
             refreshContextUsage(in: &state, calibratedPromptTokens: promptTokens)
@@ -158,6 +172,16 @@ extension ChatViewModel {
         default:
             break
         }
+    }
+
+    func agentRoundUsage(_ usage: TokenUsage, since previous: TokenUsage?) -> TokenUsage {
+        let promptTokens = max(0, usage.promptTokens - (previous?.promptTokens ?? 0))
+        let completionTokens = max(0, usage.completionTokens - (previous?.completionTokens ?? 0))
+        return TokenUsage(
+            promptTokens: promptTokens,
+            completionTokens: completionTokens,
+            totalTokens: promptTokens + completionTokens
+        )
     }
 }
 
@@ -191,6 +215,7 @@ private extension ChatViewModel {
         currentState.isSearchingWeb = false
         currentState.activeToolCallIds = []
         currentState.activeToolNamesById = [:]
+        currentState.liveAgentToolCalls = []
         currentState.errorMessage = error.localizedDescription
         refreshContextUsage(in: &currentState)
         state = .loaded(currentState)
@@ -404,6 +429,7 @@ private extension ChatViewModel {
         finalState.isSearchingWeb = false
         finalState.activeToolCallIds = []
         finalState.activeToolNamesById = [:]
+        finalState.liveAgentToolCalls = []
 
         if let index = finalState.messages.firstIndex(where: { $0.id == assistantId }),
            finalState.messages[index].content.isEmpty,

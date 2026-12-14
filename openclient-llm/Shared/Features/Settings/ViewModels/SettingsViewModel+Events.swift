@@ -17,7 +17,7 @@ extension SettingsViewModel {
              .syncNowTapped, .cloudSyncRetryTapped, .cloudAccountReviewConfirmed,
              .cloudAccountReviewCancelled, .cloudAccountReviewDismissed:
             handleCloudSyncEvent(event)
-        case .showTokenUsageToggled, .privacyScreenToggled:
+        case .showTokenUsageToggled, .privacyScreenToggled, .agentDebugDetailsToggled:
             handlePreferenceToggleEvent(event)
         case .appIconSelected(let icon):
             changeAppIcon(to: icon)

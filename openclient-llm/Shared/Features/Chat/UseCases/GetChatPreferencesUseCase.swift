@@ -11,6 +11,7 @@ import Foundation
 protocol GetChatPreferencesUseCaseProtocol: Sendable {
     func getSelectedModelId() -> String?
     func getShowTokenUsage() -> Bool
+    func getShowAgentDebugDetails() -> Bool
     func getIsWebSearchEnabled() -> Bool
     func getWebSearchToolName() -> String
     func getSelectedTTSVoice(forModelId modelId: String) -> String
@@ -35,6 +36,10 @@ struct GetChatPreferencesUseCase: GetChatPreferencesUseCaseProtocol {
 
     func getShowTokenUsage() -> Bool {
         settingsManager.getShowTokenUsage()
+    }
+
+    func getShowAgentDebugDetails() -> Bool {
+        settingsManager.getShowAgentDebugDetails()
     }
 
     func getIsWebSearchEnabled() -> Bool {

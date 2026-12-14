@@ -39,8 +39,13 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Append each complete assistant/tool transcript to the loop context and emit a persistence checkpoint before issuing the
   next completion request. Emit generated images immediately so the consumer can checkpoint them as they arrive. Private
   Chat retains checkpoints only in memory.
-- Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history. Hide internal tool messages and assistant
-  tool-call messages from normal chat presentation without removing them from model context or persistence.
+- Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history without removing them from model context or
+  persistence. Presentation keeps `role: "tool"` messages out of the message list and shows each assistant tool-call message
+  as a collapsed activity round, following `chat-visual-style.instructions.md`.
+- Attach a tool-call round's `reasoningContent` to its transcript assistant message. That reasoning is display-only history:
+  never send it back to a model, include it in compaction, or count it toward conversation token usage or cost.
+- Emit `toolCallStarted` and `toolCallCompleted` only for calls that pass authorization and begin executing, carrying the
+  bounded result text. Denied and budget-rejected calls produce no live events and appear only in the transcript.
 - Tool text is model-facing; typed data such as `searchResults` and `GeneratedImage` travels separately in
   `ToolExecutionResult` and `AgentEvent`.
 
