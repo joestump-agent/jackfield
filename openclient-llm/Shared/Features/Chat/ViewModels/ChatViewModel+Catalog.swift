@@ -12,7 +12,7 @@ import Foundation
 //
 // Fetches the configured server's model list, resolves the initial selection for a chat,
 // merges catalog refreshes, and carries the per-chat server-tools consent that scopes MCP
-// tool discovery. RejectedEdit records a rejected send so the composer can be restored.
+// tool discovery.
 //
 // @joestump-agent 12/14/2026 - Created when on-device models were removed. Carries the
 // catalog functions that used to live inline in ChatViewModel.swift.
@@ -138,11 +138,6 @@ extension ChatViewModel {
         return false
     }
 
-    struct RejectedEdit: Equatable {
-        let messageID: UUID
-        let text: String
-    }
-
     func reconcilePersistedModel(in current: inout LoadedState) {
         guard let id = current.conversation?.modelId, current.selectedModel?.id != id else { return }
         if LLMModel.isDeviceID(id) {
@@ -150,7 +145,7 @@ extension ChatViewModel {
             cancelMCPDiscovery()
             current.deviceToolConsent = nil
             current.isLoadingMCPTools = false
-            current.resolveSelection(preferred: nil)
+            current.resolveSelection(preferred: getChatPreferencesUseCase.getSelectedModelId())
             clearMCPTools(scope: "", in: &current)
         } else if let model = current.availableModels.first(where: { $0.id == id }) {
             current.selectedModel = model

@@ -140,7 +140,10 @@ extension ChatViewModel {
             reconcilePersistedModel(in: &loadedState)
         } else if conversation.modelId.isEmpty && settingsManager.requiresModelSelection {
             loadedState.resolveSelection(preferred: nil, requiresSelection: true)
-        } else if LLMModel.isDeviceID(conversation.modelId) || wasAwaitingSelection {
+        } else if LLMModel.isDeviceID(conversation.modelId) {
+            // A retired on-device ID resolves like any unknown ID: the preferred model, then catalog order.
+            loadedState.resolveSelection(preferred: getChatPreferencesUseCase.getSelectedModelId())
+        } else if wasAwaitingSelection {
             loadedState.resolveSelection(preferred: nil)
         } else if let model = loadedState.availableModels.first(where: { $0.id == conversation.modelId }) {
             loadedState.selectedModel = model
