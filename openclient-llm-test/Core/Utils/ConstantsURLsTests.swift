@@ -8,6 +8,7 @@
 import XCTest
 @testable import openclient_llm
 
+@MainActor
 final class ConstantsURLsTests: XCTestCase {
     func test_legalURLs_pointToPagesOnTheWebsite() throws {
         // Given
