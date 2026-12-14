@@ -257,12 +257,13 @@ Optional server settings:
 
 ## Memory
 
-LiteLLM 1.83.10 and later store memories server-side in its database, which the reference stack above already
-provides. OpenClient's Memory Cloud mirrors the local memory list into that store under a per-install namespace,
+LiteLLM 1.83.14 and later store memories server-side in its database, which the reference stack above already
+provides. Jackfield's Memory Cloud mirrors the local memory list into that store under a per-install namespace,
 so memories follow you across devices and can be shared between teams bound to the same LiteLLM `user_id` or
 `team_id`. Enable it from Settings → Server with "Sync memory to LiteLLM" once the server is detected as LiteLLM;
-the toggle requires a virtual key with a user or team bound to it, otherwise writes fail with a `403` orphan-row
-error.
+the toggle requires a virtual key with a user or team bound to it, otherwise LiteLLM rejects writes with `400`.
+Team members can read a teammate's memories but not change them: LiteLLM answers `403` unless the key owns the row or
+belongs to a team admin.
 
 Each mirrored memory lives under the key `openclient:{namespace}:{itemId}`, where `itemId` is the local memory's
 UUID and `{namespace}` is the value from Settings (an empty namespace falls back to `default`). Entries carry a
@@ -301,7 +302,8 @@ curl -X DELETE "http://localhost:4000/v1/memory/openclient:home:00000000-0000-00
 ```
 
 The local store stays the source of truth on the device. Enabling sync pulls the whole namespace and merges by
-item id with the newer `updatedAt` winning; every add, update, and delete then pushes a delta. Each delete also
+item id with the newer `updatedAt` winning; every add, update, and delete then pushes a delta. A push that fails keeps
+the local change, and the next sync publishes it along with any delete made while sync was off. Each delete also
 upserts a tombstone at `openclient:{namespace}:deleted:{itemId}` carrying the delete time, so devices that sync
 later converge the same delete instead of resurrecting the item; reconciliation folds those tombstones into the
 local deletion markers. Turning sync off stops pushing and leaves remote entries in place. `GET /v1/memory`

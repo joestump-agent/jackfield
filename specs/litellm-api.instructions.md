@@ -187,10 +187,15 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   deletes stay idempotent. Every delete also upserts a tombstone entry `openclient:{namespace}:deleted:{itemId}`
   whose value is the delete time; reconciliation merges tombstones into the local deletion markers and keeps them in
   the namespace, so devices that sync later converge the same delete instead of resurrecting the item. `deleteAll`
-  writes one tombstone per removed item. Turning sync off stops pushing and leaves remote entries in place. Two
-  namespaces keep separate pools; two LiteLLM keys sharing a `user_id` observe the shared-pool behavior end to end.
-- A key with no `user_id`/`team_id` bound produces the actionable `403` orphan-row message rather than a silent
-  failure. The availability probe is `GET /v1/memory`: a `404` marks the feature unavailable the same way missing
+  writes one tombstone per removed item. Pushes send the stored revision and the local deletion marker's time, never
+  the caller's copy or the wall clock, because other devices order by those values. A failed push keeps the local
+  mutation and is only logged; `reconcileMemoryCloud()` publishes the missing items and local deletion markers, writes
+  nothing for converged rows, and surfaces the error. Turning sync off stops pushing and leaves remote entries in
+  place. Two namespaces keep separate pools; two LiteLLM keys sharing a `user_id` observe the shared-pool behavior end to end.
+- LiteLLM returns `400` when the key has no `user_id`/`team_id` and `403` when the key can read a row but not change it,
+  such as a teammate's; synchronization maps each to its own actionable message. `metadata` is arbitrary JSON and an
+  unfiltered list returns other clients' rows, so an unrecognized sidecar decodes as absent. The availability probe is
+  `GET /v1/memory`: a `404` marks the feature unavailable the same way missing
   search or MCP endpoints disable only those optional features. The toggle and namespace live in the Keychain server
   record and are offered only when the configured server is detected as LiteLLM.
 - After successful tool discovery, absent or empty server `allowed_tools` metadata adds no client-side restriction:

@@ -66,7 +66,7 @@ extension SettingsViewModelTests {
             XCTFail("Expected loaded state")
             return
         }
-        XCTAssertTrue(loadedState.memoryCloudErrorMessage?.contains("1.83.10") == true)
+        XCTAssertTrue(loadedState.memoryCloudErrorMessage?.contains("1.83.14") == true)
 
         // When
         harness.viewModel.send(.memoryCloudSyncToggled(false))

@@ -129,11 +129,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try await addItem(item, requiredCloudIntent: requiredCloudIntent)
-            if settingsManager.getIsMemoryCloudSyncEnabled() {
-                try await memoryCloudSyncManager.pushItem(
-                    item, namespace: settingsManager.getMemoryCloudNamespace()
-                )
-            }
+            await pushToMemoryCloud(id: item.id, isNew: true)
         }
     }
 
@@ -141,11 +137,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try await updateItem(item, requiredCloudIntent: requiredCloudIntent)
-            if settingsManager.getIsMemoryCloudSyncEnabled() {
-                try await memoryCloudSyncManager.upsertItem(
-                    item, namespace: settingsManager.getMemoryCloudNamespace()
-                )
-            }
+            await pushToMemoryCloud(id: item.id, isNew: false)
         }
     }
 
@@ -153,11 +145,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
             try await deleteItem(id: id, requiredCloudIntent: requiredCloudIntent)
-            if settingsManager.getIsMemoryCloudSyncEnabled() {
-                let namespace = settingsManager.getMemoryCloudNamespace()
-                try await memoryCloudSyncManager.deleteItem(id: id, namespace: namespace)
-                try await memoryCloudSyncManager.writeTombstone(id: id, deletedAt: Date(), namespace: namespace)
-            }
+            await pushDeletionsToMemoryCloud { $0.id == id }
         }
     }
 
@@ -167,27 +155,16 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         }
         try await performSerializedIfNeeded(requiredCloudIntent: true) { [self] in
             try await deleteItem(id: id, requiredCloudIntent: true)
-            if settingsManager.getIsMemoryCloudSyncEnabled() {
-                let namespace = settingsManager.getMemoryCloudNamespace()
-                try await memoryCloudSyncManager.deleteItem(id: id, namespace: namespace)
-                try await memoryCloudSyncManager.writeTombstone(id: id, deletedAt: Date(), namespace: namespace)
-            }
+            await pushDeletionsToMemoryCloud { $0.id == id }
         }
     }
 
     func deleteAll() async throws {
         let requiredCloudIntent = settingsManager.getIsCloudSyncEnabled()
         try await performSerializedIfNeeded(requiredCloudIntent: requiredCloudIntent) { [self] in
-            let localItems = (try? loadFromLocal()) ?? []
+            let previousMarkers = try loadDeletionMarkers()
             try await deleteAllItems(requiredCloudIntent: requiredCloudIntent)
-            if settingsManager.getIsMemoryCloudSyncEnabled() {
-                let namespace = settingsManager.getMemoryCloudNamespace()
-                for item in localItems {
-                    try await memoryCloudSyncManager.writeTombstone(
-                        id: item.id, deletedAt: Date(), namespace: namespace
-                    )
-                }
-            }
+            await pushDeletionsToMemoryCloud { !previousMarkers.contains($0) }
         }
     }
 

@@ -149,8 +149,7 @@ extension SettingsViewModel {
         loadedState.memoryCloudErrorMessage = nil
         state = .loaded(loadedState)
         if enabled {
-            probeMemoryCloudAvailability()
-            synchronizeMemoryCloud()
+            probeMemoryCloudAvailability(synchronizesWhenAvailable: true)
         }
     }
 
@@ -161,7 +160,7 @@ extension SettingsViewModel {
         state = .loaded(loadedState)
     }
 
-    func probeMemoryCloudAvailability() {
+    func probeMemoryCloudAvailability(synchronizesWhenAvailable: Bool = false) {
         guard case .loaded(var loadedState) = state else { return }
         loadedState.isMemoryCloudAvailable = nil
         state = .loaded(loadedState)
@@ -173,11 +172,14 @@ extension SettingsViewModel {
                 currentState.isMemoryCloudAvailable = available
                 if !available {
                     currentState.memoryCloudErrorMessage = String(localized: """
-                        This server does not expose the memory API. Update LiteLLM to 1.83.10 or later \
+                        This server does not expose the memory API. Update LiteLLM to 1.83.14 or later \
                         with a Postgres database to use Memory Cloud.
                         """)
                 }
                 state = .loaded(currentState)
+                if available, synchronizesWhenAvailable, currentState.isMemoryCloudSyncEnabled {
+                    synchronizeMemoryCloud()
+                }
             } catch {
                 guard let self, case .loaded(var currentState) = state else { return }
                 currentState.isMemoryCloudAvailable = false

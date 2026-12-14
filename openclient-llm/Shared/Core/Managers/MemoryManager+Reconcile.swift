@@ -166,36 +166,6 @@ extension MemoryManager {
         )
     }
 
-    /// Pulls the LiteLLM namespace, merges it into the local store by item id and `updatedAt`,
-    /// then converges the remote namespace on the merged result so both sides agree. Deletion
-    /// tombstones ride in the same namespace so devices that sync later converge the same deletes.
-    func reconcileMemoryCloud() async throws {
-        let namespace = settingsManager.getMemoryCloudNamespace()
-        let prefix = memoryCloudSyncManager.keyPrefix(namespace: namespace)
-        let tombstoneSegment = "\(prefix)deleted:"
-        let entries = try await memoryCloudSyncManager.fetchAllEntries(namespace: namespace)
-        let liveEntries = entries.filter { !$0.key.hasPrefix(tombstoneSegment) }
-        let remoteItems = liveEntries.compactMap { memoryCloudSyncManager.memoryItem(for: $0, keyPrefix: prefix) }
-        let tombstoneMarkers = memoryCloudSyncManager.tombstones(from: entries, namespace: namespace).map {
-            CloudDeletionMarker(id: $0.id, deletedAt: $0.deletedAt)
-        }
-        let markers = mergeDeletionMarkers(try loadDeletionMarkers(), tombstoneMarkers)
-        try saveDeletionMarkers(markers)
-        let merge = try mergeItems(local: try loadFromLocal(), cloud: remoteItems, deletionMarkers: markers)
-        try preserveForRecovery(merge.losingItems)
-        try saveToLocal(merge.items)
-
-        for item in merge.items {
-            try await memoryCloudSyncManager.upsertItem(item, namespace: namespace)
-        }
-        let mergedIds = Set(merge.items.map(\.id))
-        for entry in liveEntries {
-            guard let remoteItem = memoryCloudSyncManager.memoryItem(for: entry, keyPrefix: prefix),
-                  !mergedIds.contains(remoteItem.id) else { continue }
-            try await memoryCloudSyncManager.deleteItem(id: remoteItem.id, namespace: namespace)
-        }
-    }
-
     func loadDeletionMarkers() throws -> [CloudDeletionMarker] {
         let markers = try decodeIfPresent([CloudDeletionMarker].self, at: localDeletionFileURL) ?? []
         return mergeDeletionMarkers(markers, [])

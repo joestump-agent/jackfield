@@ -12,20 +12,21 @@ import Foundation
 
 /// Sidecar metadata stored on each mirrored LiteLLM memory entry. LiteLLM keeps `value` as
 /// opaque text and has no enable flag or source concept, so those ride here and injection
-/// filters on `isEnabled`.
+/// filters on `isEnabled`. Other clients may write a partial sidecar, so every field is optional
+/// on the wire and missing dates fall back to the row's own timestamps.
 nonisolated struct MemoryCloudMetadata: Codable, Equatable, Sendable {
     var schema: Int
     var isEnabled: Bool
     var source: MemoryItem.Source
-    var createdAt: Date
-    var updatedAt: Date
+    var createdAt: Date?
+    var updatedAt: Date?
 
     init(
         schema: Int = 1,
         isEnabled: Bool,
         source: MemoryItem.Source,
-        createdAt: Date,
-        updatedAt: Date
+        createdAt: Date?,
+        updatedAt: Date?
     ) {
         self.schema = schema
         self.isEnabled = isEnabled
@@ -47,8 +48,8 @@ nonisolated struct MemoryCloudMetadata: Codable, Equatable, Sendable {
         schema = (try? container.decode(Int.self, forKey: .schema)) ?? 1
         isEnabled = (try? container.decode(Bool.self, forKey: .isEnabled)) ?? true
         source = (try? container.decode(MemoryItem.Source.self, forKey: .source)) ?? .user
-        createdAt = try Self.decodeDate(container, forKey: .createdAt)
-        updatedAt = try Self.decodeDate(container, forKey: .updatedAt)
+        createdAt = Self.decodeDate(container, forKey: .createdAt)
+        updatedAt = Self.decodeDate(container, forKey: .updatedAt)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -56,8 +57,8 @@ nonisolated struct MemoryCloudMetadata: Codable, Equatable, Sendable {
         try container.encode(schema, forKey: .schema)
         try container.encode(isEnabled, forKey: .isEnabled)
         try container.encode(source, forKey: .source)
-        try container.encode(Self.iso8601.string(from: createdAt), forKey: .createdAt)
-        try container.encode(Self.iso8601.string(from: updatedAt), forKey: .updatedAt)
+        try container.encodeIfPresent(createdAt.map(Self.iso8601.string(from:)), forKey: .createdAt)
+        try container.encodeIfPresent(updatedAt.map(Self.iso8601.string(from:)), forKey: .updatedAt)
     }
 
     private static var iso8601: ISO8601DateFormatter {
@@ -69,14 +70,12 @@ nonisolated struct MemoryCloudMetadata: Codable, Equatable, Sendable {
     private static func decodeDate(
         _ container: KeyedDecodingContainer<CodingKeys>,
         forKey key: CodingKeys
-    ) throws -> Date {
-        if let string = try? container.decode(String.self, forKey: key) {
-            if let date = iso8601.date(from: string) { return date }
-            let fallback = ISO8601DateFormatter()
-            fallback.formatOptions = [.withInternetDateTime]
-            if let date = fallback.date(from: string) { return date }
-        }
-        return try container.decode(Date.self, forKey: key)
+    ) -> Date? {
+        guard let string = try? container.decode(String.self, forKey: key) else { return nil }
+        if let date = iso8601.date(from: string) { return date }
+        let fallback = ISO8601DateFormatter()
+        fallback.formatOptions = [.withInternetDateTime]
+        return fallback.date(from: string)
     }
 }
 
@@ -95,6 +94,28 @@ nonisolated struct LiteLLMMemoryEntry: Codable, Equatable, Sendable {
     let createdBy: String?
     let updatedAt: String?
     let updatedBy: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case memoryId, key, value, metadata, userId, teamId, createdAt, createdBy, updatedAt, updatedBy
+    }
+}
+
+nonisolated extension LiteLLMMemoryEntry {
+    /// LiteLLM accepts any JSON as `metadata` and an unfiltered list returns every client's rows,
+    /// so a sidecar in another shape decodes as absent instead of failing the whole response.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        memoryId = try container.decodeIfPresent(String.self, forKey: .memoryId)
+        key = try container.decode(String.self, forKey: .key)
+        value = try container.decode(String.self, forKey: .value)
+        metadata = try? container.decodeIfPresent(MemoryCloudMetadata.self, forKey: .metadata)
+        userId = try container.decodeIfPresent(String.self, forKey: .userId)
+        teamId = try container.decodeIfPresent(String.self, forKey: .teamId)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        createdBy = try container.decodeIfPresent(String.self, forKey: .createdBy)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        updatedBy = try container.decodeIfPresent(String.self, forKey: .updatedBy)
+    }
 }
 
 // MARK: - List response

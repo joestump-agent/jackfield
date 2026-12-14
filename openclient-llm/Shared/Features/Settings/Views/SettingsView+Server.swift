@@ -46,7 +46,7 @@ extension SettingsView {
             )) {
                 Label(String(localized: "Sync memory to LiteLLM"), systemImage: "cloud")
             }
-            .disabled(!loadedState.isLiteLLMServer)
+            .disabled(!loadedState.isLiteLLMServer && !loadedState.isMemoryCloudSyncEnabled)
 
             if loadedState.isMemoryCloudSyncEnabled {
                 LabeledContent(String(localized: "Memory namespace")) {

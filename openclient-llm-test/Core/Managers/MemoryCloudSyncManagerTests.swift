@@ -60,7 +60,7 @@ final class MemoryCloudSyncManagerTests: XCTestCase {
     func test_pushItem_orphanRow_surfacesActionableError() async throws {
         let api = MockAPIClient()
         let item = makeItem(content: "Orphaned")
-        api.memoryCreateError = APIError.httpError(statusCode: 403)
+        api.memoryCreateError = APIError.httpError(statusCode: 400)
         let sut = MemoryCloudSyncManager(settingsManager: MockSettingsManager(), client: api)
 
         await assertAsyncThrows(
@@ -179,8 +179,10 @@ final class MemoryCloudSyncManagerTests: XCTestCase {
         XCTAssertEqual(decoded.schema, metadata.schema)
         XCTAssertEqual(decoded.isEnabled, metadata.isEnabled)
         XCTAssertEqual(decoded.source, metadata.source)
-        XCTAssertEqual(decoded.createdAt.timeIntervalSince1970, item.createdAt.timeIntervalSince1970, accuracy: 0.001)
-        XCTAssertEqual(decoded.updatedAt.timeIntervalSince1970, item.updatedAt.timeIntervalSince1970, accuracy: 0.001)
+        let createdAt = try XCTUnwrap(decoded.createdAt)
+        XCTAssertEqual(createdAt.timeIntervalSince1970, item.createdAt.timeIntervalSince1970, accuracy: 0.001)
+        let updatedAt = try XCTUnwrap(decoded.updatedAt)
+        XCTAssertEqual(updatedAt.timeIntervalSince1970, item.updatedAt.timeIntervalSince1970, accuracy: 0.001)
     }
 
     // MARK: - Entry mapping

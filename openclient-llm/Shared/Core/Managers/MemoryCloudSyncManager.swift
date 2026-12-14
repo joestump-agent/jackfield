@@ -9,7 +9,7 @@
 import Foundation
 
 protocol MemoryCloudSyncManagerProtocol: Sendable {
-    /// Probes `GET /v1/memory`; a `404` means the proxy predates the memory API or has no Postgres.
+    /// Probes `GET /v1/memory`; a `404` means the proxy predates the memory API.
     func probeAvailability() async throws -> Bool
     /// Pulls every entry under the namespace prefix, paginating at the API's maximum page size.
     func fetchAllEntries(namespace: String) async throws -> [LiteLLMMemoryEntry]
@@ -100,14 +100,8 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         do {
             _ = try await client.createMemoryEntry(payload: payload)
         } catch let error as APIError {
-            switch error {
-            case .httpError(let statusCode) where statusCode == 409:
-                _ = try await client.upsertMemoryEntry(key: key, payload: payload)
-            case .httpError(let statusCode) where statusCode == 403:
-                throw orphanRowError()
-            default:
-                throw error
-            }
+            guard case .httpError(let statusCode) = error, statusCode == 409 else { throw writeError(error) }
+            try await upsertItem(item, namespace: namespace)
         }
     }
 
@@ -118,8 +112,7 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         do {
             _ = try await client.upsertMemoryEntry(key: key, payload: payload)
         } catch let error as APIError {
-            if case .httpError(let statusCode) = error, statusCode == 403 { throw orphanRowError() }
-            throw error
+            throw writeError(error)
         }
     }
 
@@ -130,7 +123,7 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
             _ = try await client.deleteMemoryEntry(key: key)
         } catch let error as APIError {
             if case .httpError(let statusCode) = error, statusCode == 404 { return }
-            throw error
+            throw writeError(error)
         }
     }
 
@@ -145,8 +138,7 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         do {
             _ = try await client.upsertMemoryEntry(key: key, payload: payload)
         } catch let error as APIError {
-            if case .httpError(let statusCode) = error, statusCode == 403 { throw orphanRowError() }
-            throw error
+            throw writeError(error)
         }
     }
 
@@ -155,8 +147,8 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         return entries.compactMap { entry in
             guard entry.key.hasPrefix(segment) else { return nil }
             let idString = String(entry.key.dropFirst(segment.count))
-            guard let id = UUID(uuidString: idString) else { return nil }
-            let deletedAt = parseDate(entry.value) ?? parseDate(entry.updatedAt) ?? Date()
+            guard let id = UUID(uuidString: idString),
+                  let deletedAt = parseDate(entry.value) ?? parseDate(entry.updatedAt) else { return nil }
             return MemoryCloudTombstone(id: id, deletedAt: deletedAt)
         }
     }
@@ -237,10 +229,23 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         return fallback.date(from: value)
     }
 
-    private func orphanRowError() -> APIError {
-        .invalidRequest(String(localized: """
-            This LiteLLM key has no user or team bound to it, so memory entries cannot be stored. \
-            Bind a user_id or team_id to the key, then try again.
-            """))
+    /// LiteLLM rejects writes from a key without an identity with `400`, and writes to a row the key
+    /// can read but does not own, such as a teammate's, with `403`.
+    private func writeError(_ error: APIError) -> APIError {
+        guard case .httpError(let statusCode) = error else { return error }
+        switch statusCode {
+        case 400:
+            return .invalidRequest(String(localized: """
+                This LiteLLM key has no user or team bound to it, so memory entries cannot be stored. \
+                Bind a user_id or team_id to the key, then try again.
+                """))
+        case 403:
+            return .invalidRequest(String(localized: """
+                This LiteLLM key is not allowed to change a memory in this namespace. \
+                Shared memories can be changed only by their owner or a team admin.
+                """))
+        default:
+            return error
+        }
     }
 }
