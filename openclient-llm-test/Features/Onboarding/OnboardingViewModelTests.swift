@@ -303,6 +303,53 @@ final class OnboardingViewModelTests: XCTestCase {
         }
     }
 
+    func test_send_testConnectionTapped_detectsLiteLLM_persistsLiteLLMChatIDHeaderName() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        sut = OnboardingViewModel(
+            completeOnboardingUseCase: mockCompleteOnboarding,
+            saveServerConfigurationUseCase: mockSaveServerConfig,
+            testServerConnectionUseCase: mockTestConnection,
+            checkLiteLLMHealthUseCase: mockCheckLiteLLMHealth,
+            settingsManager: settings
+        )
+        mockCheckLiteLLMHealth.result = true
+        mockTestConnection.result = .success(())
+        sut.send(.viewAppeared)
+        sut.send(.serverURLChanged("https://example.com"))
+
+        // When
+        sut.send(.testConnectionTapped)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertEqual(mockSaveServerConfig.savedChatIDHeaderName, "x-litellm-session-id")
+    }
+
+    func test_send_testConnectionTapped_detectsLiteLLM_keepsExistingAutomaticHeaderName() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.chatIDHeaderName = "X-Conversation-ID"
+        sut = OnboardingViewModel(
+            completeOnboardingUseCase: mockCompleteOnboarding,
+            saveServerConfigurationUseCase: mockSaveServerConfig,
+            testServerConnectionUseCase: mockTestConnection,
+            checkLiteLLMHealthUseCase: mockCheckLiteLLMHealth,
+            settingsManager: settings
+        )
+        mockCheckLiteLLMHealth.result = true
+        mockTestConnection.result = .success(())
+        sut.send(.viewAppeared)
+        sut.send(.serverURLChanged("https://example.com"))
+
+        // When
+        sut.send(.testConnectionTapped)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertEqual(mockSaveServerConfig.savedChatIDHeaderName, "X-Conversation-ID")
+    }
+
     // MARK: - Tests — nextTapped
 
     func test_send_nextTapped_movesToAllSet() {

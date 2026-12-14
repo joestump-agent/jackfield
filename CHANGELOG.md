@@ -19,6 +19,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app includes its own list of MLX downloads, and installed models remain available offline after one is removed from the list.
 - Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report on-device model download, verification, installation and inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Settings links to the source code, the license, and the original OpenClient project.
@@ -26,6 +27,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The new Settings section "Personal MCPs" manages direct servers with a display name, URL, transport, and authentication (none, bearer token, or OAuth), offers a per-server Test Connection, and reuses the MCP tool sheet for per-server tool enablement and execution permissions.
 - OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
 - iCloud synchronization now includes personal MCP server configurations and their per-server deletion tombstones, alongside conversations, memory, and prompt templates.
+- When Jackfield detects a LiteLLM server, the Send Chat ID header is now enabled automatically with x-litellm-session-id, the only header name LiteLLM respects for per-conversation identity.
 
 ### Changed
 

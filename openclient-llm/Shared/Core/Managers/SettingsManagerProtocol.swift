@@ -17,6 +17,7 @@ protocol SettingsManagerProtocol: Sendable {
     func setAPIKey(_ value: String)
     func getCustomHeaders() -> [ServerHTTPHeader]
     func getChatIDHeaderName() -> String?
+    @discardableResult func setChatIDHeaderName(_ name: String?) -> Bool
     @discardableResult func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool
