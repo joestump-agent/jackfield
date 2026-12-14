@@ -32,6 +32,8 @@ for a custom domain. Links in `docs/`, the guides and the app name the repositor
   on GitHub and on the site, without relative links.
 - The site imports the wordmark from `assets/branding/` and the app icons from the app's icon previews.
 - `website/static/img/` holds reduced copies of two images from `assets/iPhone/`. Replace them when those screenshots change.
+- Every screenshot must come from Jackfield running in the iOS Simulator, never from OpenClient. Use neutral demo chats, and
+  keep server addresses, keys, and MCP server names out of the picture.
 
 ## Content
 

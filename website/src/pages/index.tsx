@@ -199,14 +199,14 @@ function Screens(): ReactNode {
       <div className={styles.phones}>
         <img
           src={useBaseUrl('/img/models.webp')}
-          alt="The Models screen, with a list of Ollama models and what each one can do."
+          alt="The Models screen, with Apple Intelligence and three Qwen3 models under On Device, and a server model under Cloud."
           width={660}
           height={1434}
           loading="lazy"
         />
         <img
           src={useBaseUrl('/img/chat.webp')}
-          alt="A chat in which the model answers with formatted text and a block of Swift code."
+          alt="A chat in which a server model answers with a block of Swift code and a short explanation."
           width={660}
           height={1434}
           loading="lazy"

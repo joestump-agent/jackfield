@@ -33,10 +33,10 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 ## What it looks like
 
 <p align="center">
-  <img src="assets/iPhone/1.png" width="185" alt="The Models screen" />&nbsp;&nbsp;
-  <img src="assets/iPhone/2.png" width="185" alt="A new chat" />&nbsp;&nbsp;
+  <img src="assets/iPhone/1.png" width="185" alt="The Models screen, with on-device and server models" />&nbsp;&nbsp;
+  <img src="assets/iPhone/2.png" width="185" alt="Choosing between a server model and an on-device model in a new chat" />&nbsp;&nbsp;
   <img src="assets/iPhone/3.png" width="185" alt="A chat with a code answer" />&nbsp;&nbsp;
-  <img src="assets/iPhone/4.png" width="185" alt="The list of chats" />
+  <img src="assets/iPhone/4.png" width="185" alt="The list of chats, each labeled with its model" />
 </p>
 
 ## Where the model runs
