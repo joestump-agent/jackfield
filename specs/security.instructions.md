@@ -24,6 +24,11 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Location capture requires explicit system authorization and a when-in-use usage description on both app targets. The
   location tool requests access only while undecided, hides itself when access is denied or restricted, and marks its
   result ephemeral so persisted and synced transcripts store a masked placeholder instead of coordinates.
+- Reading Contacts requires explicit system authorization and a contacts usage description on both app targets; the
+  sandboxed macOS app enables Contacts resource access. The contact lookup tool searches only by a validated name through
+  the Contacts predicate API, bounds the number of matches and details it returns, hides itself when access is denied or
+  restricted, marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of phone
+  numbers and email addresses, and never logs contact data.
 
 ## Logging And Diagnostics
 

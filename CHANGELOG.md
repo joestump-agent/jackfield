@@ -20,6 +20,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app includes its own list of MLX downloads, and installed models remain available offline after one is removed from the list.
 - Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- The new `lookup_contact` built-in searches your contacts by name and returns matching names with phone numbers and email addresses, available once contacts permission is granted and allowed by default; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report on-device model download, verification, installation and inference failures.

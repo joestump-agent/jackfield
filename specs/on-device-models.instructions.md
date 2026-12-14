@@ -214,8 +214,8 @@ repository ID, pinned commit and capabilities together. The app never fetches th
   Reject duplicate IDs, malformed, rejected, incomplete, or truncated calls. Never parse ordinary assistant text as
   tool requests, let an SDK dispatch tools itself, or relax server stream validation.
 - Apply `agent-tool-calling.instructions.md` for limits, checkpoints, tool ordering, approvals, and cancellation.
-  Without server access, only eligible `get_current_datetime`, `get_location`, `save_memory`, and `delete_memory` are
-  available. Keep built-in enablement checks and exclude memory tools in Private Chat. Local-only execution needs no
+  Without server access, only eligible `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, and
+  `delete_memory` are available. Keep built-in enablement checks and exclude memory tools in Private Chat. Local-only execution needs no
   server scope.
 - **Server tools are off by default.** Offer an explicit control in the current on-device chat for capable models.
   Before enabling, identify the configured server and explain that tool arguments may contain conversation details,
