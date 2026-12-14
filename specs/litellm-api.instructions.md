@@ -41,6 +41,11 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 - Advanced Server Settings offers a separate, disabled-by-default Send Chat ID option above static headers. The user supplies
   only a header name; store it as optional `chatIDHeaderName` in the same Keychain record. Missing or nil means disabled.
   Older stored records remain compatible, and legacy server/credential setters preserve this option.
+- When the LiteLLM health check detects LiteLLM and no automatic header name is configured, enable the option
+  automatically with the header name `x-litellm-session-id`, the only name LiteLLM respects for session identity, and
+  persist the enablement with the current server configuration so chat clients carry it without a manual Save.
+  Onboarding applies the same auto-enablement when its health check detects LiteLLM. Keep a user-configured name
+  unchanged.
 - Reuse the existing conversation UUID, or its existing pending session UUID before persistence and for Private Chat.
   Sending, regenerating, editing/resending, and reopening a conversation retain its ID; new chats and forks use their own
   existing IDs. Do not generate substitute IDs for requests without a conversation.
