@@ -12,6 +12,20 @@ jobs:
   toolchain:
     uses: ./.github/workflows/apple-toolchain.yml
 
+  release-info:
+    name: Test release scripts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test
+        run: python3 -m unittest discover -s .github/scripts
+
+      - name: Read the changelog
+        run: python3 .github/scripts/release_info.py
+
   test-ios:
     name: Build & Test (iOS)
     needs: toolchain
