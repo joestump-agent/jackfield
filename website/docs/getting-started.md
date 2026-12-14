@@ -1,44 +1,69 @@
 ---
 title: Getting started
-description: Install Jackfield from source, then chat with a model on your own server.
+description: Install Jackfield from source, then connect it to LiteLLM, Ollama, vLLM or another server you host.
 ---
 
-Jackfield is a chat app for iPhone, iPad and Mac. It connects to an AI server that you choose. You do not need a Jackfield account.
+Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack you host. You bring the server. There is no Jackfield account.
 
 ## Before you start
 
 - iOS 26.5, iPadOS 26.5 or macOS 26.6, or later.
 - A Mac with Xcode 26 or later. There is no App Store, TestFlight or `.dmg` download yet, so you [build the app from source](./build-from-source.md).
+- A server with an OpenAI-compatible API that your device can reach. If you do not have one yet, the [Ollama guide](./ollama.mdx) is the shortest way there.
 
-## Chat with your server
+## Connect your server
 
 1. On the welcome screen, choose **Set Up Your Server**. You can also choose **Set Up Later** and add the server in **Settings** whenever you are ready.
-2. Enter the server URL:
+2. Enter the server URL. These are the default ports:
 
    | Server | URL |
    | --- | --- |
    | LiteLLM | `http://your-server:4000` |
    | Ollama | `http://your-server:11434/v1` |
-   | LM Studio or another server | The base URL of its OpenAI-compatible API |
+   | vLLM | `http://your-server:8000/v1` |
+   | llama.cpp | `http://your-server:8080/v1` |
+   | LM Studio | `http://your-server:1234/v1` |
 
-3. Enter an API key if your server needs one. Jackfield keeps it in the Keychain.
+3. Enter an API key if your server needs one. Jackfield keeps it in the Keychain and sends it as a bearer token.
 4. Test the connection and finish setup.
 
-Jackfield adds paths such as `/models` and `/chat/completions` to the URL you enter. It does not add or remove `/v1`, so Ollama needs `/v1` in the URL and LiteLLM does not.
+Jackfield adds paths such as `/models` and `/chat/completions` to the URL you enter. It does not add or remove `/v1`, so the model servers need `/v1` in the URL and LiteLLM does not.
 
-### Which server should I use?
+If the test fails, check that the server listens on your network and not only on `localhost`. Many model servers start that way.
 
-[LiteLLM](./litellm.mdx) works with the most features. It puts local models and cloud providers behind one address, and it adds web search, MCP tools, Skills and cost estimates.
+## Pick a layout
 
-[Ollama](./ollama.mdx) is the simpler choice if you only want to run open models on your own hardware.
+**One model server.** Connect Jackfield straight to [Ollama](./ollama.mdx), vLLM, llama.cpp or LM Studio. This is enough for chat, and you can add [personal MCP servers](./mcp-servers.md).
 
-Any other server works for basic chat if it supports `GET /models` and `POST /chat/completions`. Speech, image and search features need more endpoints.
+**A gateway.** Put [LiteLLM](./litellm.mdx) in front when you run more than one model server, or when you want web search, Skills, Memory Cloud, speech models or cost estimates. The guide includes SearXNG, so search works without an API key.
+
+| Feature | One model server | Behind LiteLLM |
+| --- | --- | --- |
+| Chat | Yes | Yes |
+| Personal MCP servers | Yes | Yes |
+| MCP servers set up on LiteLLM | No | Yes |
+| Web search | No | Yes |
+| Skills and Memory Cloud | No | Yes |
+| Speech models on your server | No | Yes |
+
+Dictation also works without a speech model on your server, with Apple's speech recognition.
+
+## Tell Jackfield what a model can do
+
+Tools and pictures are offered only to models that can use them. Ollama and LiteLLM report that to the app. vLLM, llama.cpp and LM Studio do not when you connect to them directly, so set it yourself:
+
+1. Open **Models** and select the model.
+2. Turn off **Automatic capabilities**.
+3. Turn on what the model can do, such as **Tools** or **Vision**, and choose **Done**.
+
+The server has to allow tools as well. For vLLM, that means starting it with `--enable-auto-tool-choice` and a `--tool-call-parser` that fits the model.
 
 ## Where your data goes
 
-Chats go straight to the server you set, and that server may pass them to the providers you configured on it. The app has no analytics. The [privacy policy](pathname:///privacy.html) has the full details.
+Chats go straight to the server you set. If that server has cloud providers behind it, it passes a chat on to the one whose model you picked. The app has no analytics. The [privacy policy](pathname:///privacy.html) has the full details.
 
 ## Next steps
 
-- [Add MCP servers](./mcp-servers.md) so models can use outside tools.
+- [Set up LiteLLM with SearXNG](./litellm.mdx) for web search and more than one model server.
+- [Add MCP servers](./mcp-servers.md) so models can use your tools.
 - [Turn on Skills](./skills.md) from your LiteLLM server.

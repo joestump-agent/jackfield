@@ -173,7 +173,7 @@
 
 .phones {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 240px));
+  grid-template-columns: minmax(0, 240px);
   justify-content: center;
   gap: 1.5rem;
 }
