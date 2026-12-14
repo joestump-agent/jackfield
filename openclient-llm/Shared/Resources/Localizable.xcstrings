@@ -56017,6 +56017,70 @@
         }
       }
     },
+    "This deletes “%@” from your LiteLLM server for everyone who uses it. This action cannot be undone." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dadurch wird „%@“ für alle Nutzer von Ihrem LiteLLM-Server gelöscht. Diese Aktion kann nicht rückgängig gemacht werden."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το «%@» θα διαγραφεί από τον διακομιστή LiteLLM σας για όλους όσοι το χρησιμοποιούν. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This deletes “%@” from your LiteLLM server for everyone who uses it. This action cannot be undone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminará «%@» de tu servidor LiteLLM para todas las personas que la usan. Esta acción no se puede deshacer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » sera supprimée de votre serveur LiteLLM pour toutes les personnes qui l’utilisent. Cette action est irréversible."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” verrà eliminata dal tuo server LiteLLM per tutti coloro che la usano. Questa azione non può essere annullata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiteLLMサーバーから「%@」を削除します。このスキルを使用しているすべてのユーザーに影響します。この操作は取り消せません。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” wordt van uw LiteLLM-server verwijderd voor iedereen die deze gebruikt. Deze actie kan niet ongedaan worden gemaakt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” será eliminada do seu servidor LiteLLM para todas as pessoas que a utilizam. Esta ação não pode ser anulada."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "”%@” raderas från din LiteLLM-server för alla som använder den. Den här åtgärden kan inte ångras."
+          }
+        }
+      }
+    },
     "This deletes the files for %@ on this device. Your chats will be kept." : {
       "localizations" : {
         "de" : {

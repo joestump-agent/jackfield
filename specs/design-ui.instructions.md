@@ -139,6 +139,7 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   management sheet, matching the MCP servers and Tools patterns instead of listing every discovered skill inline.
 - The sheet is a native shared NavigationStack with the skill list, an upload action, and Refresh/Done toolbar items.
   Each row shows the skill name and description with an enable toggle and a delete action.
+- Deleting a skill removes it from the server for every user. Confirm it with a destructive alert that names the skill.
 - Reuse the section's loading, empty, and failed presentations inside the sheet, and keep the upload progress state
   visible on the upload row while a .zip archive is being sent.
 

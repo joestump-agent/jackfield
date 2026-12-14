@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State var mcpServerSheet: MCPServerInfo?
     @State var isShowingSkills = false
     @State var isShowingSkillFileImporter = false
+    @State var skillPendingDeletion: SkillInfo?
     @State var presentedWebURL: WebDestination?
     @State private var canShowMemoryTip = false
     @State private var shouldRequestReviewAfterSync = false
