@@ -28,7 +28,7 @@
     <div class="legal-content">
       <h2>Résumé</h2>
       <p>Jackfield fonctionne principalement sur votre appareil. Selon la configuration, l’application peut
-        contacter votre serveur et ses fournisseurs, Apple Speech, iCloud et les serveurs MCP que vous
+        contacter votre serveur et ses fournisseurs, Apple Speech, Apple Maps, iCloud et les serveurs MCP que vous
         ajoutez. Elle ne contacte aucun service exploité par le développeur.</p>
 
       <h2>Services du développeur</h2>
@@ -79,8 +79,22 @@
         <li>Entrées et sorties des appels d'outils lorsque le mode agent est actif</li>
         <li>Les skills que vous importez sur votre serveur LiteLLM et celles qui sont activées pour vos
           discussions</li>
+        <li>La position de votre appareil, lorsque le modèle utilise l'outil <code>get_location</code>. Voir <em>Position de l'appareil</em> ci-dessous</li>
       </ul>
       <p>Le développeur ne reçoit pas cette communication, sauf s'il exploite le serveur ou fournisseur configuré.</p>
+
+      <h2>Position de l'appareil</h2>
+      <p>Jackfield propose aux modèles un outil <code>get_location</code>. Lorsque le modèle l'appelle, l'application lit une
+        seule fois la position précise de votre appareil et demande au service Plans d'Apple de convertir les coordonnées en
+        nom de lieu ; Apple reçoit donc les coordonnées. Le résultat (coordonnées, précision et nom du lieu) entre dans la
+        discussion comme résultat d'outil. Il atteint votre serveur et tout fournisseur derrière lui, et la réponse du modèle
+        peut le répéter.</p>
+      <p>L'outil n'est proposé au modèle que tant que Jackfield a accès à la position, et la position n'est lue que lorsque le
+        modèle appelle l'outil. Jackfield demande l'accès lorsque vous ouvrez l'écran Outils ou lorsque le modèle appelle
+        l'outil pour la première fois, et ne lit jamais la position en arrière-plan. Il ne conserve pas le résultat : la
+        discussion enregistrée et la synchronisation iCloud contiennent un texte de remplacement à la place des coordonnées.
+        Pour le désactiver, ouvrez Paramètres &rarr; Outils et désactivez <code>get_location</code> (affiché comme « Current
+        Location »), ou retirez à Jackfield l'accès à la position dans les réglages de votre appareil.</p>
 
       <h2>Serveurs MCP personnels</h2>
       <p>Si vous ajoutez un serveur MCP personnel, l’application se connecte directement à l’adresse que vous
@@ -135,7 +149,7 @@
         ni informations de connexion, ni identifiants, ni données personnelles.</p>
     </div>
 
-    <p class="legal-updated">Dernière mise à jour : 13 décembre 2026</p>
+    <p class="legal-updated">Dernière mise à jour : 14 décembre 2026</p>
   </div>
 </body>
 
