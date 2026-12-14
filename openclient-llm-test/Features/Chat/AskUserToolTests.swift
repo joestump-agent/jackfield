@@ -70,7 +70,7 @@ final class AskUserToolTests: XCTestCase {
         let sut = AskUserTool()
 
         // When / Then
-        XCTAssertThrowsError(try sut.userQuestion(from: "{\"question\":\"\\u{200B}\\u{0001}\"}")) { error in
+        XCTAssertThrowsError(try sut.userQuestion(from: "{\"question\":\"\\u200B\\u0001\"}")) { error in
             XCTAssertEqual(error as? AskUserToolError, .missingQuestion)
         }
     }
@@ -107,7 +107,7 @@ final class AskUserToolTests: XCTestCase {
 
         // When / Then
         XCTAssertThrowsError(
-            try sut.userQuestion(from: "{\"question\":\"A\",\"choices\":[\"Yes\",\"Yes\\u{200B}\"]}")
+            try sut.userQuestion(from: "{\"question\":\"A\",\"choices\":[\"Yes\",\"Yes\\u200B\"]}")
         ) { error in
             XCTAssertEqual(error as? AskUserToolError, .invalidChoices)
         }
