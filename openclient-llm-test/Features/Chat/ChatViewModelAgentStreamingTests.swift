@@ -248,6 +248,26 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         XCTAssertFalse(detached.update(from: started, to: settled))
     }
 
+    func test_send_afterFinalRoundReportedUsage_doesNotAttributeItToNextTurn() async throws {
+        // Given
+        agent.events = [
+            .usage(TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110)), .token("Answer"), .completed
+        ]
+        let sut = makeViewModel()
+        _ = try await send(sut)
+        let round = ChatMessage(role: .assistant, content: "", toolCalls: [
+            ToolCall(id: "call-1", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}"))
+        ])
+        agent.events = [.transcriptAppended([round]), .token("Second answer"), .completed]
+
+        // When
+        let state = try await send(sut)
+
+        // Then
+        XCTAssertTrue(state.messages.contains { $0.id == round.id })
+        XCTAssertTrue(state.agentRoundUsages.isEmpty)
+    }
+
     func test_send_toolFailureDuringToolCall_clearsLiveToolCalls() async throws {
         // Given
         agent.events = [.toolCallStarted(ToolCall(
