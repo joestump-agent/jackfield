@@ -58,12 +58,12 @@ struct OnboardingWelcomeView: View {
 
     private var introduction: some View {
         VStack(spacing: 8) {
-            Text("Your AI, Your Way")
+            Text("Patch through to the model you want.")
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isWelcomeFocused)
                 .onAppear { isWelcomeFocused = true }
-            Text("Use the models available on your server, all in one conversation app.")
+            Text("A jackfield connects one line to another. This one connects you to AI models.")
                 .font(.body)
                 .foregroundStyle(.secondary)
         }
@@ -73,8 +73,8 @@ struct OnboardingWelcomeView: View {
 
     private var benefits: some View {
         VStack(alignment: .leading, spacing: 14) {
-            benefit("Your choice of models", icon: "square.stack.3d.up")
-            benefit("Your server, your control", icon: "lock.shield")
+            benefit("Models on your device or your server", icon: "square.stack.3d.up")
+            benefit("No Jackfield account or analytics", icon: "lock.shield")
             benefit("Free and open source", icon: "chevron.left.forwardslash.chevron.right")
         }
     }

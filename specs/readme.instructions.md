@@ -5,8 +5,9 @@ applyTo: "{README.md,ARCHITECTURE.md}"
 
 # README Maintenance
 
-`README.md` is the product entry point, not a fixed section template. Preserve its visual design, voice, useful content,
-and broad ordering unless a deliberate redesign is requested. Keep claims user-focused and aligned with shipped behavior.
+`README.md` is the product entry point, not a fixed section template. Preserve its visual design, useful content,
+and broad ordering unless a deliberate redesign is requested. Follow `brand-voice.instructions.md`, and keep claims
+user-focused and aligned with shipped behavior.
 
 ## Linked files
 

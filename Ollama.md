@@ -1,18 +1,15 @@
-# Running Ollama with Docker
+# Connect Jackfield to Ollama
 
-This guide shows how to self-host [Ollama](https://ollama.com) using Docker Compose so you can use it as a backend with Jackfield. It covers both CPU-only and NVIDIA GPU setups, along with a reference `.env` file and common operational commands.
+[Ollama](https://ollama.com) runs open models on a computer you own. This guide starts it with Docker Compose, on a CPU or an NVIDIA
+graphics card, and then connects the app.
 
-Configure Jackfield with Ollama's OpenAI-compatible base URL, including `/v1`, for example
-`http://your-server:11434/v1`. Jackfield appends `/models` and `/chat/completions` to the configured value and does
-not add `/v1` automatically. When LiteLLM is in front of Ollama, configure Jackfield with the LiteLLM root instead.
+> [!IMPORTANT]
+> In Jackfield, enter the server address with `/v1` at the end, for example `http://your-server:11434/v1`. The app does not add it
+> for you. If LiteLLM sits in front of Ollama, enter the LiteLLM address instead, without `/v1`.
 
-## Reference
+## 1. Describe the container
 
-- https://ollama.com/search
-
-## docker-compose.yml
-
-CPU:
+Save one of these as `docker-compose.yml`. For a computer without an NVIDIA card:
 
 ```yaml
 services:
@@ -34,7 +31,7 @@ services:
     restart: unless-stopped
 ```
 
-GPU (NVIDIA):
+For a computer with one:
 
 ```yaml
 services:
@@ -65,7 +62,9 @@ services:
     restart: unless-stopped
 ```
 
-## Reference .env
+## 2. Choose the settings
+
+Save this as `.env` in the same folder:
 
 ```env
 OLLAMA_DATA=/opt/docker/ollama
@@ -80,9 +79,12 @@ NVIDIA_VISIBLE_DEVICES=all
 NVIDIA_DRIVER_CAPABILITIES=compute,utility
 ```
 
-## Operational notes
+Two values are worth a look. `OLLAMA_KEEP_ALIVE` is how long a model stays in memory after its last answer, and
+`OLLAMA_MAX_LOADED_MODELS` is how many can be loaded at once. Raise the second only if you have memory to spare.
 
-Prepare the data directory:
+## 3. Start it and get a model
+
+Make the data folder:
 
 ```bash
 sudo mkdir -p /opt/docker/ollama
@@ -90,7 +92,8 @@ sudo chown -R 1000:1000 /opt/docker/ollama
 sudo chmod -R 755 /opt/docker/ollama
 ```
 
-Useful commands:
+Then run `docker compose up -d`. Pick a model from the [Ollama library](https://ollama.com/search) and use its name in place of
+`MODEL`. These commands list, run and remove models. The first run also downloads the model.
 
 ```bash
 docker exec -it ollama ollama list
@@ -98,7 +101,9 @@ docker exec -it ollama ollama run MODEL
 docker exec -it ollama ollama rm MODEL
 ```
 
-Verify the endpoint Jackfield uses:
+## 4. Check the line
+
+These are the two addresses that Jackfield uses most:
 
 ```bash
 curl http://localhost:11434/v1/models
@@ -112,6 +117,12 @@ curl http://localhost:11434/v1/chat/completions \
   }'
 ```
 
-Ollama does not provide LiteLLM's `/model/info`, search-tool, or cost metadata endpoints. Jackfield falls back to
-`/models` and queries Ollama's native `/api/show` endpoint for best-effort capability enrichment. Features requiring
-other endpoints, including server speech services, depend on backend support.
+If both answer, open Jackfield, go to **Settings**, enter the address with `/v1` and test the connection.
+
+## What works without LiteLLM
+
+Chat works, and so do images and tools when the model supports them. Jackfield asks Ollama what each model can do through its
+`/api/show` address.
+
+Ollama does not offer web search tools, prices or LiteLLM Skills to Jackfield, and server speech depends on the server. If you want
+those, put [LiteLLM](https://github.com/joestump-agent/openclient-llm/blob/develop/LiteLLM.md) in front of Ollama.

@@ -126,6 +126,16 @@ openclient-llm-test/               # iOS-hosted unit tests
 │       └── Models/
 ├── Mocks/                         # Reusable protocol-backed test doubles
 └── Support/                       # Shared test harnesses and infrastructure
+
+website/                           # Docusaurus site, published with GitHub Pages
+├── docs/                          # User guides
+├── scripts/                       # Checks for the built site
+└── src/                           # Home page and theme
+
+docs/                              # Privacy policy, terms and shared assets, copied into the site as is
+├── assets/
+├── css/
+└── legal/                         # Translated pages that the app opens
 ```
 
 The Xcode project contains six native targets: `openclient-llm`, `openclient-llm-macOS`,
@@ -168,6 +178,8 @@ does not inherit the configured server's credentials, custom headers or chat ID.
 - **`WidgetsExtension-iOS/` / `WidgetsExtension-macOS/`** — Platform-owned plists and entitlements. Only the iOS extension
   enables complete Data Protection so sensitive widgets are hidden while the device is locked.
 - **`#if os(iOS)` / `#if os(macOS)`** — Used inside shared views for platform-specific UI variations.
+- **`website/`** — The public website. It is separate from the Xcode project, and its Node packages never reach the apps.
+  It reads `docs/`, `LiteLLM.md`, `Ollama.md`, `assets/branding/` and the app icon previews instead of copying them.
 - The macOS main window uses its navigation sidebar to select chat folders. The sidebar and history share the scene's
   conversation list ViewModel; the detail pane displays the selected history or conversation.
 - On iOS and iPadOS, the Chats history, compact folder drawer and iPad tab sidebar share one scene-owned history
