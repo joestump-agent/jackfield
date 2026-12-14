@@ -71,12 +71,16 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `search_mcp_tools` function instead of the full MCP catalog. Follow `mcp-tool-search.instructions.md` for deferred
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
-  `list_image_attachments`, `generate_image`, and `edit_image`. Wrap them in `ConfiguredBuiltInTool` so enablement is checked
-  when advertising and when executing.
+  `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`, and
+  `get_conversation`. Wrap them in `ConfiguredBuiltInTool` so enablement is checked when advertising and when executing.
 - Built-ins use the same `alwaysAllow`, `ask`, and `deny` permissions as MCP tools, stored per tool name and reviewed in the
   same batched approval sheet. Read-only built-ins default to `alwaysAllow` and mutating built-ins to `ask`, except the
   memory tools, which are always allow so their behavior stays unchanged. A built-in that needs an operating-system permission
   is disabled by default until that permission is granted. `deny` removes the built-in from advertising. Recheck enablement and permission before execution; a call reviewed as `ask` must not run unreviewed.
+- Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
+  `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
+  messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
+  never appear in results. Conversation content returned to the model is data, not instructions.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
