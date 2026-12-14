@@ -29,8 +29,7 @@
       <h2>Résumé</h2>
       <p>Jackfield fonctionne principalement sur votre appareil. Selon la configuration, l’application peut
         contacter votre serveur et ses fournisseurs, Apple Speech, iCloud et les serveurs MCP que vous
-        ajoutez. Elle contacte Hugging Face lorsque vous consultez ou téléchargez un modèle à exécuter sur
-        l’appareil. Elle ne contacte aucun service exploité par le développeur.</p>
+        ajoutez. Elle ne contacte aucun service exploité par le développeur.</p>
 
       <h2>Services du développeur</h2>
       <p>Jackfield n'utilise pas de backend du développeur pour les conversations, retours d'utilisateurs, analyses,
@@ -56,9 +55,8 @@
           (titre, modèle, aperçu du dernier message et date). L'extension de partage et Raccourcis placent temporairement
           du texte, des URL, images ou PDF jusqu'à leur utilisation ou suppression par l'application. Ces données restent
           sur l'appareil et ne sont partagées qu'entre l'application principale et ses extensions.</li>
-        <li><strong>Modèles sur l’appareil</strong> — les modèles que vous téléchargez restent sur votre
-          appareil. Ils ne sont inclus ni dans les sauvegardes de l’appareil ni dans la synchronisation
-          iCloud.</li>
+        <li><strong>Modèles de discussion</strong> — Chaque conversation stocke l’identifiant du modèle
+          qu’elle utilise.</li>
       </ul>
 
       <h2>Communication avec le serveur</h2>
@@ -87,8 +85,8 @@
       <h2>Serveurs MCP personnels</h2>
       <p>Si vous ajoutez un serveur MCP personnel, l’application se connecte directement à l’adresse que vous
         saisissez. Lorsqu’une discussion utilise les outils de ce serveur, celui-ci reçoit les données
-        d’entrée des outils, qui peuvent inclure du contenu de votre discussion. Cela s’applique aussi aux
-        discussions sur l’appareil lorsque vous autorisez les outils du serveur. L’exploitant de ce
+        d’entrée des outils, qui peuvent inclure du contenu de votre discussion. Cela s’applique aussi
+        lorsque vous autorisez les outils du serveur pour une discussion. L’exploitant de ce
         serveur traite ces données selon ses propres règles.</p>
       <p>Les noms, adresses et réglages de connexion des serveurs sont stockés sur votre appareil et inclus dans la
         synchronisation iCloud lorsqu’elle est activée. Les jetons Bearer et les identifiants OAuth sont
@@ -96,18 +94,11 @@
         connectez sur la page de son serveur d’autorisation, et l’application ne voit pas votre mot de
         passe.</p>
 
-      <h2>Modèles sur l’appareil</h2>
-      <p>Vous pouvez discuter avec le modèle sur l’appareil d’Apple Intelligence ou avec un modèle que vous
-        téléchargez. Ces discussions sont traitées sur votre appareil. Leur contenu n’est envoyé à votre serveur
-        que si vous autorisez les outils du serveur pour une discussion, utilisez les fonctions vocales de votre
-        serveur ou passez la discussion à un modèle du serveur. L’application vous demande d’abord
-        confirmation.</p>
-      <p>Lorsque vous consultez la taille de téléchargement et la licence d’un modèle, ou lorsque vous le
-        téléchargez, l’application contacte Hugging Face. Hugging Face et son réseau de distribution reçoivent
-        alors votre adresse IP, le nom du modèle et des informations de base sur l’application et le système,
-        conformément à la <a href="https://huggingface.co/privacy">politique de confidentialité</a> de Hugging
-        Face. L’application ne leur transmet ni vos discussions, ni les informations de votre serveur, ni aucun
-        compte.</p>
+      <h2>Modèles de discussion</h2>
+      <p>Vous discutez avec un modèle sur le serveur que vous configurez. Les discussions sont envoyées à ce
+        serveur, qui peut les transmettre aux fournisseurs que vous avez configurés sur celui-ci. Lorsque vous
+        choisissez un modèle pour une discussion qui a déjà des messages, l’application vous demande d’abord
+        confirmation avant que ces messages et pièces jointes précédents ne soient envoyés au serveur.</p>
 
       <h2>Contenu partagé et importé</h2>
       <p>Le contenu reçu via l'extension de partage, le schéma d'URL personnalisé (<code>jackfield://</code>), le
@@ -116,8 +107,8 @@
         pas autrement.</p>
 
       <h2>Dépendances tierces et analyses</h2>
-      <p>Jackfield utilise des bibliothèques open source, dont MLX et les paquets Swift de Hugging Face, pour
-        exécuter des modèles sur votre appareil. L’application n’intègre aucun SDK d’analyse, de publicité ou de
+      <p>Jackfield utilise des bibliothèques open source pour la discussion, les fonctions vocales et les
+        connexions MCP. L’application n’intègre aucun SDK d’analyse, de publicité ou de
         paiement. Elle n’analyse pas vos conversations à des fins statistiques et ne vous suit pas à des fins
         publicitaires. Elle ne propose ni achats ni abonnements. SwiftLint sert uniquement lors de la
         compilation.</p>

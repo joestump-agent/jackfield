@@ -21,10 +21,10 @@ type MainFeature = {title: string; text: string; link: string; to: string; Figur
 
 const mainFeatures: MainFeature[] = [
   {
-    title: 'Chat on your device',
-    text: 'Use Apple Intelligence or download an MLX model. Text chat works offline, and you do not need a server.',
-    link: 'About on-device models',
-    to: '/docs/on-device-models',
+    title: 'Chat with your server',
+    text: 'Connect to LiteLLM, Ollama, LM Studio, or any server with an OpenAI-compatible API. Pick a model and start chatting.',
+    link: 'Getting started',
+    to: '/docs/getting-started',
     Figure: OnDeviceFigure,
   },
   {
@@ -180,9 +180,9 @@ function Screens(): ReactNode {
             </p>
           </li>
           <li>
-            <h3>Choose where models run</h3>
+            <h3>Choose your model</h3>
             <p>
-              Pick a model under On Device, or enter the address of your server.{' '}
+              Enter the address of your server, then pick one of the models it reports.{' '}
               <Link to="/docs/getting-started">Getting started</Link>
             </p>
           </li>
@@ -199,7 +199,7 @@ function Screens(): ReactNode {
       <div className={styles.phones}>
         <img
           src={useBaseUrl('/img/models.webp')}
-          alt="The Models screen, with Apple Intelligence and three Qwen3 models under On Device, and a server model under Cloud."
+          alt="The Models screen, listing the models your server reports."
           width={660}
           height={1434}
           loading="lazy"

@@ -64,13 +64,8 @@ private extension ModelsView {
             ttsCustomVoiceTexts.removeAll()
             ttsCustomModeActive.removeAll()
         }
-        .onChange(of: viewModel.deviceModels.isResetting) { _, resetting in
-            if resetting, case .device? = modelForDetail { modelForDetail = nil }
-        }
         .sheet(item: $modelForDetail) { selection in
             switch selection {
-            case .device(let modelID):
-                DeviceModelDetailView(viewModel: viewModel, modelID: modelID)
             case .server(let model, let serverBaseURL):
                 ModelDetailView(model: model) { capabilities in
                     viewModel.send(.modelCapabilitiesChanged(model.id, capabilities, serverBaseURL: serverBaseURL))
@@ -98,12 +93,6 @@ private extension ModelsView {
 
     @ViewBuilder
     func sections(_ state: ModelsViewModel.State) -> some View {
-        DeviceModelsSection(
-            viewModel: viewModel,
-            showsServerProgress: state == .loading && !isPullRefreshing
-        ) { modelID in
-            modelForDetail = .device(modelID: modelID)
-        }
         if case .loaded(let loaded) = state {
             if let error = loaded.errorMessage {
                 Section("Server") {

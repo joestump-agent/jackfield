@@ -10,12 +10,10 @@ import SwiftUI
 import TipKit
 
 enum ModelDetailSelection: Identifiable {
-    case device(modelID: String)
     case server(model: LLMModel, serverBaseURL: String)
 
     var id: String {
         switch self {
-        case .device(let modelID): modelID
         case .server(let model, _): model.id
         }
     }

@@ -19,19 +19,9 @@ extension ChatView {
             let availableModels = loadedState.availableModels
             let selectedModel = loadedState.selectedModel
             Menu {
-                modelChoices(availableModels.filter { !$0.isOnDevice }, in: loadedState)
-                let local = availableModels.filter(\.isOnDevice)
-                if !local.isEmpty {
-                    Section(String(localized: "On Device")) {
-                        modelChoices(local, in: loadedState)
-                    }
-                }
+                modelChoices(availableModels, in: loadedState)
             } label: {
                 HStack(spacing: 4) {
-                    if selectedModel?.isOnDevice == true {
-                        Image(systemName: "internaldrive")
-                            .accessibilityLabel(String(localized: "On Device"))
-                    }
                     Text(
                         selectedModel?.displayName
                         ?? String(localized: "No Model")
@@ -77,15 +67,7 @@ extension ChatView {
 
     @ViewBuilder
     func deviceStatus(_ current: ChatViewModel.LoadedState) -> some View {
-        if current.unavailableDeviceID != nil {
-            deviceStatusLabel(
-                String(localized: "On-device model unavailable. Check Models or select another model."),
-                systemImage: "exclamationmark.triangle"
-            )
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-        } else if let access = current.deviceToolConsent ?? viewModel.serverToolOffer(for: current) {
+        if let access = current.deviceToolConsent ?? viewModel.serverToolOffer(for: current) {
             let enabled = current.deviceToolConsent != nil
             Button {
                 if enabled {

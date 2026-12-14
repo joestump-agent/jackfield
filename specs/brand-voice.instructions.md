@@ -14,7 +14,7 @@ read like OpenClient or borrow its marketing.
 |---|---|
 | Name | Jackfield |
 | Tagline | Patch through to the model you want. |
-| One sentence | Jackfield is a chat app for iPhone, iPad and Mac that connects you to a model on your device or on a server you pick. |
+| One sentence | Jackfield is a chat app for iPhone, iPad and Mac that connects you to a model on a server you pick. |
 | Name story | A jackfield is a panel of sockets for connecting one telephone line to another. |
 
 Write the tagline in sentence case with a full stop, and use it once per page. In other languages, translate its

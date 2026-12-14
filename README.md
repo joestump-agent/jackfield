@@ -16,8 +16,8 @@
   <img src="https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat-square" alt="Version 1.8.0" />
 </p>
 
-Jackfield is a chat app for iPhone, iPad and Mac that connects you to a model on your device or on a server you pick.
-That can be Apple Intelligence, a small model you download, or anything behind [LiteLLM](https://github.com/BerriAI/litellm),
+Jackfield is a chat app for iPhone, iPad and Mac that connects you to a model on a server you pick. That can be
+anything behind [LiteLLM](https://github.com/BerriAI/litellm),
 [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai/) or another server with an OpenAI-compatible API.
 
 A jackfield is a panel of sockets for connecting one telephone line to another. The app does that job for chat, and it
@@ -33,8 +33,8 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 ## What it looks like
 
 <p align="center">
-  <img src="assets/iPhone/1.png" width="185" alt="The Models screen, with on-device and server models" />&nbsp;&nbsp;
-  <img src="assets/iPhone/2.png" width="185" alt="Choosing between a server model and an on-device model in a new chat" />&nbsp;&nbsp;
+  <img src="assets/iPhone/1.png" width="185" alt="The Models screen, with the models your server reports" />&nbsp;&nbsp;
+  <img src="assets/iPhone/2.png" width="185" alt="Choosing a server model in a new chat" />&nbsp;&nbsp;
   <img src="assets/iPhone/3.png" width="185" alt="A chat with a code answer" />&nbsp;&nbsp;
   <img src="assets/iPhone/4.png" width="185" alt="The list of chats, each labeled with its model" />
 </p>
@@ -43,7 +43,6 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 
 | Connect to | What you need | Good to know |
 |---|---|---|
-| **Your device** | Apple Intelligence, or a Qwen3 model downloaded in the app | Text chat works offline. Downloads come from Hugging Face. |
 | **LiteLLM** | A LiteLLM server | The most features: many providers, web search, MCP tools, Skills and cost estimates. |
 | **Ollama** | An Ollama server | Open models on hardware you own. |
 | **Another server** | `GET /models` and `POST /chat/completions` | Enough for basic chat. Speech, images and search need more endpoints. |
@@ -100,10 +99,8 @@ You need Xcode 26 or later, and a device or simulator with iOS or iPadOS 26.5 or
    ```
 
 2. Pick the `openclient-llm` scheme for iPhone and iPad, or `openclient-llm-macOS` for Mac, then run it.
-3. Make your first connection:
-   - **On your device:** choose **Set Up Later**, then open **Models → On Device**. Use Apple Intelligence, or download a
-     model. Downloaded models need a physical device with Apple silicon.
-   - **On a server:** choose **Set Up Your Server**, enter its URL and test the connection.
+3. Make your first connection: choose **Set Up Your Server**, enter its URL and test the connection. You can also
+   choose **Set Up Later** and add the server in **Settings** whenever you are ready.
 
 | Server | URL to enter |
 |---|---|
@@ -128,7 +125,6 @@ use cases, repositories and managers. [ARCHITECTURE.md](ARCHITECTURE.md) has the
 
 | Part | Built with |
 |---|---|
-| On-device chat | Foundation Models and MLX Swift LM |
 | Server chat | URLSession with server-sent events |
 | OAuth for personal MCP servers | AppAuth |
 | Keys and tokens | Keychain |
