@@ -60,6 +60,7 @@ final class OnboardingViewModel {
     private let testServerConnectionUseCase: TestServerConnectionUseCaseProtocol
     private let checkLiteLLMHealthUseCase: CheckLiteLLMHealthUseCaseProtocol
     private let requestNotificationPermissionUseCase: NotificationPermissionUseCaseProtocol
+    private let settingsManager: SettingsManagerProtocol
 
     // MARK: - Init
 
@@ -69,7 +70,8 @@ final class OnboardingViewModel {
         saveServerConfigurationUseCase: SaveServerConfigurationUseCaseProtocol = SaveServerConfigurationUseCase(),
         testServerConnectionUseCase: TestServerConnectionUseCaseProtocol = TestServerConnectionUseCase(),
         checkLiteLLMHealthUseCase: CheckLiteLLMHealthUseCaseProtocol = CheckLiteLLMHealthUseCase(),
-        requestNotificationPermissionUseCase: NotificationPermissionUseCaseProtocol = NotificationPermissionUseCase()
+        requestNotificationPermissionUseCase: NotificationPermissionUseCaseProtocol = NotificationPermissionUseCase(),
+        settingsManager: SettingsManagerProtocol = SettingsManager()
     ) {
         self.state = state
         self.completeOnboardingUseCase = completeOnboardingUseCase
@@ -77,6 +79,7 @@ final class OnboardingViewModel {
         self.testServerConnectionUseCase = testServerConnectionUseCase
         self.checkLiteLLMHealthUseCase = checkLiteLLMHealthUseCase
         self.requestNotificationPermissionUseCase = requestNotificationPermissionUseCase
+        self.settingsManager = settingsManager
     }
 
     // MARK: - Input functions
@@ -183,6 +186,13 @@ private extension OnboardingViewModel {
         let isLiteLLM = await checkLiteLLMHealthUseCase.execute(serverURL: serverURL)
         guard case .loaded(var currentState) = state else { return }
         currentState.showLiteLLMHint = !isLiteLLM
+        if isLiteLLM {
+            let chatIDHeaderName = settingsManager.getChatIDHeaderName() ?? ServerHTTPHeader.litellmChatIDHeaderName
+            _ = saveServerConfigurationUseCase.execute(
+                serverURL: currentState.serverURL, apiKey: currentState.apiKey,
+                customHeaders: nil, chatIDHeaderName: chatIDHeaderName
+            )
+        }
         state = .loaded(currentState)
     }
 

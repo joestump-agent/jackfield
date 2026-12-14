@@ -278,6 +278,12 @@ extension MockSettingsManager {
     func getChatIDHeaderName() -> String? { chatIDHeaderName }
 
     @discardableResult
+    func setChatIDHeaderName(_ name: String?) -> Bool {
+        chatIDHeaderName = name
+        return true
+    }
+
+    @discardableResult
     func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool {

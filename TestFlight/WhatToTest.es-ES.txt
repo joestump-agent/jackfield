@@ -13,6 +13,7 @@
 • Si tu servidor LiteLLM ofrece Skills, actívalas en Configuración para usarlas en tus chats.
 • Los modelos compatibles ahora buscan y cargan las herramientas MCP cuando las necesitan, lo que deja más espacio para el historial del chat.
 • Añade tus propios servidores MCP en la sección MCP personales de Configuración. Jackfield se conecta a ellos directamente, con un token Bearer o con inicio de sesión OAuth si lo necesitan.
+• Si tu servidor usa LiteLLM, Jackfield ahora activa automáticamente la cabecera Send Chat ID con x-litellm-session-id, para que cada conversación mantenga una identidad estable en el servidor.
 • También hemos corregido errores y pulido pequeños detalles para que la app sea más fiable en el día a día.
 
 Gracias por usar Jackfield. Se basa en OpenClient, de Arturo Carretero Calvo.
