@@ -30,6 +30,20 @@ final class MockFetchSkillsUseCase: FetchSkillsUseCaseProtocol, @unchecked Senda
     )
     var deletedSkillIds: [String] = []
     var deleteError: Error?
+    var hubListResult: Result<SkillHubListResponse, Error> = .success(SkillHubListResponse(skills: []))
+    var hubDetailResult: Result<SkillHubSkill, Error> = .success(
+        SkillHubSkill(id: "hub_skill_default", name: "mock-hub-skill")
+    )
+    var hubContentResult: Result<String, Error> = .success("# Mock Hub Skill")
+    private(set) var hubFetchCallCount = 0
+    private(set) var hubRequestedQueries: [String?] = []
+    private(set) var hubRequestedTags: [String?] = []
+    private(set) var hubRequestedOffsets: [Int?] = []
+    private(set) var hubRequestedLimits: [Int?] = []
+    private(set) var hubRequestedSortBy: [SkillHubSortField?] = []
+    private(set) var hubRequestedSortOrder: [SkillHubSortOrder?] = []
+    private(set) var hubDetailNames: [String] = []
+    private(set) var hubContentNames: [String] = []
 
     func execute() async -> SkillDiscoveryResult {
         executeCallCount += 1
@@ -45,5 +59,26 @@ final class MockFetchSkillsUseCase: FetchSkillsUseCaseProtocol, @unchecked Senda
     func deleteSkill(skillId: String) async throws {
         if let deleteError { throw deleteError }
         deletedSkillIds.append(skillId)
+    }
+
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        hubFetchCallCount += 1
+        hubRequestedQueries.append(query.query)
+        hubRequestedTags.append(query.tag)
+        hubRequestedOffsets.append(query.offset)
+        hubRequestedLimits.append(query.limit)
+        hubRequestedSortBy.append(query.sortBy)
+        hubRequestedSortOrder.append(query.sortOrder)
+        return try hubListResult.get()
+    }
+
+    func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill {
+        hubDetailNames.append(name)
+        return try hubDetailResult.get()
+    }
+
+    func fetchSkillHubSkillContent(name: String) async throws -> String {
+        hubContentNames.append(name)
+        return try hubContentResult.get()
     }
 }

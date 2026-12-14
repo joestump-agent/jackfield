@@ -166,6 +166,14 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   on the response), `POST /v1/skills` uploads a skill as multipart form-data (`display_title` plus a `files[]` .zip
   whose single top-level folder contains SKILL.md), and `DELETE /v1/skills/{skill_id}` removes one. The LiteLLM-hosted
   registry requires a database-backed server.
+- The Skill Hub catalog layers on the same database-backed store: `GET /skill-hub/skills` lists hub skills with
+  `query`, `tag`, `security_scan_passed`, `sort_by` (`name`, `created_at`, `updated_at`, `download_count`,
+  `created_by`, `published_by`, `approved_by`, `security_scan_passed`), `sort_order` (`asc`/`desc`), `offset`, and
+  `limit` (max 100) parameters, returning `skills`, `count`, `next_offset`, and the full `tags` universe.
+  `GET /skill-hub/skills/{name}` reads one skill, and `GET /skill-hub/skills/{name}/content` returns its SKILL.md as
+  text/markdown. Settings > Skills offers a read-only Hub browser with search, tag filter, sort, and offset-based
+  load-more pagination; tapping a skill shows its metadata, keywords, download count, and rendered SKILL.md. Hub
+  browsing never changes the enabled-skill selection used by chat completions.
 - Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
   each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
   client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,

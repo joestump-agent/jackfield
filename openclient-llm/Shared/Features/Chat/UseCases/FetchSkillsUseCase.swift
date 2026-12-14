@@ -22,6 +22,9 @@ protocol FetchSkillsUseCaseProtocol: Sendable {
     func execute() async -> SkillDiscoveryResult
     func uploadSkill(displayTitle: String?, file: MultipartFileData) async throws -> SkillInfo
     func deleteSkill(skillId: String) async throws
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
+    func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill
+    func fetchSkillHubSkillContent(name: String) async throws -> String
 }
 
 struct FetchSkillsUseCase: FetchSkillsUseCaseProtocol {
@@ -90,6 +93,18 @@ struct FetchSkillsUseCase: FetchSkillsUseCaseProtocol {
 
     func deleteSkill(skillId: String) async throws {
         _ = try await resolveRepository().deleteSkill(skillId: skillId)
+    }
+
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        try await resolveRepository().fetchSkillHubSkills(query)
+    }
+
+    func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill {
+        try await resolveRepository().fetchSkillHubSkill(name: name)
+    }
+
+    func fetchSkillHubSkillContent(name: String) async throws -> String {
+        try await resolveRepository().fetchSkillHubSkillContent(name: name)
     }
 }
 

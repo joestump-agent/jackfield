@@ -17,6 +17,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app includes its own list of MLX downloads, and installed models remain available offline after one is removed from the list.
 - Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report on-device model download, verification, installation and inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Settings links to the source code, the license, and the original OpenClient project.
