@@ -55,6 +55,51 @@ final class MCPToolAuthorizationCoordinatorTests: XCTestCase {
         XCTAssertEqual(settings.mcpToolPermissions["github-create"], .alwaysAllow)
     }
 
+    func test_submit_alwaysAllowForBuiltInTool_persistsBuiltInPermission() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        let sut = MCPToolAuthorizationCoordinator(settingsManager: settings)
+        let request = makeBuiltInRequest()
+        let task = Task { try await sut.authorize([request]) }
+        try await waitForPendingBatch(in: sut)
+
+        // When
+        let batchId = try XCTUnwrap(sut.pendingBatch?.id)
+        sut.select(.alwaysAllow, for: request.id, batchId: batchId)
+        sut.submit(batchId: batchId)
+        let decisions = try await task.value
+
+        // Then
+        XCTAssertEqual(decisions[request.id], .alwaysAllow)
+        XCTAssertEqual(settings.getBuiltInToolPermission(for: .deleteMemory), .alwaysAllow)
+    }
+
+    func test_submit_allowBuiltInToolDisabledWhileReviewing_requiresDenial() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        let sut = MCPToolAuthorizationCoordinator(settingsManager: settings)
+        let request = makeBuiltInRequest()
+        let task = Task { try await sut.authorize([request]) }
+        try await waitForPendingBatch(in: sut)
+        let batchId = try XCTUnwrap(sut.pendingBatch?.id)
+
+        // When
+        settings.setIsBuiltInToolEnabled(false, for: .deleteMemory)
+        sut.select(.allowOnce, for: request.id, batchId: batchId)
+        sut.submit(batchId: batchId)
+
+        // Then
+        XCTAssertEqual(sut.pendingBatch?.id, batchId)
+        XCTAssertNil(sut.pendingBatch?.decisions[request.id])
+        XCTAssertEqual(sut.conflictedPermissionKeys, [request.metadata.permissionKey])
+        XCTAssertNotNil(sut.submissionError)
+        XCTAssertNil(settings.getMCPToolPermissionRawValue(for: request.metadata.permissionKey))
+
+        sut.dismiss(batchId: batchId)
+        let decisions = try await task.value
+        XCTAssertEqual(decisions[request.id], .denyOnce)
+    }
+
     func test_select_permanentDecisionForRepeatedTool_appliesToEveryRequest() async throws {
         // Given
         let sut = MCPToolAuthorizationCoordinator(settingsManager: MockSettingsManager())
@@ -253,6 +298,24 @@ final class MCPToolAuthorizationCoordinatorTests: XCTestCase {
 }
 
 private extension MCPToolAuthorizationCoordinatorTests {
+    func makeBuiltInRequest() -> MCPToolAuthorizationRequest {
+        MCPToolAuthorizationRequest(
+            id: UUID(),
+            toolCallId: UUID().uuidString,
+            toolName: BuiltInTool.deleteMemory.rawValue,
+            arguments: #"{"id":"123"}"#,
+            metadata: MCPToolAuthorizationMetadata(
+                toolId: BuiltInTool.deleteMemory.rawValue,
+                displayName: "Delete Memory",
+                serverName: "This Device",
+                toolDescription: "Removes a saved memory",
+                permissionKey: BuiltInTool.deleteMemory.permissionStorageKey,
+                permission: .ask,
+                source: .builtIn
+            )
+        )
+    }
+
     func makeRequest(permissionKey: String = "permission-key") -> MCPToolAuthorizationRequest {
         MCPToolAuthorizationRequest(
             id: UUID(),

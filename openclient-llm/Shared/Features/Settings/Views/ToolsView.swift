@@ -58,13 +58,18 @@ private extension ToolsView {
         List {
             Section {
                 ForEach(sortedTools) { tool in
-                    toolRow(tool, isEnabled: state.enabledTools.contains(tool))
+                    toolRow(
+                        tool,
+                        isEnabled: state.enabledTools.contains(tool),
+                        permission: state.toolPermissions[tool] ?? tool.defaultPermission
+                    )
                 }
             } footer: {
                 Text(String(localized: """
                     Choose which OpenClient tools the assistant can use. \
                     Tools require a model that supports tool calling. \
-                    Image tools may make additional model requests.
+                    Image tools may make additional model requests. \
+                    Read-only tools run without asking; tools that change data ask first unless set to Always Allow.
                     """))
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,7 +77,7 @@ private extension ToolsView {
         }
     }
 
-    func toolRow(_ tool: BuiltInTool, isEnabled: Bool) -> some View {
+    func toolRow(_ tool: BuiltInTool, isEnabled: Bool, permission: MCPToolPermission) -> some View {
         VStack(alignment: .leading, spacing: 7.5) {
             Text(tool.displayName)
                 .font(.headline)
@@ -92,6 +97,30 @@ private extension ToolsView {
                     set: { viewModel.send(.toolToggled(tool, enabled: $0)) }
                 ))
                 .labelsHidden()
+            }
+            if isEnabled {
+                HStack(spacing: 6) {
+                    Text(String(localized: "Permission"))
+                        .font(.subheadline)
+                    Spacer()
+                    Picker(
+                        String(localized: "Permission"),
+                        selection: Binding(
+                            get: { permission },
+                            set: { viewModel.send(.toolPermissionChanged(tool, permission: $0)) }
+                        )
+                    ) {
+                        ForEach(MCPToolPermission.allCases, id: \.self) { option in
+                            Label(option.title, systemImage: option.systemImage)
+                                .tag(option)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityLabel(String(localized: "\(tool.displayName) permission"))
+                }
             }
         }
         .padding(.horizontal, 4)
