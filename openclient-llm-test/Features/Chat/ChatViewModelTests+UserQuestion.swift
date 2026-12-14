@@ -100,9 +100,16 @@ extension ChatViewModelTests {
         let viewModel = ChatViewModel(settingsManager: settings)
 
         // When
-        let prompt = viewModel.requestSystemPrompt("", modelCapabilities: [.functionCalling], webSearchEnabled: false)
+        let registry = viewModel.makeToolRegistry(webSearchEnabled: false)
+        let prompt = viewModel.requestSystemPrompt(
+            "",
+            modelCapabilities: [.functionCalling],
+            advertisedTools: registry.definitions,
+            usesDeviceGuidance: false
+        )
 
         // Then
+        XCTAssertFalse(registry.definitions.contains { $0.function.name == AskUserTool.name })
         XCTAssertFalse(prompt.contains("ask_user"))
     }
 }
