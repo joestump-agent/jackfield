@@ -307,6 +307,10 @@ private extension ChatViewModel {
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
+            let historyUseCase = conversationHistoryUseCase ?? ConversationHistoryUseCase()
+            tools.append(ListConversationsTool(conversationHistoryUseCase: historyUseCase))
+            tools.append(SearchConversationsTool(conversationHistoryUseCase: historyUseCase))
+            tools.append(GetConversationTool(conversationHistoryUseCase: historyUseCase))
         }
         let state = resolvedLoadedState(providedState)
         if let loadedState = state, allowsServerTools(in: loadedState) {
