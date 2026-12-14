@@ -52,6 +52,7 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
       BRAVE_API_KEY: ${BRAVE_API_KEY}
+      LINKUP_API_KEY: ${LINKUP_API_KEY}
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -69,6 +70,7 @@ GOOGLE_API_KEY=your-google-api-key
 DEEPSEEK_API_KEY=your-deepseek-api-key
 FIRECRAWL_API_KEY=your-firecrawl-api-key
 BRAVE_API_KEY=your-brave-api-key
+LINKUP_API_KEY=your-linkup-api-key
 ```
 
 ## Reference config.yaml
@@ -192,7 +194,7 @@ curl http://localhost:4000/chat/completions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer sk-your-master-key" \
   -d '{
-    "model": "qwen3:14b",
+    "model": "gemma4:12b",
     "messages": [{"role": "user", "content": "Hello"}]
   }'
 ```
@@ -275,5 +277,5 @@ Any client (app, n8n, curl, etc.) must include it to use LiteLLM.
 - The `litellm-database` image includes Postgres support for virtual keys and cost tracking. Use `litellm:main-stable` if you don't need a database.
 - The admin dashboard is available at `https://litellm.yourdomain.com/ui`.
 - Jackfield's basic model listing and chat work without `/model/info`; model metadata and capabilities are then best-effort.
-- Image output is supported when a configured model/provider returns image data in chat-completion stream chunks.
-  Jackfield does not call LiteLLM's dedicated image-generation endpoint.
+- Dedicated image models (mode `image_generation`) use `/images/generations` and `/images/edits`. Chat models that return
+  image data in their replies use `/chat/completions`.
