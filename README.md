@@ -94,8 +94,8 @@ You need Xcode 26 or later, and a device or simulator with iOS or iPadOS 26.5 or
 1. Clone the repository and open the project:
 
    ```bash
-   git clone https://github.com/joestump-agent/openclient-llm.git
-   cd openclient-llm
+   git clone https://github.com/joestump-agent/jackfield.git
+   cd jackfield
    open openclient-llm.xcodeproj
    ```
 

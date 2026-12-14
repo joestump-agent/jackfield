@@ -5,7 +5,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 // Where the site lives. Renaming the repository only needs a change to these two values.
 // For a custom domain, set SITE_URL and SITE_BASE_URL when building.
 const owner = 'joestump-agent';
-const repository = 'openclient-llm';
+const repository = 'jackfield';
 
 const url = process.env.SITE_URL ?? `https://${owner}.github.io`;
 const baseUrl = process.env.SITE_BASE_URL ?? `/${repository}/`;
