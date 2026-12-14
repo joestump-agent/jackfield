@@ -39,10 +39,9 @@ extension ChatView {
         return VStack(spacing: 16) {
             ForEach(state.messages) { message in
                 let isLast = message.id == lastMessageId
-                let isLiveMessage = state.isStreaming && isLast
-                let isStreamingMsg = isLiveMessage && message.role == .assistant
+                let isStreamingMsg = state.isStreaming && isLast && message.role == .assistant
                 let tracksLayout = isLast || message.role == .user
-                agentRoundCards(for: message, isStreaming: isLiveMessage, state: state)
+                agentRoundCards(for: message, isStreaming: isStreamingMsg, state: state)
                 if state.agentRounds[message.id] == nil, shouldRenderMessage(message, isStreaming: isStreamingMsg) {
                     MessageBubbleView(
                         message: message,

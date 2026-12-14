@@ -140,6 +140,10 @@ repository ID, pinned commit and capabilities together. The app never fetches th
 - Show ready entries in the existing chat selector with a readable name and on-device indicator. Allow selection as
   the default through `SettingsManager`. Downloading or discovering a model does not change the default. Refresh
   availability across open windows after install, removal, reset, or system changes without retargeting a turn.
+- After successful explicit removal, clear the default only if it still identifies the removed model. Do not mark
+  uninstalled downloads as selected. Persist this cleared state separately from first run: new chats must wait for
+  explicit selection, even after reinstallation, without server fallback or tool discovery. A failed or blocked
+  removal or temporary unavailability does not clear the preference. Keep saved conversations' model IDs intact.
 - Resolve a saved conversation before the new-chat default. If a referenced on-device model is missing, incompatible,
   or unavailable, keep history and drafts accessible, disable generation, and offer installation, system guidance,
   or explicit model selection. Never fall through to the first server model. Apply this to new chats, restored chats,
@@ -210,8 +214,9 @@ repository ID, pinned commit and capabilities together. The app never fetches th
   Reject duplicate IDs, malformed, rejected, incomplete, or truncated calls. Never parse ordinary assistant text as
   tool requests, let an SDK dispatch tools itself, or relax server stream validation.
 - Apply `agent-tool-calling.instructions.md` for limits, checkpoints, tool ordering, approvals, and cancellation.
-  Without server access, only eligible `get_current_datetime`, `save_memory`, and `delete_memory` are available.
-  Keep built-in enablement checks and exclude memory tools in Private Chat. Local-only execution needs no server scope.
+  Without server access, only eligible `get_current_datetime`, `get_location`, `save_memory`, and `delete_memory` are
+  available. Keep built-in enablement checks and exclude memory tools in Private Chat. Local-only execution needs no
+  server scope.
 - **Server tools are off by default.** Offer an explicit control in the current on-device chat for capable models.
   Before enabling, identify the configured server and explain that tool arguments may contain conversation details,
   search queries, prompts, or selected images, and that external services may incur costs. Keep a visible indicator

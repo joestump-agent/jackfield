@@ -19,6 +19,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app includes its own list of MLX downloads, and installed models remain available offline after one is removed from the list.
 - Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report on-device model download, verification, installation and inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
@@ -45,6 +46,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
 - Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
+- Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 
 ### Removed
 
@@ -58,6 +60,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.
+- The OpenAI logo now appears in white in Dark Mode so it stays visible in the Models list and model details.
+- Removing a downloaded model now clears its checkmark in Models and leaves new chats without a default if it was selected.
+- The server tools button and the warning for unavailable on-device models now have a glass background and more space above the message field for easier reading while scrolling.
 
 ### Security
 

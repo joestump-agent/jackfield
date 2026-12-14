@@ -48,6 +48,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
   bounded result text. Denied and budget-rejected calls produce no live events and appear only in the transcript.
 - Tool text is model-facing; typed data such as `searchResults` and `GeneratedImage` travels separately in
   `ToolExecutionResult` and `AgentEvent`.
+- A tool may mark its result ephemeral. The model receives the full text in-turn, while the persisted and synced transcript
+  stores a masked placeholder in place of the result content. Restoration and compaction keep the placeholder; the in-session
+  transcript keeps the full result until it is persisted.
 
 ## Loop Safety And Completion
 
@@ -70,11 +73,23 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - `ToolRegistry` contains eligible built-ins and enabled, currently discovered MCP tools. Advertise the local
   `search_mcp_tools` function instead of the full MCP catalog. Follow `mcp-tool-search.instructions.md` for deferred
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
-- Built-ins are `get_current_datetime`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
+- Built-ins are `get_current_datetime`, `get_location`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, and `edit_image`. Wrap them in `ConfiguredBuiltInTool` so enablement is checked
   when advertising and when executing.
+- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
+  guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
+  describe exactly the tools present in the request's advertised definitions, iterating `BuiltInTool` in declaration
+  order so guidance order is stable.
+- Active-tool state derives from the same metadata: the activity feed resolves a call's symbol through its built-in,
+  the composer shows the built-in running status while a call executes, memory tools force a fresh context estimate,
+  and generation tools drive the image-generation background phase. MCP tools keep their own display-name and symbol
+  fallbacks.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
+- `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
+  when location services are enabled and access is not denied or restricted; an undecided prompt stays advertised so the
+  first call can present it. Opening the Tools screen requests when-in-use authorization while the tool is enabled and the
+  status is undecided. Its result is ephemeral.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
 
 ## MCP Tools

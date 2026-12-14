@@ -6,6 +6,7 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
+import CoreLocation
 import Foundation
 
 @Observable
@@ -27,6 +28,7 @@ final class ToolsViewModel {
 
     private(set) var state: State = .loading
     private let settingsManager: SettingsManagerProtocol
+    private let locationManager = CLLocationManager()
 
     init(settingsManager: SettingsManagerProtocol = SettingsManager()) {
         self.settingsManager = settingsManager
@@ -46,5 +48,14 @@ final class ToolsViewModel {
         state = .loaded(LoadedState(enabledTools: Set(
             BuiltInTool.allCases.filter { settingsManager.getIsBuiltInToolEnabled($0) }
         )))
+        requestLocationPermissionIfNeeded()
+    }
+
+    /// Surfaces the system location prompt where the tool is managed, so an undecided
+    /// permission can be granted before the assistant first needs it.
+    private func requestLocationPermissionIfNeeded() {
+        guard settingsManager.getIsBuiltInToolEnabled(.location) else { return }
+        guard locationManager.authorizationStatus == .notDetermined else { return }
+        locationManager.requestWhenInUseAuthorization()
     }
 }

@@ -26,6 +26,7 @@ protocol SettingsManagerProtocol: Sendable {
     func getMemoryCloudNamespace() -> String
     func setMemoryCloudNamespace(_ value: String)
     func getMCPAuthorizationScope() -> String
+    var requiresModelSelection: Bool { get }
     func getSelectedModelId() -> String?
     func setSelectedModelId(_ value: String?)
     func getModelCapabilityOverride(for modelId: String, serverBaseURL: String) -> [LLMModel.Capability]?
