@@ -14,7 +14,7 @@ final class KeychainManagerTests: XCTestCase {
     // MARK: - Properties
 
     private var sut: KeychainManager!
-    private let testService = "com.openclient-llm.tests"
+    private let testService = "wtf.stump.jackfield.tests"
 
     // MARK: - Setup
 
@@ -135,7 +135,7 @@ final class KeychainManagerTests: XCTestCase {
         sut.setAPIKey("service-a-key")
 
         // When
-        let otherService = KeychainManager(service: "com.openclient-llm.tests.other")
+        let otherService = KeychainManager(service: "wtf.stump.jackfield.tests.other")
 
         // Then
         XCTAssertEqual(otherService.getAPIKey(), "")

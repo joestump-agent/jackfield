@@ -33,6 +33,17 @@ final class CloudSyncManifestTests: XCTestCase {
         XCTAssertEqual(manifest, .current)
     }
 
+    func test_decode_storedManifest_acceptsReleasedFormat() throws {
+        // Given
+        let json = #"{"format":"wtf.stump.jackfield.icloud-sync","schemaVersion":1,"minimumReaderVersion":1}"#
+
+        // When
+        let manifest = try CloudSyncManifest.decode(Data(json.utf8))
+
+        // Then
+        XCTAssertEqual(manifest, .current)
+    }
+
     func test_decode_unexpectedFormat_throwsInvalidFormat() throws {
         // Given
         let manifest = CloudSyncManifest(

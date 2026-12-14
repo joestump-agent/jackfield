@@ -14,7 +14,7 @@ final class KeychainManagerPersonalMCPServerTests: XCTestCase {
     // MARK: - Properties
 
     private var sut: KeychainManager!
-    private let testService = "com.openclient-llm.tests.mcpserver"
+    private let testService = "wtf.stump.jackfield.tests.mcpserver"
 
     // MARK: - Setup
 

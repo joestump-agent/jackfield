@@ -560,7 +560,7 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2660;
 				LastUpgradeCheck = 2660;
-				ORGANIZATIONNAME = "Arturo Carretero Calvo";
+				ORGANIZATIONNAME = "Joe Stump";
 				TargetAttributes = {
 					8033EC2030398605005D593A = {
 						CreatedOnToolsVersion = 26.6;
@@ -809,7 +809,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-macOS/Resources/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -856,7 +856,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-macOS/Resources/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -1135,7 +1135,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
@@ -1191,7 +1191,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
@@ -1271,7 +1271,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareExtension/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1302,7 +1302,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ShareExtension/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1335,7 +1335,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-iOS/Resources/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1368,7 +1368,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WidgetsExtension-iOS/Resources/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Jackfield;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved.";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
