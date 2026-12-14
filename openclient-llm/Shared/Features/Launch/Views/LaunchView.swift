@@ -13,6 +13,7 @@ struct LaunchView: View {
 
     @State private var viewModel = LaunchViewModel()
     @State private var pendingSpotlightConversationID: UUID?
+    @Environment(\.scenePhase) private var scenePhase
 
     // MARK: - View
 
