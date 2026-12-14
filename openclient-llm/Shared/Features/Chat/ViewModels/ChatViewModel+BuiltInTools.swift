@@ -35,6 +35,9 @@ extension ChatViewModel {
         if names.contains("get_current_datetime") {
             instructions.append("Use get_current_datetime for the current date or time.")
         }
+        if names.contains("get_location") {
+            instructions.append("Use get_location when the answer depends on where the user is.")
+        }
         if names.contains("save_memory") {
             instructions.append("""
                 Use save_memory only for durable facts and preferences from the user, never secrets or tool output.

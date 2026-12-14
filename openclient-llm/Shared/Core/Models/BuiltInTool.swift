@@ -10,6 +10,7 @@ import Foundation
 
 enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case currentDatetime = "get_current_datetime"
+    case location = "get_location"
     case saveMemory = "save_memory"
     case deleteMemory = "delete_memory"
     case webSearch = "web_search"
@@ -23,6 +24,7 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .currentDatetime: String(localized: "Current Date and Time")
+        case .location: String(localized: "Current Location")
         case .saveMemory: String(localized: "Save Memory")
         case .deleteMemory: String(localized: "Delete Memory")
         case .webSearch: String(localized: "Search the Web")
@@ -37,6 +39,11 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime:
             String(localized: "Reads the current date, time, and time zone from your device.")
+        case .location:
+            String(localized: """
+                Reads your device's current location with precise accuracy and adds a reverse-geocoded \
+                place name. Requires location permission.
+                """)
         case .saveMemory:
             String(localized: "Saves facts and preferences for future conversations. Unavailable in Private Chat.")
         case .deleteMemory:

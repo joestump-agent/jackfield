@@ -297,7 +297,7 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool()]
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
@@ -331,6 +331,12 @@ private extension ChatViewModel {
             - `get_current_datetime`: Use it to get the current date, time, and timezone from the user's \
             device. Call it whenever the user asks about the current date or time, or when the answer \
             depends on knowing today's date.\n
+            """
+        }
+        if settingsManager.getIsBuiltInToolEnabled(.location) {
+            toolDescriptions += """
+            - `get_location`: Use it when the user asks where they are or when an answer depends on the \
+            user's current location. The result includes coordinates and a reverse-geocoded place name.\n
             """
         }
         if webSearchEnabled && settingsManager.getIsBuiltInToolEnabled(.webSearch) {

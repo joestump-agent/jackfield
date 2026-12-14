@@ -63,6 +63,8 @@ struct AgentToolCallState: Equatable, Identifiable {
             "globe"
         case BuiltInTool.currentDatetime.rawValue:
             "clock"
+        case BuiltInTool.location.rawValue:
+            "mappin.and.ellipse"
         case BuiltInTool.saveMemory.rawValue, BuiltInTool.deleteMemory.rawValue:
             "brain"
         case BuiltInTool.analyzeImages.rawValue, BuiltInTool.listImageAttachments.rawValue,

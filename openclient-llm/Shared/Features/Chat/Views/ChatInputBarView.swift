@@ -137,6 +137,8 @@ private extension ChatInputBarView {
             return String(localized: "Editing an image...")
         case "get_current_datetime":
             return String(localized: "Getting the current date and time...")
+        case "get_location":
+            return String(localized: "Getting your location...")
         case "save_memory":
             return String(localized: "Saving a memory...")
         case "delete_memory":
