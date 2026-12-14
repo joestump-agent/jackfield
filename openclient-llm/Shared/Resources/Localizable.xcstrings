@@ -2076,6 +2076,71 @@
         }
       }
     },
+    "A jackfield connects one line to another. This one connects you to AI models." : {
+      "comment" : "Explains the app's name on the welcome screen. A jackfield is a panel of sockets for connecting telephone lines.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Jackfield ist ein Steckfeld, das Leitungen miteinander verbindet. Dieses verbindet dich mit KI-Modellen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ένα jackfield είναι ένας πίνακας που συνδέει γραμμές μεταξύ τους. Αυτό σας συνδέει με μοντέλα Τεχνητής Νοημοσύνης."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A jackfield connects one line to another. This one connects you to AI models."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un jackfield es un panel que conecta una línea con otra. Este te conecta con modelos de IA."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un jackfield est un panneau qui relie une ligne à une autre. Celui-ci vous relie à des modèles d’IA."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un jackfield è un pannello che collega una linea a un'altra. Questo ti collega ai modelli di IA."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ジャックフィールドは、回線どうしをつなぐ接続盤です。このアプリは、あなたとAIモデルをつなぎます。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een jackfield is een paneel dat lijnen met elkaar verbindt. Dit jackfield verbindt je met AI-modellen."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um jackfield é um painel que liga uma linha a outra. Este dá-lhe ligação a modelos de IA."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett jackfield är en panel som kopplar ihop linjer. Det här kopplar dig till AI-modeller."
+          }
+        }
+      }
+    },
     "Add MCP Server" : {
       "localizations" : {
         "de" : {
@@ -31743,6 +31808,71 @@
         }
       }
     },
+    "Models on your device or your server" : {
+      "comment" : "A benefit on the welcome screen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle auf deinem Gerät oder deinem Server"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μοντέλα στη συσκευή σας ή στον διακομιστή σας"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models on your device or your server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos en tu dispositivo o en tu servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des modèles sur votre appareil ou votre serveur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelli sul tuo dispositivo o sul tuo server"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デバイスまたはサーバーのモデルを利用"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modellen op je apparaat of je server"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos no seu dispositivo ou no seu servidor"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modeller på din enhet eller din server"
+          }
+        }
+      }
+    },
     "Mono" : {
       "comment" : "The name of the \"Mono\" app icon.",
       "localizations" : {
@@ -33481,6 +33611,71 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingen internetanslutning. Kontrollera ditt nätverk."
+          }
+        }
+      }
+    },
+    "No Jackfield account or analytics" : {
+      "comment" : "A benefit on the welcome screen. Jackfield needs no account and collects no usage data.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Jackfield-Konto und keine Nutzungsanalyse"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Χωρίς λογαριασμό Jackfield και χωρίς ανάλυση χρήσης"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Jackfield account or analytics"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cuenta de Jackfield ni análisis de uso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans compte Jackfield ni analyse d’utilisation"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun account Jackfield e nessuna analisi dell'utilizzo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jackfieldアカウント不要、利用状況の分析なし"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen Jackfield-account en geen gebruiksanalyse"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem conta Jackfield nem análise de utilização"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inget Jackfield-konto och ingen användningsanalys"
           }
         }
       }
@@ -36977,6 +37172,71 @@
     "Output tokens" : {
       "comment" : "A label for the maximum number of output tokens a model can generate.",
       "shouldTranslate" : false
+    },
+    "Patch through to the model you want." : {
+      "comment" : "Jackfield's tagline, on the welcome and splash screens. 'Patch through' means to connect a telephone call; translate the meaning.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde dich mit dem Modell deiner Wahl."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνδεθείτε με το μοντέλο που θέλετε."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patch through to the model you want."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conéctate con el modelo que quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectez-vous au modèle de votre choix."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegati al modello che vuoi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使いたいモデルにつながる。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maak verbinding met het model dat je wilt."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligue-se ao modelo que quiser."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anslut till den modell du vill ha."
+          }
+        }
+      }
     },
     "Pause" : {
       "localizations" : {
@@ -63476,71 +63736,6 @@
         }
       }
     },
-    "Use the models available on your server, all in one conversation app." : {
-      "comment" : "A description of the first onboarding benefit.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verwende die auf deinem Server verfügbaren Modelle – alles in einer einzigen Unterhaltungs-App."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Χρησιμοποιήστε τα μοντέλα που είναι διαθέσιμα στον διακομιστή σας, όλα σε μία εφαρμογή συνομιλίας."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use the models available on your server, all in one conversation app."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa los modelos disponibles en tu servidor, todo en una sola aplicación de conversación."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilisez les modèles disponibles sur votre serveur, le tout dans une seule application de conversation."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa i modelli disponibili sul tuo server, tutto in un'unica app di conversazione."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバーで利用可能なモデルをすべて、1つの会話アプリで使用できます"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gebruik de modellen die beschikbaar zijn op je server, allemaal in één gespreksapp."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilize os modelos disponíveis no seu servidor, tudo numa só aplicação de conversação."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Använd modellerna som finns tillgängliga på din server, allt i en och samma konversationsapp."
-          }
-        }
-      }
-    },
     "Use these sources to answer the user's question. Cite sources using [Source Title](URL) format." : {
       "comment" : "Citation guide for web search results.",
       "localizations" : {
@@ -65673,201 +65868,6 @@
         }
       }
     },
-    "Your AI conversations" : {
-      "comment" : "A description of the app's privacy policy.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ihre KI-Gespräche"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Οι συνομιλίες σας με την Τεχνητή Νοημοσύνη"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your AI conversations"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus conversaciones con IA"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos conversations avec l’IA"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le tue conversazioni con l'IA"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたのAIとの会話"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jouw AI-gesprekken"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As suas conversas com IA"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dina AI-konversationer"
-          }
-        }
-      }
-    },
-    "Your AI, Your Way" : {
-      "comment" : "The title of the onboarding screen.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine KI, Dein Weg"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η Τεχνητή Νοημοσύνη Σας, Με Τον Τρόπο Σας"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your AI, Your Way"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu IA, a tu manera"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre IA, à votre façon"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tua IA, a modo tuo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたのAI、あなたのスタイル"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jouw AI, Jouw Manier"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sua IA, à sua maneira"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Din AI, på ditt sätt"
-          }
-        }
-      }
-    },
-    "Your choice of models" : {
-      "comment" : "A description of the benefits of using a server's available models.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Auswahl an Modellen"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η επιλογή σας σε μοντέλα"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your choice of models"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu elección de modelos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre choix de modèles"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tua scelta di modelli"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "利用するモデルを選択してください"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uw keuze aan modellen"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sua escolha de modelos"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ditt val av modeller"
-          }
-        }
-      }
-    },
     "Your iCloud account or container is not currently available." : {
       "localizations" : {
         "de" : {
@@ -66249,71 +66249,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Din inspelning kommer att skickas till %@ för transkribering."
-          }
-        }
-      }
-    },
-    "Your server, your control" : {
-      "comment" : "A description of the benefits of using a server to control your LLM.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Server, deine Kontrolle"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο διακομιστής σας, ο έλεγχός σας"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your server, your control"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu servidor, tu control"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre serveur, votre contrôle"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tuo server, il tuo controllo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたのサーバー、あなたのコントロール"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jouw server, jouw controle"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O seu servidor, o seu controlo"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Din server, din kontroll"
           }
         }
       }

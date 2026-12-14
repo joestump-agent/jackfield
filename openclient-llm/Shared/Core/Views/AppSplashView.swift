@@ -38,7 +38,7 @@ struct AppSplashView: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
 
-                    Text(String(localized: "Your AI conversations"))
+                    Text(String(localized: "Patch through to the model you want."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
