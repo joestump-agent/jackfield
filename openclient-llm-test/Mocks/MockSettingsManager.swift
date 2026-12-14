@@ -18,6 +18,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var apiKey: String = ""
     var customHeaders: [ServerHTTPHeader] = []
     var chatIDHeaderName: String?
+    var memoryCloudSyncEnabled: Bool = false
+    var memoryCloudNamespace: String = ""
     var mcpAuthorizationScope: String = "test-scope"
     var selectedModelId: String?
     private(set) var requiresModelSelection = false
@@ -282,6 +284,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         deleteAllCalled = true
         customHeaders = []
         chatIDHeaderName = nil
+        memoryCloudSyncEnabled = false
+        memoryCloudNamespace = ""
     }
 }
 
@@ -329,6 +333,15 @@ extension MockSettingsManager {
         } else {
             disabledBuiltInTools.insert(tool)
         }
+    }
+
+    func getBuiltInToolPermission(for tool: BuiltInTool) -> MCPToolPermission {
+        let key = tool.permissionStorageKey
+        return getMCPToolPermissionRawValue(for: key).flatMap(MCPToolPermission.init(rawValue:)) ?? tool.defaultPermission
+    }
+
+    func setBuiltInToolPermission(_ permission: MCPToolPermission, for tool: BuiltInTool) {
+        setMCPToolPermissionRawValue(permission.rawValue, for: tool.permissionStorageKey)
     }
 
     func setEnabledMCPToolIds(_ ids: [String]) {
@@ -427,6 +440,11 @@ extension MockSettingsManager {
         mcpDiscoveryFailed = false
         return true
     }
+
+    func getIsMemoryCloudSyncEnabled() -> Bool { memoryCloudSyncEnabled }
+    func setIsMemoryCloudSyncEnabled(_ value: Bool) { memoryCloudSyncEnabled = value }
+    func getMemoryCloudNamespace() -> String { memoryCloudNamespace }
+    func setMemoryCloudNamespace(_ value: String) { memoryCloudNamespace = value }
 
     func getEnabledSkillIds() -> [String] {
         enabledSkillIds

@@ -104,6 +104,7 @@ extension SettingsViewModel {
         }
         loadedState.isSaved = true
         loadedState.serverPersistenceError = nil
+        refreshMemoryCloudSettings(in: &loadedState)
         state = .loaded(loadedState)
         refreshLiteLLMHint(serverURL: loadedState.serverURL, customHeaders: loadedState.customHeaders)
         if configurationChanged {
@@ -127,6 +128,7 @@ extension SettingsViewModel {
             guard !Task.isCancelled, revision == serverConfigurationRevision,
                   case .loaded(var currentState) = state else { return }
             currentState.showLiteLLMHint = !isLiteLLM
+            currentState.isLiteLLMServer = isLiteLLM
             if isLiteLLM, currentState.chatIDHeaderName == nil {
                 currentState.chatIDHeaderName = ServerHTTPHeader.litellmChatIDHeaderName
                 if currentState.chatIDHeaderNameDraft == nil {
@@ -135,6 +137,7 @@ extension SettingsViewModel {
                 _ = settingsManager.setChatIDHeaderName(currentState.chatIDHeaderName)
             }
             state = .loaded(currentState)
+            if isLiteLLM { suggestMemoryCloudNamespace(serverURL: serverURL) }
         }
     }
 

@@ -17,7 +17,7 @@ struct SaveMemoryTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "save_memory",
+                name: BuiltInTool.saveMemory.rawValue,
                 description: "Save a piece of information to the user's persistent memory so it can " +
                     "be recalled in future conversations. Save only durable user facts, preferences, " +
                     "constraints, or ongoing projects that will improve future responses.",

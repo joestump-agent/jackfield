@@ -18,6 +18,10 @@ protocol KeychainManagerProtocol: Sendable {
     @discardableResult func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool
+    func getIsMemoryCloudSyncEnabled() -> Bool
+    func setIsMemoryCloudSyncEnabled(_ value: Bool)
+    func getMemoryCloudNamespace() -> String
+    func setMemoryCloudNamespace(_ value: String)
     func getMCPAuthorizationScope() -> String?
     @discardableResult func setMCPAuthorizationScope(_ value: String) -> Bool
     func getMCPServerBearerToken(serverId: String) -> String?
@@ -107,9 +111,17 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         guard ServerHTTPHeader.validationError(in: customHeaders, chatIDHeaderName: chatIDHeaderName) == nil else {
             return false
         }
+        let existing = getData(forKey: Keys.serverConfiguration)
+            .flatMap { try? JSONDecoder().decode(StoredServerConfiguration.self, from: $0) }
+        // Another server must not receive the memories, so it starts with sync off and no namespace.
+        let keepsServer = existing.map {
+            MCPToolInfo.normalizedServerURL($0.serverBaseURL) == MCPToolInfo.normalizedServerURL(serverBaseURL)
+        } ?? false
         let configuration = StoredServerConfiguration(
             serverBaseURL: serverBaseURL, apiKey: apiKey,
-            customHeaders: customHeaders, chatIDHeaderName: chatIDHeaderName
+            customHeaders: customHeaders, chatIDHeaderName: chatIDHeaderName,
+            memoryCloudSyncEnabled: keepsServer ? existing?.memoryCloudSyncEnabled : nil,
+            memoryCloudNamespace: keepsServer ? existing?.memoryCloudNamespace : nil
         )
         guard let data = try? JSONEncoder().encode(configuration),
               setData(data, forKey: Keys.serverConfiguration) else { return false }
@@ -124,6 +136,22 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     func getChatIDHeaderName() -> String? {
         getServerConfiguration().chatIDHeaderName
+    }
+
+    func getIsMemoryCloudSyncEnabled() -> Bool {
+        getServerConfiguration().memoryCloudSyncEnabled ?? false
+    }
+
+    func setIsMemoryCloudSyncEnabled(_ value: Bool) {
+        updateStoredConfiguration { $0.memoryCloudSyncEnabled = value }
+    }
+
+    func getMemoryCloudNamespace() -> String {
+        getServerConfiguration().memoryCloudNamespace ?? ""
+    }
+
+    func setMemoryCloudNamespace(_ value: String) {
+        updateStoredConfiguration { $0.memoryCloudNamespace = value }
     }
 
     func getMCPAuthorizationScope() -> String? {
@@ -222,6 +250,8 @@ private extension KeychainManager {
         let apiKey: String
         var customHeaders: [ServerHTTPHeader]?
         var chatIDHeaderName: String?
+        var memoryCloudSyncEnabled: Bool?
+        var memoryCloudNamespace: String?
     }
 
     func getServerConfiguration() -> StoredServerConfiguration {
@@ -241,6 +271,15 @@ private extension KeychainManager {
             )
         }
         return legacyConfiguration
+    }
+
+    /// Re-saves the stored server configuration after mutating it, so per-server options
+    /// that are not part of the endpoint/credential fields survive an edit.
+    func updateStoredConfiguration(_ mutate: (inout StoredServerConfiguration) -> Void) {
+        var configuration = getServerConfiguration()
+        mutate(&configuration)
+        guard let data = try? JSONEncoder().encode(configuration) else { return }
+        _ = setData(data, forKey: Keys.serverConfiguration)
     }
 
     func getString(forKey key: String) -> String? {

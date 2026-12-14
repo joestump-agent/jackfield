@@ -26,10 +26,19 @@ struct GetMemoryContextUseCase: GetMemoryContextUseCaseProtocol {
     // MARK: - Execute
 
     func execute() -> String {
-        let enabledItems = manager.getItems().filter { $0.isEnabled }
+        let enabledItems = enabledItemsDeduplicatedByID()
         guard !enabledItems.isEmpty else { return "" }
 
         let lines = enabledItems.map { "- \($0.content)" }.joined(separator: "\n")
         return "## Memory\n\(lines)"
+    }
+
+    /// Filters to enabled items and drops duplicate ids so a local item and a remote
+    /// LiteLLM entry mirrored under the same id contribute a single line.
+    private func enabledItemsDeduplicatedByID() -> [MemoryItem] {
+        var seenIDs = Set<UUID>()
+        return manager.getItems().filter { item in
+            item.isEnabled && seenIDs.insert(item.id).inserted
+        }
     }
 }

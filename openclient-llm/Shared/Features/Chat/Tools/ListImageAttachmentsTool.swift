@@ -18,7 +18,7 @@ struct ListImageAttachmentsTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "list_image_attachments",
+                name: BuiltInTool.listImageAttachments.rawValue,
                 description: "Find image attachment UUIDs from this conversation, including compacted history. " +
                     "Returns up to 10 IDs in chronological attachment order, total count, " +
                     "and next_offset if more exist. " +

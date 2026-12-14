@@ -295,6 +295,84 @@ final class ToolRegistryTests: XCTestCase {
         XCTAssertTrue(result.text.contains("disabled"))
     }
 
+    func test_resolveAuthorization_builtInWithAskPermission_requiresUserDecision() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.setBuiltInToolPermission(.ask, for: .deleteMemory)
+        let tool = MockChatTool(name: "delete_memory")
+        let sut = ToolRegistry(tools: [ConfiguredBuiltInTool(tool: tool, settingsManager: settings)])
+        let call = ToolCall(id: "call", type: "function", function: ToolCallFunction(name: "delete_memory", arguments: "{}"))
+
+        // When
+        let plan = sut.makeAuthorizationPlan(for: [call])
+        let outcomes = try await sut.resolveAuthorization(plan)
+
+        // Then
+        XCTAssertTrue(plan.requiresUserDecision)
+        guard case .denied(_, let reason) = try XCTUnwrap(outcomes.first) else {
+            return XCTFail("Expected the call to be denied without an authorizer")
+        }
+        XCTAssertTrue(reason.contains("denied by the user"))
+        XCTAssertEqual(tool.executionCount, 0)
+    }
+
+    func test_resolveAuthorization_builtInWithAskPermission_presentsDeviceSourceRequest() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.setBuiltInToolPermission(.ask, for: .deleteMemory)
+        let authorizer = AuthorizationRequestSpy()
+        let tool = MockChatTool(name: "delete_memory")
+        let sut = ToolRegistry(tools: [ConfiguredBuiltInTool(tool: tool, settingsManager: settings)], mcpAuthorizer: authorizer)
+        let call = ToolCall(id: "call", type: "function", function: ToolCallFunction(name: "delete_memory", arguments: "{}"))
+
+        // When
+        _ = try await sut.resolveAuthorization(sut.makeAuthorizationPlan(for: [call]))
+
+        // Then
+        let metadata = try XCTUnwrap(authorizer.requests.first?.metadata)
+        XCTAssertEqual(metadata.source, .builtIn)
+        XCTAssertEqual(metadata.permission, .ask)
+        XCTAssertEqual(metadata.permissionKey, BuiltInTool.deleteMemory.permissionStorageKey)
+    }
+
+    func test_execute_builtInSetToAskAfterAuthorization_doesNotExecute() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        let tool = MockChatTool(name: "web_search")
+        let sut = ToolRegistry(tools: [ConfiguredBuiltInTool(tool: tool, settingsManager: settings)])
+        let invocation = try await authorizedInvocation(in: sut, toolName: "web_search", arguments: "{}")
+
+        // When / Then
+        settings.setBuiltInToolPermission(.ask, for: .webSearch)
+        do {
+            _ = try await sut.execute(invocation)
+            XCTFail("Expected execution to fail after the permission changed")
+        } catch {
+            XCTAssertEqual(tool.executionCount, 0)
+        }
+    }
+
+    func test_makeAuthorizationPlan_builtInSetToDeny_deniesWithoutUserDecision() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.setBuiltInToolPermission(.deny, for: .webSearch)
+        let tool = MockChatTool(name: "web_search")
+        let sut = ToolRegistry(tools: [ConfiguredBuiltInTool(tool: tool, settingsManager: settings)])
+        let call = ToolCall(id: "call", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}"))
+
+        // When
+        let plan = sut.makeAuthorizationPlan(for: [call])
+        let outcomes = try await sut.resolveAuthorization(plan)
+
+        // Then
+        XCTAssertFalse(plan.requiresUserDecision)
+        XCTAssertTrue(sut.definitions.isEmpty)
+        guard case .denied(_, let reason) = try XCTUnwrap(outcomes.first) else {
+            return XCTFail("Expected the call to be denied by policy")
+        }
+        XCTAssertTrue(reason.contains("policy"))
+    }
+
     func test_definitions_builtInReenabled_restoresAdvertisementAndExecution() async throws {
         // Given
         let settings = MockSettingsManager()
@@ -344,6 +422,13 @@ final class ToolRegistryTests: XCTestCase {
         let sut = ToolRegistry.default()
         let names = sut.definitions.map(\.function.name)
         XCTAssertTrue(names.contains("get_current_datetime"))
+    }
+
+    func test_default_alwaysIncludesGetLocationTool() {
+        let sut = ToolRegistry.default(locationTool: GetLocationTool(isAuthorized: { true }))
+        let names = sut.definitions.map(\.function.name)
+        XCTAssertTrue(names.contains("get_current_datetime"))
+        XCTAssertTrue(names.contains("get_location"))
     }
 
     func test_default_withMemoryToolsEnabled_includesMemoryTools() {
@@ -437,5 +522,17 @@ private final class MockRegistryMCPRepository: MCPRepositoryProtocol, @unchecked
     func executeTool(serverId: String, toolName: String, arguments: String) async throws -> String {
         didExecute = true
         return "ok"
+    }
+}
+
+@MainActor
+private final class AuthorizationRequestSpy: MCPToolAuthorizing {
+    private(set) var requests: [MCPToolAuthorizationRequest] = []
+
+    func authorize(
+        _ requests: [MCPToolAuthorizationRequest]
+    ) async throws -> [UUID: MCPToolAuthorizationDecision] {
+        self.requests = requests
+        return Dictionary(uniqueKeysWithValues: requests.map { ($0.id, .denyOnce) })
     }
 }

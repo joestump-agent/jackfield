@@ -15,6 +15,7 @@ import UIKit
 extension ChatViewModel {
     func cancelActiveStreaming(shouldPersist: Bool = true) {
         mcpAuthorizationCoordinator.cancelPending()
+        userQuestionCoordinator.cancelPending()
         if let activeAssistantMessageId {
             flushStreamingTextUpdates(for: activeAssistantMessageId)
             rollbackPendingPreflightCompaction(for: activeAssistantMessageId)
@@ -61,6 +62,7 @@ extension ChatViewModel {
         guard activeAssistantMessageId == assistantMessageId else { return }
         stopBackgroundPersistenceCheckpoints()
         mcpAuthorizationCoordinator.cancelPending()
+        userQuestionCoordinator.cancelPending()
         flushStreamingTextUpdates(for: assistantMessageId)
         resetStreamingTextUpdates()
         streamTask?.cancel()

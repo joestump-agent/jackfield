@@ -8,6 +8,7 @@
 
 "NSCameraUsageDescription" = "Jackfield uses the camera to capture photos for sending to the AI model.";
 "NSMicrophoneUsageDescription" = "Jackfield uses the microphone to record audio for transcription by the AI model.";
+"NSLocationWhenInUseUsageDescription" = "Jackfield uses your location to answer questions that depend on where you are.";
 "NSLocalNetworkUsageDescription" = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
 "NSPhotoLibraryAddUsageDescription" = "Save generated images to your photo library.";
 "NSSpeechRecognitionUsageDescription" = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";

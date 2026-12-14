@@ -305,6 +305,79 @@ You can sort by `name`, `created_at`, `updated_at`, `download_count`, `created_b
 | `litellm_settings.skill_search_embedding_model` | Lets you search Skills by meaning, with `GET /v1/skills?custom_llm_provider=litellm_proxy&query=...&top_k=...`. |
 | `litellm.public_skills_index: true` | Publishes the list of Skills and their archives at `/.well-known/agent-skills/index.json` and `/.well-known/skills/index.json`. Anyone who can reach the server can read them without a key. |
 
+## Memory Cloud
+
+Memory Cloud copies the memories in Jackfield to your server, so your other devices can use them. It needs LiteLLM 1.83.14 or
+later, and the database from the setup above.
+
+In **Settings → Memory Cloud**, choose a namespace and turn on **Sync memory to LiteLLM**. The namespace is the name your memories
+are stored under, so use the same one on all your devices. Jackfield fills in your LiteLLM username if your key may read it. To
+let it, add `/v2/user/info` to the key's **Allowed Routes**, or type a name yourself. To change the name later, turn sync off first.
+
+Your key must belong to a user or a team, or LiteLLM refuses new memories with `400`.
+
+Jackfield syncs when you open it and every five minutes while it stays open. If you switch to another server, sync turns off, so
+your memories do not go there until you turn it on again.
+
+If Jackfield says that your key is not allowed to use the memory API, add `/v1/memory` to the key's **Allowed Routes** in LiteLLM
+and keep the routes already listed. A key limited to LLM API routes, with `llm_api_routes`, does not include it.
+
+### Sharing with a team
+
+People on the same LiteLLM team see each other's memories when they use the same namespace. Memories from a teammate have a
+**Teammate** label, and only their owner can change or delete them.
+
+If one memory cannot be synced, Jackfield says why below that memory and continues with the others.
+
+### How memories are stored
+
+Each memory has the key `openclient:{namespace}:{itemId}`. The namespace is the name you choose in Settings, with
+hyphens in place of spaces, colons and slashes. LiteLLM stores the memory as plain text, so Jackfield keeps its on or off state, its source and its dates in
+`metadata`.
+
+These are the calls behind it:
+
+```bash
+# List the namespace (paginates at page_size, max 500)
+curl "http://localhost:4000/v1/memory?key_prefix=openclient:home:&page=1&page_size=500" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Read one entry
+curl "http://localhost:4000/v1/memory/openclient:home:00000000-0000-0000-0000-000000000000" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Create an entry (409 when the key already exists)
+curl -X POST "http://localhost:4000/v1/memory" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -d '{
+    "key": "openclient:home:00000000-0000-0000-0000-000000000000",
+    "value": "Prefers concise responses.",
+    "metadata": {"schema": 1, "enabled": true, "source": "user",
+                 "createdAt": "2026-12-13T12:00:00Z", "updatedAt": "2026-12-13T12:00:00Z"}
+  }'
+
+# Upsert an entry
+curl -X PUT "http://localhost:4000/v1/memory/openclient:home:00000000-0000-0000-0000-000000000000" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -d '{"value": "Prefers concise responses in English.", "metadata": {"schema": 1, "enabled": true, "source": "user"}}'
+
+# Delete an entry (404 means already deleted)
+curl -X DELETE "http://localhost:4000/v1/memory/openclient:home:00000000-0000-0000-0000-000000000000" \
+  -H "Authorization: Bearer sk-your-master-key"
+```
+
+### How sync works
+
+- Your device keeps its own copy. When you turn sync on, Jackfield loads the namespace and merges it with that copy. If a memory
+  differs, the newer one wins.
+- After that, each memory you add, change or delete is sent on its own. If sending fails, your change stays on the device and the
+  next sync sends it.
+- A delete also leaves a marker at `openclient:{namespace}:deleted:{itemId}` with the time of the delete. It stops another device
+  from bringing the memory back.
+- Turning sync off leaves the memories on the server.
+
 ## Which addresses Jackfield uses
 
 This helps when a proxy or firewall sits in front of your server.
@@ -316,6 +389,7 @@ This helps when a proxy or firewall sits in front of your server.
 | Chat, including models that answer with images | `/chat/completions` |
 | Models made only for images | `/images/generations` and `/images/edits` |
 | Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}` and `/skill-hub/skills/{name}/content` |
+| Memory Cloud | `/v1/memory`, `/v1/memory/{key}` and, for your username, `/v2/user/info` |
 | Speech and web search | Paths under `/v1/` |
 
 ## Read more

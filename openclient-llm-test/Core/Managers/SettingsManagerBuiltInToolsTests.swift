@@ -70,4 +70,44 @@ final class SettingsManagerBuiltInToolsTests: XCTestCase {
         // Then
         XCTAssertTrue(BuiltInTool.allCases.allSatisfy { restored.getIsBuiltInToolEnabled($0) })
     }
+
+    func test_getBuiltInToolPermission_noPreference_returnsToolDefault() {
+        // Given
+        let tools = BuiltInTool.allCases
+
+        // When
+        let permissions = tools.map { sut.getBuiltInToolPermission(for: $0) }
+
+        // Then
+        XCTAssertEqual(permissions, tools.map(\.defaultPermission))
+        XCTAssertEqual(sut.getBuiltInToolPermission(for: .currentDatetime), .alwaysAllow)
+    }
+
+    func test_setBuiltInToolPermission_persistsAcrossRestoration() {
+        // Given
+        sut.setBuiltInToolPermission(.deny, for: .webSearch)
+
+        // When
+        let restored = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())
+
+        // Then
+        XCTAssertEqual(restored.getBuiltInToolPermission(for: .webSearch), .deny)
+        XCTAssertEqual(
+            restored.getBuiltInToolPermission(for: .saveMemory),
+            BuiltInTool.saveMemory.defaultPermission
+        )
+    }
+
+    func test_deleteAll_changedBuiltInToolPermissions_restoresDefaults() {
+        // Given
+        sut.setBuiltInToolPermission(.alwaysAllow, for: .deleteMemory)
+        sut.setBuiltInToolPermission(.deny, for: .webSearch)
+
+        // When
+        sut.deleteAll()
+        let restored = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())
+
+        // Then
+        XCTAssertTrue(BuiltInTool.allCases.allSatisfy { restored.getBuiltInToolPermission(for: $0) == $0.defaultPermission })
+    }
 }

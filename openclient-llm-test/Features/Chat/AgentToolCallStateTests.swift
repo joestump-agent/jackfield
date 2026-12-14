@@ -144,6 +144,23 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertEqual(round.toolCalls.map(\.arguments), ["{}", "{}"])
     }
 
+    func test_symbolName_builtInTool_usesToolMetadata() {
+        // Given / When / Then
+        for tool in BuiltInTool.allCases {
+            XCTAssertEqual(makeCall(result: nil, name: tool.rawValue).symbolName, tool.symbolName)
+        }
+    }
+
+    func test_symbolName_mcpSearchTool_usesMagnifyingglass() {
+        // Given / When / Then
+        XCTAssertEqual(makeCall(result: nil, name: MCPToolSearchTool.name).symbolName, "magnifyingglass")
+    }
+
+    func test_symbolName_unknownTool_fallsBackToHammer() {
+        // Given / When / Then
+        XCTAssertEqual(makeCall(result: nil, name: "mcp_custom_tool").symbolName, "hammer")
+    }
+
     // MARK: - Private
 
     private func makeCall(

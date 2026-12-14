@@ -43,6 +43,19 @@ final class MemoryViewModelTests: XCTestCase {
         XCTAssertEqual(sut.state, .loading)
     }
 
+    // MARK: - Tests — Memory Cloud
+
+    func test_send_viewAppeared_loadsMemoryCloudStatuses() {
+        let item = MemoryItem(content: "Team fact")
+        mockMemoryManager.items = [item]
+        mockMemoryManager.memoryCloudStatuses = [item.id: .teammate]
+
+        sut.send(.viewAppeared)
+
+        guard case .loaded(let loadedState) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertEqual(loadedState.statuses, [item.id: .teammate])
+    }
+
     // MARK: - Tests — viewAppeared
 
     func test_send_viewAppeared_withNoItems_loadsEmptyList() {
