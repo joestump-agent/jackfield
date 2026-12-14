@@ -10,6 +10,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [1.8.0-build-153] - Unreleased
 
 ### Added
+- Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
@@ -56,6 +57,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - On-device models are gone: Models has no On Device section, models are no longer downloaded, and text chat runs on the server you pick. Models downloaded by earlier builds are removed from disk.
 
 ### Fixed
+- The welcome screen, the local network prompt and the MCP empty state describe the server you host, not models on the device, in all ten languages.
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
 - Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.
