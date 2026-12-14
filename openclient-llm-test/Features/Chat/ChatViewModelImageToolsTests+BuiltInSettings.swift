@@ -52,18 +52,72 @@ extension ChatViewModelImageToolsTests {
         }
     }
 
-    func test_requestSystemPrompt_allBuiltInsDisabled_omitsTheirInstructions() {
+    func test_requestSystemPrompt_allBuiltInsDisabled_omitsTheirInstructions() throws {
         // Given
         settings.disabledBuiltInTools = Set(BuiltInTool.allCases)
         let sut = makeViewModel()
 
         // When
-        let prompt = sut.requestSystemPrompt("", modelCapabilities: [.functionCalling], webSearchEnabled: true)
+        let definitions = sut.agentToolDefinitions(for: try loadedState(sut))
+        let prompt = sut.requestSystemPrompt(
+            "",
+            modelCapabilities: [.functionCalling],
+            advertisedTools: definitions,
+            usesDeviceGuidance: false
+        )
 
         // Then
         for tool in BuiltInTool.allCases {
             XCTAssertFalse(prompt.contains(tool.rawValue))
         }
+    }
+
+    func test_requestSystemPrompt_advertisedTools_includesOnlyAdvertisedGuidance() throws {
+        // Given
+        settings.disabledBuiltInTools = [.webSearch, .analyzeImages]
+        let sut = makeViewModel(pending: [imageAttachment()])
+        var state = try loadedState(sut)
+        state.isWebSearchEnabled = true
+        sut.state = .loaded(state)
+        let definitions = sut.agentToolDefinitions(for: state)
+        let advertisedNames = Set(definitions.map(\.function.name))
+
+        // When
+        let prompt = sut.requestSystemPrompt(
+            "",
+            modelCapabilities: [.functionCalling],
+            advertisedTools: definitions,
+            usesDeviceGuidance: false
+        )
+
+        // Then
+        for tool in BuiltInTool.allCases {
+            let isAdvertised = advertisedNames.contains(tool.rawValue)
+            XCTAssertEqual(prompt.contains(tool.agentGuidance), isAdvertised)
+        }
+        XCTAssertTrue(prompt.contains(BuiltInTool.currentDatetime.agentGuidance))
+        XCTAssertTrue(prompt.contains(BuiltInTool.generateImage.agentGuidance))
+        XCTAssertFalse(prompt.contains(BuiltInTool.webSearch.agentGuidance))
+        XCTAssertFalse(prompt.contains(BuiltInTool.analyzeImages.agentGuidance))
+    }
+
+    func test_deviceAgentPrompt_advertisedTools_includesOnlyAdvertisedGuidance() throws {
+        // Given
+        settings.disabledBuiltInTools = [.deleteMemory]
+        let sut = makeViewModel()
+        let definitions = sut.agentToolDefinitions(for: try loadedState(sut))
+        let advertisedNames = Set(definitions.map(\.function.name))
+
+        // When
+        let prompt = sut.deviceAgentPrompt("", tools: definitions)
+
+        // Then
+        for tool in BuiltInTool.allCases {
+            let isAdvertised = advertisedNames.contains(tool.rawValue)
+            XCTAssertEqual(prompt.contains(tool.deviceGuidance), isAdvertised)
+        }
+        XCTAssertTrue(prompt.contains(BuiltInTool.saveMemory.deviceGuidance))
+        XCTAssertFalse(prompt.contains(BuiltInTool.deleteMemory.deviceGuidance))
     }
 
     func test_agentToolDefinitions_privateChatWithAllToolsEnabled_keepsMemoryUnavailable() throws {

@@ -107,15 +107,15 @@ private struct AgentRoundThinkingView: View {
                 toolCalls: [
                     AgentToolCallState(
                         id: "call-1",
-                        name: "web_search",
-                        displayName: "Search the Web",
+                        name: BuiltInTool.webSearch.rawValue,
+                        displayName: BuiltInTool.webSearch.displayName,
                         arguments: #"{"query": "weather Seattle"}"#,
                         result: "Overcast, 12 C"
                     ),
                     AgentToolCallState(
                         id: "call-2",
-                        name: "get_current_datetime",
-                        displayName: "Current Date and Time",
+                        name: BuiltInTool.currentDatetime.rawValue,
+                        displayName: BuiltInTool.currentDatetime.displayName,
                         arguments: "{}",
                         result: nil
                     )
@@ -129,8 +129,8 @@ private struct AgentRoundThinkingView: View {
                 toolCalls: [
                     AgentToolCallState(
                         id: "call-3",
-                        name: "save_memory",
-                        displayName: "Save Memory",
+                        name: BuiltInTool.saveMemory.rawValue,
+                        displayName: BuiltInTool.saveMemory.displayName,
                         arguments: #"{"fact": "Lives in Seattle"}"#,
                         result: "Tool execution was denied by the user. Do not retry this tool."
                     )

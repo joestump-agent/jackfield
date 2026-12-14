@@ -117,8 +117,8 @@ extension ChatViewModel {
         let requestPrompt = requestSystemPrompt(
             loadedState.systemPrompt,
             modelCapabilities: loadedState.selectedModel?.capabilities ?? [],
-            webSearchEnabled: loadedState.effectiveSearch,
-            deviceTools: loadedState.isDeviceChat ? tools : nil
+            advertisedTools: tools,
+            usesDeviceGuidance: loadedState.isDeviceChat
         )
         let systemPrompt = buildEffectiveSystemPrompt(
             profileContext: profileContext,
