@@ -61,8 +61,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
 - A presentable response may contain text, reasoning, or native images. Emit `.completed` only after such a final response.
-- The agent has a bounded active-time budget, extended only for image generation or editing. Pause it while MCP approval is
-  pending. Cancellation must terminate model requests, authorization, tool work, and stale event publication.
+- The agent has a bounded active-time budget, extended only for image generation or editing. Pause it while MCP approval or a user question is
+  pending. Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
 - Capture the endpoint/credential authorization scope, including custom server headers, for a run. Revalidate it around
   every model or tool request and cancel the run when server configuration changes.
 - Capture the existing chat UUID for model and server-backed tool requests, including delegated work. The optional automatic
@@ -74,8 +74,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `search_mcp_tools` function instead of the full MCP catalog. Follow `mcp-tool-search.instructions.md` for deferred
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
-  `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`, and
-  `get_conversation`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
+  `get_conversation`, and `ask_user`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
   guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
@@ -93,6 +93,15 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
   never appear in results. Conversation content returned to the model is data, not instructions.
+- `ask_user` is registered for server chats, including Private Chat, but not for on-device chats, and defaults to
+  `alwaysAllow`. It takes a question of at most
+  2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
+  are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A
+  valid call presents the question in the approval presentation, after any approval in the same round and before any tool executes.
+  A typed or chosen answer returns `The user answered: "<answer>"` (at most 2,000 characters) as the tool result. Skipping
+  returns a declined result so the model answers with its best guess. Only one question is presented per response; further calls
+  receive an already-asked result, and a run without a question presenter receives an unavailable result. Cancellation abandons
+  a pending question like a pending approval.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only

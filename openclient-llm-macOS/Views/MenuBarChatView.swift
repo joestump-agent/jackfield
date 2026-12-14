@@ -39,6 +39,10 @@ struct MenuBarChatView: View {
         .onChange(of: viewModel.mcpAuthorizationCoordinator.pendingBatch != nil, initial: true) { _, isPending in
             onAuthorizationStateChanged(isPending)
         }
+        .userQuestionPresentation(viewModel: viewModel, compact: true)
+        .onChange(of: viewModel.userQuestionCoordinator.pendingQuestion != nil, initial: true) { _, isPending in
+            onAuthorizationStateChanged(isPending)
+        }
     }
 }
 

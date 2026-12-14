@@ -89,8 +89,18 @@ struct ChatView: View {
             compact: isMenuBarPresentation,
             isEnabled: presentsMCPAuthorization
         )
+        .userQuestionPresentation(
+            viewModel: viewModel,
+            compact: isMenuBarPresentation,
+            isEnabled: presentsMCPAuthorization
+        )
 #else
         iOSBody.mcpToolAuthorizationPresentation(
+            viewModel: viewModel,
+            compact: false,
+            isEnabled: presentsMCPAuthorization
+        )
+        .userQuestionPresentation(
             viewModel: viewModel,
             compact: false,
             isEnabled: presentsMCPAuthorization

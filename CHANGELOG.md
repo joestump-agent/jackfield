@@ -13,6 +13,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
+- The new `ask_user` tool lets the assistant pause a response and ask you a clarifying question, with optional choices or a typed answer, when a request is ambiguous; skipping the question makes the assistant answer with its best guess.
 - Offline text chat with Apple Intelligence or downloaded MLX models on compatible iPhones, iPads, and Macs, with no server setup required.
 - The new On Device section in Models lets you check compatibility, review download sizes and licenses, pause or resume downloads, and remove models without deleting chats.
 - The chat model picker lets you choose an on-device model for an existing conversation or set it as the default for new chats.

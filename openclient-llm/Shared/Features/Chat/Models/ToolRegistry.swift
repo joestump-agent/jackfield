@@ -38,13 +38,30 @@ struct ToolRegistry: Sendable {
                 return false
             }
         }
+
+        var requiresUserAnswer: Bool {
+            entries.contains { entry in
+                switch entry {
+                case .automatic(_, let tool, _): tool?.userQuestionTool != nil
+                case .ask(_, let tool, _): tool.userQuestionTool != nil
+                case .denied: false
+                }
+            }
+        }
     }
 
     struct AuthorizedInvocation: Sendable {
         let toolCall: ToolCall
         fileprivate let tool: (any ChatToolProtocol)?
         fileprivate let approvedByUser: Bool?
+        fileprivate var userQuestionReply: UserQuestionReply?
         fileprivate let permit = ToolExecutionPermit()
+
+        fileprivate func replaying(_ reply: UserQuestionReply) -> Self {
+            var copy = self
+            copy.userQuestionReply = reply
+            return copy
+        }
 
         fileprivate init(
             toolCall: ToolCall,
@@ -155,6 +172,42 @@ struct ToolRegistry: Sendable {
         }
     }
 
+    // MARK: - User Questions
+
+    func isUserQuestion(_ invocation: AuthorizedInvocation) -> Bool {
+        invocation.tool?.userQuestionTool != nil
+    }
+
+    /// Presents the round's question tool calls in order and returns the invocations carrying the user's reply.
+    /// Only the first question of a response is presented; the rest are answered without interrupting the user.
+    func answerUserQuestions(
+        _ invocations: [AuthorizedInvocation],
+        responder: (any UserQuestionResponding)?,
+        allowance: UserQuestionAllowance
+    ) async throws -> [AuthorizedInvocation] {
+        var answered: [AuthorizedInvocation] = []
+        for invocation in invocations {
+            guard let questionTool = invocation.tool?.userQuestionTool else {
+                answered.append(invocation)
+                continue
+            }
+            let mayAsk = allowance.consume()
+            guard mayAsk, let responder else {
+                answered.append(invocation.replaying(mayAsk ? .unavailable : .alreadyAsked))
+                continue
+            }
+            let content = try questionTool.userQuestion(from: invocation.toolCall.function.arguments)
+            let reply = try await responder.answer(UserQuestion(
+                id: UUID(),
+                toolCallId: invocation.toolCall.id,
+                toolName: invocation.toolCall.function.name,
+                content: content
+            ))
+            answered.append(invocation.replaying(reply))
+        }
+        return answered
+    }
+
     // MARK: - Execute
 
     func execute(_ invocation: AuthorizedInvocation) async throws -> ToolExecutionResult {
@@ -162,6 +215,21 @@ struct ToolRegistry: Sendable {
         guard await invocation.permit.consume() else { throw ToolRegistryError.permitAlreadyUsed }
         guard let tool = invocation.tool else {
             return ToolExecutionResult(text: "Unknown tool: \(invocation.toolCall.function.name)")
+        }
+        let reply = invocation.userQuestionReply ?? .unavailable
+        if let configured = tool as? ConfiguredBuiltInTool, let questionTool = configured.tool.userQuestionTool {
+            return try await configured.executeUserQuestion(
+                questionTool,
+                arguments: invocation.toolCall.function.arguments,
+                reply: reply,
+                approvedByUser: invocation.approvedByUser ?? false
+            )
+        }
+        if let questionTool = tool.userQuestionTool {
+            return try await questionTool.execute(
+                arguments: invocation.toolCall.function.arguments,
+                reply: reply
+            )
         }
         if let mcpTool = tool as? any AuthorizableToolProtocol,
            let approvedByUser = invocation.approvedByUser {

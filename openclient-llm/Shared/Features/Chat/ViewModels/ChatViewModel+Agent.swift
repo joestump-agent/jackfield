@@ -103,7 +103,8 @@ extension ChatViewModel {
                       current.chatID == chatID, current.selectedModel?.id == modelID,
                       current.deviceToolConsent == consent else { return false }
                 return consent == nil || self.allowsServerTools(in: current)
-            }
+            },
+            userQuestionResponder: userQuestionCoordinator
         )
     }
 
@@ -304,6 +305,9 @@ private extension ChatViewModel {
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool()]
+        if resolvedLoadedState(providedState)?.isDeviceChat != true {
+            tools.append(AskUserTool())
+        }
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
