@@ -129,23 +129,6 @@ extension LLMModel {
         model.deviceName = String(localized: "Apple Intelligence")
         return model
     }
-
-    static func mlxDeviceModel(
-        repoID: String, name: String, declaredCapabilities: [Capability] = [],
-        contextSize: Int?, maxOutputTokens: Int? = nil, supportsTools: Bool = false
-    ) -> LLMModel {
-        var capabilities: [Capability] = [.text]
-        if declaredCapabilities.contains(.thinking) { capabilities.append(.thinking) }
-        if supportsTools && declaredCapabilities.contains(.functionCalling) { capabilities.append(.functionCalling) }
-        var model = LLMModel(
-            id: deviceID(repoID: repoID), ownedBy: repoID,
-            capabilities: capabilities,
-            provider: .onDevice, providerName: "MLX", maxInputTokens: contextSize,
-            maxOutputTokens: maxOutputTokens
-        )
-        model.deviceName = name
-        return model
-    }
 }
 
 // MARK: - Image and vision support
