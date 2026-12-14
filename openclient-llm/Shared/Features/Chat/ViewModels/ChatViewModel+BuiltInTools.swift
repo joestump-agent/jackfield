@@ -21,6 +21,7 @@ extension ChatViewModel {
                 }
                 refreshContextUsage(in: &loadedState)
                 state = .loaded(loadedState)
+                await SetReminderTool.refreshAuthorization()
             }
         }
     }

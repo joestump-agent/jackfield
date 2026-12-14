@@ -31,9 +31,19 @@ final class ToolsViewModel {
     private(set) var state: State = .loading
     private let settingsManager: SettingsManagerProtocol
     private let locationManager = CLLocationManager()
+    private let reminderScheduler: any ReminderScheduling
+    private(set) var notificationPermissionTask: Task<Void, Never>?
 
-    init(settingsManager: SettingsManagerProtocol = SettingsManager()) {
+    init(
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        reminderScheduler: any ReminderScheduling = AppleReminderScheduler()
+    ) {
         self.settingsManager = settingsManager
+        self.reminderScheduler = reminderScheduler
+    }
+
+    isolated deinit {
+        notificationPermissionTask?.cancel()
     }
 
     func send(_ event: Event) {
@@ -56,6 +66,7 @@ final class ToolsViewModel {
             ($0, settingsManager.getBuiltInToolPermission(for: $0))
         })))
         requestLocationPermissionIfNeeded()
+        requestNotificationPermissionIfNeeded()
     }
 
     /// Surfaces the system location prompt where the tool is managed, so an undecided
@@ -64,5 +75,21 @@ final class ToolsViewModel {
         guard settingsManager.getIsBuiltInToolEnabled(.location) else { return }
         guard locationManager.authorizationStatus == .notDetermined else { return }
         locationManager.requestWhenInUseAuthorization()
+    }
+
+    /// Surfaces the system notification prompt where the reminder tool is managed, so an undecided
+    /// permission can be granted before the assistant first needs it. The system shows the prompt once.
+    private func requestNotificationPermissionIfNeeded() {
+        guard settingsManager.getIsBuiltInToolEnabled(.setReminder), notificationPermissionTask == nil else { return }
+        notificationPermissionTask = Task {
+            defer { notificationPermissionTask = nil }
+            let status = await reminderScheduler.authorizationStatus()
+            guard status == .undecided else {
+                ReminderAuthorizationCache.update(status)
+                return
+            }
+            let granted = await reminderScheduler.requestAuthorization()
+            ReminderAuthorizationCache.update(granted ? .granted : .denied)
+        }
     }
 }
