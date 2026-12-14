@@ -139,7 +139,7 @@ extension SettingsViewModel {
     private func handleSkillHubEvent(_ event: Event) {
         switch event {
         case .fetchSkillHubTapped:
-            fetchSkillHub(resettingOffset: true)
+            fetchSkillHub()
         case .skillHubQueryChanged(let query):
             updateSkillHubQuery(query)
         case .skillHubTagChanged(let tag):

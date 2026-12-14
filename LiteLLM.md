@@ -388,7 +388,7 @@ This helps when a proxy or firewall sits in front of your server.
 | Model details and prices | `/model/info`. Chat works without it, with less detail about each model. |
 | Chat, including models that answer with images | `/chat/completions` |
 | Models made only for images | `/images/generations` and `/images/edits` |
-| Skill Hub | `/skill-hub/skills` and `/skill-hub/skills/{name}/content` |
+| Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}` and `/skill-hub/skills/{name}/content` |
 | Memory Cloud | `/v1/memory`, `/v1/memory/{key}` and, for your username, `/v2/user/info` |
 | Speech and web search | Paths under `/v1/` |
 

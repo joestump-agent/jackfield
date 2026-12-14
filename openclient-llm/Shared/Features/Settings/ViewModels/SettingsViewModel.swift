@@ -137,6 +137,8 @@ final class SettingsViewModel {
         var hubSortBy: SkillHubSortField = .name
         var hubSortOrder: SkillHubSortOrder = .asc
         var hubNextOffset: Int?
+        /// The query that produced `hubSkills`, so later pages continue the same list.
+        var hubLoadedQuery: SkillHubQuery?
         var hubTotalCount: Int = 0
         var isLoadingHubSkills: Bool = false
         var hubError: String?
@@ -208,6 +210,7 @@ final class SettingsViewModel {
     var skillsSettingsObservationTask: Task<Void, Never>?
     var skillHubTask: Task<Void, Never>?
     var skillHubGeneration = 0
+    var skillHubDetailTask: Task<Void, Never>?
     var serverConnectionTask: Task<Void, Never>?
     var serverHealthTask: Task<Void, Never>?
     var serverConfigurationRevision = 0
@@ -273,6 +276,7 @@ final class SettingsViewModel {
         skillsDiscoveryTask?.cancel()
         skillsSettingsObservationTask?.cancel()
         skillHubTask?.cancel()
+        skillHubDetailTask?.cancel()
         serverConnectionTask?.cancel()
         serverHealthTask?.cancel()
     }
