@@ -32,7 +32,7 @@ nonisolated struct ImageOperationAttempt {
             if let kind = Self.operation(for: name) { evidence.insert(kind) }
         }
         // An edit call must never be reinterpreted as native generation, even if its result is missing.
-        if calls.contains(where: { $0.function.name == "edit_image" }) { evidence.insert(.editing) }
+        if calls.contains(where: { $0.function.name == BuiltInTool.editImage.rawValue }) { evidence.insert(.editing) }
         if evidence.contains(.editing) {
             operation = .editing
         } else if evidence.contains(.unknown) {
@@ -50,8 +50,8 @@ nonisolated struct ImageOperationAttempt {
 
     private static func operation(for name: String?) -> ChatMessage.ImageOperation? {
         switch name {
-        case "generate_image": .generation
-        case "edit_image": .editing
+        case BuiltInTool.generateImage.rawValue: .generation
+        case BuiltInTool.editImage.rawValue: .editing
         default: nil
         }
     }

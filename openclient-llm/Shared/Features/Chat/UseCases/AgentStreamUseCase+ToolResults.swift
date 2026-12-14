@@ -80,7 +80,7 @@ extension AgentStreamUseCase {
     func boundedToolResult(_ result: ToolCallResult, maximumCharacters: Int) -> ToolCallResult {
         let text = result.executionResult.text
         let bounded: String
-        if result.toolName.hasPrefix("mcp_") || result.toolName == "analyze_images" {
+        if result.toolName.hasPrefix("mcp_") || result.toolName == BuiltInTool.analyzeImages.rawValue {
             bounded = MCPDisplayText.wrappedToolResultForModel(text, maximumBytes: maximumCharacters)
         } else {
             guard text.utf8.count > maximumCharacters else { return result }

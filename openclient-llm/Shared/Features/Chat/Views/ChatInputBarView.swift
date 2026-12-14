@@ -117,32 +117,8 @@ private extension ChatInputBarView {
             return String(localized: "Searching the web...")
         }
         guard let toolName = activeToolNames.first else { return nil }
-        switch toolName {
-        case "list_image_attachments":
-            return String(localized: "Finding image attachments...")
-        case "analyze_images":
-            if let model = state.imageToolModelNames[toolName] {
-                return String(localized: "Analyzing images with \(model)...")
-            }
-            return String(localized: "Analyzing images...")
-        case "generate_image":
-            if let model = state.imageToolModelNames[toolName] {
-                return String(localized: "Generating an image with \(model)...")
-            }
-            return String(localized: "Generating an image...")
-        case "edit_image":
-            if let model = state.imageToolModelNames[toolName] {
-                return String(localized: "Editing an image with \(model)...")
-            }
-            return String(localized: "Editing an image...")
-        case "get_current_datetime":
-            return String(localized: "Getting the current date and time...")
-        case "save_memory":
-            return String(localized: "Saving a memory...")
-        case "delete_memory":
-            return String(localized: "Deleting a memory...")
-        default:
-            break
+        if let builtIn = BuiltInTool(rawValue: toolName) {
+            return builtIn.runningStatus(modelName: state.imageToolModelNames[toolName])
         }
         let displayName = state.mcpToolDisplayNames[toolName]
             ?? MCPDisplayText.sanitize(
