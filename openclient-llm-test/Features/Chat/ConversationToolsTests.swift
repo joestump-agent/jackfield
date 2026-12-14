@@ -128,7 +128,7 @@ final class ConversationToolsTests: XCTestCase {
 
         // When
         let result = try await getTool.execute(
-            arguments: #"{"conversation_id":"\(conversationID.uuidString)","limit":2}"#
+            arguments: #"{"conversation_id":"\#(conversationID.uuidString)","limit":2}"#
         )
 
         // Then
@@ -143,7 +143,7 @@ final class ConversationToolsTests: XCTestCase {
     func test_execute_get_unknownConversation_asksToListFirst() async throws {
         // When
         let result = try await getTool.execute(
-            arguments: #"{"conversation_id":"\(UUID().uuidString)"}"#
+            arguments: #"{"conversation_id":"\#(UUID().uuidString)"}"#
         )
 
         // Then

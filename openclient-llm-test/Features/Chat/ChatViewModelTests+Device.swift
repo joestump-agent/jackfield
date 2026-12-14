@@ -450,7 +450,9 @@ extension ChatViewModelTests {
         sut.state = .loaded(current)
         XCTAssertNil(sut.serverToolOffer(for: current))
         let definitions = sut.agentToolDefinitions(for: current)
-        XCTAssertEqual(Set(definitions.map(\.function.name)), ["get_current_datetime", "get_location", "delete_memory"])
+        let history: Set<String> = ["list_conversations", "search_conversations", "get_conversation"]
+        let expected: Set<String> = ["get_current_datetime", "get_location", "delete_memory"]
+        XCTAssertEqual(Set(definitions.map(\.function.name)), expected.union(history))
         XCTAssertFalse(sut.deviceAgentPrompt("", tools: definitions).contains("save_memory"))
     }
 
