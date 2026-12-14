@@ -55,6 +55,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 |---|---|
 | `specs/agent-tool-calling.instructions.md` | Implementing tool calling, tool UI, or the agent loop. |
 | `specs/architecture.instructions.md` | Creating Swift files, features, targets, or changing layer boundaries. |
+| `specs/brand-voice.instructions.md` | Writing or editing text that people read: onboarding, README, guides, website, or release notes. |
 | `specs/changelog.instructions.md` | Updating `CHANGELOG.md`. |
 | `specs/chat-visual-style.instructions.md` | Designing chat-specific SwiftUI. |
 | `specs/code-style.instructions.md` | Writing or reviewing Swift style. |

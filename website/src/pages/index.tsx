@@ -28,8 +28,8 @@ const mainFeatures: MainFeature[] = [
     Figure: OnDeviceFigure,
   },
   {
-    title: 'Your own MCP servers',
-    text: 'Connect to MCP servers directly, with a bearer token or OAuth sign-in. Choose for each tool whether it can run, must ask first, or is blocked.',
+    title: 'Personal MCP servers',
+    text: 'Plug in outside tools straight from the app. You decide which ones run freely, which ask first and which are blocked.',
     link: 'Add an MCP server',
     to: '/docs/mcp-servers',
     Figure: ServersFigure,
@@ -60,36 +60,36 @@ const icons = [
 
 const features = [
   {
-    title: 'Your own server',
-    text: 'Connect to LiteLLM, Ollama, LM Studio or another OpenAI-compatible server.',
+    title: 'A server you pick',
+    text: 'Enter one address and test it. LiteLLM, Ollama, LM Studio and other OpenAI-compatible servers work.',
   },
   {
-    title: 'Privacy',
-    text: 'Server chats go straight to your server. API keys stay in the Keychain. The app has no analytics.',
+    title: 'A direct line',
+    text: 'Nothing passes through us. Messages go from the app to your server, keys stay in the Keychain, and there are no analytics.',
   },
   {
     title: 'Voice',
-    text: 'Dictate a message with Apple Speech or your server, and have replies read aloud.',
+    text: 'Say your message instead of typing it, then listen to the answer.',
   },
   {
-    title: 'Vision and documents',
-    text: 'Ask a compatible model about a photo, or about the text in a PDF.',
+    title: 'Photos and PDFs',
+    text: 'Attach a picture or a document and ask about it. Pictures need a model that can see images.',
   },
   {
-    title: 'Image generation',
-    text: 'Describe an image in a chat and create it with a compatible model on your server.',
+    title: 'New images',
+    text: 'Ask for a picture in any chat when your server has a model that makes them.',
   },
   {
     title: 'Memory',
-    text: 'Save facts and preferences that carry over to new chats. Review or delete them at any time.',
+    text: 'Tell the app something once and later chats will know it. Every saved item can be edited or deleted.',
   },
   {
     title: 'iCloud sync',
-    text: 'Keep chats, memory and prompts in step on your iPhone, iPad and Mac. It is optional.',
+    text: 'Start on your phone and carry on at your Mac. Sync is off until you turn it on.',
   },
   {
-    title: 'Widgets, Shortcuts and menu bar',
-    text: 'Start a chat from a widget, Shortcuts, the Share Sheet or the Mac menu bar.',
+    title: 'Quick ways in',
+    text: 'Begin from a widget, Control Center, Siri, the Share Sheet or the Mac menu bar.',
   },
 ];
 
@@ -101,10 +101,10 @@ function Hero({github}: {github: string}): ReactNode {
           <WordmarkLight className={styles.onLight} aria-hidden="true" />
           <WordmarkDark className={styles.onDark} aria-hidden="true" />
         </h1>
-        <p className={styles.tagline}>Your AI, your way.</p>
+        <p className={styles.tagline}>Patch through to the model you want.</p>
         <p className={styles.lead}>
-          A free, open-source chat app for iPhone, iPad and Mac. Run a model on your device, or connect to a server you
-          choose.
+          Jackfield is a free chat app for iPhone, iPad and Mac. It connects you to a model on your device or on a server
+          you pick.
         </p>
         <div className={styles.actions}>
           <Link className="button button--primary button--lg" to="/docs/getting-started">
@@ -128,7 +128,7 @@ function Features(): ReactNode {
   return (
     <section className="container" aria-labelledby="features">
       <h2 id="features" className={styles.heading}>
-        Your models, your tools, your control
+        What you can connect
       </h2>
       <div className={styles.panel}>
         {mainFeatures.map(({title, text, link, to, Figure}) => (
@@ -220,7 +220,7 @@ function OpenSource({github}: {github: string}): ReactNode {
   return (
     <section className={clsx('container', styles.openSource)} aria-labelledby="open-source">
       <h2 id="open-source" className={styles.heading}>
-        Built in the open
+        Free to use, read and change
       </h2>
       <p>
         Jackfield is free software under the GNU Affero General Public License v3.0. You can read the code,{' '}

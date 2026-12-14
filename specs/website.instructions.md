@@ -35,7 +35,7 @@ for a custom domain. Links in `docs/`, the guides and the app name the repositor
 
 ## Content
 
-- Use plain, short English. Describe only shipped behavior that the code or a specification confirms, and use the labels
+- Follow `brand-voice.instructions.md`. Describe only shipped behavior that the code or a specification confirms, and use the labels
   that the app shows. Update the matching guide when that behavior changes.
 - Do not offer a download until one exists.
 - Keep the credit to OpenClient and Arturo Carretero Calvo and the link to the license in the footer.

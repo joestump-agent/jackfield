@@ -12,11 +12,11 @@ const baseUrl = process.env.SITE_BASE_URL ?? `/${repository}/`;
 const github = `https://github.com/${owner}/${repository}`;
 
 const description =
-  'Free, open-source AI chat for iPhone, iPad and Mac. Run a model on your device, or connect to LiteLLM, Ollama, LM Studio or another OpenAI-compatible server.';
+  'Jackfield is a free chat app for iPhone, iPad and Mac that connects you to a model on your device or on a server you pick, such as LiteLLM or Ollama.';
 
 const config: Config = {
   title: 'Jackfield',
-  tagline: 'Your AI, your way.',
+  tagline: 'Patch through to the model you want.',
   favicon: 'assets/icon.svg',
   url,
   baseUrl,
