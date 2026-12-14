@@ -89,45 +89,17 @@ private extension MessageBubbleView {
     }
 
     var assistantMessageLayout: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.appAccent)
-                .frame(width: 28, height: 28)
-                .glassEffect(.regular, in: .circle)
-
-            VStack(alignment: .leading, spacing: 6) {
-                if !message.attachments.isEmpty {
-                    attachmentsView
-                }
-
-                if let reasoning = message.reasoningContent, !reasoning.isEmpty {
-                    thinkingDisclosureView(reasoning)
-                }
-
-                if message.content.isEmpty && isStreaming && (message.reasoningContent ?? "").isEmpty {
-                    thinkingIndicator
-                } else if !message.content.isEmpty {
-                    markdownContent
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if !message.content.isEmpty || !message.attachments.isEmpty {
-                    assistantMessageFooter
-                }
-                if message.isInterruptedResponse, !isStreaming {
-                    interruptionNotice
-                }
-
-                if let results = message.webSearchResults, !results.isEmpty, !isStreaming {
-                    WebSearchSourcesView(results: results)
-                        .padding(.vertical, 10)
-                }
+        // Matches the spacing and leading inset of the agent round cards, so the thinking lines up with them.
+        VStack(alignment: .leading, spacing: 16) {
+            if let reasoning = message.reasoningContent, !reasoning.isEmpty {
+                thinkingDisclosureView(reasoning)
+                    .padding(.leading, 38)
             }
-            .frame(minHeight: 28, alignment: .center)
-
-            Spacer(minLength: 0)
+            if showsAssistantRow {
+                assistantRow
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             reasoningDisclosureState.viewAppeared(
                 isStreaming: isStreaming,
@@ -173,6 +145,44 @@ private extension MessageBubbleView {
                 cursorVisible.toggle()
                 try? await Task.sleep(for: .milliseconds(500))
             }
+        }
+    }
+
+    var assistantRow: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 14))
+                .foregroundStyle(Color.appAccent)
+                .frame(width: 28, height: 28)
+                .glassEffect(.regular, in: .circle)
+
+            VStack(alignment: .leading, spacing: 6) {
+                if !message.attachments.isEmpty {
+                    attachmentsView
+                }
+
+                if showsThinkingIndicator {
+                    thinkingIndicator
+                } else if !message.content.isEmpty {
+                    markdownContent
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if !message.content.isEmpty || !message.attachments.isEmpty {
+                    assistantMessageFooter
+                }
+                if message.isInterruptedResponse, !isStreaming {
+                    interruptionNotice
+                }
+
+                if let results = message.webSearchResults, !results.isEmpty, !isStreaming {
+                    WebSearchSourcesView(results: results)
+                        .padding(.vertical, 10)
+                }
+            }
+            .frame(minHeight: 28, alignment: .center)
+
+            Spacer(minLength: 0)
         }
     }
 

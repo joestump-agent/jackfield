@@ -25,22 +25,6 @@ enum AgentEvent: Sendable {
     case completed
 }
 
-nonisolated struct AgentToolContext: Sendable {
-    let toolRegistry: ToolRegistry
-    let additionalExecutionTime: Duration
-    let isConfigurationCurrent: @MainActor @Sendable () -> Bool
-
-    init(
-        toolRegistry: ToolRegistry,
-        additionalExecutionTime: Duration = .zero,
-        isConfigurationCurrent: @escaping @MainActor @Sendable () -> Bool = { true }
-    ) {
-        self.toolRegistry = toolRegistry
-        self.additionalExecutionTime = additionalExecutionTime
-        self.isConfigurationCurrent = isConfigurationCurrent
-    }
-}
-
 // MARK: - AgentStreamUseCaseProtocol
 
 protocol AgentStreamUseCaseProtocol: Sendable {
@@ -113,6 +97,7 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
                 contextWindowTokens: contextWindowTokens,
                 toolRegistry: toolContext.toolRegistry,
                 isConfigurationCurrent: toolContext.isConfigurationCurrent,
+                userQuestionResponder: toolContext.userQuestionResponder,
                 timeoutController: timeoutController,
                 continuation: continuation
             )
@@ -149,6 +134,8 @@ nonisolated struct AgentLoopContext: Sendable {
     let contextWindowTokens: Int?
     let toolRegistry: ToolRegistry
     let isConfigurationCurrent: @MainActor @Sendable () -> Bool
+    let userQuestionResponder: (any UserQuestionResponding)?
+    let userQuestionAllowance = UserQuestionAllowance()
     let timeoutController: AgentTimeoutController
     let continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
 }
@@ -298,10 +285,11 @@ private extension AgentStreamUseCase {
         let outcomes = try await resolveAuthorization(plan, context: context)
         try Task.checkCancellation()
         guard context.isConfigurationCurrent() else { throw AgentStreamError.configurationChanged }
-        let authorized = outcomes.compactMap { outcome -> ToolRegistry.AuthorizedInvocation? in
+        var authorized = outcomes.compactMap { outcome -> ToolRegistry.AuthorizedInvocation? in
             guard case .authorized(let invocation) = outcome else { return nil }
             return invocation
         }
+        authorized = try await answerUserQuestions(authorized, context: context)
         let denied = outcomes.compactMap { outcome -> ToolCallResult? in
             guard case .denied(let toolCall, let reason) = outcome else { return nil }
             return ToolCallResult(
@@ -437,7 +425,8 @@ private extension AgentStreamUseCase {
             role: .tool,
             content: result.executionResult.text,
             toolCallId: result.toolCallId,
-            toolName: result.toolName
+            toolName: result.toolName,
+            isEphemeralToolResult: result.executionResult.isEphemeral ? true : nil
         )
     }
 

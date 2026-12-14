@@ -116,7 +116,7 @@ extension ChatViewModel {
         let requestPrompt = requestSystemPrompt(
             loadedState.systemPrompt,
             modelCapabilities: loadedState.selectedModel?.capabilities ?? [],
-            webSearchEnabled: loadedState.effectiveSearch
+            advertisedTools: tools
         )
         let systemPrompt = buildEffectiveSystemPrompt(
             profileContext: profileContext,
@@ -238,7 +238,7 @@ extension ChatViewModel {
             ? queuedPersistenceConversation
             : persistenceBase
 
-        conversation.messages = loadedState.messages
+        conversation.messages = ChatMessage.maskingEphemeralResults(in: loadedState.messages)
         conversation.systemPrompt = loadedState.systemPrompt
         conversation.modelParameters = loadedState.modelParameters
         conversation.contextWindowTokens = loadedState.contextWindowTokens

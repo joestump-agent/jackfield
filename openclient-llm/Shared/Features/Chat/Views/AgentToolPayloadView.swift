@@ -30,7 +30,18 @@ struct AgentToolPayloadView: View {
                     .padding(8)
             }
             .frame(maxHeight: 160)
-            .background(.black.opacity(0.06), in: .rect(cornerRadius: 8))
+            .payloadFieldStyle()
         }
+    }
+}
+
+// MARK: - Payload field style
+
+extension View {
+    /// Styles a two-axis scroll view that shows verbatim tool text. Such a scroll view centers content smaller than
+    /// itself, and the fill has to follow the color scheme to stay visible on dark cards.
+    func payloadFieldStyle() -> some View {
+        defaultScrollAnchor(.topLeading, for: .alignment)
+            .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 8))
     }
 }

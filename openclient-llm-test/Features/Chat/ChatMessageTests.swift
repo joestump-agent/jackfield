@@ -94,4 +94,79 @@ final class ChatMessageTests: XCTestCase {
         // Then
         XCTAssertTrue(result)
     }
+
+    func test_codable_isEphemeralToolResult_roundTripsOptionalValues() throws {
+        // Given
+        let flags: [Bool?] = [nil, false, true]
+        for flagged in flags {
+            let message = ChatMessage(
+                role: .tool, content: "47.606200, -122.332100", toolCallId: "call-1",
+                toolName: "get_location", isEphemeralToolResult: flagged
+            )
+
+            // When
+            let data = try JSONEncoder().encode(message)
+            let restored = try JSONDecoder().decode(ChatMessage.self, from: data)
+
+            // Then
+            XCTAssertEqual(restored, message)
+            XCTAssertEqual(restored.isEphemeralToolResult, flagged)
+            if flagged == nil {
+                let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+                XCTAssertFalse(text.contains("isEphemeralToolResult"))
+            }
+        }
+    }
+
+    func test_decode_legacyMessageWithoutIsEphemeralToolResult_defaultsToNil() throws {
+        // Given
+        let json = """
+        {"id":"00000000-0000-0000-0000-000000000001","role":"tool","content":"10:00","timestamp":0}
+        """
+
+        // When
+        let message = try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+
+        // Then
+        XCTAssertNil(message.isEphemeralToolResult)
+    }
+
+    func test_maskingEphemeralResults_replacesFlaggedContentWithPlaceholder() {
+        // Given
+        let ephemeral = ChatMessage(
+            role: .tool, content: "47.606200, -122.332100", toolCallId: "call-1",
+            toolName: "get_location", isEphemeralToolResult: true
+        )
+        let regular = ChatMessage(
+            role: .tool, content: "10:00", toolCallId: "call-2", toolName: "get_current_datetime"
+        )
+        let unflagged = ChatMessage(
+            role: .tool, content: "raw", toolCallId: "call-3", toolName: "mcp_tool",
+            isEphemeralToolResult: false
+        )
+
+        // When
+        let masked = ChatMessage.maskingEphemeralResults(in: [ephemeral, regular, unflagged])
+
+        // Then
+        XCTAssertEqual(masked[0].content, ChatMessage.ephemeralResultPlaceholder)
+        XCTAssertEqual(masked[0].id, ephemeral.id)
+        XCTAssertEqual(masked[0].toolName, "get_location")
+        XCTAssertEqual(masked[1].content, "10:00")
+        XCTAssertEqual(masked[2].content, "raw")
+    }
+
+    func test_maskingEphemeralResults_alreadyMasked_staysStable() {
+        // Given
+        let message = ChatMessage(
+            role: .tool, content: ChatMessage.ephemeralResultPlaceholder, toolCallId: "call-1",
+            toolName: "get_location", isEphemeralToolResult: true
+        )
+
+        // When
+        let masked = ChatMessage.maskingEphemeralResults(in: [message])
+
+        // Then
+        XCTAssertEqual(masked, [message])
+    }
 }

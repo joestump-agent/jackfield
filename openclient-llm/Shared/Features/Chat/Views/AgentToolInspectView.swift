@@ -140,7 +140,7 @@ private struct AgentToolInspectField: View {
                     .padding(8)
             }
             .frame(maxHeight: monospaced ? 220 : nil)
-            .background(.black.opacity(0.06), in: .rect(cornerRadius: 8))
+            .payloadFieldStyle()
         }
     }
 }

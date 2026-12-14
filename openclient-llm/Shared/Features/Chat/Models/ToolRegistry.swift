@@ -38,22 +38,39 @@ struct ToolRegistry: Sendable {
                 return false
             }
         }
+
+        var requiresUserAnswer: Bool {
+            entries.contains { entry in
+                switch entry {
+                case .automatic(_, let tool, _): tool?.userQuestionTool != nil
+                case .ask(_, let tool, _): tool.userQuestionTool != nil
+                case .denied: false
+                }
+            }
+        }
     }
 
     struct AuthorizedInvocation: Sendable {
         let toolCall: ToolCall
         fileprivate let tool: (any ChatToolProtocol)?
-        fileprivate let mcpApprovedByUser: Bool?
+        fileprivate let approvedByUser: Bool?
+        fileprivate var userQuestionReply: UserQuestionReply?
         fileprivate let permit = ToolExecutionPermit()
+
+        fileprivate func replaying(_ reply: UserQuestionReply) -> Self {
+            var copy = self
+            copy.userQuestionReply = reply
+            return copy
+        }
 
         fileprivate init(
             toolCall: ToolCall,
             tool: (any ChatToolProtocol)?,
-            mcpApprovedByUser: Bool?
+            approvedByUser: Bool?
         ) {
             self.toolCall = toolCall
             self.tool = tool
-            self.mcpApprovedByUser = mcpApprovedByUser
+            self.approvedByUser = approvedByUser
         }
     }
 
@@ -134,11 +151,11 @@ struct ToolRegistry: Sendable {
 
         return plan.entries.map { entry in
             switch entry {
-            case .automatic(let toolCall, let tool, let mcpApprovedByUser):
+            case .automatic(let toolCall, let tool, let approvedByUser):
                 return .authorized(AuthorizedInvocation(
                     toolCall: toolCall,
                     tool: tool,
-                    mcpApprovedByUser: mcpApprovedByUser
+                    approvedByUser: approvedByUser
                 ))
             case .ask(let toolCall, let tool, let request):
                 guard decisions[request.id]?.allowsExecution == true else {
@@ -147,12 +164,48 @@ struct ToolRegistry: Sendable {
                 return .authorized(AuthorizedInvocation(
                     toolCall: toolCall,
                     tool: tool,
-                    mcpApprovedByUser: true
+                    approvedByUser: true
                 ))
             case .denied(let toolCall, let reason):
                 return .denied(toolCall: toolCall, reason: reason)
             }
         }
+    }
+
+    // MARK: - User Questions
+
+    func isUserQuestion(_ invocation: AuthorizedInvocation) -> Bool {
+        invocation.tool?.userQuestionTool != nil
+    }
+
+    /// Presents the round's question tool calls in order and returns the invocations carrying the user's reply.
+    /// Only the first question of a response is presented; the rest are answered without interrupting the user.
+    func answerUserQuestions(
+        _ invocations: [AuthorizedInvocation],
+        responder: (any UserQuestionResponding)?,
+        allowance: UserQuestionAllowance
+    ) async throws -> [AuthorizedInvocation] {
+        var answered: [AuthorizedInvocation] = []
+        for invocation in invocations {
+            guard let questionTool = invocation.tool?.userQuestionTool else {
+                answered.append(invocation)
+                continue
+            }
+            let mayAsk = allowance.consume()
+            guard mayAsk, let responder else {
+                answered.append(invocation.replaying(mayAsk ? .unavailable : .alreadyAsked))
+                continue
+            }
+            let content = try questionTool.userQuestion(from: invocation.toolCall.function.arguments)
+            let reply = try await responder.answer(UserQuestion(
+                id: UUID(),
+                toolCallId: invocation.toolCall.id,
+                toolName: invocation.toolCall.function.name,
+                content: content
+            ))
+            answered.append(invocation.replaying(reply))
+        }
+        return answered
     }
 
     // MARK: - Execute
@@ -163,8 +216,23 @@ struct ToolRegistry: Sendable {
         guard let tool = invocation.tool else {
             return ToolExecutionResult(text: "Unknown tool: \(invocation.toolCall.function.name)")
         }
-        if let mcpTool = tool as? any MCPAuthorizableToolProtocol,
-           let approvedByUser = invocation.mcpApprovedByUser {
+        let reply = invocation.userQuestionReply ?? .unavailable
+        if let configured = tool as? ConfiguredBuiltInTool, let questionTool = configured.tool.userQuestionTool {
+            return try await configured.executeUserQuestion(
+                questionTool,
+                arguments: invocation.toolCall.function.arguments,
+                reply: reply,
+                approvedByUser: invocation.approvedByUser ?? false
+            )
+        }
+        if let questionTool = tool.userQuestionTool {
+            return try await questionTool.execute(
+                arguments: invocation.toolCall.function.arguments,
+                reply: reply
+            )
+        }
+        if let mcpTool = tool as? any AuthorizableToolProtocol,
+           let approvedByUser = invocation.approvedByUser {
             return try await mcpTool.executeAuthorized(
                 arguments: invocation.toolCall.function.arguments,
                 approvedByUser: approvedByUser
@@ -180,9 +248,10 @@ struct ToolRegistry: Sendable {
         webSearchEnabled: Bool = true,
         includesMemoryTools: Bool = true,
         webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase(),
-        memoryManager: MemoryManagerProtocol? = nil
+        memoryManager: MemoryManagerProtocol? = nil,
+        locationTool: GetLocationTool = GetLocationTool()
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), locationTool]
         if includesMemoryTools {
             let resolvedMemoryManager = memoryManager ?? MemoryManager()
             tools.append(SaveMemoryTool(memoryManager: resolvedMemoryManager))
@@ -203,7 +272,7 @@ extension ToolRegistry {
 
 fileprivate extension ToolRegistry {
     enum PlannedToolCall: Sendable {
-        case automatic(ToolCall, (any ChatToolProtocol)?, mcpApprovedByUser: Bool?)
+        case automatic(ToolCall, (any ChatToolProtocol)?, approvedByUser: Bool?)
         case ask(ToolCall, any ChatToolProtocol, MCPToolAuthorizationRequest)
         case denied(ToolCall, String)
     }
@@ -213,10 +282,10 @@ fileprivate extension ToolRegistry {
 
     func plannedToolCall(_ toolCall: ToolCall) -> PlannedToolCall {
         guard let tool = tools[toolCall.function.name] else {
-            return .automatic(toolCall, nil, mcpApprovedByUser: nil)
+            return .automatic(toolCall, nil, approvedByUser: nil)
         }
-        guard let mcpTool = tool as? any MCPAuthorizableToolProtocol else {
-            return .automatic(toolCall, tool, mcpApprovedByUser: nil)
+        guard let mcpTool = tool as? any AuthorizableToolProtocol else {
+            return .automatic(toolCall, tool, approvedByUser: nil)
         }
         do {
             try mcpTool.validateForAuthorization(arguments: toolCall.function.arguments)
@@ -227,7 +296,7 @@ fileprivate extension ToolRegistry {
         let metadata = mcpTool.authorizationMetadata
         switch metadata.permission {
         case .alwaysAllow:
-            return .automatic(toolCall, tool, mcpApprovedByUser: false)
+            return .automatic(toolCall, tool, approvedByUser: false)
         case .ask:
             let request = MCPToolAuthorizationRequest(
                 id: UUID(),

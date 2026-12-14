@@ -13,12 +13,18 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
+- The new `ask_user` tool lets the assistant pause a response and ask you a clarifying question, with optional choices or a typed answer, when a request is ambiguous; skipping the question makes the assistant answer with its best guess.
 - The chat model picker lets you choose a model for an existing conversation or set it as the default for new chats.
 - Chats can use the built-in date, time and memory tools.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
+- Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
+- Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
+- The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
+- Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
 - Settings links to the privacy policy, the terms of use, the source code, the license, and the original OpenClient project.
 - Personal MCPs connect the app directly to MCP servers without a LiteLLM intermediary, using MCP JSON-RPC 2.0 over Streamable HTTP or legacy HTTP + SSE with lazy per-round connections that re-initialize automatically after suspension or session loss.
 - The new Settings section "Personal MCPs" manages direct servers with a display name, URL, transport, and authentication (none, bearer token, or OAuth), offers a per-server Test Connection, and reuses the MCP tool sheet for per-server tool enablement and execution permissions.
@@ -34,6 +40,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The Mac app’s copyright line credits both Arturo Carretero Calvo and Joe Stump.
 - The privacy policy and terms are rewritten for Jackfield in all ten languages.
 - Intermediate tool rounds, previously hidden, now appear as collapsed cards in existing conversations when they are reopened.
+- The model's thinking now appears above its message, lined up with the agent activity cards, instead of inside the message.
 - The Skills settings section now opens a dedicated management sheet, keeping the main Settings screen compact like the MCP servers and Tools sections.
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
@@ -50,6 +57,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Fixed
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
+- Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.
@@ -61,11 +69,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Choosing a model for a chat requires confirmation that earlier messages and attachments may be sent to the server.
 
 ## [1.7.70-build-151] - 2026-12-12
-
-### Added
-
-- The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
-- Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
 
 ### Changed
 

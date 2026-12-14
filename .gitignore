@@ -33,6 +33,8 @@ Secrets.xcconfig
 # Local build and worktree artifacts
 .derivedData/
 .derivedData-mac/
+*.xcresult
+*.log
 .claude/worktrees/
 
 # Website

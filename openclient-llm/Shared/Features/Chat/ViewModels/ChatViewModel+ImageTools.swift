@@ -13,14 +13,17 @@ extension ChatViewModel {
         guard case .loaded(var loadedState) = state else { return }
         let names = Set(registry.definitions.map(\.function.name))
         loadedState.imageToolModelNames = [:]
-        if names.contains("analyze_images"), let model = settingsManager.getSelectedVisionModelId() {
-            loadedState.imageToolModelNames["analyze_images"] = model
+        if names.contains(BuiltInTool.analyzeImages.rawValue),
+           let model = settingsManager.getSelectedVisionModelId() {
+            loadedState.imageToolModelNames[BuiltInTool.analyzeImages.rawValue] = model
         }
-        if names.contains("generate_image"), let model = settingsManager.getSelectedImageGenerationModelId() {
-            loadedState.imageToolModelNames["generate_image"] = model
+        if names.contains(BuiltInTool.generateImage.rawValue),
+           let model = settingsManager.getSelectedImageGenerationModelId() {
+            loadedState.imageToolModelNames[BuiltInTool.generateImage.rawValue] = model
         }
-        if names.contains("edit_image"), let model = settingsManager.getSelectedImageGenerationModelId() {
-            loadedState.imageToolModelNames["edit_image"] = model
+        if names.contains(BuiltInTool.editImage.rawValue),
+           let model = settingsManager.getSelectedImageGenerationModelId() {
+            loadedState.imageToolModelNames[BuiltInTool.editImage.rawValue] = model
         }
         state = .loaded(loadedState)
     }

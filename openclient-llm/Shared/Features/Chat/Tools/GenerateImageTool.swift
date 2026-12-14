@@ -25,7 +25,7 @@ final class GenerateImageTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "generate_image",
+                name: BuiltInTool.generateImage.rawValue,
                 description: "Generate one new image from a text prompt, at most once per user turn. " +
                     "This tool cannot edit or use existing images. Do not retry after a generation request fails.",
                 parameters: ToolParameters(

@@ -58,21 +58,13 @@ struct AgentToolCallState: Equatable, Identifiable {
     var displayToolCallId: String { MCPDisplayText.escapedForCodeDisplay(id) }
 
     var symbolName: String {
-        switch name {
-        case "web_search":
-            "globe"
-        case BuiltInTool.currentDatetime.rawValue:
-            "clock"
-        case BuiltInTool.saveMemory.rawValue, BuiltInTool.deleteMemory.rawValue:
-            "brain"
-        case BuiltInTool.analyzeImages.rawValue, BuiltInTool.listImageAttachments.rawValue,
-             BuiltInTool.generateImage.rawValue, BuiltInTool.editImage.rawValue:
-            "photo"
-        case MCPToolSearchTool.name:
-            "magnifyingglass"
-        default:
-            "hammer"
+        if let builtIn = BuiltInTool(rawValue: name) {
+            return builtIn.symbolName
         }
+        if name == MCPToolSearchTool.name {
+            return "magnifyingglass"
+        }
+        return "hammer"
     }
 
     // MARK: - Outcome

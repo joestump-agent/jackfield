@@ -13,6 +13,7 @@ struct LaunchView: View {
 
     @State private var viewModel = LaunchViewModel()
     @State private var pendingSpotlightConversationID: UUID?
+    @Environment(\.scenePhase) private var scenePhase
 
     // MARK: - View
 
@@ -42,6 +43,10 @@ struct LaunchView: View {
         }
         .task {
             viewModel.send(.viewAppeared)
+        }
+        .task(id: canSynchronizeMemory) {
+            guard canSynchronizeMemory else { return }
+            await MemoryCloudSyncScheduler.shared.run()
         }
         .onDisappear { viewModel.send(.viewDisappeared) }
     }
@@ -91,6 +96,11 @@ struct LaunchView: View {
 // MARK: - Private
 
 private extension LaunchView {
+    /// Includes `.inactive`, so an unfocused Mac window or Control Center does not restart the schedule.
+    var canSynchronizeMemory: Bool {
+        viewModel.state == .home && scenePhase != .background
+    }
+
     var homeView: some View {
         HomeView(
             pendingSpotlightConversationID: Binding(

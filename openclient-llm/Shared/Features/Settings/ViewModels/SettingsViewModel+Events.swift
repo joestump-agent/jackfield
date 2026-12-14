@@ -35,6 +35,8 @@ extension SettingsViewModel {
              .skillHubSortChanged, .loadMoreSkillHubTapped,
              .skillHubSkillSelected, .skillHubDetailDismissed:
             handleServerDiscoveryEvent(event)
+        case .memoryCloudSyncToggled, .memoryCloudNamespaceChanged:
+            handleMemoryCloudEvent(event)
         case .personalMCPServerEditorOpened, .personalMCPServerEditorCancelled,
              .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
              .personalMCPServerTransportChanged, .personalMCPServerAuthTypeChanged,

@@ -268,7 +268,10 @@ private extension HomeView {
     var macOSLayout: some View {
         NavigationSplitView {
             MacChatSidebar(
-                selection: Binding(get: { sidebarDestination }, set: { selectMacDestination($0) }),
+                selection: Binding(
+                    get: { sidebarDestination },
+                    set: { destination in selectMacDestination(destination) }
+                ),
                 history: macHistory,
                 showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory
             )

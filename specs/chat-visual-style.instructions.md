@@ -129,6 +129,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   destabilizes scrolling.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
   and completion.
+- Present an assistant message's thinking as a collapsible card above the message row, never inside it. Align it with the
+  agent round cards, and keep the waiting state in the message row until the answer starts.
 - Finalization must remove transient streaming presentation and render the final assistant Markdown without losing content.
 - When a background task ends while generation is still active, retain the visible assistant message, including an empty
   placeholder, and mark it as interrupted. Present that status separately from model content and keep it when reopening a
@@ -152,7 +154,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
   tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
   status symbol, and a chevron. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result as
-  verbatim monospaced selectable text in scrollable fields; never render them as Markdown.
+  verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field, including
+  those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark mode.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.
@@ -168,6 +171,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   copy action. Per-round token usage is transient and unavailable after the chat is reopened. Keep these payloads behind the
   setting, off by default, because tool arguments and results can contain sensitive data and control characters.
 - Expose each row to assistive technologies as a button labelled with its tool name and status.
+- Present a pending `ask_user` call as a modal question in the same forms as tool approval: a compact overlay in narrow
+  contexts and a sheet otherwise. Show the question as verbatim text, choices as buttons that answer immediately, and an optional
+  free-text field with Send. The composer reports that the assistant is waiting for an answer; Skip Question returns no answer and
+  Stop Response cancels the run. The answered call then appears in its round card like any tool call.
 - Treat a started live round and an appended round transcript as streamed content for scroll follow, so new rows stay
   visible while following the bottom and never move a detached reader.
 
