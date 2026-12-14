@@ -73,6 +73,14 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Built-ins are `get_current_datetime`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, and `edit_image`. Wrap them in `ConfiguredBuiltInTool` so enablement is checked
   when advertising and when executing.
+- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
+  guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
+  describe exactly the tools present in the request's advertised definitions, iterating `BuiltInTool` in declaration
+  order so guidance order is stable.
+- Active-tool state derives from the same metadata: the activity feed resolves a call's symbol through its built-in,
+  the composer shows the built-in running status while a call executes, memory tools force a fresh context estimate,
+  and generation tools drive the image-generation background phase. MCP tools keep their own display-name and symbol
+  fallbacks.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
