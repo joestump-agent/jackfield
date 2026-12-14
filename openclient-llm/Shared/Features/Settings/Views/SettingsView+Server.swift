@@ -35,6 +35,7 @@ extension SettingsView {
             if loadedState.showLiteLLMHint {
                 Label(liteLLMHintText, systemImage: "info.circle").foregroundStyle(.secondary)
             }
+            Text(String(localized: "Add /v1 to the URL for a model server such as Ollama. Leave it out for LiteLLM."))
         }
     }
 

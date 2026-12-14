@@ -9,6 +9,6 @@
 "NSCameraUsageDescription" = "Jackfield utilizza la fotocamera per scattare foto da inviare al modello di IA.";
 "NSMicrophoneUsageDescription" = "Jackfield utilizza il microfono per registrare audio e trascriverlo con il modello di IA.";
 "NSLocationWhenInUseUsageDescription" = "Jackfield utilizza la posizione per rispondere alle domande che dipendono dal luogo in cui ci si trova.";
-"NSLocalNetworkUsageDescription" = "Jackfield necessita di accedere alla rete locale per connettersi al server LiteLLM.";
+"NSLocalNetworkUsageDescription" = "Jackfield ha bisogno di accedere alla rete locale per connettersi al tuo server, come LiteLLM, Ollama o vLLM, e ai tuoi server MCP.";
 "NSPhotoLibraryAddUsageDescription" = "Salva le immagini generate nella tua libreria foto.";
 "NSSpeechRecognitionUsageDescription" = "Jackfield usa il riconoscimento vocale di Apple per trascrivere i messaggi che detti. Apple può elaborare l’audio sui propri server.";
