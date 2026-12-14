@@ -126,6 +126,13 @@ extension SettingsViewModel {
             guard !Task.isCancelled, revision == serverConfigurationRevision,
                   case .loaded(var currentState) = state else { return }
             currentState.showLiteLLMHint = !isLiteLLM
+            if isLiteLLM, currentState.chatIDHeaderName == nil {
+                currentState.chatIDHeaderName = ServerHTTPHeader.litellmChatIDHeaderName
+                if currentState.chatIDHeaderNameDraft == nil {
+                    currentState.chatIDHeaderNameDraft = ServerHTTPHeader.litellmChatIDHeaderName
+                }
+                _ = settingsManager.setChatIDHeaderName(currentState.chatIDHeaderName)
+            }
             state = .loaded(currentState)
         }
     }

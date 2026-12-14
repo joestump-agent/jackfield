@@ -34,6 +34,21 @@ extension SettingsManager {
     }
 
     @discardableResult
+    func setChatIDHeaderName(_ name: String?) -> Bool {
+        guard keychainManager.getChatIDHeaderName()?.lowercased() != name?.lowercased() else { return true }
+        let didSave = keychainManager.setServerConfiguration(
+            serverBaseURL: keychainManager.getServerBaseURL(),
+            apiKey: keychainManager.getAPIKey(),
+            customHeaders: keychainManager.getCustomHeaders(),
+            chatIDHeaderName: name
+        )
+        if didSave {
+            NotificationCenter.default.post(name: .serverConfigurationDidChange, object: nil)
+        }
+        return didSave
+    }
+
+    @discardableResult
     func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool {
