@@ -298,10 +298,7 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool()]
-        if resolvedLoadedState(providedState)?.isDeviceChat != true {
-            tools.append(AskUserTool())
-        }
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), AskUserTool()]
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
