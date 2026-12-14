@@ -163,7 +163,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   card shows its round index and per-round token usage, and each row offers an Inspect menu with every stored field and a
   copy action. Per-round token usage is transient and unavailable after the chat is reopened. Keep these payloads behind the
   setting, off by default, because tool arguments and results can contain sensitive data and control characters.
-- Announce row state changes to assistive technologies as a group; a row is a button labelled with its tool name and status.
+- Expose each row to assistive technologies as a button labelled with its tool name and status.
+- Treat a started live round and an appended round transcript as streamed content for scroll follow, so new rows stay
+  visible while following the bottom and never move a detached reader.
 
 ## Scroll Follow
 

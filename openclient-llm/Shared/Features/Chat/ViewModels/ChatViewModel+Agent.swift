@@ -113,6 +113,8 @@ extension ChatViewModel {
             state.activeToolNamesById[toolCall.id] = toolCall.function.name
             state.liveAgentToolCalls.removeAll { $0.toolCall.id == toolCall.id }
             state.liveAgentToolCalls.append(AgentLiveToolCall(toolCall: toolCall))
+            // New activity rows grow the list without text, so scroll follow needs its own signal.
+            state.streamingRevision += 1
             state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
             return
         case .toolCallCompleted(let toolCallId, let result, let searchResults):
@@ -132,6 +134,7 @@ extension ChatViewModel {
                 state.agentRoundUsages[roundId] = usage
             }
             state.pendingAgentRoundUsage = nil
+            state.streamingRevision += 1
             refreshContextUsage(in: &state)
             return
         case .completed:

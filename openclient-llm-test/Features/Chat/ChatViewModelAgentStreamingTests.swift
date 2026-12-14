@@ -219,6 +219,35 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         XCTAssertEqual(state.messages[1].tokenUsage?.totalTokens, 265)
     }
 
+    func test_applyAgentEvent_activityRowsChange_followsBottomOnlyWhileAttached() {
+        // Given
+        let sut = makeViewModel()
+        let assistant = ChatMessage(role: .assistant, content: "")
+        let call = ToolCall(
+            id: "call-1", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}")
+        )
+        var state = ChatViewModel.LoadedState(messages: [assistant], isStreaming: true)
+        let initial = ChatScrollState.Snapshot(loadedState: state)
+        var attached = ChatScrollState()
+        var detached = ChatScrollState()
+        detached.userScrollBegan()
+
+        // When
+        sut.applyAgentEvent(.toolCallStarted(call), to: &state, assistantMessageId: assistant.id)
+        let started = ChatScrollState.Snapshot(loadedState: state)
+        sut.applyAgentEvent(
+            .transcriptAppended([ChatMessage(role: .assistant, content: "", toolCalls: [call])]),
+            to: &state, assistantMessageId: assistant.id
+        )
+        let settled = ChatScrollState.Snapshot(loadedState: state)
+
+        // Then
+        XCTAssertTrue(attached.update(from: initial, to: started))
+        XCTAssertTrue(attached.update(from: started, to: settled))
+        XCTAssertFalse(detached.update(from: initial, to: started))
+        XCTAssertFalse(detached.update(from: started, to: settled))
+    }
+
     func test_send_toolFailureDuringToolCall_clearsLiveToolCalls() async throws {
         // Given
         agent.events = [.toolCallStarted(ToolCall(
