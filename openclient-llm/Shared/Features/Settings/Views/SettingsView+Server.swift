@@ -80,6 +80,10 @@ extension SettingsView {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
+
+            if let route = loadedState.memoryCloudRequiredRoute {
+                memoryCloudRouteNotice(route)
+            }
         } header: {
             Text(String(localized: "Memory Cloud"))
         } footer: {
@@ -103,6 +107,16 @@ private extension SettingsView {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    func memoryCloudRouteNotice(_ route: String) -> some View {
+        Label(String(localized: """
+            In LiteLLM, add \(route) to this key's Allowed Routes and keep the routes already listed. \
+            Then try turning on sync again.
+            """), systemImage: "info.circle")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
     }
 
     func serverURLField() -> some View {

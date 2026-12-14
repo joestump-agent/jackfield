@@ -211,6 +211,11 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   `GET /v1/memory`: a `404` marks the feature unavailable the same way missing
   search or MCP endpoints disable only those optional features. The toggle and namespace live in the Keychain server
   record and are offered only when the configured server is detected as LiteLLM.
+- `/v1/memory` is in none of LiteLLM's built-in route groups. Reads return `403` for a key limited to
+  `llm_api_routes` and `401` for an unrestricted key of a non-admin user; both need `/v1/memory` in the key's
+  `allowed_routes`, so both map to one error and an info notice that names the route. When the probe fails while the
+  user is enabling the toggle, turn it back off and keep the error visible. A failed probe on load leaves the
+  setting on.
 - After successful tool discovery, absent or empty server `allowed_tools` metadata adds no client-side restriction:
   LiteLLM can redact it to `[]` for route-restricted virtual keys, while the tools endpoint enforces server permissions.
   Nonempty lists still filter discovered tools. An empty successful tool response removes previous tools. For failed-server

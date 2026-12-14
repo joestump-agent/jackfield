@@ -154,6 +154,7 @@ extension SettingsViewModel {
         settingsManager.setIsMemoryCloudSyncEnabled(enabled)
         loadedState.isMemoryCloudSyncEnabled = enabled
         loadedState.memoryCloudErrorMessage = nil
+        loadedState.memoryCloudRequiredRoute = nil
         state = .loaded(loadedState)
         if enabled {
             probeMemoryCloudAvailability(synchronizesWhenAvailable: true)
@@ -182,6 +183,7 @@ extension SettingsViewModel {
                         This server does not expose the memory API. Update LiteLLM to 1.83.14 or later \
                         with a Postgres database to use Memory Cloud.
                         """)
+                    if synchronizesWhenAvailable { revertMemoryCloudSync(&currentState) }
                 }
                 state = .loaded(currentState)
                 if available, synchronizesWhenAvailable, currentState.isMemoryCloudSyncEnabled {
@@ -190,7 +192,8 @@ extension SettingsViewModel {
             } catch {
                 guard let self, case .loaded(var currentState) = state else { return }
                 currentState.isMemoryCloudAvailable = false
-                currentState.memoryCloudErrorMessage = error.localizedDescription
+                showMemoryCloudError(error, in: &currentState)
+                if synchronizesWhenAvailable { revertMemoryCloudSync(&currentState) }
                 state = .loaded(currentState)
             }
         }
@@ -203,10 +206,24 @@ extension SettingsViewModel {
                 try await manager.synchronize()
             } catch {
                 guard let self, case .loaded(var currentState) = state else { return }
-                currentState.memoryCloudErrorMessage = error.localizedDescription
+                showMemoryCloudError(error, in: &currentState)
                 state = .loaded(currentState)
             }
         }
+    }
+
+    private func showMemoryCloudError(_ error: Error, in loadedState: inout LoadedState) {
+        loadedState.memoryCloudErrorMessage = error.localizedDescription
+        loadedState.memoryCloudRequiredRoute = error is MemoryCloudAccessError
+            ? MemoryCloudAccessError.requiredRoute
+            : nil
+    }
+
+    /// Enabling did not take effect, so the toggle must not claim that it did. A failed probe on load
+    /// keeps the setting instead, because the server may only be unreachable for a moment.
+    private func revertMemoryCloudSync(_ loadedState: inout LoadedState) {
+        settingsManager.setIsMemoryCloudSyncEnabled(false)
+        loadedState.isMemoryCloudSyncEnabled = false
     }
 
     private func markServerConfigurationEdited(_ loadedState: inout LoadedState) {

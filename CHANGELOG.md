@@ -51,6 +51,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 
+- "Sync memory to LiteLLM" turns itself back off when it cannot be enabled, and a notice names the route to allow when the LiteLLM key may not use the memory API.
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.

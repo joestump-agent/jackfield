@@ -151,6 +151,7 @@ final class SettingsViewModel {
         var memoryCloudNamespace: String = ""
         var isMemoryCloudAvailable: Bool?
         var memoryCloudErrorMessage: String?
+        var memoryCloudRequiredRoute: String?
     }
 
     enum ConnectionStatus: Equatable {

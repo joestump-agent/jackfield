@@ -314,6 +314,9 @@ Turn on **Settings → Memory Cloud → Sync memory to LiteLLM**. Your key must 
 memories with `400`. People on the same team can read each other's memories. Only the owner or a team admin can change one, and
 LiteLLM answers `403` to anyone else.
 
+If Jackfield says that your key is not allowed to use the memory API, add `/v1/memory` to the key's **Allowed Routes** in LiteLLM
+and keep the routes already listed. A key limited to LLM API routes, with `llm_api_routes`, does not include it.
+
 ### How memories are stored
 
 Each memory has the key `openclient:{namespace}:{itemId}`. The namespace is the name you choose in Settings, or `default` if you

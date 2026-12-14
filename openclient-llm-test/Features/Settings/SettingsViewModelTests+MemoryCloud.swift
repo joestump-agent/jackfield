@@ -67,6 +67,8 @@ extension SettingsViewModelTests {
             return
         }
         XCTAssertTrue(loadedState.memoryCloudErrorMessage?.contains("1.83.14") == true)
+        XCTAssertFalse(loadedState.isMemoryCloudSyncEnabled)
+        XCTAssertFalse(mockSettingsManager.memoryCloudSyncEnabled)
 
         // When
         harness.viewModel.send(.memoryCloudSyncToggled(false))
@@ -79,6 +81,79 @@ extension SettingsViewModelTests {
         XCTAssertFalse(disabledState.isMemoryCloudSyncEnabled)
         XCTAssertNil(disabledState.memoryCloudErrorMessage)
         XCTAssertFalse(mockSettingsManager.memoryCloudSyncEnabled)
+        harness.cleanup()
+    }
+
+    func test_memoryCloudSyncToggled_refusedKey_turnsToggleOffAndNamesTheRoute() async {
+        // Given
+        let api = MockAPIClient()
+        api.requestError = APIError.httpError(statusCode: 403)
+        let harness = makeMemoryCloudHarness(api: api)
+        harness.viewModel.send(.viewAppeared)
+        await waitUntil {
+            guard case .loaded = harness.viewModel.state else { return false }
+            return true
+        }
+
+        // When
+        harness.viewModel.send(.memoryCloudSyncToggled(true))
+
+        // Then
+        await waitUntil {
+            guard case .loaded(let state) = harness.viewModel.state else { return false }
+            return state.memoryCloudErrorMessage != nil
+        }
+        guard case .loaded(let loadedState) = harness.viewModel.state else {
+            XCTFail("Expected loaded state")
+            return
+        }
+        XCTAssertFalse(loadedState.isMemoryCloudSyncEnabled)
+        XCTAssertFalse(mockSettingsManager.memoryCloudSyncEnabled)
+        XCTAssertEqual(loadedState.memoryCloudErrorMessage, MemoryCloudAccessError().localizedDescription)
+        XCTAssertEqual(loadedState.memoryCloudRequiredRoute, "/v1/memory")
+
+        // When
+        api.requestError = nil
+        api.requestResult = LiteLLMMemoryListResponse(memories: [], total: 0)
+        harness.viewModel.send(.memoryCloudSyncToggled(true))
+
+        // Then
+        await waitUntil {
+            guard case .loaded(let state) = harness.viewModel.state else { return false }
+            return state.isMemoryCloudAvailable == true
+        }
+        guard case .loaded(let retriedState) = harness.viewModel.state else {
+            XCTFail("Expected loaded state")
+            return
+        }
+        XCTAssertTrue(retriedState.isMemoryCloudSyncEnabled)
+        XCTAssertNil(retriedState.memoryCloudErrorMessage)
+        XCTAssertNil(retriedState.memoryCloudRequiredRoute)
+        harness.cleanup()
+    }
+
+    func test_loadSettings_withMemoryCloudEnabled_failedProbeKeepsSyncOn() async {
+        // Given
+        mockSettingsManager.memoryCloudSyncEnabled = true
+        let api = MockAPIClient()
+        api.requestError = APIError.serverUnreachable
+        let harness = makeMemoryCloudHarness(api: api)
+
+        // When
+        harness.viewModel.send(.viewAppeared)
+
+        // Then
+        await waitUntil {
+            guard case .loaded(let state) = harness.viewModel.state else { return false }
+            return state.memoryCloudErrorMessage != nil
+        }
+        guard case .loaded(let loadedState) = harness.viewModel.state else {
+            XCTFail("Expected loaded state")
+            return
+        }
+        XCTAssertTrue(loadedState.isMemoryCloudSyncEnabled)
+        XCTAssertTrue(mockSettingsManager.memoryCloudSyncEnabled)
+        XCTAssertNil(loadedState.memoryCloudRequiredRoute)
         harness.cleanup()
     }
 

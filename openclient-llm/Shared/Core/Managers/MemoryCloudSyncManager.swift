@@ -31,6 +31,15 @@ protocol MemoryCloudSyncManagerProtocol: Sendable {
     func metadata(for item: MemoryItem) -> MemoryCloudMetadata
 }
 
+/// The key reaches LiteLLM but may not call `/v1/memory`. Settings pairs it with the route to allow.
+nonisolated struct MemoryCloudAccessError: LocalizedError, Equatable, Sendable {
+    static let requiredRoute = "/v1/memory"
+
+    var errorDescription: String? {
+        String(localized: "This LiteLLM key is not allowed to use the memory API.")
+    }
+}
+
 /// Mirrors local `MemoryItem`s into the LiteLLM proxy's server-side memory store under a
 /// per-install namespace. The local `MemoryManager` stays the source of truth; this manager
 /// owns the remote lane: availability probing, prefix pagination, the `openclient:{namespace}:`
@@ -70,7 +79,7 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
             return true
         } catch let error as APIError {
             if case .httpError(let statusCode) = error, statusCode == 404 { return false }
-            throw error
+            throw readError(error)
         }
     }
 
@@ -79,11 +88,16 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         var collected: [LiteLLMMemoryEntry] = []
         var page = 1
         while true {
-            let response = try await resolveClient().listMemoryEntries(
-                keyPrefix: prefix,
-                page: page,
-                pageSize: Self.pageSize
-            )
+            let response: LiteLLMMemoryListResponse
+            do {
+                response = try await resolveClient().listMemoryEntries(
+                    keyPrefix: prefix,
+                    page: page,
+                    pageSize: Self.pageSize
+                )
+            } catch let error as APIError {
+                throw readError(error)
+            }
             collected.append(contentsOf: response.memories)
             if response.memories.count < Self.pageSize { break }
             if let total = response.total, collected.count >= total { break }
@@ -227,6 +241,18 @@ struct MemoryCloudSyncManager: MemoryCloudSyncManagerProtocol {
         let fallback = ISO8601DateFormatter()
         fallback.formatOptions = [.withInternetDateTime]
         return fallback.date(from: value)
+    }
+
+    /// LiteLLM leaves `/v1/memory` out of its built-in route groups, so a key limited to LLM API routes
+    /// is refused with `403` and an unrestricted key of a regular user with `401`. Both are fixed by
+    /// allowing the route, while the generic `401` text would blame a key that works for chat.
+    private func readError(_ error: APIError) -> Error {
+        switch error {
+        case .unauthorized, .httpError(statusCode: 403):
+            MemoryCloudAccessError()
+        default:
+            error
+        }
     }
 
     /// LiteLLM rejects writes from a key without an identity with `400`, and writes to a row the key

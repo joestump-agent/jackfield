@@ -69,6 +69,21 @@ final class MemoryCloudSyncManagerTests: XCTestCase {
         )
     }
 
+    func test_probeAvailability_refusedKey_throwsAccessError() async {
+        for error in [APIError.unauthorized, .httpError(statusCode: 403)] {
+            let api = MockAPIClient()
+            api.requestError = error
+            let sut = MemoryCloudSyncManager(settingsManager: MockSettingsManager(), client: api)
+
+            do {
+                _ = try await sut.probeAvailability()
+                XCTFail("Expected an error for \(error)")
+            } catch {
+                XCTAssertEqual(error as? MemoryCloudAccessError, MemoryCloudAccessError())
+            }
+        }
+    }
+
     func test_upsertItem_usesNamespacedKey() async throws {
         let api = MockAPIClient()
         let item = makeItem(content: "Updated")
