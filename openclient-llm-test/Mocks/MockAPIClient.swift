@@ -41,6 +41,14 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var lastSkillDisplayTitle: String?
     var lastDeletedSkillId: String?
     var lastListSkillsLimit: Int?
+    var lastSkillHubQuery: String?
+    var lastSkillHubTag: String?
+    var lastSkillHubSortBy: SkillHubSortField?
+    var lastSkillHubSortOrder: SkillHubSortOrder?
+    var lastSkillHubOffset: Int?
+    var lastSkillHubLimit: Int?
+    var lastSkillHubDetailName: String?
+    var lastSkillHubContentName: String?
 
     // MARK: - Public
 
@@ -207,6 +215,44 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
             throw error
         }
         guard let result = requestResult as? DeleteSkillResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        lastSkillHubQuery = query.query
+        lastSkillHubTag = query.tag
+        lastSkillHubSortBy = query.sortBy
+        lastSkillHubSortOrder = query.sortOrder
+        lastSkillHubOffset = query.offset
+        lastSkillHubLimit = query.limit
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? SkillHubListResponse else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func getSkillHubSkill(name: String) async throws -> SkillHubSkill {
+        lastSkillHubDetailName = name
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? SkillHubSkill else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func getSkillHubSkillContent(name: String) async throws -> String {
+        lastSkillHubContentName = name
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? String else {
             throw APIError.decodingError
         }
         return result

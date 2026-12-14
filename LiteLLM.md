@@ -246,6 +246,28 @@ curl -X DELETE "http://localhost:4000/v1/skills/litellm_skill_abc123?beta=true" 
   -H "Authorization: Bearer sk-your-master-key"
 ```
 
+### Skill Hub
+
+The Skill Hub is LiteLLM's catalog layer on top of the same database-backed skills store (LiteLLM ≥ 1.115.0). It adds
+free-text search, keyword tags, sort order, download counts, and public/private visibility. Jackfield exposes a
+read-only browser from Settings → Skills → Browse Skill Hub: search, tag filter, sort, and load-more pagination over
+`GET /skill-hub/skills`, with a detail view per skill showing metadata, keywords, download count, and the rendered
+`SKILL.md` from `GET /skill-hub/skills/{name}/content`.
+
+```bash
+# List hub skills with search, tag, sort, and offset pagination
+curl "http://localhost:4000/skill-hub/skills?query=pdf&tag=documents&sort_by=download_count&sort_order=desc&offset=0&limit=50" \
+  -H "Authorization: Bearer sk-your-master-key"
+
+# Read one skill's SKILL.md
+curl "http://localhost:4000/skill-hub/skills/pdf-summarizer/content" \
+  -H "Authorization: Bearer sk-your-master-key"
+```
+
+Sort fields: `name`, `created_at`, `updated_at`, `download_count`, `created_by`, `published_by`, `approved_by`,
+`security_scan_passed`. The list response carries `skills`, `count`, `next_offset`, and the full `tags` universe used
+for the tag filter. Browsing the Hub does not change which skills are enabled for chat completions.
+
 Optional server settings:
 
 - `litellm_settings.skill_search_embedding_model` enables semantic ranking of the registry via

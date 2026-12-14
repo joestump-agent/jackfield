@@ -65,3 +65,69 @@ extension APIClient {
         return response
     }
 }
+
+// MARK: - LiteLLM Skill Hub
+
+extension APIClient {
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        LogManager.network("→ GET /skill-hub/skills")
+        var queryItems = [URLQueryItem]()
+        if let queryText = query.query, !queryText.isEmpty {
+            queryItems.append(URLQueryItem(name: "query", value: queryText))
+        }
+        if let tag = query.tag, !tag.isEmpty {
+            queryItems.append(URLQueryItem(name: "tag", value: tag))
+        }
+        if let securityScanPassed = query.securityScanPassed {
+            queryItems.append(URLQueryItem(
+                name: "security_scan_passed",
+                value: securityScanPassed ? "true" : "false"
+            ))
+        }
+        if let sortBy = query.sortBy {
+            queryItems.append(URLQueryItem(name: "sort_by", value: sortBy.rawValue))
+        }
+        if let sortOrder = query.sortOrder {
+            queryItems.append(URLQueryItem(name: "sort_order", value: sortOrder.rawValue))
+        }
+        if let offset = query.offset {
+            queryItems.append(URLQueryItem(name: "offset", value: String(offset)))
+        }
+        if let limit = query.limit {
+            queryItems.append(URLQueryItem(name: "limit", value: String(limit)))
+        }
+        let response: SkillHubListResponse = try await request(
+            endpoint: "skill-hub/skills",
+            method: .get,
+            body: nil,
+            queryItems: queryItems.isEmpty ? nil : queryItems
+        )
+        LogManager.success("listSkillHubSkills returned \(response.skills.count) skills")
+        return response
+    }
+
+    func getSkillHubSkill(name: String) async throws -> SkillHubSkill {
+        LogManager.network("→ GET /skill-hub/skills/\(name)")
+        let skill: SkillHubSkill = try await request(
+            endpoint: "skill-hub/skills/\(name)",
+            method: .get,
+            body: nil
+        )
+        LogManager.success("getSkillHubSkill name=\(skill.name)")
+        return skill
+    }
+
+    func getSkillHubSkillContent(name: String) async throws -> String {
+        let endpoint = "skill-hub/skills/\(name)/content"
+        LogManager.network("→ GET /\(endpoint)")
+        let prepared = try buildRequest(endpoint: endpoint, method: .get, body: nil)
+        let (data, response) = try await performRequest(prepared)
+        try validateResponse(response)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        LogManager.network("← GET /\(endpoint) [\(statusCode)] \(data.count) bytes")
+        guard let content = String(data: data, encoding: .utf8) else {
+            throw APIError.decodingError
+        }
+        return content
+    }
+}

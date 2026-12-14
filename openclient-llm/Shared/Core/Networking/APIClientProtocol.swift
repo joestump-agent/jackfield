@@ -49,6 +49,9 @@ protocol APIClientProtocol: Sendable {
     func listSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse
     func createSkill(displayTitle: String?, file: MultipartFileData) async throws -> SkillInfo
     func deleteSkill(skillId: String) async throws -> DeleteSkillResponse
+    func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
+    func getSkillHubSkill(name: String) async throws -> SkillHubSkill
+    func getSkillHubSkillContent(name: String) async throws -> String
 }
 
 extension APIClientProtocol {

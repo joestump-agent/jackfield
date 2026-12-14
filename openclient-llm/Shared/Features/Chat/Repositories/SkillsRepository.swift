@@ -12,6 +12,9 @@ protocol SkillsRepositoryProtocol: Sendable {
     func fetchSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse
     func createSkill(displayTitle: String?, file: MultipartFileData) async throws -> SkillInfo
     func deleteSkill(skillId: String) async throws -> DeleteSkillResponse
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
+    func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill
+    func fetchSkillHubSkillContent(name: String) async throws -> String
 }
 
 struct SkillsRepository: SkillsRepositoryProtocol {
@@ -37,5 +40,17 @@ struct SkillsRepository: SkillsRepositoryProtocol {
 
     func deleteSkill(skillId: String) async throws -> DeleteSkillResponse {
         try await apiClient.deleteSkill(skillId: skillId)
+    }
+
+    func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse {
+        try await apiClient.listSkillHubSkills(query)
+    }
+
+    func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill {
+        try await apiClient.getSkillHubSkill(name: name)
+    }
+
+    func fetchSkillHubSkillContent(name: String) async throws -> String {
+        try await apiClient.getSkillHubSkillContent(name: name)
     }
 }
