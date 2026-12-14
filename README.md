@@ -44,7 +44,7 @@ It works with [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ol
 | **Rich conversations** | Stream Markdown, attach images and PDFs, use speech features, and generate images with compatible models. |
 | **Tools and agents** | Use server-configured web search, function calling, and MCP tools from LiteLLM or servers you add yourself. |
 | **Apple ecosystem** | Sync with iCloud and use Share Sheet, Shortcuts, widgets, Control Center, and the macOS menu bar companion. |
-| **Open source** | Review, modify, and share the complete project under the GNU AGPL v3.0. |
+| **Open source** | Review, modify, and contribute to the complete project under the GNU AGPL v3.0. |
 
 ## Features
 
@@ -175,8 +175,7 @@ remain in the source files.
 
 ## Contributing
 
-**OpenClient is not accepting external contributions at this time.** Please do not open pull requests.
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs or suggest features.
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to report issues, propose features, and submit pull requests.
 
 ## Feedback
 
