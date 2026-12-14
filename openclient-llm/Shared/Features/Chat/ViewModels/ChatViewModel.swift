@@ -220,7 +220,6 @@ extension ChatViewModel {
             cancelAttachmentPreparation()
             stopStreaming()
             flushDraft()
-            setServerTools(nil)
             cancelMCPDiscovery()
             loadTask?.cancel()
             loadTask = nil
@@ -275,8 +274,6 @@ extension ChatViewModel {
             handlePhase6Event(event)
         case .webSearchToggled:
             toggleWebSearch()
-        case .serverToolsChanged(let consent):
-            setServerTools(consent)
         case .mcpButtonTapped, .mcpToolsRefreshed, .mcpToolToggled, .mcpToolsToggled,
              .mcpToolPermissionChanged, .mcpToolsPermissionChanged,
              .mcpAuthorizationDecision, .mcpAuthorizationSubmitted, .mcpAuthorizationDismissed:
@@ -353,13 +350,11 @@ extension ChatViewModel {
 
     func selectModel(_ model: LLMModel) {
         guard case .loaded(var loadedState) = state else { return }
-        let deviceChange = model.isOnDevice || loadedState.isDeviceChat
-        if deviceChange {
-            guard !loadedState.isStreaming, !loadedState.isRecording, !loadedState.isStartingRecording,
-                  !loadedState.isTranscribing, loadedState.availableModels.contains(model) else { return }
+        let wasAwaitingSelection = loadedState.awaitingModelSelection
+        if wasAwaitingSelection {
+            guard loadedState.availableModels.contains(model) else { return }
             cancelMCPDiscovery()
-            loadedState.deviceToolConsent = nil
-            loadedState.awaitingDeviceReplacement = false
+            loadedState.awaitingModelSelection = false
             loadedState.isLoadingMCPTools = false
             clearMCPTools(scope: "", in: &loadedState)
         }
@@ -373,7 +368,7 @@ extension ChatViewModel {
             state = .loaded(loadedState)
             scheduleConversationPersistence()
         }
-        if deviceChange { refreshToolsAfterModelChange(in: loadedState) }
+        if wasAwaitingSelection { refreshToolsAfterModelChange(in: loadedState) }
     }
 
     func updateSystemPrompt(_ prompt: String) {

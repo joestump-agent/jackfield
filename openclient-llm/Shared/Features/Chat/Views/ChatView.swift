@@ -29,7 +29,7 @@ struct ChatView: View {
     @State private var showImageFilePicker: Bool = false
     @State var showMCPSheet: Bool = false
     @State var showActions: Bool = false
-    @State var serverAction: ServerAction?
+    @State var pendingModelSwitch: PendingModelSwitch?
     @State var editingMessage: ChatMessage?
     @State var editingMessageText: String = ""
 
@@ -334,13 +334,13 @@ private extension ChatView {
             ))
             .alert(
                 String(localized: "Allow remote processing?"),
-                isPresented: Binding(get: { serverAction != nil }, set: { if !$0 { serverAction = nil } }),
-                presenting: serverAction
-            ) { action in
-                Button(String(localized: "Continue")) { confirmServerAction(action) }
+                isPresented: Binding(get: { pendingModelSwitch != nil }, set: { if !$0 { pendingModelSwitch = nil } }),
+                presenting: pendingModelSwitch
+            ) { pending in
+                Button(String(localized: "Continue")) { confirmModelSwitch(pending) }
                 Button(String(localized: "Cancel"), role: .cancel) {}
-            } message: { action in
-                Text(action.explanation)
+            } message: { _ in
+                Text("Future messages may send earlier messages and attachments to the server.")
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { viewModel.flushDraft() }
@@ -355,7 +355,6 @@ private extension ChatView {
     func composer(_ loadedState: ChatViewModel.LoadedState) -> some View {
         VStack(spacing: 0) {
             if isMenuBarPresentation { modelSelector(using: viewModel) }
-            deviceStatus(loadedState)
             errorBanner(loadedState.errorMessage)
             attachmentPreview(loadedState.pendingAttachments, send: { viewModel.send($0) })
             ChatInputBarView(
@@ -369,7 +368,7 @@ private extension ChatView {
                 ),
                 onSend: handleSend,
                 onStopStreaming: { viewModel.send(.stopStreamingTapped) },
-                onStartRecording: { requestRecording(in: loadedState) },
+                onStartRecording: { viewModel.send(.startRecordingTapped) },
                 onStopRecording: { viewModel.send(.stopRecordingTapped) },
                 onCancelRecording: { viewModel.send(.cancelRecordingTapped) },
                 onWebSearchToggled: { viewModel.send(.webSearchToggled) },
