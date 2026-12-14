@@ -101,8 +101,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - On macOS, Return sends the message. Shift-Return and Option-Return insert a newline at the current selection.
 - Reflect action availability explicitly. Sending, stopping, attaching, speaking, and tool-related controls must match the
   current model selection, input, permission, capability, and streaming state.
-- Present the server-tools control and unavailable on-device model notice on their own regular glass pill above
-  the composer, with 8 pt of separation. Tint the enabled control with the accent color and let server names wrap.
+- Present the server-tools control on its own regular glass pill above the composer, with 8 pt of separation.
+  Tint the enabled control with the accent color and let server names wrap.
 - Preserve draft content and pending attachments across incidental layout or focus changes.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
@@ -129,6 +129,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   destabilizes scrolling.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
   and completion.
+- Present an assistant message's thinking as a collapsible card above the message row, never inside it. Align it with the
+  agent round cards, and keep the waiting state in the message row until the answer starts.
 - Finalization must remove transient streaming presentation and render the final assistant Markdown without losing content.
 - When a background task ends while generation is still active, retain the visible assistant message, including an empty
   placeholder, and mark it as interrupted. Present that status separately from model content and keep it when reopening a
@@ -152,7 +154,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
   tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
   status symbol, and a chevron. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result as
-  verbatim monospaced selectable text in scrollable fields; never render them as Markdown.
+  verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field, including
+  those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark mode.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.

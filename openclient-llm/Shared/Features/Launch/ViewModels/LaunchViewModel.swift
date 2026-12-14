@@ -77,6 +77,7 @@ final class LaunchViewModel {
         guard !hasStartedLaunch else { return }
         hasStartedLaunch = true
         attachmentMigrationUseCase.execute()
+        ResetAppDataUseCase.removeLegacyDeviceModelStorage()
         startLaunch(isOnboardingCompleted: checkOnboardingUseCase.execute())
     }
 

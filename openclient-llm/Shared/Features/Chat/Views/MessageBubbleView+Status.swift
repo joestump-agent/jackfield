@@ -9,6 +9,17 @@
 import SwiftUI
 
 extension MessageBubbleView {
+    /// The waiting state stays next to the avatar until the answer starts, also while the thinking above it streams.
+    var showsThinkingIndicator: Bool {
+        isStreaming && message.content.isEmpty
+    }
+
+    /// A finished response that only has thinking shows just that, without an empty row below it.
+    var showsAssistantRow: Bool {
+        isStreaming || message.isInterruptedResponse || !message.content.isEmpty || !message.attachments.isEmpty
+            || !(message.webSearchResults ?? []).isEmpty
+    }
+
     var thinkingIndicator: some View {
         Text(String(localized: "Thinking..."))
             .font(.caption)

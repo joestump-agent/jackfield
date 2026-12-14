@@ -46,9 +46,9 @@ extension FetchModelsUseCaseTests {
         let server = try XCTUnwrap(catalog.first { $0.displayName == device.id })
         var state = ChatViewModel.LoadedState(conversation: Conversation(modelId: device.id), availableModels: catalog)
 
+        // A legacy on-device ID resolves like any unknown ID: preferred first, then catalog order.
         state.resolveSelection(preferred: server.id)
-        XCTAssertNil(state.selectedModel)
-        XCTAssertEqual(state.unavailableDeviceID, device.id)
+        XCTAssertEqual(state.selectedModel, server)
 
         state.availableModels.append(device)
         state.resolveSelection(preferred: server.id)

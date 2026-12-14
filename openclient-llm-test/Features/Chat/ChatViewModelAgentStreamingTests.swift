@@ -290,15 +290,16 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
             id: "call", type: "function", function: ToolCallFunction(name: "get_current_datetime", arguments: "{}")
         ))]
         agent.waitsForCancellation = true
-        let started = expectation(description: "Agent started")
-        agent.onExecute = { started.fulfill() }
         let sut = makeViewModel()
         sut.send(.inputChanged("Question"))
         sut.send(.sendTapped)
         let task = try XCTUnwrap(sut.streamTask)
-        await fulfillment(of: [started], timeout: 1)
-        guard case .loaded(let active) = sut.state else { return XCTFail("Expected loaded state") }
-        XCTAssertEqual(active.liveAgentToolCalls.count, 1)
+        // The agent starts before its first event reaches the state, so wait for the tool call itself.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while liveToolCallCount(in: sut) == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(liveToolCallCount(in: sut), 1)
 
         // When
         background.expire()
@@ -320,6 +321,11 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         await task.value
         guard case .loaded(let state) = sut.state else { throw APIError.invalidResponse }
         return state
+    }
+
+    private func liveToolCallCount(in sut: ChatViewModel) -> Int {
+        guard case .loaded(let state) = sut.state else { return 0 }
+        return state.liveAgentToolCalls.count
     }
 
     private func makeViewModel(

@@ -23,7 +23,7 @@ final class MCPToolTests: XCTestCase {
             parameters: MCPTool.toolParameters(from: info), repository: MockMCPToolRepository(),
             inputSchema: info.inputSchema
         )
-        XCTAssertNoThrow(try AppleChatDecision(tools: [tool.definition]))
+        XCTAssertNoThrow(try JSONEncoder().encode([tool.definition]))
         XCTAssertNoThrow(try tool.validateForAuthorization(arguments: #"{"limit":0}"#))
         XCTAssertNoThrow(try tool.validateForAuthorization(arguments: #"{"limit":1}"#))
         XCTAssertNoThrow(try tool.validateForAuthorization(arguments: #"{"limit":3}"#))

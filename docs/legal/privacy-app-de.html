@@ -28,8 +28,7 @@
     <div class="legal-content">
       <h2>Zusammenfassung</h2>
       <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und dessen
-        Anbieter, Apple Speech, iCloud und von Ihnen hinzugefügte MCP-Server kontaktieren. Wenn Sie ein
-        Modell für die Nutzung auf dem Gerät prüfen oder herunterladen, kontaktiert sie Hugging Face. Sie
+        Anbieter, Apple Speech, iCloud und von Ihnen hinzugefügte MCP-Server kontaktieren. Sie
         kontaktiert keinen vom Entwickler betriebenen Dienst.</p>
 
       <h2>Entwicklerdienste</h2>
@@ -55,8 +54,7 @@
           Gesprächen (Titel, Modell, Vorschau der letzten Nachricht und Datum). Teilen-Erweiterung und Kurzbefehle legen
           Text, URLs, Bilder oder PDFs vorübergehend ab, bis die App sie übernimmt oder löscht. Diese Daten bleiben auf
           dem Gerät und werden nur zwischen der Haupt-App und ihren Erweiterungen geteilt.</li>
-        <li><strong>Modelle auf dem Gerät</strong> — Modelle, die Sie herunterladen, bleiben auf Ihrem Gerät.
-          Sie sind weder in Geräte-Backups noch in der iCloud-Synchronisierung enthalten.</li>
+        <li><strong>Chat-Modelle</strong> — Jedes Gespräch speichert die Kennung des Modells, das es nutzt.</li>
       </ul>
 
       <h2>Serverkommunikation</h2>
@@ -84,24 +82,19 @@
       <h2>Persönliche MCP-Server</h2>
       <p>Wenn Sie einen persönlichen MCP-Server hinzufügen, verbindet sich die App direkt mit der von Ihnen
         eingegebenen Adresse. Wenn ein Chat die Tools dieses Servers verwendet, erhält der Server die
-        Tool-Eingaben, die Inhalte aus Ihrem Chat enthalten können. Das gilt auch für Chats mit Modellen
-        auf dem Gerät, wenn Sie Server-Tools erlauben. Der Betreiber dieses Servers verarbeitet diese
+        Tool-Eingaben, die Inhalte aus Ihrem Chat enthalten können. Das gilt auch, wenn Sie Server-Tools für
+        einen Chat erlauben. Der Betreiber dieses Servers verarbeitet diese
         Daten gemäß seinen eigenen Richtlinien.</p>
       <p>Servernamen, Adressen und Verbindungseinstellungen werden auf Ihrem Gerät gespeichert und bei aktivierter
         iCloud-Synchronisierung mit synchronisiert. Bearer-Tokens und OAuth-Anmeldedaten werden nur im
         Geräteschlüsselbund gespeichert. Wenn ein Server OAuth verwendet, melden Sie sich auf der Seite
         seines Autorisierungsservers an. Die App sieht Ihr Passwort nicht.</p>
 
-      <h2>Modelle auf dem Gerät</h2>
-      <p>Sie können mit dem On-Device-Modell von Apple Intelligence oder mit einem heruntergeladenen Modell
-        chatten. Diese Chats werden auf Ihrem Gerät verarbeitet. Ihr Inhalt wird nur dann an Ihren Server
-        gesendet, wenn Sie Server-Tools für einen Chat erlauben, die Sprachfunktionen Ihres Servers verwenden
-        oder den Chat auf ein Servermodell umstellen. Die App bittet Sie vorher um Bestätigung.</p>
-      <p>Wenn Sie Downloadgröße und Lizenz eines Modells prüfen oder das Modell herunterladen, kontaktiert die
-        App Hugging Face. Hugging Face und das zugehörige Auslieferungsnetzwerk erhalten dann Ihre IP-Adresse,
-        den Namen des Modells sowie grundlegende App- und Systemangaben gemäß der <a
-        href="https://huggingface.co/privacy">Datenschutzerklärung</a> von Hugging Face. Die App übermittelt
-        ihnen weder Ihre Chats noch Ihre Serverdaten oder ein Konto.</p>
+      <h2>Chat-Modelle</h2>
+      <p>Sie chatten mit einem Modell auf dem von Ihnen konfigurierten Server. Chats werden an diesen Server
+        gesendet, der sie möglicherweise an die von Ihnen konfigurierten Anbieter weiterleitet. Wenn Sie für
+        einen Chat, der bereits Nachrichten enthält, ein Modell auswählen, bittet die App Sie vorher um
+        Bestätigung, bevor diese früheren Nachrichten und Anhänge an den Server gesendet werden.</p>
 
       <h2>Geteilte und importierte Inhalte</h2>
       <p>Inhalte, die über die Erweiterung „Teilen", das benutzerdefinierte URL-Schema (<code>jackfield://</code>),
@@ -110,8 +103,8 @@
         verwenden. Der Entwickler erhält sie ansonsten nicht.</p>
 
       <h2>Drittanbieter-Abhängigkeiten und Analysen</h2>
-      <p>Jackfield verwendet Open-Source-Bibliotheken, darunter MLX und die Swift-Pakete von Hugging Face, um
-        Modelle auf Ihrem Gerät auszuführen. Die App enthält keine SDKs für Analysen, Werbung oder Zahlungen.
+      <p>Jackfield verwendet Open-Source-Bibliotheken für Chat, Sprachfunktionen und MCP-Verbindungen.
+        Die App enthält keine SDKs für Analysen, Werbung oder Zahlungen.
         Sie wertet Ihre Gespräche nicht für Statistiken aus und verfolgt Sie nicht zu Werbezwecken. Es gibt
         keine Käufe oder Abonnements. SwiftLint wird nur beim Erstellen der App verwendet.</p>
       <p>Links im Bereich „Info" der Einstellungen öffnen GitHub-Seiten innerhalb der App. GitHub erhält dann gemäß

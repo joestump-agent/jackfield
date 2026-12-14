@@ -53,7 +53,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
                 try await self.memoryManager.validateLocalReset()
                 try await self.promptTemplateRepository.validateLocalReset()
 
-                try await DeviceModelManager.shared.reset()
+                Self.removeLegacyDeviceModelStorage()
                 try await self.conversationRepository.cancelSynchronizationAndDeleteAll()
                 try await self.userProfileManager.deleteLocalProfile()
                 try await self.memoryManager.deleteLocalData()
@@ -61,5 +61,12 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
                 await self.settingsManager.deleteAll()
             }
         }
+    }
+
+    // The retired on-device models lived in their own Application Support folder.
+    nonisolated static func removeLegacyDeviceModelStorage() {
+        let root = URL.applicationSupportDirectory.appending(component: "DeviceModels", directoryHint: .isDirectory)
+        guard FileManager.default.fileExists(atPath: root.path) else { return }
+        try? FileManager.default.removeItem(at: root)
     }
 }

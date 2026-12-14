@@ -82,13 +82,9 @@ extension ChatView {
     }
 
     private func edit(_ message: ChatMessage) {
-        guard case .loaded(let current) = viewModel.state else { return }
+        guard case .loaded = viewModel.state else { return }
         editingMessage = message
-        if let edit = current.rejectedEdit, edit.messageID == message.id {
-            editingMessageText = edit.text
-        } else {
-            editingMessageText = message.content
-        }
+        editingMessageText = message.content
     }
 
     private func requestSpeech(_ message: ChatMessage, in state: ChatMessageListState) {
