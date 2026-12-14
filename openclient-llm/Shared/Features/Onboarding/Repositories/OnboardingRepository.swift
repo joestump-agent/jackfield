@@ -60,10 +60,30 @@ struct OnboardingRepository: OnboardingRepositoryProtocol {
     }
 
     func checkLiteLLMHealth(serverURL: String, customHeaders: [ServerHTTPHeader]) async -> Bool {
-        guard !serverURL.isEmpty,
-              let url = URL(string: serverURL)?.appendingPathComponent("health/readiness") else {
+        guard let readiness = await healthData(
+            path: "health/readiness", serverURL: serverURL, customHeaders: customHeaders
+        ), let json = try? JSONSerialization.jsonObject(with: readiness) as? [String: Any] else {
             return false
         }
+        if json["litellm_version"] != nil { return true }
+
+        // Newer LiteLLM versions hide `litellm_version` from this public endpoint unless an admin opts in.
+        // The public liveness probe still answers with a fixed LiteLLM-specific string.
+        guard let liveliness = await healthData(
+            path: "health/liveliness", serverURL: serverURL, customHeaders: customHeaders
+        ) else {
+            return false
+        }
+        return (try? JSONDecoder().decode(String.self, from: liveliness)) == "I'm alive!"
+    }
+}
+
+// MARK: - Private
+
+private extension OnboardingRepository {
+    /// Returns the body of a successful health response, or `nil` when the server does not answer with HTTP 200.
+    func healthData(path: String, serverURL: String, customHeaders: [ServerHTTPHeader]) async -> Data? {
+        guard !serverURL.isEmpty, let url = URL(string: serverURL)?.appendingPathComponent(path) else { return nil }
 
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -73,19 +93,10 @@ struct OnboardingRepository: OnboardingRepositoryProtocol {
             try ServerHTTPHeader.apply(customHeaders, to: &request)
             let delegate = customHeaders.isEmpty ? nil : ServerRequestRedirectDelegate.shared
             let (data, response) = try await session.data(for: request, delegate: delegate)
-
-            guard let httpResponse = response as? HTTPURLResponse,
-                  httpResponse.statusCode == 200 else {
-                return false
-            }
-
-            guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return false
-            }
-
-            return json["litellm_version"] != nil
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return data
         } catch {
-            return false
+            return nil
         }
     }
 }

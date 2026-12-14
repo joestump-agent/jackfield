@@ -85,7 +85,8 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   App Store listing.
 - In About, link the source code, license, and original project, and keep the footer crediting OpenClient and Arturo
   Carretero Calvo with the license and no-warranty notice. The AGPL requires these notices.
-- Hide Privacy Policy and Terms of Use while `Constants.URLs.website` is `nil`.
+- In About, also link Privacy Policy and Terms of Use. They open the hosted pages under `Constants.URLs.website` and stay
+  hidden if it is `nil`.
 
 ## Model Parameter Editor
 

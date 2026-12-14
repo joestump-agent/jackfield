@@ -26,7 +26,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
 - The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
 - Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
-- Settings links to the source code, the license, and the original OpenClient project.
+- Settings links to the privacy policy, the terms of use, the source code, the license, and the original OpenClient project.
 - Personal MCPs connect the app directly to MCP servers without a LiteLLM intermediary, using MCP JSON-RPC 2.0 over Streamable HTTP or legacy HTTP + SSE with lazy per-round connections that re-initialize automatically after suspension or session loss.
 - The new Settings section "Personal MCPs" manages direct servers with a display name, URL, transport, and authentication (none, bearer token, or OAuth), offers a per-server Test Connection, and reuses the MCP tool sheet for per-server tool enablement and execution permissions.
 - OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
@@ -54,6 +54,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 
+- LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.
