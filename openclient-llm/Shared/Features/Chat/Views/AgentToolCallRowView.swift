@@ -128,7 +128,7 @@ struct AgentToolCallRowView: View {
     @ViewBuilder
     var expandedDetails: some View {
         if showsDebugDetails {
-            AgentToolPayloadView(title: String(localized: "Tool Call ID"), text: call.id)
+            AgentToolPayloadView(title: String(localized: "Tool Call ID"), text: call.displayToolCallId)
             AgentToolPayloadView(
                 title: String(localized: "Raw Arguments"),
                 text: MCPDisplayText.escapedForCodeDisplay(call.arguments)

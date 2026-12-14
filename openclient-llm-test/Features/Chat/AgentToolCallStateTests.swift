@@ -97,6 +97,15 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertEqual(call.formattedArguments, "{not json")
     }
 
+    func test_displayIdentifiers_controlAndBidirectionalCharacters_areEscaped() {
+        // Given
+        let call = makeCall(id: "call\u{1B}[0m", result: nil, name: "mcp_\u{202E}hidden")
+
+        // When / Then
+        XCTAssertEqual(call.displayToolName, #"mcp_\u{202E}hidden"#)
+        XCTAssertEqual(call.displayToolCallId, #"call\u{001B}[0m"#)
+    }
+
     func test_liveRound_noLiveCalls_isNil() {
         // Given / When
         let round = AgentRoundCardState.live(

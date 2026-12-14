@@ -35,9 +35,17 @@ struct AgentToolInspectView: View {
                     }
                     .buttonStyle(.bordered)
 
-                    AgentToolInspectField(title: String(localized: "Tool"), value: call.name, monospaced: true)
+                    AgentToolInspectField(
+                        title: String(localized: "Tool"),
+                        value: call.displayToolName,
+                        monospaced: true
+                    )
                     AgentToolInspectField(title: String(localized: "Status"), value: statusText)
-                    AgentToolInspectField(title: String(localized: "Tool Call ID"), value: call.id, monospaced: true)
+                    AgentToolInspectField(
+                        title: String(localized: "Tool Call ID"),
+                        value: call.displayToolCallId,
+                        monospaced: true
+                    )
                     AgentToolInspectField(title: String(localized: "Round"), value: String(roundIndex))
                     AgentToolInspectField(title: String(localized: "Round Token Usage"), value: usageText)
                     AgentToolInspectField(

@@ -51,6 +51,12 @@ struct AgentToolCallState: Equatable, Identifiable {
         return MCPDisplayText.escapedForCodeDisplay(Self.unwrappedResult(result))
     }
 
+    /// The model-supplied tool name with control characters escaped.
+    var displayToolName: String { MCPDisplayText.escapedForCodeDisplay(name) }
+
+    /// The model-supplied call ID with control characters escaped.
+    var displayToolCallId: String { MCPDisplayText.escapedForCodeDisplay(id) }
+
     var symbolName: String {
         switch name {
         case "web_search":
