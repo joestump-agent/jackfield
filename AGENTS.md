@@ -71,6 +71,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/testing.instructions.md` | Adding or changing tests, fixtures, or mocks. |
 | `specs/version.instructions.md` | Changing release versions, build metadata, or shared TestFlight and App Store release notes. |
 | `specs/web-browsing.instructions.md` | Implementing web search or browsing features. |
+| `specs/website.instructions.md` | Changing the website, the privacy policy or terms pages, or their deployment. |
 
 ## Architecture At A Glance
 
