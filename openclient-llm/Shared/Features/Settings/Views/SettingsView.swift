@@ -29,6 +29,7 @@ struct SettingsView: View {
     @State var isShowingSkills = false
     @State var isShowingSkillFileImporter = false
     @State var skillPendingDeletion: SkillInfo?
+    @State var isShowingSkillHub = false
     @State var presentedWebURL: WebDestination?
     @State private var canShowMemoryTip = false
     @State private var shouldRequestReviewAfterSync = false
@@ -292,6 +293,12 @@ private extension SettingsView {
             skillsSheet(loadedState)
 #if os(macOS)
                 .frame(width: 700, height: 500)
+#endif
+        }
+        .sheet(isPresented: $isShowingSkillHub) {
+            skillHubSheet(loadedState)
+#if os(macOS)
+                .frame(width: 700, height: 600)
 #endif
         }
     }

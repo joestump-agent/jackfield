@@ -23,6 +23,12 @@ extension SettingsView {
                     settingsDestinationLabel("Manage Skills", systemImage: "sparkles")
                 }
                 .buttonStyle(.plain)
+                Button {
+                    isShowingSkillHub = true
+                } label: {
+                    settingsDestinationLabel("Browse Skill Hub", systemImage: "books.vertical")
+                }
+                .buttonStyle(.plain)
                 if let error = loadedState.skillsError {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.caption)

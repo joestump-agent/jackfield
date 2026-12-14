@@ -30,7 +30,10 @@ extension SettingsViewModel {
              .fetchMCPToolsTapped, .mcpToolToggled, .mcpToolsToggled,
              .mcpToolPermissionChanged, .mcpToolsPermissionChanged,
              .fetchSkillsTapped, .skillToggled, .skillsToggled,
-             .skillUploadRequested, .skillDeleteRequested:
+             .skillUploadRequested, .skillDeleteRequested,
+             .fetchSkillHubTapped, .skillHubQueryChanged, .skillHubTagChanged,
+             .skillHubSortChanged, .loadMoreSkillHubTapped,
+             .skillHubSkillSelected, .skillHubDetailDismissed:
             handleServerDiscoveryEvent(event)
         case .personalMCPServerEditorOpened, .personalMCPServerEditorCancelled,
              .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
@@ -126,6 +129,20 @@ extension SettingsViewModel {
             uploadSkill(data: data, fileName: fileName)
         case .skillDeleteRequested(let skillId):
             deleteSkill(skillId: skillId)
+        case .fetchSkillHubTapped:
+            fetchSkillHub(resettingOffset: true)
+        case .skillHubQueryChanged(let query):
+            updateSkillHubQuery(query)
+        case .skillHubTagChanged(let tag):
+            updateSkillHubTag(tag)
+        case .skillHubSortChanged(let field, let order):
+            updateSkillHubSort(field: field, order: order)
+        case .loadMoreSkillHubTapped:
+            loadMoreSkillHub()
+        case .skillHubSkillSelected(let name):
+            selectSkillHubSkill(name: name)
+        case .skillHubDetailDismissed:
+            dismissSkillHubDetail()
         default:
             break
         }
