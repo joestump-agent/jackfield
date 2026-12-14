@@ -41,6 +41,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
 - Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
+- Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 
 ### Removed
 
@@ -54,6 +55,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.
+- The OpenAI logo now appears in white in Dark Mode so it stays visible in the Models list and model details.
+- Removing a downloaded model now clears its checkmark in Models and leaves new chats without a default if it was selected.
+- The server tools button and the warning for unavailable on-device models now have a glass background and more space above the message field for easier reading while scrolling.
 
 ### Security
 
