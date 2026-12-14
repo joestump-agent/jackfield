@@ -327,6 +327,7 @@ private extension SettingsView {
             )) {
                 Label(String(localized: "Show Token Usage"), systemImage: "number")
             }
+            agentDebugDetailsToggle(loadedState)
 #if os(iOS)
             Toggle(isOn: Binding(
                 get: { loadedState.isPrivacyScreenEnabled },

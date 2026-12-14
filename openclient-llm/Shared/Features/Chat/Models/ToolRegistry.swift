@@ -195,6 +195,12 @@ struct ToolRegistry: Sendable {
     }
 }
 
+extension ToolRegistry {
+    static func isDenialResult(_ text: String) -> Bool {
+        text.hasPrefix(userDenialMessage) || text.hasPrefix(policyDenialMessage)
+    }
+}
+
 fileprivate extension ToolRegistry {
     enum PlannedToolCall: Sendable {
         case automatic(ToolCall, (any ChatToolProtocol)?, mcpApprovedByUser: Bool?)

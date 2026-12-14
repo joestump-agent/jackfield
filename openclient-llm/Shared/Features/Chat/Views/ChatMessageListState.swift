@@ -20,16 +20,37 @@ struct ChatMessageListState: Equatable {
     let hasTTS: Bool
     let showTokenUsage: Bool
     let isRunningTool: Bool
+    let agentRounds: [UUID: AgentRoundCardState]
+    let liveAgentRound: AgentRoundCardState?
     let canFork: Bool
     let canRetryInterruptedResponse: Bool
     let scrollSnapshot: ChatScrollState.Snapshot
 
     init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
         let lastMessageId = loadedState.messages.last?.id
+        let mcpDisplayNames = loadedState.availableMCPTools.reduce(into: [:]) { names, tool in
+            names[tool.prefixedName] = tool.displayName
+        }
+        let builtRounds = AgentRoundCardState.rounds(
+            in: loadedState.messages,
+            usages: loadedState.agentRoundUsages,
+            mcpDisplayNames: mcpDisplayNames,
+            showsDebugDetails: loadedState.showAgentDebugDetails
+        )
+        let rounds = builtRounds.byMessage
+        agentRounds = rounds
+        liveAgentRound = AgentRoundCardState.live(
+            from: loadedState.liveAgentToolCalls,
+            roundIndex: builtRounds.countInLatestTurn + 1,
+            usage: loadedState.pendingAgentRoundUsage,
+            mcpDisplayNames: mcpDisplayNames,
+            showsDebugDetails: loadedState.showAgentDebugDetails
+        )
         messages = loadedState.messages.filter { message in
             guard message.role != .tool else { return false }
-            guard message.role != .assistant || (message.toolCalls?.isEmpty ?? true) else { return false }
+            if rounds[message.id] != nil { return true }
             let isEmptyAssistant = message.role == .assistant
+                && (message.toolCalls?.isEmpty ?? true)
                 && message.content.isEmpty
                 && (message.reasoningContent ?? "").isEmpty
                 && message.attachments.isEmpty

@@ -33,6 +33,7 @@ extension ChatViewModel {
         loadedState.isSearchingWeb = false
         loadedState.activeToolCallIds = []
         loadedState.activeToolNamesById = [:]
+        loadedState.liveAgentToolCalls = []
         refreshContextUsage(in: &loadedState)
         state = .loaded(loadedState)
         if shouldPersist && loadedState.hasTurnToPersist {
@@ -81,6 +82,7 @@ extension ChatViewModel {
         current.isSearchingWeb = false
         current.activeToolCallIds = []
         current.activeToolNamesById = [:]
+        current.liveAgentToolCalls = []
         refreshContextUsage(in: &current)
         state = .loaded(current)
         scheduleConversationPersistence()

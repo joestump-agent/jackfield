@@ -69,7 +69,9 @@ extension ChatViewModelInterruptionTests {
         XCTAssertEqual(state.messages.last?.content, "")
         XCTAssertNil(state.messages.last?.reasoningContent)
         XCTAssertTrue(state.messages.last?.isInterruptedResponse == true)
-        XCTAssertEqual(ChatMessageListState(loadedState: state).messages.count, 2)
+        let listState = ChatMessageListState(loadedState: state)
+        XCTAssertEqual(listState.messages.count, 3)
+        XCTAssertEqual(listState.agentRounds[transcript[0].id]?.toolCalls.count, 1)
     }
 
     func test_expiration_completedAgentAwaitingSave_doesNotMarkResponse() async throws {
