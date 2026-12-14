@@ -49,7 +49,7 @@ enum Constants {
         }
 
         /// Root of the hosted `docs/` site. Settings hides the legal pages while this is `nil`.
-        static let website: URL? = nil
+        static let website = URL(string: "https://joestump-agent.github.io/jackfield/")
         static let sourceCode = URL(string: "https://github.com/joestump-agent/jackfield")
         static let license = URL(string: "https://github.com/joestump-agent/jackfield/blob/main/LICENSE")
         static let originalProject = URL(string: "https://github.com/artcc/openclient-llm")

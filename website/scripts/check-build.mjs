@@ -32,6 +32,14 @@ const files = readdirSync(build, {recursive: true})
 const home = readFileSync(join(build, 'index.html'), 'utf8');
 const baseUrl = home.match(/href="?([^"\s>]*)assets\/icon\.svg/)?.[1] ?? '/';
 
+// The app opens the legal pages on this site, so its address must follow the site's. A build for another address sets
+// SITE_URL or SITE_BASE_URL and skips this.
+const appSite = readFileSync(constants, 'utf8').match(/static let website = URL\(string: "([^"]+)"\)/)?.[1];
+const siteUrl = home.match(/rel="?canonical"? href="?([^"\s>]+)/)?.[1];
+if (!process.env.SITE_URL && !process.env.SITE_BASE_URL && appSite !== siteUrl) {
+  errors.push(`Constants.URLs.website is ${appSite}, but the site is at ${siteUrl}`);
+}
+
 const exists = (target) =>
   [target, `${target}.html`, join(target, 'index.html')].some((name) => existsSync(name) && statSync(name).isFile());
 
