@@ -83,7 +83,9 @@ final class DeviceModelManager {
     private var users: [String: Int] = [:]
     private let catalog: @MainActor () -> [DeviceModelOffer]
     private let notifications: NotificationCenter
+    private let settingsManager: SettingsManagerProtocol?
 
+    let modelRemovals = PassthroughSubject<String, Never>()
     let store: (any DeviceModelStoring)?
     let runtime: Runtime
     var transfers: [String: Transfer] = [:]
@@ -123,11 +125,13 @@ final class DeviceModelManager {
     init(
         store: (any DeviceModelStoring)?,
         runtime: Runtime,
+        settingsManager: SettingsManagerProtocol? = nil,
         notifications: NotificationCenter = .default,
         catalog: @escaping @MainActor () -> [DeviceModelOffer]
     ) {
         self.store = store
         self.runtime = runtime
+        self.settingsManager = settingsManager
         self.notifications = notifications
         self.catalog = catalog
     }
@@ -196,6 +200,14 @@ final class DeviceModelManager {
     func endUse(_ modelID: String) {
         guard let count = users[modelID] else { return }
         users[modelID] = count > 1 ? count - 1 : nil
+    }
+
+    func didRemoveModel(_ id: String) {
+        let settings = settingsManager ?? SettingsManager()
+        if settings.getSelectedModelId() == id {
+            settings.setSelectedModelId(nil)
+        }
+        modelRemovals.send(id)
     }
 
     func reset() async throws {

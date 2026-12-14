@@ -51,9 +51,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 
 ## Message Content And Attachments
 
-- Render user source text as entered. Render completed assistant content through `RenderedMarkdown`, preserving support for
-  headings, paragraphs, emphasis, links, lists and task lists, quotations, rules, code, tables, images, footnotes, and the
-  supported inline subscript and superscript forms.
+- Render sent user messages and completed assistant responses through the same `RenderedMarkdown` pipeline and block
+  views, including the same remote image restrictions. Support headings, paragraphs, emphasis, links, lists and task
+  lists, quotations, rules, code, tables, images, footnotes, and the supported inline subscript and superscript forms.
+- Keep short user bubbles sized to their content. Apply Markdown only for display; composing, editing, copying the
+  whole message, sharing, and sending to the model use the source text.
 - During streaming, favor immediate stable text over repeatedly reparsing final Markdown. Switch to final Markdown when the
   response completes.
 - Keep code and other horizontally constrained content readable and selectable without widening the conversation column.
@@ -99,6 +101,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - On macOS, Return sends the message. Shift-Return and Option-Return insert a newline at the current selection.
 - Reflect action availability explicitly. Sending, stopping, attaching, speaking, and tool-related controls must match the
   current model selection, input, permission, capability, and streaming state.
+- Present the server-tools control and unavailable on-device model notice on their own regular glass pill above
+  the composer, with 8 pt of separation. Tint the enabled control with the accent color and let server names wrap.
 - Preserve draft content and pending attachments across incidental layout or focus changes.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
