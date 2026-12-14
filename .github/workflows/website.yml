@@ -12,7 +12,7 @@ on:
       - openclient-llm/Shared/Resources/Icons/Jackfield/*.png
       - openclient-llm/Shared/Core/Utils/Constants.swift
   push:
-    branches: [main]
+    branches: [develop]
     paths: *paths
   workflow_dispatch:
 
@@ -48,14 +48,14 @@ jobs:
         run: npm run build
 
       - name: Upload the site
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: website/build
 
   deploy:
     name: Deploy to GitHub Pages
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

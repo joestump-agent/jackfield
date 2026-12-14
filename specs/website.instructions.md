@@ -52,5 +52,7 @@ for a custom domain. Links in `docs/`, the guides and the app name the repositor
 
 ## Deployment
 
-`.github/workflows/website.yml` builds pull requests that touch the site or its sources. It deploys from `main` on a push
-to those paths or a manual run. Only the deploy job can write to Pages. Keep actions pinned to a commit.
+`.github/workflows/website.yml` builds pull requests that touch the site or its sources. It deploys from `develop` on a push
+to those paths, because a push to `main` also publishes an app release. GitHub offers a manual run only once the workflow is
+on `main`. Pages must use **GitHub Actions** as its source, and the `github-pages` environment must allow `develop`. Only the
+deploy job can write to Pages. Keep actions pinned to a commit.
