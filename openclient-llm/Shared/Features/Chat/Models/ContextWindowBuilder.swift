@@ -9,24 +9,10 @@
 import Foundation
 
 struct ContextWindowBuilder: Sendable {
-    // Display only: request selection and compaction always use the actual projected text.
-    @MainActor private static let deviceDocumentSizes: NSCache<NSUUID, NSNumber> = {
-        let cache = NSCache<NSUUID, NSNumber>()
-        cache.countLimit = 256
-        return cache
-    }()
-    private var documentBytes: [UUID: Int] = [:]
     private let checksTokenizedPrompt: Bool
 
     nonisolated init(checksTokenizedPrompt: Bool = false) {
         self.checksTokenizedPrompt = checksTokenizedPrompt
-    }
-
-    @MainActor
-    static func rememberDeviceDocumentBytes(_ sizes: [UUID: Int]) {
-        for (id, bytes) in sizes {
-            deviceDocumentSizes.setObject(NSNumber(value: bytes), forKey: id as NSUUID)
-        }
     }
 
     struct Context: Sendable {
@@ -78,17 +64,7 @@ struct ContextWindowBuilder: Sendable {
         calibratedPromptTokens: Int? = nil
     ) -> ContextUsage? {
         guard let maxInputTokens = model?.maxInputTokens, maxInputTokens > 0 else { return nil }
-        var builder = self
-        if model?.isOnDevice == true {
-            for message in messages {
-                for document in message.attachments where document.type == .pdf {
-                    // Await preflight instead of showing the server estimate or reading a PDF on the main actor.
-                    guard let size = Self.deviceDocumentSizes.object(forKey: document.id as NSUUID) else { return nil }
-                    builder.documentBytes[document.id] = size.intValue
-                }
-            }
-        }
-        let context = builder.build(
+        let context = build(
             messages: messages,
             systemPrompt: systemPrompt,
             summary: summary,
@@ -189,8 +165,7 @@ private extension ContextWindowBuilder {
             return Selection(messages: recentWholeTurns(groups), isLatestTurnOverBudget: false)
         }
         // With no older turn to compact, let the tokenizer decide rather than rejecting a byte estimate.
-        let isMLX = model?.isOnDevice == true && model?.id != LLMModel.appleDeviceID
-        if groups.count == 1, checksTokenizedPrompt || isMLX {
+        if groups.count == 1, checksTokenizedPrompt {
             return Selection(messages: messages, isLatestTurnOverBudget: false)
         }
         let fixedCost = estimate(systemPrompt) + estimate(tools)
@@ -228,11 +203,7 @@ private extension ContextWindowBuilder {
             case .image:
                 attachmentTokens += Self.estimatedImageTokens
             case .pdf:
-                if let bytes = documentBytes[attachment.id] {
-                    textBytes += DeviceDocumentContext.header(for: attachment).utf8.count + bytes
-                } else {
-                    attachmentTokens += Self.estimatedServerPDFTokens
-                }
+                attachmentTokens += Self.estimatedServerPDFTokens
             }
         }
         let toolCallTokens = message.toolCalls?.reduce(0) { result, toolCall in

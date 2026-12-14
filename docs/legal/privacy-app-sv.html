@@ -28,8 +28,7 @@
     <div class="legal-content">
       <h2>Sammanfattning</h2>
       <p>Jackfield körs främst på din enhet. Beroende på konfigurationen kan appen kontakta din server och dess
-        leverantörer, Apple Speech, iCloud och MCP-servrar som du lägger till. Den kontaktar Hugging Face
-        när du granskar eller laddar ner en modell som ska köras på enheten. Den kontaktar inte någon
+        leverantörer, Apple Speech, iCloud och MCP-servrar som du lägger till. Den kontaktar inte någon
         tjänst som drivs av utvecklaren.</p>
 
       <h2>Utvecklartjänster</h2>
@@ -55,8 +54,8 @@
           konversationerna (titel, modell, förhandsvisning av senaste meddelandet och datum). Dela-tillägget och Genvägar
           mellanlagrar text, URL:er, bilder eller PDF:er tills appen använder eller rensar dem. Dessa data stannar på
           enheten och delas endast mellan huvudappen och dess tillägg.</li>
-        <li><strong>Modeller på enheten</strong> — modeller som du laddar ner stannar på din enhet. De ingår
-          inte i enhetens säkerhetskopior eller i iCloud-synkroniseringen.</li>
+        <li><strong>Chatmodeller</strong> — Varje konversation sparar identiteten på den modell den
+          använder.</li>
       </ul>
 
       <h2>Serverkommunikation</h2>
@@ -84,23 +83,18 @@
       <h2>Personliga MCP-servrar</h2>
       <p>Om du lägger till en personlig MCP-server ansluter appen direkt till adressen du anger. När en chatt
         använder serverns verktyg tar servern emot verktygens indata, som kan innehålla innehåll från din
-        chatt. Det gäller även chattar på enheten när du tillåter serververktyg. Den som driver servern
+        chatt. Det gäller även när du tillåter serververktyg för en chatt. Den som driver servern
         behandlar dessa data enligt sina egna riktlinjer.</p>
       <p>Servernamn, adresser och anslutningsinställningar lagras på din enhet och ingår i iCloud-synkroniseringen
         när den är på. Bearer-token och OAuth-uppgifter lagras endast i enhetens nyckelring. Om en server
         använder OAuth loggar du in på sidan för dess auktoriseringsserver, och appen ser inte ditt
         lösenord.</p>
 
-      <h2>Modeller på enheten</h2>
-      <p>Du kan chatta med Apple Intelligences modell på enheten eller med en modell som du laddar ner. Dessa
-        chattar behandlas på din enhet. Innehållet skickas bara till din server om du tillåter serververktyg för
-        en chatt, använder serverns talfunktioner eller byter chatten till en servermodell. Appen ber först om
-        bekräftelse.</p>
-      <p>När du kontrollerar en modells nedladdningsstorlek och licens, eller laddar ner den, kontaktar appen
-        Hugging Face. Hugging Face och dess leveransnätverk får då din IP-adress, modellens namn och
-        grundläggande uppgifter om appen och systemet enligt Hugging Faces <a
-        href="https://huggingface.co/privacy">integritetspolicy</a>. Appen skickar inte dina chattar, dina
-        serveruppgifter eller något konto till dem.</p>
+      <h2>Chatmodeller</h2>
+      <p>Du chattar med en modell på den server du konfigurerar. Chattar skickas till den servern, som kan
+        vidaresända dem till de leverantörer du har konfigurerat på den. När du väljer en modell för en
+        konversation som redan har meddelanden ber appen först om bekräftelse innan de tidigare meddelandena
+        och bilagorna skickas till servern.</p>
 
       <h2>Delat och importerat innehåll</h2>
       <p>Innehåll som tas emot via Dela-tillägget, det anpassade URL-schemat (<code>jackfield://</code>),
@@ -109,8 +103,8 @@
         sätt.</p>
 
       <h2>Tredjepartsberoenden och analyser</h2>
-      <p>Jackfield använder bibliotek med öppen källkod, bland annat MLX och Hugging Faces Swift-paket, för att
-        köra modeller på din enhet. Appen innehåller inga SDK:er för analys, reklam eller betalningar. Den
+      <p>Jackfield använder bibliotek med öppen källkod för chatt, talfunktioner och MCP-anslutningar.
+        Appen innehåller inga SDK:er för analys, reklam eller betalningar. Den
         analyserar inte dina konversationer för statistik och spårar dig inte i reklamsyfte. Den erbjuder inga
         köp eller prenumerationer. SwiftLint används bara när appen byggs.</p>
       <p>Länkar i avsnittet ”Om” i Inställningar öppnar GitHub-sidor i appen. GitHub får då din IP-adress och

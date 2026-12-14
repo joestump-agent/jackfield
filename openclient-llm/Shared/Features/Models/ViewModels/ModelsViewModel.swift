@@ -77,11 +77,10 @@ final class ModelsViewModel {
     }
 
     private(set) var state: State
-    let deviceModels: DeviceModelManager
 
     var isLoadingModels: Bool {
         guard case .loaded(let loaded) = state else { return true }
-        return loaded.isRefreshing || deviceTask != nil
+        return loaded.isRefreshing
     }
 
     var selectedModelID: String? {
@@ -93,9 +92,7 @@ final class ModelsViewModel {
     private let settingsManager: SettingsManagerProtocol
     private var loadingSelection: String?
     @ObservationIgnored private var serverTask: Task<Void, Never>?
-    private var deviceTask: Task<Void, Never>?
     @ObservationIgnored private var configurationChanges: AnyCancellable?
-    @ObservationIgnored private var modelRemovals: AnyCancellable?
     private var hasStartedInitialLoad = false
 
     // MARK: - Init
@@ -103,30 +100,22 @@ final class ModelsViewModel {
     init(
         state: State = .loading,
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
-        settingsManager: SettingsManagerProtocol = SettingsManager(),
-        deviceModels: DeviceModelManager = .shared
+        settingsManager: SettingsManagerProtocol = SettingsManager()
     ) {
         self.state = state
         self.fetchModelsUseCase = fetchModelsUseCase
         self.settingsManager = settingsManager
-        self.deviceModels = deviceModels
-        modelRemovals = deviceModels.modelRemovals.sink { [weak self] id in
-            guard let self, self.selectedModelID == id else { return }
-            self.reloadSelection()
-        }
         configurationChanges = NotificationCenter.default.publisher(for: .serverConfigurationDidChange)
             .merge(with: NotificationCenter.default.publisher(for: .appDataDidReset))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self, self.hasStartedInitialLoad else { return }
-                self.refreshDeviceModels()
                 self.loadModels()
             }
     }
 
     isolated deinit {
         serverTask?.cancel()
-        deviceTask?.cancel()
     }
 
     // MARK: - Input functions
@@ -157,7 +146,6 @@ final class ModelsViewModel {
     func refreshAsync() async {
         if serverTask == nil { send(.refreshTapped) }
         let server = serverTask
-        await deviceTask?.value
         await server?.value
     }
 }
@@ -166,7 +154,6 @@ final class ModelsViewModel {
 
 private extension ModelsViewModel {
     func refreshModels(for event: Event) {
-        refreshDeviceModels()
         if case .refreshTapped = event {
             refreshServer()
         } else if !hasStartedInitialLoad {
@@ -183,16 +170,6 @@ private extension ModelsViewModel {
         case .loaded(var loaded):
             loaded.selectedModelId = settingsManager.getSelectedModelId()
             state = .loaded(loaded)
-        }
-    }
-
-    func refreshDeviceModels() {
-        deviceTask?.cancel()
-        deviceTask = Task { [weak self, deviceModels] in
-            guard !Task.isCancelled else { return }
-            await deviceModels.refresh()
-            guard !Task.isCancelled else { return }
-            self?.deviceTask = nil
         }
     }
 
@@ -219,12 +196,10 @@ private extension ModelsViewModel {
     }
 
     func selectModel(_ model: LLMModel) {
-        if LLMModel.isDeviceID(model.id) {
-            guard model.isOnDevice, deviceModels.readyModels.contains(model) else { return }
-        }
+        // Nothing can run a reserved on-device ID now that downloads are gone.
+        guard !LLMModel.isDeviceID(model.id) else { return }
         switch state {
         case .loading:
-            guard model.isOnDevice else { return }
             loadingSelection = model.id
         case .loaded(var loadedState):
             loadedState.selectedModelId = model.id
@@ -234,7 +209,6 @@ private extension ModelsViewModel {
     }
 
     func updateModelCapabilities(_ capabilities: [LLMModel.Capability]?, for modelId: String, serverBaseURL: String) {
-        guard !LLMModel.isDeviceID(modelId) else { return }
         settingsManager.setModelCapabilityOverride(capabilities, for: modelId, serverBaseURL: serverBaseURL)
         guard case .loaded(var loadedState) = state,
               MCPToolInfo.normalizedServerURL(loadedState.serverBaseURL)

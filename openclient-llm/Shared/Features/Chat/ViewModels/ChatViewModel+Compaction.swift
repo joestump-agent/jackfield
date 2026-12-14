@@ -24,7 +24,7 @@ extension ChatViewModel {
         systemPrompt: String,
         tools: [ToolDefinition]
     ) async throws -> ContextWindowBuilder.Context {
-        let messages = try await prepareDocumentMessages(for: sendContext)
+        let messages = sendContext.messages
         var summary = (text: sendContext.contextSummary, cursorMessageId: sendContext.contextSummaryCursorMessageId)
         var requestContext = try makeRequestContext(
             sendContext,
@@ -68,35 +68,6 @@ extension ChatViewModel {
 // MARK: - Private
 
 private extension ChatViewModel {
-    func prepareDocumentMessages(for context: SendMessageContext) async throws -> [ChatMessage] {
-        guard context.selectedModel.isOnDevice else { return context.messages }
-        let partition = contextPartition(
-            messages: context.messages,
-            summary: context.contextSummary,
-            cursorMessageId: context.contextSummaryCursorMessageId
-        )
-        guard partition.messages.contains(where: { $0.attachments.contains { $0.type == .pdf } }) else {
-            return context.messages
-        }
-        let prepared = try await DeviceDocumentContext.prepare(
-            messages: context.messages,
-            compactedCount: partition.compactedCount,
-            model: context.selectedModel,
-            repository: attachmentRepository
-        )
-        try Task.checkCancellation()
-        guard isActiveStream(context.assistantId), case .loaded(var current) = state,
-              current.chatID == context.chatID, current.selectedModel?.id == context.modelId,
-              current.modelConfiguration == context.conversationConfiguration,
-              current.conversation?.contextSummary == context.contextSummary,
-              current.conversation?.contextSummaryCursorMessageId == context.contextSummaryCursorMessageId,
-              hasSameRequestMessages(current.messages, as: context) else { throw CancellationError() }
-        ContextWindowBuilder.rememberDeviceDocumentBytes(prepared.documentBytes)
-        refreshContextUsage(in: &current)
-        state = .loaded(current)
-        return prepared.messages
-    }
-
     func makeRequestContext(
         _ sendContext: SendMessageContext,
         messages: [ChatMessage],
@@ -214,7 +185,6 @@ private extension ChatViewModel {
         refreshContextUsage(in: &currentState)
         state = .loaded(currentState)
         // The local checkpoint rolls back both the summary and the turn if the engine rejects the prompt.
-        guard deviceTurn == nil else { return }
         pendingPreflightCompaction = pending
         let didPersist = await persistConversation()
         if !didPersist {
