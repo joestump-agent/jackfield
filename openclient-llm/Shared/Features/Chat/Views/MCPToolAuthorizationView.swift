@@ -165,7 +165,7 @@ private extension MCPToolAuthorizationView {
                     .padding(10)
             }
             .frame(maxHeight: compact ? 110 : 180)
-            .background(.black.opacity(0.06), in: .rect(cornerRadius: 8))
+            .payloadFieldStyle()
         }
     }
 

@@ -43,6 +43,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The Mac app’s copyright line credits both Arturo Carretero Calvo and Joe Stump.
 - The privacy policy and terms are rewritten for Jackfield in all ten languages.
 - Intermediate tool rounds, previously hidden, now appear as collapsed cards in existing conversations when they are reopened.
+- The model's thinking now appears above its message, lined up with the agent activity cards, instead of inside the message.
 - The Skills settings section now opens a dedicated management sheet, keeping the main Settings screen compact like the MCP servers and Tools sections.
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
@@ -58,6 +59,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Fixed
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
+- Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.
