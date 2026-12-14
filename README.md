@@ -16,9 +16,10 @@
   <img src="https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat-square" alt="Version 1.8.0" />
 </p>
 
-Jackfield is a chat app for iPhone, iPad and Mac that connects you to a model on your device or on a server you pick.
-That can be Apple Intelligence, a small model you download, or anything behind [LiteLLM](https://github.com/BerriAI/litellm),
-[Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai/) or another server with an OpenAI-compatible API.
+Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack you host. Point it at
+[LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ollama.com), [vLLM](https://docs.vllm.ai),
+[llama.cpp](https://github.com/ggml-org/llama.cpp), [LM Studio](https://lmstudio.ai/) or another server with an
+OpenAI-compatible API.
 
 A jackfield is a panel of sockets for connecting one telephone line to another. The app does that job for chat, and it
 stays out of the conversation: there is no Jackfield server, no account and no analytics.
@@ -33,22 +34,25 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 ## What it looks like
 
 <p align="center">
-  <img src="assets/iPhone/1.png" width="185" alt="The Models screen, with on-device and server models" />&nbsp;&nbsp;
-  <img src="assets/iPhone/2.png" width="185" alt="Choosing between a server model and an on-device model in a new chat" />&nbsp;&nbsp;
-  <img src="assets/iPhone/3.png" width="185" alt="A chat with a code answer" />&nbsp;&nbsp;
-  <img src="assets/iPhone/4.png" width="185" alt="The list of chats, each labeled with its model" />
+  <img src="assets/iPhone/3.png" width="185" alt="A chat with a code answer from a Qwen model" />
 </p>
 
-## Where the model runs
+## What it connects to
 
-| Connect to | What you need | Good to know |
+| Part of your stack | Works with | How it connects |
 |---|---|---|
-| **Your device** | Apple Intelligence, or a Qwen3 model downloaded in the app | Text chat works offline. Downloads come from Hugging Face. |
-| **LiteLLM** | A LiteLLM server | The most features: many providers, web search, MCP tools, Skills and cost estimates. |
-| **Ollama** | An Ollama server | Open models on hardware you own. |
-| **Another server** | `GET /models` and `POST /chat/completions` | Enough for basic chat. Speech, images and search need more endpoints. |
+| **Gateway** | LiteLLM | Directly. One address for everything behind it, and the most features. |
+| **Models** | Ollama, vLLM, llama.cpp, LM Studio | Directly, or through LiteLLM when you run more than one. |
+| **Web search** | SearXNG, or a search API | Through LiteLLM. |
+| **Tools** | MCP servers over HTTP | Directly, or through LiteLLM. |
+| **Skills** | The Skills stored on your LiteLLM server | Through LiteLLM. |
+| **Speech** | Speech models with an OpenAI-compatible API | Through LiteLLM. |
 
-A server can pass your messages on to the providers set up behind it. That part is between you and the server.
+You need only one server to start. Basic chat takes `GET /models` and `POST /chat/completions`, and you can add the rest when
+you want it.
+
+Your messages go to the server you set. If that server has cloud providers behind it, it passes your messages on to the one
+you pick.
 
 ## What you can do
 
@@ -57,7 +61,7 @@ A server can pass your messages on to the providers set up behind it. That part 
 - Read answers as they are written, with formatted text, code blocks and a separate block for the model's reasoning.
 - Attach photos and PDFs, or drag files and text in from another app.
 - Dictate a message, and have an answer read aloud in a voice you choose.
-- Ask for an image when your server has a model that makes them.
+- Ask for an image when your stack has a model that makes them.
 - Go back to any message to edit it, try again or start a branch.
 - Give each chat its own system prompt, temperature, top-p and token limit. Save prompts you use often as templates.
 - Open a Private Chat when nothing should be kept. It ignores saved memory, and closing it deletes its messages and files.
@@ -65,11 +69,13 @@ A server can pass your messages on to the providers set up behind it. That part 
 ### Give it tools
 
 - **Personal MCP servers:** connect to them straight from the app, with no sign-in, a bearer token or OAuth.
-- **LiteLLM tools:** use the MCP servers and web search that are set up on your LiteLLM server.
+- **LiteLLM tools:** use the MCP servers that are set up on your LiteLLM server.
+- **Web search:** search through LiteLLM with your own SearXNG, or with a search API.
 - **Permissions:** for each MCP tool, pick Ask Every Time, Always Allow or Deny.
 - **Tool search:** models look up the MCP tools they need, so a long list does not crowd out your chat.
 - **Skills:** turn on Skills that your LiteLLM server stores, or upload new ones.
-- **On-device chats:** the date, time and memory tools work offline. Server tools stay off until you allow them in that chat.
+- **Built-in tools:** models can read the date, time and your location, search your saved chats, use memory, and ask you a
+  question before they go on.
 
 ### Find your way back
 
@@ -100,25 +106,26 @@ You need Xcode 26 or later, and a device or simulator with iOS or iPadOS 26.5 or
    ```
 
 2. Pick the `openclient-llm` scheme for iPhone and iPad, or `openclient-llm-macOS` for Mac, then run it.
-3. Make your first connection:
-   - **On your device:** choose **Set Up Later**, then open **Models → On Device**. Use Apple Intelligence, or download a
-     model. Downloaded models need a physical device with Apple silicon.
-   - **On a server:** choose **Set Up Your Server**, enter its URL and test the connection.
+3. Make your first connection: choose **Set Up Your Server**, enter its URL and test the connection. You can also
+   choose **Set Up Later** and add the server in **Settings** whenever you are ready.
 
 | Server | URL to enter |
 |---|---|
 | LiteLLM | `http://your-server:4000` |
 | Ollama | `http://your-server:11434/v1` |
+| vLLM | `http://your-server:8000/v1` |
+| llama.cpp | `http://your-server:8080/v1` |
+| LM Studio | `http://your-server:1234/v1` |
 
-Jackfield adds paths such as `/models` to the URL and changes nothing else, so Ollama needs the `/v1` and LiteLLM does not.
-If the server asks for an API key, enter it in the app. The key is kept in the Keychain and sent as a bearer token.
+Jackfield adds paths such as `/models` to the URL and changes nothing else, so the model servers need the `/v1` and LiteLLM
+does not. If the server asks for an API key, enter it in the app. The key is kept in the Keychain and sent as a bearer token.
 
 ### Self-hosting guides
 
 Both guides use Docker Compose and include the files you need:
 
-- [LiteLLM.md](LiteLLM.md) sets up LiteLLM with a database, and with local and cloud models behind one address. Start here if
-  you want every feature. It can use Ollama too.
+- [LiteLLM.md](LiteLLM.md) sets up LiteLLM with a database, your local models and SearXNG for web search. Start here if you
+  want every feature. Cloud providers are an optional step at the end.
 - [Ollama.md](Ollama.md) sets up Ollama alone, on a CPU or an NVIDIA GPU.
 
 ## Under the hood
@@ -128,7 +135,6 @@ use cases, repositories and managers. [ARCHITECTURE.md](ARCHITECTURE.md) has the
 
 | Part | Built with |
 |---|---|
-| On-device chat | Foundation Models and MLX Swift LM |
 | Server chat | URLSession with server-sent events |
 | OAuth for personal MCP servers | AppAuth |
 | Keys and tokens | Keychain |

@@ -14,22 +14,22 @@ import iconOcean from '@site/../openclient-llm/Shared/Resources/Icons/Jackfield/
 import iconTerminal from '@site/../openclient-llm/Shared/Resources/Icons/Jackfield/Terminal.png';
 
 import Patch from '@site/src/components/Patch';
-import {OnDeviceFigure, ServersFigure, SkillsFigure, ToolSearchFigure} from '@site/src/components/Figures';
+import {ServersFigure, SkillsFigure, StackFigure, ToolSearchFigure} from '@site/src/components/Figures';
 import styles from './index.module.css';
 
 type MainFeature = {title: string; text: string; link: string; to: string; Figure: ComponentType};
 
 const mainFeatures: MainFeature[] = [
   {
-    title: 'Chat on your device',
-    text: 'Use Apple Intelligence or download an MLX model. Text chat works offline, and you do not need a server.',
-    link: 'About on-device models',
-    to: '/docs/on-device-models',
-    Figure: OnDeviceFigure,
+    title: 'The models you run',
+    text: 'Connect to Ollama, vLLM, llama.cpp or LM Studio, or put them all behind LiteLLM. Cloud providers can sit in the same list if you add them.',
+    link: 'Getting started',
+    to: '/docs/getting-started',
+    Figure: StackFigure,
   },
   {
     title: 'Personal MCP servers',
-    text: 'Plug in outside tools straight from the app. You decide which ones run freely, which ask first and which are blocked.',
+    text: 'Connect the app straight to your MCP servers over HTTP. For each tool, choose whether it runs freely, asks first or is blocked.',
     link: 'Add an MCP server',
     to: '/docs/mcp-servers',
     Figure: ServersFigure,
@@ -60,16 +60,16 @@ const icons = [
 
 const features = [
   {
-    title: 'A server you pick',
-    text: 'Enter one address and test it. LiteLLM, Ollama, LM Studio and other OpenAI-compatible servers work.',
+    title: 'Search with SearXNG',
+    text: 'Put SearXNG behind LiteLLM, and models can search the web without an API key.',
   },
   {
     title: 'A direct line',
-    text: 'Nothing passes through us. Messages go from the app to your server, keys stay in the Keychain, and there are no analytics.',
+    text: 'There is no Jackfield server. Messages go from the app to your server, keys stay in the Keychain, and there are no analytics.',
   },
   {
     title: 'Voice',
-    text: 'Say your message instead of typing it, then listen to the answer.',
+    text: 'Say your message and listen to the answer. Speech models on your own server work through LiteLLM.',
   },
   {
     title: 'Photos and PDFs',
@@ -77,7 +77,7 @@ const features = [
   },
   {
     title: 'New images',
-    text: 'Ask for a picture in any chat when your server has a model that makes them.',
+    text: 'Ask for a picture in any chat when your stack has a model that makes them.',
   },
   {
     title: 'Memory',
@@ -103,8 +103,8 @@ function Hero({github}: {github: string}): ReactNode {
         </h1>
         <p className={styles.tagline}>Patch through to the model you want.</p>
         <p className={styles.lead}>
-          Jackfield is a free chat app for iPhone, iPad and Mac. It connects you to a model on your device or on a server
-          you pick.
+          Jackfield is a free chat app for iPhone, iPad and Mac. It connects to the AI stack you host: your gateway, your
+          models, your search and your tools.
         </p>
         <div className={styles.actions}>
           <Link className="button button--primary button--lg" to="/docs/getting-started">
@@ -180,9 +180,9 @@ function Screens(): ReactNode {
             </p>
           </li>
           <li>
-            <h3>Choose where models run</h3>
+            <h3>Connect your server</h3>
             <p>
-              Pick a model under On Device, or enter the address of your server.{' '}
+              Enter its address and test it, then pick one of the models it reports.{' '}
               <Link to="/docs/getting-started">Getting started</Link>
             </p>
           </li>
@@ -192,18 +192,11 @@ function Screens(): ReactNode {
           </li>
         </ol>
         <p className={styles.note}>
-          There are no purchases or subscriptions, and you do not need an account. Your model provider may charge for
-          usage.
+          There are no purchases or subscriptions, and you do not need an account. If you add a cloud provider to your
+          server, it may charge for usage.
         </p>
       </div>
       <div className={styles.phones}>
-        <img
-          src={useBaseUrl('/img/models.webp')}
-          alt="The Models screen, with Apple Intelligence and three Qwen3 models under On Device, and a server model under Cloud."
-          width={660}
-          height={1434}
-          loading="lazy"
-        />
         <img
           src={useBaseUrl('/img/chat.webp')}
           alt="A chat in which a server model answers with a block of Swift code and a short explanation."
