@@ -95,6 +95,48 @@ extension AgentStreamUseCaseTests {
         XCTAssertFalse(repository.toolRequests[0]?.isEmpty ?? true)
         XCTAssertNil(repository.toolRequests[1])
     }
+
+    func test_execute_filesOnlyFinalResponse_completesWithoutExtraRound() async throws {
+        // Given
+        let pngData = Data([0x89, 0x50, 0x4E, 0x47])
+        mockRepository.agentCompletionResult = .success(ChatCompletionResponse(
+            id: "resp-files",
+            choices: [.init(
+                message: .init(
+                    role: "assistant", content: nil, reasoningContent: nil, images: nil, toolCalls: nil
+                ),
+                finishReason: "stop"
+            )],
+            usage: nil,
+            litellmGeneratedFiles: [
+                SkillGeneratedFile(
+                    name: "chart.png", mimeType: "image/png", contentBase64: pngData.base64EncodedString()
+                )
+            ]
+        ))
+
+        // When
+        var events: [AgentEvent] = []
+        let stream = sut.execute(
+            messages: [ChatMessage(role: .user, content: "Hi")],
+            model: "gpt-4",
+            parameters: .default,
+            toolRegistry: toolRegistry
+        )
+        for try await event in stream {
+            events.append(event)
+        }
+
+        // Then
+        // The generated files count as final content, so no extra tools-less round is forced.
+        XCTAssertEqual(mockRepository.agentCompletionCallCount, 1)
+        let filesEvent = events.first { if case .skillGeneratedFiles = $0 { return true }; return false }
+        guard case .skillGeneratedFiles(let files)? = filesEvent else {
+            return XCTFail("Expected a skillGeneratedFiles event, got \(events.count) events")
+        }
+        XCTAssertEqual(files.first?.name, "chart.png")
+        XCTAssertTrue(events.contains { if case .completed = $0 { return true }; return false })
+    }
 }
 
 private extension AgentStreamUseCaseTests {

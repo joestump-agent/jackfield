@@ -17,9 +17,17 @@ nonisolated struct AgentCompletionAccumulator {
     private var toolCalls: [Int: PartialToolCall] = [:]
     private var finishReason: String?
     private var usage: ChatCompletionResponse.Usage?
+    private var litellmGeneratedFiles: [SkillGeneratedFile]?
 
     mutating func append(_ chunk: ChatCompletionStreamResponse) throws -> ChatCompletionStreamResponse.Delta? {
         responseId = responseId ?? chunk.id
+        if let files = chunk.litellmGeneratedFiles, !files.isEmpty {
+            var merged = litellmGeneratedFiles ?? []
+            for file in files where !merged.contains(where: { $0.name == file.name }) {
+                merged.append(file)
+            }
+            litellmGeneratedFiles = merged
+        }
         if let usage = chunk.usage {
             self.usage = .init(
                 promptTokens: usage.promptTokens,
@@ -68,7 +76,8 @@ nonisolated struct AgentCompletionAccumulator {
                 ),
                 finishReason: finishReason
             )],
-            usage: usage
+            usage: usage,
+            litellmGeneratedFiles: litellmGeneratedFiles
         )
     }
 }

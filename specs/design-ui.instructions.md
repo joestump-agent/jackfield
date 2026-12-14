@@ -94,6 +94,14 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   clears the draft and takes effect on Done. Dismissing without Done discards edits. Explain whole-block precedence in the
   editor, and show conversation cost only when opened from a chat with available pricing and usage.
 
+## Models Catalog
+
+- While the initial server catalog loads, center one spinner below the storage text in the On Device footer so it
+  has no row background, separator or visible label. Keep available models interactive. For subsequent refreshes,
+  center progress over the refresh icon without resizing the button or inserting rows. During pull-to-refresh,
+  use only the native list indicator.
+- Show the initial on-device inventory check in the storage footer. Keep download progress with its model.
+
 ## Model Capability Editor
 
 - Model Info includes an Automatic Capabilities toggle, enabled when no manual override exists. Automatic mode displays
@@ -124,6 +132,15 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   omitting the automatic chat-ID header.
 - Applying changed headers clears the saved/connection status. A failed save retains the draft and the existing persistence
   error/retry presentation. Editing server configuration cancels checks and rejects their stale completions.
+
+## Skills
+
+- The Settings Skills section stays compact: a status row, a refresh action, and one destination row that opens the
+  management sheet, matching the MCP servers and Tools patterns instead of listing every discovered skill inline.
+- The sheet is a native shared NavigationStack with the skill list, an upload action, and Refresh/Done toolbar items.
+  Each row shows the skill name and description with an enable toggle and a delete action.
+- Reuse the section's loading, empty, and failed presentations inside the sheet, and keep the upload progress state
+  visible on the upload row while a .zip archive is being sent.
 
 ## Visible States
 

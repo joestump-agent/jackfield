@@ -27,6 +27,7 @@ final class SettingsViewModelTests: XCTestCase {
     var cloudSyncRuntimeStore: CloudSyncRuntimeStore!
     var mockCloudAccountAssociation: MockCloudAccountAssociation!
     var mockFetchMCPTools: MockFetchMCPToolsUseCase!
+    var mockFetchSkills: MockFetchSkillsUseCase!
     var mockAppIconManager: MockAppIconManager!
 
     // MARK: - Setup
@@ -47,6 +48,7 @@ final class SettingsViewModelTests: XCTestCase {
         cloudSyncRuntimeStore = CloudSyncRuntimeStore()
         mockCloudAccountAssociation = MockCloudAccountAssociation()
         mockFetchMCPTools = MockFetchMCPToolsUseCase()
+        mockFetchSkills = MockFetchSkillsUseCase()
         mockAppIconManager = MockAppIconManager()
         sut = makeSettingsViewModel()
     }
@@ -58,6 +60,7 @@ final class SettingsViewModelTests: XCTestCase {
             checkLiteLLMHealthUseCase: mockCheckLiteLLMHealth,
             fetchSearchToolsUseCase: mockFetchSearchTools,
             fetchMCPToolsUseCase: mockFetchMCPTools,
+            fetchSkillsUseCase: mockFetchSkills,
             settingsManager: mockSettingsManager,
             cloudSyncManager: mockCloudSyncManager,
             synchronizeAppDataUseCase: mockSynchronizeAppData,
@@ -85,6 +88,7 @@ final class SettingsViewModelTests: XCTestCase {
         cloudSyncRuntimeStore = nil
         mockCloudAccountAssociation = nil
         mockFetchMCPTools = nil
+        mockFetchSkills = nil
         mockAppIconManager = nil
 
         try await super.tearDown()

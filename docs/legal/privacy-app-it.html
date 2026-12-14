@@ -28,7 +28,8 @@
     <div class="legal-content">
       <h2>Riepilogo</h2>
       <p>Jackfield funziona principalmente sul tuo dispositivo. A seconda della configurazione, può contattare
-        il tuo server e i suoi fornitori, Apple Speech e iCloud. Non contatta alcun servizio gestito dallo
+        il tuo server e i suoi fornitori, Apple Speech e iCloud. Contatta Hugging Face quando controlli o
+        scarichi un modello da usare sul dispositivo. Non contatta alcun servizio gestito dallo
         sviluppatore.</p>
 
       <h2>Servizi dello sviluppatore</h2>
@@ -55,6 +56,8 @@
           recenti (titolo, modello, anteprima dell'ultimo messaggio e data). Estensione Condivisione e Comandi rapidi
           depositano temporaneamente testo, URL, immagini o PDF finché l'app non li usa o elimina. Questi dati restano sul
           dispositivo e sono condivisi solo tra l'app principale e le sue estensioni.</li>
+        <li><strong>Modelli sul dispositivo</strong> — i modelli che scarichi restano sul tuo dispositivo. Non
+          sono inclusi nei backup del dispositivo né nella sincronizzazione iCloud.</li>
       </ul>
 
       <h2>Comunicazione con il server</h2>
@@ -74,8 +77,20 @@
         <li>Query di ricerca web, che il tuo server LiteLLM invia al provider di ricerca che hai configurato lato server
           (es.: Brave, Tavily, DuckDuckGo). L'app non contatta mai direttamente i provider di ricerca.</li>
         <li>Input e output delle chiamate agli strumenti quando la modalità agente è attiva</li>
+        <li>Le skill che carichi sul tuo server LiteLLM e quelle attive nelle tue chat</li>
       </ul>
       <p>Lo sviluppatore non riceve questa comunicazione, salvo che gestisca il server o provider configurato.</p>
+
+      <h2>Modelli sul dispositivo</h2>
+      <p>Puoi chattare con il modello sul dispositivo di Apple Intelligence o con un modello che scarichi.
+        Queste chat vengono elaborate sul tuo dispositivo. Il loro contenuto viene inviato al tuo server solo se
+        consenti gli strumenti del server in una chat, usi le funzioni vocali del tuo server o passi la chat a
+        un modello del server. L'app chiede prima conferma.</p>
+      <p>Quando controlli le dimensioni del download e la licenza di un modello, o lo scarichi, l'app contatta
+        Hugging Face. Hugging Face e la sua rete di distribuzione ricevono quindi il tuo indirizzo IP, il nome
+        del modello e informazioni di base sull'app e sul sistema, secondo l'<a
+        href="https://huggingface.co/privacy">informativa sulla privacy</a> di Hugging Face. L'app non invia
+        loro le tue chat, i dati del tuo server né alcun account.</p>
 
       <h2>Contenuto condiviso e importato</h2>
       <p>Il contenuto ricevuto tramite l'estensione Condivisione, lo schema URL personalizzato
@@ -84,8 +99,10 @@
         richiesta. Lo sviluppatore non lo riceve altrimenti.</p>
 
       <h2>Dipendenze di terze parti e analisi</h2>
-      <p>Jackfield non include SDK di terze parti. Non analizza le conversazioni a fini statistici e non ti traccia per
-        scopi pubblicitari. Non prevede acquisti né abbonamenti. SwiftLint viene usato solo durante la compilazione.</p>
+      <p>Jackfield usa librerie open source, tra cui MLX e i pacchetti Swift di Hugging Face, per eseguire i
+        modelli sul tuo dispositivo. Non include SDK di analisi, pubblicità o pagamento. Non analizza le
+        conversazioni a fini statistici e non ti traccia per scopi pubblicitari. Non prevede acquisti né
+        abbonamenti. SwiftLint viene usato solo durante la compilazione.</p>
       <p>I link nella sezione Informazioni delle Impostazioni aprono pagine GitHub all'interno dell'app. GitHub riceve
         quindi il tuo indirizzo IP e i dettagli del browser, secondo la propria informativa sulla privacy.</p>
 

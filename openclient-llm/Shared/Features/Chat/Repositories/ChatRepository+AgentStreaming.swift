@@ -16,11 +16,13 @@ extension ChatRepository {
         tools: [ToolDefinition]?
     ) -> AsyncThrowingStream<AgentCompletionEvent, Error> {
         // Native image rounds retain their image-first completion and request timeout policy.
-        if responseModalities?.contains("image") == true {
+        // Skill-enabled rounds buffer too: LiteLLM only runs the sandbox loop and attaches
+        // `_litellm_generated_files` on complete responses.
+        if responseModalities?.contains("image") == true || skillContainer != nil {
             return bufferedAgentCompletion(messages: messages, model: model, parameters: parameters, tools: tools)
         }
         let request = ChatCompletionRequest(
-            model: model,
+            model: LLMModel.serverWireID(for: model),
             messages: buildCompletionMessages(messages),
             stream: true,
             temperature: parameters.temperature,
@@ -29,7 +31,8 @@ extension ChatRepository {
             streamOptions: ChatStreamOptions(includeUsage: true),
             modalities: responseModalities,
             tools: tools,
-            toolChoice: tools != nil ? "auto" : nil
+            toolChoice: tools != nil ? "auto" : nil,
+            container: skillContainer
         )
         let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
         return AsyncThrowingStream { continuation in

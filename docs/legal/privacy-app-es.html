@@ -27,8 +27,10 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Resumen</h2>
-      <p>Jackfield funciona principalmente en tu dispositivo. Según la configuración, puede comunicarse con tu servidor
-        y sus proveedores, Apple Speech e iCloud. No se comunica con ningún servicio operado por el desarrollador.</p>
+      <p>Jackfield funciona principalmente en tu dispositivo. Según la configuración, puede comunicarse con tu
+        servidor y sus proveedores, Apple Speech e iCloud. Se comunica con Hugging Face cuando consultas o
+        descargas un modelo para usarlo en el dispositivo. No se comunica con ningún servicio operado por el
+        desarrollador.</p>
 
       <h2>Servicios del desarrollador</h2>
       <p>Jackfield no usa un backend del desarrollador para conversaciones, comentarios, analíticas, telemetría,
@@ -54,6 +56,9 @@
           recientes (título, modelo, vista previa del último mensaje y fecha). La Extensión de compartir y Atajos
           preparan temporalmente texto, URL, imágenes o PDF hasta que la aplicación los consume o borra. Estos datos
           permanecen en el dispositivo y solo se comparten entre la aplicación principal y sus extensiones.</li>
+        <li><strong>Modelos en el dispositivo</strong> — los modelos que descargas permanecen en tu
+          dispositivo. No se incluyen en las copias de seguridad del dispositivo ni en la sincronización con
+          iCloud.</li>
       </ul>
 
       <h2>Comunicación con el servidor</h2>
@@ -74,8 +79,20 @@
           el servidor (p. ej., Brave, Tavily, DuckDuckGo). La aplicación nunca contacta directamente con los proveedores
           de búsqueda.</li>
         <li>Entradas y salidas de llamadas a herramientas cuando el modo agente está activo</li>
+        <li>Las skills que subes a tu servidor LiteLLM y cuáles están activadas en tus chats</li>
       </ul>
       <p>El desarrollador no recibe esta comunicación salvo que opere el servidor o proveedor que configures.</p>
+
+      <h2>Modelos en el dispositivo</h2>
+      <p>Puedes chatear con el modelo en el dispositivo de Apple Intelligence o con un modelo que descargues.
+        Estos chats se procesan en tu dispositivo. Su contenido solo se envía a tu servidor si permites las
+        herramientas del servidor en un chat, usas las funciones de voz de tu servidor o cambias el chat a un
+        modelo del servidor. La app te pide confirmación antes.</p>
+      <p>Cuando consultas el tamaño de descarga y la licencia de un modelo, o lo descargas, la app se comunica
+        con Hugging Face. Hugging Face y su red de distribución reciben entonces tu dirección IP, el nombre del
+        modelo y datos básicos de la app y del sistema, conforme a la <a
+        href="https://huggingface.co/privacy">política de privacidad</a> de Hugging Face. La app no les envía
+        tus chats, los datos de tu servidor ni ninguna cuenta.</p>
 
       <h2>Contenido compartido e importado</h2>
       <p>El contenido recibido a través de la Extensión de compartir, el esquema de URL personalizado
@@ -84,8 +101,10 @@
         desarrollador no lo recibe de otro modo.</p>
 
       <h2>Dependencias de terceros y analíticas</h2>
-      <p>Jackfield no incluye ningún SDK de terceros. No analiza tus conversaciones con fines estadísticos ni te rastrea
-        con fines publicitarios. No tiene compras ni suscripciones. SwiftLint solo se utiliza durante la compilación.</p>
+      <p>Jackfield utiliza bibliotecas de código abierto, entre ellas MLX y los paquetes de Swift de Hugging
+        Face, para ejecutar modelos en tu dispositivo. No incluye ningún SDK de analíticas, publicidad ni pagos.
+        No analiza tus conversaciones con fines estadísticos ni te rastrea con fines publicitarios. No tiene
+        compras ni suscripciones. SwiftLint solo se utiliza durante la compilación.</p>
       <p>Los enlaces de la sección Acerca de, en Configuración, abren páginas de GitHub dentro de la aplicación. GitHub recibe
         entonces tu dirección IP y datos de tu navegador conforme a su propia política de privacidad.</p>
 

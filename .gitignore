@@ -27,3 +27,7 @@ Secrets.xcconfig
 
 # VS Code
 .vscode/
+# Local build and worktree artifacts
+.derivedData/
+.worktrees/
+.derivedData-mac/

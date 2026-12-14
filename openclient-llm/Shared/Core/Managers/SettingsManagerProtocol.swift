@@ -81,6 +81,8 @@ protocol SettingsManagerProtocol: Sendable {
         servers: [MCPServerInfo],
         failedServerIds: Set<String>
     ) -> Bool
+    func getEnabledSkillIds() -> [String]
+    func setEnabledSkillIds(_ ids: [String])
     func deleteAll()
 }
 

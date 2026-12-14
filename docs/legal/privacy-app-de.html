@@ -27,8 +27,10 @@
   <div class="container legal">
     <div class="legal-content">
       <h2>Zusammenfassung</h2>
-      <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und dessen
-        Anbieter, Apple Speech und iCloud kontaktieren. Sie kontaktiert keinen vom Entwickler betriebenen Dienst.</p>
+      <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und
+        dessen Anbieter, Apple Speech und iCloud kontaktieren. Wenn Sie ein Modell für die Nutzung auf dem Gerät
+        prüfen oder herunterladen, kontaktiert sie Hugging Face. Sie kontaktiert keinen vom Entwickler
+        betriebenen Dienst.</p>
 
       <h2>Entwicklerdienste</h2>
       <p>Jackfield nutzt kein Entwickler-Backend für Gespräche, Feedback, Analysen, Telemetrie, Nutzungsverfolgung oder
@@ -53,6 +55,8 @@
           Gesprächen (Titel, Modell, Vorschau der letzten Nachricht und Datum). Teilen-Erweiterung und Kurzbefehle legen
           Text, URLs, Bilder oder PDFs vorübergehend ab, bis die App sie übernimmt oder löscht. Diese Daten bleiben auf
           dem Gerät und werden nur zwischen der Haupt-App und ihren Erweiterungen geteilt.</li>
+        <li><strong>Modelle auf dem Gerät</strong> — Modelle, die Sie herunterladen, bleiben auf Ihrem Gerät.
+          Sie sind weder in Geräte-Backups noch in der iCloud-Synchronisierung enthalten.</li>
       </ul>
 
       <h2>Serverkommunikation</h2>
@@ -72,8 +76,21 @@
         <li>Websuchanfragen, die Ihr LiteLLM-Server an den serverseitig konfigurierten Suchanbieter weiterleitet (z. B.
           Brave, Tavily, DuckDuckGo). Die App kontaktiert Suchanbieter niemals direkt.</li>
         <li>Tool-Call-Eingaben und -Ausgaben, wenn der Agentenmodus aktiv ist</li>
+        <li>Skills, die Sie auf Ihren LiteLLM-Server hochladen, und welche Skills für Ihre Chats aktiviert
+          sind</li>
       </ul>
       <p>Der Entwickler erhält diese Kommunikation nicht, außer er betreibt den von Ihnen konfigurierten Server oder Anbieter.</p>
+
+      <h2>Modelle auf dem Gerät</h2>
+      <p>Sie können mit dem On-Device-Modell von Apple Intelligence oder mit einem heruntergeladenen Modell
+        chatten. Diese Chats werden auf Ihrem Gerät verarbeitet. Ihr Inhalt wird nur dann an Ihren Server
+        gesendet, wenn Sie Server-Tools für einen Chat erlauben, die Sprachfunktionen Ihres Servers verwenden
+        oder den Chat auf ein Servermodell umstellen. Die App bittet Sie vorher um Bestätigung.</p>
+      <p>Wenn Sie Downloadgröße und Lizenz eines Modells prüfen oder das Modell herunterladen, kontaktiert die
+        App Hugging Face. Hugging Face und das zugehörige Auslieferungsnetzwerk erhalten dann Ihre IP-Adresse,
+        den Namen des Modells sowie grundlegende App- und Systemangaben gemäß der <a
+        href="https://huggingface.co/privacy">Datenschutzerklärung</a> von Hugging Face. Die App übermittelt
+        ihnen weder Ihre Chats noch Ihre Serverdaten oder ein Konto.</p>
 
       <h2>Geteilte und importierte Inhalte</h2>
       <p>Inhalte, die über die Erweiterung „Teilen", das benutzerdefinierte URL-Schema (<code>jackfield://</code>),
@@ -82,9 +99,10 @@
         verwenden. Der Entwickler erhält sie ansonsten nicht.</p>
 
       <h2>Drittanbieter-Abhängigkeiten und Analysen</h2>
-      <p>Jackfield enthält keine SDKs von Drittanbietern. Die App wertet Ihre Gespräche nicht für Statistiken aus und
-        verfolgt Sie nicht zu Werbezwecken. Es gibt keine Käufe oder Abonnements. SwiftLint wird nur beim Erstellen der
-        App verwendet.</p>
+      <p>Jackfield verwendet Open-Source-Bibliotheken, darunter MLX und die Swift-Pakete von Hugging Face, um
+        Modelle auf Ihrem Gerät auszuführen. Die App enthält keine SDKs für Analysen, Werbung oder Zahlungen.
+        Sie wertet Ihre Gespräche nicht für Statistiken aus und verfolgt Sie nicht zu Werbezwecken. Es gibt
+        keine Käufe oder Abonnements. SwiftLint wird nur beim Erstellen der App verwendet.</p>
       <p>Links im Bereich „Info" der Einstellungen öffnen GitHub-Seiten innerhalb der App. GitHub erhält dann gemäß
         seiner eigenen Datenschutzerklärung Ihre IP-Adresse und Angaben zu Ihrem Browser.</p>
 

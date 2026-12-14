@@ -24,12 +24,19 @@ extension ChatViewModel {
         )
     }
 
-    func makeChatRepository(chatID: UUID, generatesImages: Bool = false) -> ChatRepository {
-        ChatRepository(
-            apiClient: makeChatAPIClient(chatID: chatID, streamTimeoutInterval: generatesImages ? 600 : 60),
+    func makeChatRepository(
+        chatID: UUID, generatesImages: Bool = false, includesSkills: Bool = true
+    ) -> ChatRepository {
+        let skillIds = includesSkills ? settingsManager.getEnabledSkillIds() : []
+        // Skill-enabled completions buffer one response while LiteLLM runs the sandbox
+        // loop server-side, so they get the same generous timeout as image generation.
+        let timeoutInterval: TimeInterval = (generatesImages || !skillIds.isEmpty) ? 600 : 60
+        return ChatRepository(
+            apiClient: makeChatAPIClient(chatID: chatID, streamTimeoutInterval: timeoutInterval),
             attachmentRepository: attachmentRepository,
             responseModalities: generatesImages ? ["image", "text"] : nil,
-            requestTimeoutInterval: generatesImages ? 600 : 60
+            enabledSkillIds: skillIds,
+            requestTimeoutInterval: timeoutInterval
         )
     }
 
@@ -40,9 +47,40 @@ extension ChatViewModel {
         )
     }
 
-    func makeCompactionUseCase(chatID: UUID) -> any CompactConversationUseCaseProtocol {
-        compactConversationUseCase ?? CompactConversationUseCase(
-            repository: makeChatRepository(chatID: chatID), attachmentRepository: attachmentRepository
+    func makeChatRepository(
+        for context: SendMessageContext, summary: Bool = false
+    ) throws -> any ChatRepositoryProtocol {
+        let model = context.selectedModel
+        guard model.id == context.modelId else { throw CancellationError() }
+        guard model.isOnDevice else {
+            guard !LLMModel.isDeviceID(model.id) else { throw CancellationError() }
+            return makeChatRepository(
+                chatID: context.chatID, generatesImages: !summary && model.supportsNativeImageGeneration,
+                includesSkills: !summary
+            )
+        }
+        guard let limit = model.maxInputTokens else { throw CancellationError() }
+        let window = min(context.contextWindowTokens ?? limit, limit)
+        if model.id == LLMModel.appleDeviceID {
+            return AppleChatRepository(contextWindow: window)
+        }
+        guard let directory = deviceModels.directory(for: model.id) else {
+            throw DeviceChatError.unavailable
+        }
+        return MLXChatRepository(directory: directory, contextWindow: window)
+    }
+
+    func makeCompactionUseCase(for context: SendMessageContext) throws -> any CompactConversationUseCaseProtocol {
+        try compactConversationUseCase ?? CompactConversationUseCase(
+            repository: makeChatRepository(for: context, summary: true), attachmentRepository: attachmentRepository
         )
+    }
+}
+
+private enum DeviceChatError: LocalizedError {
+    case unavailable
+
+    var errorDescription: String? {
+        String(localized: "The on-device model is unavailable. Check its installation in Models.")
     }
 }

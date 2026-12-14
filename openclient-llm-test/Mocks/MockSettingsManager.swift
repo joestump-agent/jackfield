@@ -41,6 +41,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var disabledBuiltInTools: Set<BuiltInTool> = []
     var enabledMCPToolIds: [String] = []
     var enabledMCPToolWriteCount = 0
+    var enabledSkillIds: [String] = []
+    var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
     var mcpPermissionBatchWriteCount = 0
     var mcpToolConfigurationKeys: [String: String] = [:]
@@ -348,6 +350,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         acceptedCloudAccountFingerprint = nil
         ttsVoices = [:]
         enabledMCPToolIds = []
+        enabledSkillIds = []
         mcpToolPermissions = [:]
         mcpToolConfigurationKeys = [:]
         mcpDiscoverySequence = 0
@@ -366,6 +369,15 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 extension MockSettingsManager {
     func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
     func getChatIDHeaderName() -> String? { chatIDHeaderName }
+
+    func getEnabledSkillIds() -> [String] {
+        enabledSkillIds
+    }
+
+    func setEnabledSkillIds(_ ids: [String]) {
+        enabledSkillWriteCount += 1
+        enabledSkillIds = ids
+    }
 
     @discardableResult
     func setServerConfiguration(

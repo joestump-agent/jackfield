@@ -13,7 +13,7 @@ import Foundation
 final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     // MARK: - Properties
 
-    private enum Keys {
+    enum Keys {
         static let isOnboardingCompleted = "isOnboardingCompleted"
         static let selectedModelId = "selectedModelId"
         static let isCloudSyncEnabled = "isCloudSyncEnabled"
@@ -34,6 +34,8 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let hasEnoughConversationsForMemoryTip = "hasEnoughConversationsForMemoryTip"
         static let builtInToolEnabledPrefix = "builtInToolEnabled."
         static let enabledMCPToolIds = "enabledMCPToolIds"
+        static let enabledSkillIds = "enabledSkillIds"
+        static let enabledSkillScope = "enabledSkillScope"
         static let mcpToolPermissionPrefix = "mcpToolPermission."
         static let mcpToolConfigurationPrefix = "mcpToolConfiguration."
         static let mcpDiscoverySequence = "mcpDiscoverySequence"
@@ -42,7 +44,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
 
         static func ttsVoiceKey(forModelId modelId: String) -> String {
-            ttsVoicePrefix + modelId
+            ttsVoicePrefix + LLMModel.serverWireID(for: modelId)
         }
     }
 
@@ -76,11 +78,22 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     }
 
     func getSelectedModelId() -> String? {
-        defaults.string(forKey: Keys.selectedModelId)
+        if let id = defaults.dictionary(forKey: Keys.selectedModelId)?["onDevice"] as? String,
+           LLMModel.isDeviceID(id) { return id }
+        return serverSelection(forKey: Keys.selectedModelId)
     }
 
     func setSelectedModelId(_ value: String?) {
-        defaults.set(value, forKey: Keys.selectedModelId)
+        if let value, LLMModel.isDeviceID(value) {
+            defaults.set(["onDevice": value], forKey: Keys.selectedModelId)
+        } else {
+            defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedModelId)
+        }
+    }
+
+    // Server preferences predate the catalog namespace and store literal wire IDs.
+    private func serverSelection(forKey key: String) -> String? {
+        defaults.string(forKey: key).map(LLMModel.serverCatalogID)
     }
 
     func getIsCloudSyncEnabled() -> Bool {
@@ -130,11 +143,11 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     }
 
     func getSelectedTTSModelId() -> String? {
-        defaults.string(forKey: Keys.selectedTTSModelId)
+        serverSelection(forKey: Keys.selectedTTSModelId)
     }
 
     func setSelectedTTSModelId(_ value: String?) {
-        defaults.set(value, forKey: Keys.selectedTTSModelId)
+        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedTTSModelId)
     }
 
     func getSelectedTTSVoice(forModelId modelId: String) -> String {
@@ -154,35 +167,39 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     }
 
     func getSelectedSTTModelId() -> String? {
-        defaults.string(forKey: Keys.selectedSTTModelId)
+        serverSelection(forKey: Keys.selectedSTTModelId)
     }
 
     func setSelectedSTTModelId(_ value: String?) {
-        defaults.set(value, forKey: Keys.selectedSTTModelId)
+        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedSTTModelId)
     }
 
     func getSelectedRealtimeModelId() -> String? {
-        defaults.string(forKey: Keys.selectedRealtimeModelId)
+        serverSelection(forKey: Keys.selectedRealtimeModelId)
     }
 
     func setSelectedRealtimeModelId(_ value: String?) {
-        defaults.set(value, forKey: Keys.selectedRealtimeModelId)
+        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedRealtimeModelId)
     }
 
     func getSelectedVisionModelId() -> String? {
-        defaults.string(forKey: Keys.selectedVisionModelId)
+        serverSelection(forKey: Keys.selectedVisionModelId)
     }
 
     func setSelectedVisionModelId(_ value: String?) {
-        defaults.set(value, forKey: Keys.selectedVisionModelId)
+        guard getSelectedVisionModelId() != value else { return }
+        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedVisionModelId)
+        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
     }
 
     func getSelectedImageGenerationModelId() -> String? {
-        defaults.string(forKey: Keys.selectedImageGenerationModelId)
+        serverSelection(forKey: Keys.selectedImageGenerationModelId)
     }
 
     func setSelectedImageGenerationModelId(_ value: String?) {
-        defaults.set(value, forKey: Keys.selectedImageGenerationModelId)
+        guard getSelectedImageGenerationModelId() != value else { return }
+        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedImageGenerationModelId)
+        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
     }
 
     func getWebSearchToolName() -> String {
@@ -190,7 +207,9 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     }
 
     func setWebSearchToolName(_ value: String) {
+        guard getWebSearchToolName() != value else { return }
         defaults.set(value, forKey: Keys.webSearchToolName)
+        NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
     }
 
     func getWebSearchMaxResults() -> Int {
@@ -258,6 +277,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
             defaults.removeObject(forKey: Keys.builtInToolEnabledPrefix + tool.rawValue)
         }
         defaults.removeObject(forKey: Keys.enabledMCPToolIds)
+        [Keys.enabledSkillIds, Keys.enabledSkillScope].forEach { defaults.removeObject(forKey: $0) }
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.mcpToolPermissionPrefix) {
             defaults.removeObject(forKey: key)
         }
@@ -446,10 +466,9 @@ extension SettingsManager {
         let legacyURL = defaults.string(forKey: LegacyKeys.serverBaseURL)
         let legacyKey = defaults.string(forKey: LegacyKeys.apiKey)
         guard legacyURL != nil || legacyKey != nil else { return }
-        let didMigrate = keychainManager.setServerConfiguration(
-            serverBaseURL: legacyURL ?? keychainManager.getServerBaseURL(),
-            apiKey: legacyKey ?? keychainManager.getAPIKey()
-        )
+        let baseURL = legacyURL ?? keychainManager.getServerBaseURL()
+        let apiKey = legacyKey ?? keychainManager.getAPIKey()
+        let didMigrate = keychainManager.setServerConfiguration(serverBaseURL: baseURL, apiKey: apiKey)
         guard didMigrate else { return }
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)

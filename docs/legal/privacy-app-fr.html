@@ -28,7 +28,8 @@
     <div class="legal-content">
       <h2>Résumé</h2>
       <p>Jackfield fonctionne principalement sur votre appareil. Selon la configuration, l’application peut
-        contacter votre serveur et ses fournisseurs, Apple Speech et iCloud. Elle ne contacte aucun service
+        contacter votre serveur et ses fournisseurs, Apple Speech et iCloud. Elle contacte Hugging Face lorsque
+        vous consultez ou téléchargez un modèle à exécuter sur l’appareil. Elle ne contacte aucun service
         exploité par le développeur.</p>
 
       <h2>Services du développeur</h2>
@@ -55,6 +56,9 @@
           (titre, modèle, aperçu du dernier message et date). L'extension de partage et Raccourcis placent temporairement
           du texte, des URL, images ou PDF jusqu'à leur utilisation ou suppression par l'application. Ces données restent
           sur l'appareil et ne sont partagées qu'entre l'application principale et ses extensions.</li>
+        <li><strong>Modèles sur l’appareil</strong> — les modèles que vous téléchargez restent sur votre
+          appareil. Ils ne sont inclus ni dans les sauvegardes de l’appareil ni dans la synchronisation
+          iCloud.</li>
       </ul>
 
       <h2>Communication avec le serveur</h2>
@@ -75,8 +79,23 @@
           configuré côté serveur (ex. : Brave, Tavily, DuckDuckGo). L'application ne contacte jamais directement les
           fournisseurs de recherche.</li>
         <li>Entrées et sorties des appels d'outils lorsque le mode agent est actif</li>
+        <li>Les skills que vous importez sur votre serveur LiteLLM et celles qui sont activées pour vos
+          discussions</li>
       </ul>
       <p>Le développeur ne reçoit pas cette communication, sauf s'il exploite le serveur ou fournisseur configuré.</p>
+
+      <h2>Modèles sur l’appareil</h2>
+      <p>Vous pouvez discuter avec le modèle sur l’appareil d’Apple Intelligence ou avec un modèle que vous
+        téléchargez. Ces discussions sont traitées sur votre appareil. Leur contenu n’est envoyé à votre serveur
+        que si vous autorisez les outils du serveur pour une discussion, utilisez les fonctions vocales de votre
+        serveur ou passez la discussion à un modèle du serveur. L’application vous demande d’abord
+        confirmation.</p>
+      <p>Lorsque vous consultez la taille de téléchargement et la licence d’un modèle, ou lorsque vous le
+        téléchargez, l’application contacte Hugging Face. Hugging Face et son réseau de distribution reçoivent
+        alors votre adresse IP, le nom du modèle et des informations de base sur l’application et le système,
+        conformément à la <a href="https://huggingface.co/privacy">politique de confidentialité</a> de Hugging
+        Face. L’application ne leur transmet ni vos discussions, ni les informations de votre serveur, ni aucun
+        compte.</p>
 
       <h2>Contenu partagé et importé</h2>
       <p>Le contenu reçu via l'extension de partage, le schéma d'URL personnalisé (<code>jackfield://</code>), le
@@ -85,9 +104,11 @@
         pas autrement.</p>
 
       <h2>Dépendances tierces et analyses</h2>
-      <p>Jackfield n'intègre aucun SDK tiers. L'application n’analyse pas vos conversations à des fins statistiques et ne
-        vous suit pas à des fins publicitaires. Elle ne propose ni achats ni abonnements. SwiftLint sert uniquement lors
-        de la compilation.</p>
+      <p>Jackfield utilise des bibliothèques open source, dont MLX et les paquets Swift de Hugging Face, pour
+        exécuter des modèles sur votre appareil. L’application n’intègre aucun SDK d’analyse, de publicité ou de
+        paiement. Elle n’analyse pas vos conversations à des fins statistiques et ne vous suit pas à des fins
+        publicitaires. Elle ne propose ni achats ni abonnements. SwiftLint sert uniquement lors de la
+        compilation.</p>
       <p>Les liens de la section « À propos » des Paramètres ouvrent des pages GitHub dans l'application. GitHub reçoit
         alors votre adresse IP et des informations sur votre navigateur, selon sa propre politique de confidentialité.</p>
 

@@ -28,7 +28,8 @@
     <div class="legal-content">
       <h2>Sammanfattning</h2>
       <p>Jackfield körs främst på din enhet. Beroende på konfigurationen kan appen kontakta din server och dess
-        leverantörer, Apple Speech och iCloud. Den kontaktar inte någon tjänst som drivs av utvecklaren.</p>
+        leverantörer, Apple Speech och iCloud. Den kontaktar Hugging Face när du granskar eller laddar ner en
+        modell som ska köras på enheten. Den kontaktar inte någon tjänst som drivs av utvecklaren.</p>
 
       <h2>Utvecklartjänster</h2>
       <p>Jackfield använder ingen utvecklarbackend för konversationer, feedback, analyser, telemetri, användningsspårning
@@ -53,6 +54,8 @@
           konversationerna (titel, modell, förhandsvisning av senaste meddelandet och datum). Dela-tillägget och Genvägar
           mellanlagrar text, URL:er, bilder eller PDF:er tills appen använder eller rensar dem. Dessa data stannar på
           enheten och delas endast mellan huvudappen och dess tillägg.</li>
+        <li><strong>Modeller på enheten</strong> — modeller som du laddar ner stannar på din enhet. De ingår
+          inte i enhetens säkerhetskopior eller i iCloud-synkroniseringen.</li>
       </ul>
 
       <h2>Serverkommunikation</h2>
@@ -72,8 +75,21 @@
         <li>Webbsökningsfrågor, som din LiteLLM-server vidarebefordrar till den sökleverantör du konfigurerat på
           serversidan (t.ex. Brave, Tavily, DuckDuckGo). Appen kontaktar aldrig sökleverantörer direkt.</li>
         <li>In- och utdata för verktygsanrop när agentläget är aktivt</li>
+        <li>Skills som du laddar upp till din LiteLLM-server och vilka skills som är aktiverade för dina
+          chattar</li>
       </ul>
       <p>Utvecklaren tar inte emot kommunikationen om denne inte driver den konfigurerade servern eller leverantören.</p>
+
+      <h2>Modeller på enheten</h2>
+      <p>Du kan chatta med Apple Intelligences modell på enheten eller med en modell som du laddar ner. Dessa
+        chattar behandlas på din enhet. Innehållet skickas bara till din server om du tillåter serververktyg för
+        en chatt, använder serverns talfunktioner eller byter chatten till en servermodell. Appen ber först om
+        bekräftelse.</p>
+      <p>När du kontrollerar en modells nedladdningsstorlek och licens, eller laddar ner den, kontaktar appen
+        Hugging Face. Hugging Face och dess leveransnätverk får då din IP-adress, modellens namn och
+        grundläggande uppgifter om appen och systemet enligt Hugging Faces <a
+        href="https://huggingface.co/privacy">integritetspolicy</a>. Appen skickar inte dina chattar, dina
+        serveruppgifter eller något konto till dem.</p>
 
       <h2>Delat och importerat innehåll</h2>
       <p>Innehåll som tas emot via Dela-tillägget, det anpassade URL-schemat (<code>jackfield://</code>),
@@ -82,8 +98,10 @@
         sätt.</p>
 
       <h2>Tredjepartsberoenden och analyser</h2>
-      <p>Jackfield innehåller inga SDK:er från tredje part. Appen analyserar inte dina konversationer för statistik och
-        spårar dig inte i reklamsyfte. Den erbjuder inga köp eller prenumerationer. SwiftLint används bara när appen byggs.</p>
+      <p>Jackfield använder bibliotek med öppen källkod, bland annat MLX och Hugging Faces Swift-paket, för att
+        köra modeller på din enhet. Appen innehåller inga SDK:er för analys, reklam eller betalningar. Den
+        analyserar inte dina konversationer för statistik och spårar dig inte i reklamsyfte. Den erbjuder inga
+        köp eller prenumerationer. SwiftLint används bara när appen byggs.</p>
       <p>Länkar i avsnittet ”Om” i Inställningar öppnar GitHub-sidor i appen. GitHub får då din IP-adress och
         uppgifter om din webbläsare enligt sin egen integritetspolicy.</p>
 

@@ -7,7 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [1.8.0-build-153] - Unreleased
+
+### Added
+
+- Offline text chat with Apple Intelligence or downloaded MLX models on compatible iPhones, iPads, and Macs, with no server setup required.
+- The new On Device section in Models lets you check compatibility, review download sizes and licenses, pause or resume downloads, and remove models without deleting chats.
+- The chat model picker lets you choose an on-device model for an existing conversation or set it as the default for new chats.
+- The app includes its own list of MLX downloads, and installed models remain available offline after one is removed from the list.
+- Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
+- The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- Debug logs report on-device model download, verification, installation and inference failures.
+- Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
+- Settings links to the source code, the license, and the original OpenClient project.
+
+### Changed
+
+- The app is now Jackfield, an independently maintained fork of OpenClient by Arturo Carretero Calvo, with a new logo, app icons, launch animation, and menu bar icon.
+- The app uses the `wtf.stump.jackfield` bundle identifier, its own App Group and iCloud container, and the `jackfield://` URL scheme, so it installs alongside OpenClient and does not read its data.
+- The privacy policy and terms are rewritten for Jackfield in all ten languages.
+- The Skills settings section now opens a dedicated management sheet, keeping the main Settings screen compact like the MCP servers and Tools sections.
+- Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
+- Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
+- Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
+
+### Removed
+
+- The Tip Jar, RevenueCat, Votice feedback, and confetti are gone, along with their network requests.
+- Remote Config is gone, including remote banners, What’s New cards, forced updates, and update prompts.
+- The Rate the App row and links to the original author’s App Store listing, website, and social accounts are gone.
+
+### Fixed
+
+- Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
+- A final agent response containing only generated files completes the turn without an extra follow-up request.
+
+### Security
+
+- Jackfield checks downloaded model files against the hashes from the selected release before installation.
+- Switching an on-device chat to a server model requires confirmation that earlier messages and attachments may be sent to the server.
+
 ## [1.7.70-build-151] - 2026-12-12
+
+### Added
+
+- The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
+- Enabled skills accompany chat completions, and files produced by the LiteLLM sandbox appear as attachments on assistant messages.
 
 ### Changed
 
