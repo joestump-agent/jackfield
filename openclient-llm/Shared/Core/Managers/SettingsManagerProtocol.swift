@@ -21,6 +21,10 @@ protocol SettingsManagerProtocol: Sendable {
     @discardableResult func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool
+    func getIsMemoryCloudSyncEnabled() -> Bool
+    func setIsMemoryCloudSyncEnabled(_ value: Bool)
+    func getMemoryCloudNamespace() -> String
+    func setMemoryCloudNamespace(_ value: String)
     func getMCPAuthorizationScope() -> String
     var requiresModelSelection: Bool { get }
     func getSelectedModelId() -> String?

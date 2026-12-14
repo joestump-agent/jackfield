@@ -17,6 +17,8 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var apiKey: String = ""
     var customHeaders: [ServerHTTPHeader] = []
     var chatIDHeaderName: String?
+    var memoryCloudSyncEnabled: Bool = false
+    var memoryCloudNamespace: String = ""
     var mcpAuthorizationScope: String?
     var persistsMCPAuthorizationScope = true
     var persistsServerConfiguration = true
@@ -52,12 +54,24 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool {
         guard persistsServerConfiguration else { return false }
+        if MCPToolInfo.normalizedServerURL(self.serverBaseURL) != MCPToolInfo.normalizedServerURL(serverBaseURL) {
+            memoryCloudSyncEnabled = false
+            memoryCloudNamespace = ""
+        }
         self.serverBaseURL = serverBaseURL
         self.apiKey = apiKey
         self.customHeaders = customHeaders
         self.chatIDHeaderName = chatIDHeaderName
         return true
     }
+
+    func getIsMemoryCloudSyncEnabled() -> Bool { memoryCloudSyncEnabled }
+
+    func setIsMemoryCloudSyncEnabled(_ value: Bool) { memoryCloudSyncEnabled = value }
+
+    func getMemoryCloudNamespace() -> String { memoryCloudNamespace }
+
+    func setMemoryCloudNamespace(_ value: String) { memoryCloudNamespace = value }
 
     func getMCPAuthorizationScope() -> String? {
         mcpAuthorizationScope
@@ -124,6 +138,8 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         apiKey = ""
         customHeaders = []
         chatIDHeaderName = nil
+        memoryCloudSyncEnabled = false
+        memoryCloudNamespace = ""
         mcpAuthorizationScope = nil
         mcpAuthorizationScopeWriteCount = 0
         mcpServerBearerTokens = [:]

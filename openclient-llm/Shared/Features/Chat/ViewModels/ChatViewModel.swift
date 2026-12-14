@@ -50,6 +50,7 @@ final class ChatViewModel {
     let resolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol
     let getUserProfileContextUseCase: GetUserProfileContextUseCaseProtocol?
     let getMemoryContextUseCase: GetMemoryContextUseCaseProtocol?
+    let conversationHistoryUseCase: ConversationHistoryUseCaseProtocol?
     let memoryManager: MemoryManagerProtocol?
     let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol
     let playAudioUseCase: any PlayAudioUseCaseProtocol
@@ -123,6 +124,7 @@ final class ChatViewModel {
         resolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol = ResolveAudioModelIdsUseCase(),
         getUserProfileContextUseCase: GetUserProfileContextUseCaseProtocol? = nil,
         getMemoryContextUseCase: GetMemoryContextUseCaseProtocol? = nil,
+        conversationHistoryUseCase: ConversationHistoryUseCaseProtocol? = nil,
         memoryManager: MemoryManagerProtocol? = nil,
         getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase(),
         playAudioUseCase: any PlayAudioUseCaseProtocol = PlayAudioUseCase(),
@@ -169,6 +171,7 @@ final class ChatViewModel {
         self.getUserProfileContextUseCase = getUserProfileContextUseCase ?? (
             isPrivateChat ? nil : GetUserProfileContextUseCase()
         )
+        self.conversationHistoryUseCase = conversationHistoryUseCase
         self.getMemoryContextUseCase = getMemoryContextUseCase ?? (
             isPrivateChat ? nil : GetMemoryContextUseCase()
         )

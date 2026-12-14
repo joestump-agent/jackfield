@@ -18,6 +18,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var apiKey: String = ""
     var customHeaders: [ServerHTTPHeader] = []
     var chatIDHeaderName: String?
+    var memoryCloudSyncEnabled: Bool = false
+    var memoryCloudNamespace: String = ""
     var mcpAuthorizationScope: String = "test-scope"
     var selectedModelId: String?
     private(set) var requiresModelSelection = false
@@ -282,6 +284,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         deleteAllCalled = true
         customHeaders = []
         chatIDHeaderName = nil
+        memoryCloudSyncEnabled = false
+        memoryCloudNamespace = ""
     }
 }
 
@@ -436,6 +440,11 @@ extension MockSettingsManager {
         mcpDiscoveryFailed = false
         return true
     }
+
+    func getIsMemoryCloudSyncEnabled() -> Bool { memoryCloudSyncEnabled }
+    func setIsMemoryCloudSyncEnabled(_ value: Bool) { memoryCloudSyncEnabled = value }
+    func getMemoryCloudNamespace() -> String { memoryCloudNamespace }
+    func setMemoryCloudNamespace(_ value: String) { memoryCloudNamespace = value }
 
     func getEnabledSkillIds() -> [String] {
         enabledSkillIds

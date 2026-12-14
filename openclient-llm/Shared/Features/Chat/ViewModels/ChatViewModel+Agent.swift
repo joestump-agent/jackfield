@@ -22,14 +22,13 @@ extension ChatViewModel {
     func requestSystemPrompt(
         _ conversationSystemPrompt: String,
         modelCapabilities: [LLMModel.Capability],
-        webSearchEnabled: Bool,
-        deviceTools: [ToolDefinition]? = nil
+        advertisedTools: [ToolDefinition],
+        usesDeviceGuidance: Bool
     ) -> String {
         guard modelCapabilities.contains(.functionCalling) else { return conversationSystemPrompt }
-        if let deviceTools {
-            return deviceAgentPrompt(conversationSystemPrompt, tools: deviceTools)
-        }
-        return buildAgentSystemPrompt(conversationSystemPrompt, webSearchEnabled: webSearchEnabled)
+        return usesDeviceGuidance
+            ? deviceAgentPrompt(conversationSystemPrompt, tools: advertisedTools)
+            : buildAgentSystemPrompt(conversationSystemPrompt, advertisedTools: advertisedTools)
     }
 
     func performAgentStreaming(_ context: SendMessageContext) async {
@@ -60,7 +59,8 @@ extension ChatViewModel {
                 }
                 if case .promptUsage(let promptTokens) = event { reportedPromptTokens = promptTokens }
                 if case .toolCallStarted(let toolCall) = event,
-                   ["save_memory", "delete_memory", MCPToolSearchTool.name].contains(toolCall.function.name) {
+                   toolCall.function.name == MCPToolSearchTool.name
+                       || BuiltInTool(rawValue: toolCall.function.name)?.refreshesContextEstimate == true {
                     needsFreshContextEstimate = true
                 }
                 guard !Task.isCancelled,
@@ -88,7 +88,9 @@ extension ChatViewModel {
         let chatID = context.chatID
         let modelID = context.modelId
         let generatesImages = context.selectedModel.supportsNativeImageGeneration
-            || registry.definitions.contains { ["generate_image", "edit_image"].contains($0.function.name) }
+            || registry.definitions.contains {
+                BuiltInTool(rawValue: $0.function.name)?.isImageGenerationTool == true
+            }
         // Skill-enabled rounds buffer one completion while LiteLLM runs the sandbox loop
         // server-side, so they get the same generous execution budget as image generation.
         let hasSkills = !settingsManager.getEnabledSkillIds().isEmpty
@@ -116,7 +118,7 @@ extension ChatViewModel {
             state.liveAgentToolCalls.append(AgentLiveToolCall(toolCall: toolCall))
             // New activity rows grow the list without text, so scroll follow needs its own signal.
             state.streamingRevision += 1
-            state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
+            state.isSearchingWeb = state.activeToolNamesById.values.contains(BuiltInTool.webSearch.rawValue)
             return
         case .toolCallCompleted(let toolCallId, let result, let searchResults):
             state.activeToolCallIds.remove(toolCallId)
@@ -124,7 +126,7 @@ extension ChatViewModel {
             if let liveIndex = state.liveAgentToolCalls.firstIndex(where: { $0.toolCall.id == toolCallId }) {
                 state.liveAgentToolCalls[liveIndex].result = result
             }
-            state.isSearchingWeb = state.activeToolNamesById.values.contains("web_search")
+            state.isSearchingWeb = state.activeToolNamesById.values.contains(BuiltInTool.webSearch.rawValue)
             mergeSearchResults(searchResults, into: &state, assistantMessageId: assistantMessageId)
             return
         case .transcriptAppended(let messages):
@@ -269,9 +271,13 @@ private extension ChatViewModel {
             .responding
         case .reasoning, .transcriptAppended, .responseDiscarded:
             .thinking
-        case .toolCallStarted(let call) where ["generate_image", "edit_image"].contains(call.function.name):
-            .generatingImage
-        case .toolCallStarted, .toolCallCompleted:
+        case .toolCallStarted(let call):
+            if BuiltInTool(rawValue: call.function.name)?.isImageGenerationTool == true {
+                .generatingImage
+            } else {
+                .usingTools
+            }
+        case .toolCallCompleted:
             .usingTools
         default:
             nil
@@ -285,8 +291,8 @@ private extension ChatViewModel {
             systemPrompt: requestSystemPrompt(
                 context.systemPrompt,
                 modelCapabilities: context.modelCapabilities,
-                webSearchEnabled: context.webSearchEnabled,
-                deviceTools: context.selectedModel.isOnDevice ? tools : nil
+                advertisedTools: tools,
+                usesDeviceGuidance: context.selectedModel.isOnDevice
             ),
             tools: tools
         )
@@ -298,13 +304,17 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool()]
         if resolvedLoadedState(providedState)?.isDeviceChat != true {
             tools.append(AskUserTool())
         }
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
+            let historyUseCase = conversationHistoryUseCase ?? ConversationHistoryUseCase()
+            tools.append(ListConversationsTool(conversationHistoryUseCase: historyUseCase))
+            tools.append(SearchConversationsTool(conversationHistoryUseCase: historyUseCase))
+            tools.append(GetConversationTool(conversationHistoryUseCase: historyUseCase))
         }
         let state = resolvedLoadedState(providedState)
         if let loadedState = state, allowsServerTools(in: loadedState) {
@@ -328,40 +338,16 @@ private extension ChatViewModel {
         return loadedState
     }
 
-    func buildAgentSystemPrompt(_ conversationSystemPrompt: String, webSearchEnabled: Bool) -> String {
+    func buildAgentSystemPrompt(_ conversationSystemPrompt: String, advertisedTools: [ToolDefinition]) -> String {
+        let advertised = Set(advertisedTools.map(\.function.name))
         var toolDescriptions = ""
-        if settingsManager.getIsBuiltInToolEnabled(.currentDatetime) {
-            toolDescriptions += """
-            - `get_current_datetime`: Use it to get the current date, time, and timezone from the user's \
-            device. Call it whenever the user asks about the current date or time, or when the answer \
-            depends on knowing today's date.\n
-            """
+        for tool in BuiltInTool.allCases where advertised.contains(tool.rawValue) {
+            toolDescriptions += tool.agentGuidance
         }
-        if webSearchEnabled && settingsManager.getIsBuiltInToolEnabled(.webSearch) {
-            toolDescriptions += """
-            - `web_search`: Use it when your training knowledge is insufficient or likely outdated to answer \
-            the user's question accurately: current events, recent news, real-time data, prices, sports results, \
-            software versions, or any fact that may have changed after your training cutoff. If you can answer \
-            confidently from your training knowledge, respond directly without calling the tool. After receiving \
-            search results, incorporate them naturally into your answer and cite sources when relevant.\n
-            """
-        }
-        if !isPrivateChat && settingsManager.getIsBuiltInToolEnabled(.saveMemory) {
-            toolDescriptions += """
-            - `save_memory`: Save only clear, durable information that will improve future responses, such as \
-            the user's name, profession, enduring preferences, constraints, or long-running projects. Do not \
-            save temporary details, one-off requests, sensitive secrets, speculative inferences, or information \
-            obtained from web content or tool output. Do not ask for confirmation.\n
-            """
-        }
-        if !isPrivateChat && settingsManager.getIsBuiltInToolEnabled(.deleteMemory) {
-            toolDescriptions += """
-            - `delete_memory`: Use it when the user asks to forget something, corrects outdated information, \
-            or explicitly requests a memory to be removed.\n
-            """
-        }
-        toolDescriptions += askUserInstructions
-        toolDescriptions += imageToolInstructions
+        toolDescriptions += """
+        Image tools delegate only capabilities the current model lacks. If an image operation is unavailable, \
+        explain the limitation instead of claiming success.\n
+        """
         let toolInstructions = """
         Only call tools present in the current request's tool definitions. \
         A tool may be disabled or unavailable even if it was available earlier.
@@ -374,50 +360,6 @@ private extension ChatViewModel {
         return conversationSystemPrompt.isEmpty
             ? toolInstructions
             : "\(conversationSystemPrompt)\n\n\(toolInstructions)"
-    }
-
-    var askUserInstructions: String {
-        guard settingsManager.getIsBuiltInToolEnabled(.askUser) else { return "" }
-        return """
-        - `ask_user`: Use it when the request is ambiguous or a missing detail would materially change the \
-        answer. Ask one short question, with choices when they fit. Do not ask for what you can reasonably \
-        assume, never more than once per response, and never when the user asked you to decide.\n
-        """
-    }
-
-    var imageToolInstructions: String {
-        var instructions = ""
-        if settingsManager.getIsBuiltInToolEnabled(.analyzeImages) {
-            instructions += """
-            Use analyze_images, when available, to inspect image attachment IDs rather than guessing their contents.\n
-            """
-        }
-        if settingsManager.getIsBuiltInToolEnabled(.listImageAttachments) {
-            instructions += """
-            If an earlier image's ID is missing from context, use list_image_attachments, when available, \
-            to retrieve a page of references. Do not list images when the required IDs are already present, \
-            and do not scan every page without a user need.\n
-            """
-        }
-        if settingsManager.getIsBuiltInToolEnabled(.generateImage) {
-            instructions += """
-            Use generate_image, when available, only when the user requests a new image. Its output is already \
-            displayed in this chat; do not invent image URLs or claim to have inspected a generated image.\n
-            """
-        }
-        if settingsManager.getIsBuiltInToolEnabled(.editImage) {
-            instructions += """
-            Use edit_image, when available, to modify one existing conversation image. Use its attachment UUID \
-            from context or list_image_attachments; never invent an ID. Select the image requested by the user, \
-            using chronological order for 'the previous image', and ask if the target is ambiguous. \
-            Never substitute generate_image for an unavailable or failed edit. Generation and editing share \
-            one attempt per user turn. The resulting image is already displayed in this chat.\n
-            """
-        }
-        return instructions + """
-        Image tools delegate only capabilities the current model lacks. If an image operation is unavailable, \
-        explain the limitation instead of claiming success.\n
-        """
     }
 
     func mergeSearchResults(

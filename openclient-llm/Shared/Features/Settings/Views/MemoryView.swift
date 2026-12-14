@@ -97,7 +97,7 @@ private extension MemoryView {
             if loadedState.items.isEmpty {
                 emptyState
             } else {
-                itemsList(loadedState.items)
+                itemsList(loadedState)
             }
         }
     }
@@ -120,21 +120,22 @@ private extension MemoryView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    func itemsList(_ items: [MemoryItem]) -> some View {
+    func itemsList(_ loadedState: MemoryViewModel.LoadedState) -> some View {
 #if os(macOS)
         List {
-            ForEach(items) { item in
-                macOSItemRow(item)
+            ForEach(loadedState.items) { item in
+                macOSItemRow(item, status: loadedState.statuses[item.id])
             }
         }
 #else
         List {
-            ForEach(items) { item in
-                iOSItemRow(item)
+            ForEach(loadedState.items) { item in
+                iOSItemRow(item, status: loadedState.statuses[item.id])
+                    .deleteDisabled(loadedState.statuses[item.id]?.isLocked == true)
             }
             .onDelete { indexSet in
                 for index in indexSet {
-                    viewModel.send(.deleteItem(id: items[index].id))
+                    viewModel.send(.deleteItem(id: loadedState.items[index].id))
                 }
             }
         }
@@ -142,72 +143,90 @@ private extension MemoryView {
     }
 
 #if os(iOS)
-    func iOSItemRow(_ item: MemoryItem) -> some View {
+    func iOSItemRow(_ item: MemoryItem, status: MemoryCloudItemStatus?) -> some View {
         VStack(alignment: .leading, spacing: 7.5) {
             itemText(item)
 
             HStack(spacing: 6) {
-                itemMetadata(item)
+                itemMetadata(item, status: status)
 
                 Spacer()
 
-                itemToggle(item)
+                if status?.isLocked != true {
+                    itemToggle(item)
+                }
+            }
+
+            if let status {
+                MemoryCloudStatusLabel(status: status)
             }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .contextMenu {
-            Button {
-                editingItem = item
-            } label: {
-                Label(String(localized: "Edit"), systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                viewModel.send(.deleteItem(id: item.id))
-            } label: {
-                Label(String(localized: "Delete"), systemImage: "trash")
+            if status?.isLocked != true {
+                Button {
+                    editingItem = item
+                } label: {
+                    Label(String(localized: "Edit"), systemImage: "pencil")
+                }
+                Button(role: .destructive) {
+                    viewModel.send(.deleteItem(id: item.id))
+                } label: {
+                    Label(String(localized: "Delete"), systemImage: "trash")
+                }
             }
         }
     }
 #endif
 
 #if os(macOS)
-    func macOSItemRow(_ item: MemoryItem) -> some View {
+    func macOSItemRow(_ item: MemoryItem, status: MemoryCloudItemStatus?) -> some View {
         VStack(alignment: .leading, spacing: 7.5) {
             itemText(item)
 
             HStack(spacing: 6) {
-                itemMetadata(item)
+                itemMetadata(item, status: status)
 
                 Spacer()
 
-                Button {
-                    editingItem = item
-                } label: {
-                    Image(systemName: "pencil")
+                if status?.isLocked != true {
+                    macOSItemActions(item)
+                    itemToggle(item)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel(String(localized: "Edit Memory"))
-                .help(String(localized: "Edit Memory"))
+            }
 
-                Button(role: .destructive) {
-                    viewModel.send(.deleteItem(id: item.id))
-                } label: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(.red)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel(String(localized: "Delete Memory Item"))
-                .help(String(localized: "Delete Memory Item"))
-
-                itemToggle(item)
+            if let status {
+                MemoryCloudStatusLabel(status: status)
             }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    func macOSItemActions(_ item: MemoryItem) -> some View {
+        Button {
+            editingItem = item
+        } label: {
+            Image(systemName: "pencil")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .accessibilityLabel(String(localized: "Edit Memory"))
+        .help(String(localized: "Edit Memory"))
+
+        Button(role: .destructive) {
+            viewModel.send(.deleteItem(id: item.id))
+        } label: {
+            Image(systemName: "trash")
+                .foregroundStyle(.red)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .accessibilityLabel(String(localized: "Delete Memory Item"))
+        .help(String(localized: "Delete Memory Item"))
     }
 #endif
 
@@ -219,9 +238,13 @@ private extension MemoryView {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    func itemMetadata(_ item: MemoryItem) -> some View {
+    func itemMetadata(_ item: MemoryItem, status: MemoryCloudItemStatus?) -> some View {
         HStack(spacing: 6) {
-            sourceLabel(item.source)
+            if status == .teammate {
+                capsuleLabel(String(localized: "Teammate"), icon: "person.2.fill", color: .teal)
+            } else {
+                sourceLabel(item.source)
+            }
             Text(item.createdAt.formatted(date: .abbreviated, time: .omitted))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -251,7 +274,11 @@ private extension MemoryView {
             color = .purple
         }
 
-        return HStack(spacing: 3) {
+        return capsuleLabel(label, icon: icon, color: color)
+    }
+
+    func capsuleLabel(_ label: String, icon: String, color: Color) -> some View {
+        HStack(spacing: 3) {
             Image(systemName: icon)
             Text(label)
         }

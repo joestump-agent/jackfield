@@ -57,7 +57,7 @@ final class MCPToolAuthorizationCoordinatorTests: XCTestCase {
 
     func test_submit_alwaysAllowForBuiltInTool_persistsBuiltInPermission() async throws {
         // Given
-        let settings = MockSettingsManager()
+        let settings = makeAskingSettingsManager()
         let sut = MCPToolAuthorizationCoordinator(settingsManager: settings)
         let request = makeBuiltInRequest()
         let task = Task { try await sut.authorize([request]) }
@@ -76,7 +76,7 @@ final class MCPToolAuthorizationCoordinatorTests: XCTestCase {
 
     func test_submit_allowBuiltInToolDisabledWhileReviewing_requiresDenial() async throws {
         // Given
-        let settings = MockSettingsManager()
+        let settings = makeAskingSettingsManager()
         let sut = MCPToolAuthorizationCoordinator(settingsManager: settings)
         let request = makeBuiltInRequest()
         let task = Task { try await sut.authorize([request]) }
@@ -93,7 +93,7 @@ final class MCPToolAuthorizationCoordinatorTests: XCTestCase {
         XCTAssertNil(sut.pendingBatch?.decisions[request.id])
         XCTAssertEqual(sut.conflictedPermissionKeys, [request.metadata.permissionKey])
         XCTAssertNotNil(sut.submissionError)
-        XCTAssertNil(settings.getMCPToolPermissionRawValue(for: request.metadata.permissionKey))
+        XCTAssertEqual(settings.getBuiltInToolPermission(for: .deleteMemory), .ask)
 
         sut.dismiss(batchId: batchId)
         let decisions = try await task.value
@@ -298,6 +298,13 @@ final class MCPToolAuthorizationCoordinatorTests: XCTestCase {
 }
 
 private extension MCPToolAuthorizationCoordinatorTests {
+    // A built-in only reaches the review sheet while its stored permission is ask.
+    func makeAskingSettingsManager() -> MockSettingsManager {
+        let settings = MockSettingsManager()
+        settings.setBuiltInToolPermission(.ask, for: .deleteMemory)
+        return settings
+    }
+
     func makeBuiltInRequest() -> MCPToolAuthorizationRequest {
         MCPToolAuthorizationRequest(
             id: UUID(),

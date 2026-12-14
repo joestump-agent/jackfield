@@ -42,6 +42,17 @@ final class DeleteMemoryToolTests: XCTestCase {
         XCTAssertTrue(sut.definition.function.parameters.required.contains("content"))
     }
 
+    func test_execute_teammatesMemory_isNotDeleted() async throws {
+        let item = MemoryItem(content: "Team fact")
+        mockMemoryManager.items = [item]
+        mockMemoryManager.memoryCloudStatuses = [item.id: .teammate]
+
+        let result = try await sut.execute(arguments: #"{"content": "Team fact"}"#)
+
+        XCTAssertNil(mockMemoryManager.deletedId)
+        XCTAssertTrue(result.text.contains("teammate"))
+    }
+
     // MARK: - Tests — execute with invalid input
 
     func test_execute_withInvalidJSON_returnsErrorMessage() async throws {

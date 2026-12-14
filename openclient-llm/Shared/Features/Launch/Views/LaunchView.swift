@@ -51,6 +51,10 @@ struct LaunchView: View {
                 await MLXChatRepository.releaseIdleModel()
             }
         }
+        .task(id: canSynchronizeMemory) {
+            guard canSynchronizeMemory else { return }
+            await MemoryCloudSyncScheduler.shared.run()
+        }
         .onDisappear { viewModel.send(.viewDisappeared) }
     }
 
@@ -99,6 +103,11 @@ struct LaunchView: View {
 // MARK: - Private
 
 private extension LaunchView {
+    /// Includes `.inactive`, so an unfocused Mac window or Control Center does not restart the schedule.
+    var canSynchronizeMemory: Bool {
+        viewModel.state == .home && scenePhase != .background
+    }
+
     var homeView: some View {
         HomeView(
             pendingSpotlightConversationID: Binding(

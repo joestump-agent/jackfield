@@ -15,7 +15,7 @@ struct GetCurrentDatetimeTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "get_current_datetime",
+                name: BuiltInTool.currentDatetime.rawValue,
                 description: "Returns the current date, time, weekday, and timezone on the user's device. " +
                     "Use this when the user asks about the current date or time, or when you need " +
                     "the current date to answer a time-sensitive question accurately.",

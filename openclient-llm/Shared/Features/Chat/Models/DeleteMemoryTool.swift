@@ -17,7 +17,7 @@ struct DeleteMemoryTool: ChatToolProtocol {
         ToolDefinition(
             type: "function",
             function: ToolFunctionDefinition(
-                name: "delete_memory",
+                name: BuiltInTool.deleteMemory.rawValue,
                 description: "Delete a specific memory item that is no longer accurate or relevant. " +
                     "Use this when the user asks to forget something, corrects outdated information, " +
                     "or explicitly requests a memory to be removed. Match by the content of the item.",
@@ -61,6 +61,10 @@ struct DeleteMemoryTool: ChatToolProtocol {
 
         guard let item = match else {
             return ToolExecutionResult(text: "No memory item found matching: \(query)")
+        }
+
+        if memoryManager.getMemoryCloudStatuses()[item.id]?.isLocked == true {
+            return ToolExecutionResult(text: "This memory belongs to a teammate, so only its owner can delete it.")
         }
 
         try await memoryManager.delete(id: item.id)

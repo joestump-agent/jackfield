@@ -29,6 +29,7 @@ final class MemoryViewModel {
 
     struct LoadedState: Equatable {
         var items: [MemoryItem] = []
+        var statuses: [UUID: MemoryCloudItemStatus] = [:]
         var errorMessage: String?
         var isSynchronizing: Bool = false
     }
@@ -92,7 +93,7 @@ final class MemoryViewModel {
 private extension MemoryViewModel {
     func loadItems() {
         let items = memoryManager.getItems().sorted { $0.createdAt > $1.createdAt }
-        state = .loaded(LoadedState(items: items))
+        state = .loaded(LoadedState(items: items, statuses: memoryManager.getMemoryCloudStatuses()))
     }
 
     func synchronizeItems() {
@@ -124,6 +125,7 @@ private extension MemoryViewModel {
     func updateFailure(_ message: String) {
         guard case .loaded(var loadedState) = state else { return }
         loadedState.items = memoryManager.getItems().sorted { $0.createdAt > $1.createdAt }
+        loadedState.statuses = memoryManager.getMemoryCloudStatuses()
         loadedState.errorMessage = message
         loadedState.isSynchronizing = false
         state = .loaded(loadedState)
