@@ -196,6 +196,8 @@ private extension ModelsViewModel {
     }
 
     func selectModel(_ model: LLMModel) {
+        // Nothing can run a reserved on-device ID now that downloads are gone.
+        guard !LLMModel.isDeviceID(model.id) else { return }
         switch state {
         case .loading:
             loadingSelection = model.id

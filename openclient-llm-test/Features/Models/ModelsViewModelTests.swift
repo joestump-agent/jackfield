@@ -67,8 +67,8 @@ final class ModelsViewModelTests: XCTestCase {
         guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
         XCTAssertFalse(state.isServerConfigured)
         XCTAssertNil(state.errorMessage)
-        XCTAssertEqual(sut.selectedModelID, LLMModel.appleDeviceID)
-        XCTAssertEqual(mockSettingsManager.selectedModelId, LLMModel.appleDeviceID)
+        XCTAssertEqual(sut.selectedModelID, saved)
+        XCTAssertEqual(mockSettingsManager.selectedModelId, saved)
     }
 
     // MARK: - Tests — capabilities
