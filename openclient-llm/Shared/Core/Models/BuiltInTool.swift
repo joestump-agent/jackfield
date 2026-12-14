@@ -90,8 +90,9 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
                 image model with vision and a chat model without native image generation.
                 """)
         case .listConversations:
-            String(localized: "Lists your saved chats so the assistant can find an earlier one. Unavailable in "
-                + "Private Chat.")
+            String(localized: """
+                Lists your saved chats so the assistant can find an earlier one. Unavailable in Private Chat.
+                """)
         case .searchConversations:
             String(localized: "Searches your saved chats by title and content. Unavailable in Private Chat.")
         case .getConversation:
