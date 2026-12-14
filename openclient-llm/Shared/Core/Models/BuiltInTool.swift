@@ -23,14 +23,10 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
 
     var defaultPermission: MCPToolPermission {
         switch self {
-        case .currentDatetime, .saveMemory, .deleteMemory, .webSearch, .analyzeImages, .listImageAttachments,
+        case .currentDatetime, .location, .saveMemory, .deleteMemory, .webSearch, .analyzeImages, .listImageAttachments,
              .generateImage, .editImage:
             .alwaysAllow
         }
-    }
-
-    var isEnabledByDefault: Bool {
-        true
     }
 
     var permissionStorageKey: String {
