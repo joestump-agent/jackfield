@@ -60,6 +60,7 @@ struct AskUserTool: UserQuestionToolProtocol {
         }
         let prompt = json.question?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !prompt.isEmpty else { throw AskUserToolError.missingQuestion }
+        guard !UserQuestion.displayText(prompt).isEmpty else { throw AskUserToolError.missingQuestion }
         guard prompt.count <= UserQuestionContent.maximumPromptLength else { throw AskUserToolError.questionTooLong }
         let choices = try Self.validatedChoices(json.choices)
         return UserQuestionContent(
@@ -100,7 +101,7 @@ struct AskUserTool: UserQuestionToolProtocol {
 
     private static func validatedChoices(_ choices: [String]?) throws -> [String] {
         guard let choices, !choices.isEmpty else { return [] }
-        let trimmed = choices.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let trimmed = choices.map { UserQuestion.displayText($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
         guard trimmed.count >= UserQuestionContent.minimumChoices,
               trimmed.count <= UserQuestionContent.maximumChoices,
               trimmed.allSatisfy({ !$0.isEmpty }),

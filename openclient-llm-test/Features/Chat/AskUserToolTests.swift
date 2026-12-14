@@ -65,6 +65,16 @@ final class AskUserToolTests: XCTestCase {
         }
     }
 
+    func test_userQuestion_promptMadeOnlyOfControlCharacters_throwsMissingQuestion() {
+        // Given
+        let sut = AskUserTool()
+
+        // When / Then
+        XCTAssertThrowsError(try sut.userQuestion(from: "{\"question\":\"\\u{200B}\\u{0001}\"}")) { error in
+            XCTAssertEqual(error as? AskUserToolError, .missingQuestion)
+        }
+    }
+
     func test_userQuestion_malformedJSON_throwsInvalidArguments() {
         // Given
         let sut = AskUserTool()
@@ -87,6 +97,18 @@ final class AskUserToolTests: XCTestCase {
             XCTAssertEqual(error as? AskUserToolError, .invalidChoices)
         }
         XCTAssertThrowsError(try sut.userQuestion(from: #"{"question":"A","choices":["Yes"]}"#)) { error in
+            XCTAssertEqual(error as? AskUserToolError, .invalidChoices)
+        }
+    }
+
+    func test_userQuestion_choicesThatDifferOnlyByControlCharacters_throwInvalidChoices() {
+        // Given
+        let sut = AskUserTool()
+
+        // When / Then
+        XCTAssertThrowsError(
+            try sut.userQuestion(from: "{\"question\":\"A\",\"choices\":[\"Yes\",\"Yes\\u{200B}\"]}")
+        ) { error in
             XCTAssertEqual(error as? AskUserToolError, .invalidChoices)
         }
     }
