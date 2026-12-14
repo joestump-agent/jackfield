@@ -175,9 +175,12 @@ final class MemoryCloudSyncManagerTests: XCTestCase {
         let data = try JSONEncoder().encode(metadata)
         let decoded = try JSONDecoder().decode(MemoryCloudMetadata.self, from: data)
 
-        XCTAssertEqual(decoded, metadata)
-        XCTAssertEqual(decoded.createdAt, item.createdAt)
-        XCTAssertEqual(decoded.updatedAt, item.updatedAt)
+        // ISO8601 timestamps carry millisecond precision, so compare dates at that granularity.
+        XCTAssertEqual(decoded.schema, metadata.schema)
+        XCTAssertEqual(decoded.isEnabled, metadata.isEnabled)
+        XCTAssertEqual(decoded.source, metadata.source)
+        XCTAssertEqual(decoded.createdAt.timeIntervalSince1970, item.createdAt.timeIntervalSince1970, accuracy: 0.001)
+        XCTAssertEqual(decoded.updatedAt.timeIntervalSince1970, item.updatedAt.timeIntervalSince1970, accuracy: 0.001)
     }
 
     // MARK: - Entry mapping

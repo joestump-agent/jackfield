@@ -271,6 +271,10 @@ final class MemoryCloudReconciliationTests: XCTestCase {
             metadata: nil,
             userId: nil, teamId: nil, createdAt: nil, createdBy: nil, updatedAt: nil, updatedBy: nil
         )
+        api.memoryDeleteResult = LiteLLMMemoryDeleteResponse(
+            key: "openclient:home:00000000-0000-0000-0000-000000000000",
+            deleted: true
+        )
         let memoryCloud = MemoryCloudSyncManager(settingsManager: settings, client: api)
         let manager = MemoryManager(
             settingsManager: settings,

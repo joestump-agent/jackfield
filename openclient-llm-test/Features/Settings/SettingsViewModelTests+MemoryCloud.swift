@@ -31,6 +31,7 @@ extension SettingsViewModelTests {
             guard case .loaded(let state) = harness.viewModel.state else { return false }
             return state.isMemoryCloudAvailable == true
         }
+        await waitUntil { api.memoryListCallCount >= 1 }
         guard case .loaded(let loadedState) = harness.viewModel.state else {
             XCTFail("Expected loaded state")
             return
