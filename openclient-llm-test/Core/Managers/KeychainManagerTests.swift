@@ -98,6 +98,29 @@ final class KeychainManagerTests: XCTestCase {
         XCTAssertEqual(sut.getAPIKey(), apiKey)
     }
 
+    // MARK: - Tests — Memory Cloud
+
+    func test_setServerConfiguration_memoryCloudSettingsStayOnlyOnTheSameServer() {
+        // Given
+        _ = sut.setServerConfiguration(serverBaseURL: "https://one.test", apiKey: "a")
+        sut.setIsMemoryCloudSyncEnabled(true)
+        sut.setMemoryCloudNamespace("home")
+
+        // When
+        _ = sut.setServerConfiguration(serverBaseURL: "https://ONE.test/", apiKey: "b")
+
+        // Then
+        XCTAssertTrue(sut.getIsMemoryCloudSyncEnabled())
+        XCTAssertEqual(sut.getMemoryCloudNamespace(), "home")
+
+        // When
+        _ = sut.setServerConfiguration(serverBaseURL: "https://two.test", apiKey: "b")
+
+        // Then
+        XCTAssertFalse(sut.getIsMemoryCloudSyncEnabled())
+        XCTAssertEqual(sut.getMemoryCloudNamespace(), "")
+    }
+
     // MARK: - Tests — Delete All
 
     func test_deleteAll_removesAllStoredValues() {

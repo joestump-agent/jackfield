@@ -76,6 +76,8 @@ final class SettingsViewModel {
         case skillHubSkillSelected(name: String)
         case skillHubDetailDismissed
         case appIconSelected(AppIcon)
+        case memoryCloudSyncToggled(Bool)
+        case memoryCloudNamespaceChanged(String)
     }
 
     enum State: Equatable {
@@ -148,6 +150,13 @@ final class SettingsViewModel {
         var canChangeAppIcon: Bool = false
         var isChangingAppIcon: Bool = false
         var appIconError: String?
+        var isLiteLLMServer: Bool = false
+        var isMemoryCloudSyncEnabled: Bool = false
+        var memoryCloudNamespace: String = ""
+        var isMemoryCloudAvailable: Bool?
+        var memoryCloudErrorMessage: String?
+        var memoryCloudRequiredRoute: String?
+        var memoryCloudNotice: String?
     }
 
     enum ConnectionStatus: Equatable {
@@ -173,6 +182,8 @@ final class SettingsViewModel {
     private let fetchSearchToolsUseCase: FetchSearchToolsUseCaseProtocol
     let fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol
     let fetchSkillsUseCase: FetchSkillsUseCaseProtocol
+    let memoryCloudSyncManager: MemoryCloudSyncManagerProtocol
+    let memoryManager: MemoryManagerProtocol
     let settingsManager: SettingsManagerProtocol
     let keychainManager: KeychainManagerProtocol
     let mcpOAuthManager: MCPOAuthManager
@@ -214,6 +225,8 @@ final class SettingsViewModel {
         fetchSearchToolsUseCase: FetchSearchToolsUseCaseProtocol = FetchSearchToolsUseCase(),
         fetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol = FetchMCPToolsUseCase(),
         fetchSkillsUseCase: FetchSkillsUseCaseProtocol = FetchSkillsUseCase(),
+        memoryCloudSyncManager: MemoryCloudSyncManagerProtocol = MemoryCloudSyncManager(),
+        memoryManager: MemoryManagerProtocol = MemoryManager(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         keychainManager: KeychainManagerProtocol = KeychainManager(),
         mcpOAuthManager: MCPOAuthManager = .shared,
@@ -235,6 +248,8 @@ final class SettingsViewModel {
         self.fetchSearchToolsUseCase = fetchSearchToolsUseCase
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
         self.fetchSkillsUseCase = fetchSkillsUseCase
+        self.memoryCloudSyncManager = memoryCloudSyncManager
+        self.memoryManager = memoryManager
         self.settingsManager = settingsManager
         self.keychainManager = keychainManager
         self.mcpOAuthManager = mcpOAuthManager
@@ -295,7 +310,9 @@ extension SettingsViewModel {
             personalMCPServers: settingsManager.getPersonalMCPServers(),
             enabledSkillIds: Set(settingsManager.getEnabledSkillIds()),
             selectedAppIcon: appIconManager.selectedIcon,
-            canChangeAppIcon: appIconManager.supportsAlternateIcons
+            canChangeAppIcon: appIconManager.supportsAlternateIcons,
+            isMemoryCloudSyncEnabled: settingsManager.getIsMemoryCloudSyncEnabled(),
+            memoryCloudNamespace: settingsManager.getMemoryCloudNamespace()
         )
         state = .loaded(loadedState)
         publishCloudSyncAvailability(isEnabled: loadedState.isCloudSyncEnabled)
@@ -303,6 +320,7 @@ extension SettingsViewModel {
         if !serverURL.isEmpty {
             refreshLiteLLMHint(serverURL: serverURL, customHeaders: loadedState.customHeaders)
         }
+        resumeMemoryCloud()
         refreshNotificationStatus()
         fetchMCPTools()
         fetchSkills()

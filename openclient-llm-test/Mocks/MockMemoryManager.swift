@@ -24,6 +24,9 @@ final class MockMemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     var synchronizeError: Error?
     var mutationError: Error?
     var deleteLocalDataCalled = false
+    var memoryCloudStatuses: [UUID: MemoryCloudItemStatus] = [:]
+    var synchronizeMemoryCloudCallCount = 0
+    var synchronizeMemoryCloudError: Error?
 
     // MARK: - MemoryManagerProtocol
 
@@ -34,6 +37,15 @@ final class MockMemoryManager: MemoryManagerProtocol, @unchecked Sendable {
     func synchronize() async throws {
         synchronizeCalled = true
         if let synchronizeError { throw synchronizeError }
+    }
+
+    func synchronizeMemoryCloud() async throws {
+        synchronizeMemoryCloudCallCount += 1
+        if let synchronizeMemoryCloudError { throw synchronizeMemoryCloudError }
+    }
+
+    func getMemoryCloudStatuses() -> [UUID: MemoryCloudItemStatus] {
+        memoryCloudStatuses
     }
 
     func add(_ item: MemoryItem) async throws {
