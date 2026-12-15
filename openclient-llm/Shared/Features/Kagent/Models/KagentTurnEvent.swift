@@ -1,0 +1,103 @@
+//
+//  KagentTurnEvent.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Connect
+import Foundation
+
+// MARK: - KagentTurnState
+
+/// What an A2A task's state means to a turn. It is not the protocol enum: the states a turn's
+/// UI distinguishes are kept, and the rest fall into `.unknown`.
+nonisolated enum KagentTurnState: Equatable, Sendable {
+    case submitted
+    case working
+    case completed
+    case failed
+    case cancelled
+    case rejected
+    /// The agent stopped and waits for the user to answer or approve something. Jackfield
+    /// cannot answer yet, so a turn ends here.
+    case inputRequired
+    /// The agent stopped and waits for the user to sign in to something it uses.
+    case authRequired
+    /// The stream ended before the task reached a state that ends a turn. Partial output stays.
+    case interrupted
+    /// A state this build does not know, including the protocol's unspecified value.
+    case unknown
+
+    /// Whether the task stopped waiting on the user rather than running.
+    var isWaitingForUser: Bool {
+        self == .inputRequired || self == .authRequired
+    }
+
+    /// Whether nothing more will arrive for the turn.
+    var isTerminal: Bool {
+        switch self {
+        case .completed, .failed, .cancelled, .rejected, .inputRequired, .authRequired, .interrupted: true
+        case .submitted, .working, .unknown: false
+        }
+    }
+}
+
+// MARK: - KagentToolActivity
+
+/// One tool call an agent made, or its result. Tool names, arguments, and responses are
+/// agent-authored content: they are shown as verbatim text and never acted on.
+nonisolated struct KagentToolActivity: Equatable, Sendable {
+    /// Stable identity of the artifact the call or result arrived in.
+    let id: String
+    /// The call id the agent gave, empty when it gave none. A result is matched to its call by it.
+    let callID: String
+    let name: String
+    /// The arguments as JSON text. Empty when absent.
+    var arguments: String
+    /// The response as JSON text once it arrived.
+    var response: String?
+
+    /// The key a call and its result share.
+    var pairingKey: String {
+        callID.isEmpty ? name : callID
+    }
+}
+
+// MARK: - KagentTranscriptEntry
+
+/// One item of a session's transcript, read back from the server. It is the same content the
+/// events of a live turn produce, without the stream.
+nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
+    case message(id: String, role: KagentTranscriptEntry.Role, text: String)
+    case tool(KagentToolActivity)
+    /// A turn of the session ended in this state. `completed` turns are not reported.
+    case turnEnded(id: String, state: KagentTurnState)
+
+    nonisolated enum Role: Equatable, Sendable {
+        case user
+        case agent
+    }
+}
+
+// MARK: - KagentTurnEvent
+
+/// What one frame of a turn's A2A stream means to the feature, mapped from `StreamResponse`.
+/// Text arrives under the id of the block it belongs to: appended to it, or replacing it.
+nonisolated enum KagentTurnEvent: Equatable, Sendable {
+    /// A frame named the task the agent runs for this turn.
+    case taskStarted(id: String)
+    /// The task changed state and the turn goes on.
+    case stateChanged(KagentTurnState)
+    /// Text to append to the block with this id.
+    case textAppended(id: String, text: String)
+    /// The whole text of the block with this id, replacing what it held.
+    case textReplaced(id: String, text: String)
+    case toolCall(KagentToolActivity)
+    case toolResult(KagentToolActivity)
+    /// The turn ended in this state. Later frames of the same stream only complete content.
+    case finished(KagentTurnState)
+    /// The stream failed. What arrived before is kept.
+    case failed(KagentError)
+}

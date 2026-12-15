@@ -1,0 +1,267 @@
+//
+//  KagentChatViewModelTurnTests.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import XCTest
+@testable import openclient_llm
+
+/// How a kagent chat ends and replaces its turns: what a turn the user stopped or left may still
+/// write, which rows keep streaming, and how a stored transcript loads beside them.
+@MainActor
+final class KagentChatViewModelTurnTests: XCTestCase {
+    // MARK: - Properties
+
+    private var repository: ScriptedKagentRepository!
+    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = KagentSessionSummary(
+        id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
+        failureMessage: nil
+    )
+
+    // MARK: - Setup
+
+    override func setUp() async throws {
+        try await super.setUp()
+        repository = ScriptedKagentRepository()
+        repository.willCreate(session: session)
+    }
+
+    override func tearDown() async throws {
+        repository = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Streaming rows
+
+    func test_secondTextRow_endsTheStreamingOfTheFirst_andTheTurnEndsBoth() async throws {
+        // Given: a reply in two rows, with a run that keeps going.
+        repository.willStream(
+            events: [
+                .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "One"), .textReplaced(id: "b", text: "Two")
+            ],
+            keepingStreamOpen: true
+        )
+        let sut = makeSUT(session: session)
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.streamingBlockID == "b" }
+
+        // Then: only the row being written streams.
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "One", isStreaming: false))
+        XCTAssertEqual(sut.blocks[2], .agentText(id: "b", text: "Two", isStreaming: true))
+
+        // When
+        sut.send(.stopTapped)
+        await waitUntil { sut.phase == .idle }
+
+        // Then
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "One", isStreaming: false))
+        XCTAssertEqual(sut.blocks[2], .agentText(id: "b", text: "Two", isStreaming: false))
+    }
+
+    // MARK: - Leaving a turn
+
+    func test_newChat_whileATurnStreams_leavesTheNewChatEmpty() async throws {
+        // Given
+        repository.willFailCancel(with: .unavailable)
+        repository.willStream(
+            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let sut = makeSUT(session: session)
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.streamingBlockID == "a" }
+
+        // When
+        sut.send(.newChatTapped)
+        await waitUntil { repository.recordedCancelledRuns.count == 1 }
+        await settle()
+
+        // Then: neither the turn's end nor its failed stop reaches the chat that replaced it.
+        XCTAssertTrue(repository.isClientStreamCancelled)
+        XCTAssertEqual(sut.blocks, [])
+        XCTAssertNil(sut.session)
+        XCTAssertEqual(sut.phase, .idle)
+    }
+
+    func test_newChat_whileTheSessionIsBeingCreated_leavesTheNewChatEmpty() async throws {
+        // Given
+        repository.willHoldCreateSession()
+        let sut = makeSUT()
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { repository.recordedCalls == ["createSession"] }
+
+        // When
+        sut.send(.newChatTapped)
+        await settle()
+
+        // Then
+        XCTAssertEqual(repository.recordedCalls, ["createSession"])
+        XCTAssertEqual(sut.blocks, [])
+        XCTAssertNil(sut.session)
+        XCTAssertEqual(sut.phase, .idle)
+    }
+
+    // MARK: - Stopping
+
+    func test_stop_whileTheSessionIsBeingCreated_endsAsStoppedAndSendsNothing() async throws {
+        // Given
+        repository.willHoldCreateSession()
+        let sut = makeSUT()
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { repository.recordedCalls == ["createSession"] }
+
+        // When
+        sut.send(.stopTapped)
+        await waitUntil { sut.phase == .idle }
+
+        // Then: stopped, not "the request was cancelled", and the message never left.
+        XCTAssertEqual(repository.recordedCalls, ["createSession"])
+        XCTAssertEqual(sut.blocks.count, 2)
+        XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[1].id, state: .cancelled)))
+    }
+
+    func test_stop_serverCannotStopTheRun_saysItMayStillBeRunning() async throws {
+        // Given
+        repository.willFailCancel(with: .unavailable)
+        let sut = try await stoppedSUT()
+
+        // Then
+        await waitUntil { sut.blocks.count == 4 }
+        XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil, nil])
+        XCTAssertEqual(failureNotices(in: sut), ["The agent may still be running on the server."])
+    }
+
+    func test_stop_runAlreadyEnded_addsNoWarning() async throws {
+        // Given: the server has nothing left to stop.
+        repository.willFailCancel(with: .failedPrecondition)
+        let sut = try await stoppedSUT()
+
+        // Then
+        await settle()
+        XCTAssertEqual(sut.blocks.count, 3)
+        XCTAssertEqual(failureNotices(in: sut), [])
+    }
+
+    // MARK: - Stored transcripts
+
+    func test_retry_afterAFailedLoad_loadsTheTranscript() async throws {
+        // Given
+        repository.willFailTranscript(with: .unavailable)
+        repository.willLoad(
+            transcript: [.message(id: "m-1", role: .agent, text: "Stored")], for: session.id
+        )
+        let sut = makeSUT(session: session)
+        sut.send(.viewAppeared)
+        await waitUntil { sut.transcript == .failed(KagentError.unavailable.localizedDescription) }
+
+        // When
+        repository.willLoadTranscriptAgain()
+        sut.send(.transcriptRetryTapped)
+        await waitUntil { sut.transcript == .loaded }
+
+        // Then
+        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "loadTranscript"])
+        XCTAssertEqual(sut.blocks, [.agentText(id: "m-1", text: "Stored", isStreaming: false)])
+    }
+
+    func test_reopen_refusedAsSignedOut_dropsTheSessionAndSaysWhy() async throws {
+        // Given
+        repository.willFailTranscript(with: .unauthenticated)
+        let sut = makeSUT(session: session)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.session == nil }
+
+        // Then
+        XCTAssertEqual(failureNotices(in: sut), [KagentError.unauthenticated.localizedDescription])
+        XCTAssertEqual(sut.blocks.count, 1)
+    }
+
+    func test_canSend_whileTheTranscriptLoads_isFalse() async throws {
+        // Given
+        repository.willLoad(transcript: [], for: session.id)
+        let sut = makeSUT(session: session)
+        sut.send(.draftChanged("Hello"))
+
+        // When: the load has started and not yet answered.
+        sut.send(.viewAppeared)
+
+        // Then
+        XCTAssertEqual(sut.transcript, .loading)
+        XCTAssertFalse(sut.canSend)
+        await waitUntil { sut.transcript == .loaded }
+        XCTAssertTrue(sut.canSend)
+    }
+
+    func test_firstSend_createsALoadedSession_soReappearingLoadsNothingOverTheTurn() async throws {
+        // Given
+        repository.willStream(events: [.textReplaced(id: "a", text: "Hello"), .finished(.completed)])
+        let sut = makeSUT()
+        sut.send(.draftChanged("Hi"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.phase == .idle }
+
+        // When
+        sut.send(.viewAppeared)
+        await settle()
+
+        // Then
+        XCTAssertEqual(sut.transcript, .loaded)
+        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
+        XCTAssertEqual(sut.blocks.count, 2)
+    }
+
+    // MARK: - Private
+
+    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
+        KagentChatViewModel(agent: agent, session: session, repository: repository, isSignedIn: { true })
+    }
+
+    /// A chat whose streaming turn the user just stopped, once the server was asked to stop it.
+    private func stoppedSUT() async throws -> KagentChatViewModel {
+        repository.willStream(
+            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let sut = makeSUT(session: session)
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.streamingBlockID == "a" }
+        sut.send(.stopTapped)
+        await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
+        return sut
+    }
+
+    private func failureNotices(in sut: KagentChatViewModel) -> [String] {
+        sut.blocks.compactMap { block in
+            if case .notice(.failure(_, let message)) = block { return message }
+            return nil
+        }
+    }
+
+    /// Lets tasks that were cancelled or left behind run to their end.
+    private func settle() async {
+        for _ in 0..<400 {
+            await Task.yield()
+        }
+    }
+
+    /// Yields until `condition` holds, or fails the test after a bound.
+    private func waitUntil(
+        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while !condition(), clock.now < deadline {
+            await Task.yield()
+        }
+        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
+    }
+}

@@ -155,6 +155,24 @@ nonisolated struct KagentAPIClient: Sendable {
         return stream
     }
 
+    /// `lf.a2a.v1.A2AService/CancelTask`: stops the agent's run for a task on the server.
+    func cancelTask(request: Lf_A2a_V1_CancelTaskRequest) async throws -> Lf_A2a_V1_Task {
+        try await unwrap(
+            from: await Lf_A2a_V1_A2AserviceClient(client: client).cancelTask(
+                request: request, headers: ["a2a-version": [Self.a2aVersion]]
+            )
+        )
+    }
+
+    /// `lf.a2a.v1.A2AService/ListTasks`: the stored tasks of a context, with their artifacts.
+    func listTasks(request: Lf_A2a_V1_ListTasksRequest) async throws -> Lf_A2a_V1_ListTasksResponse {
+        try await unwrap(
+            from: await Lf_A2a_V1_A2AserviceClient(client: client).listTasks(
+                request: request, headers: ["a2a-version": [Self.a2aVersion]]
+            )
+        )
+    }
+
     // MARK: - Errors
 
     /// Returns the message of a unary answer, or the typed error for a refusal or a failure.
