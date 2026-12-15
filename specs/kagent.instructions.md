@@ -7,7 +7,8 @@ applyTo: "openclient-llm/Shared/Features/Kagent/**, openclient-llm/Shared/Core/M
 
 Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server. This spec
 is the contract for that integration. Read it with `architecture.instructions.md`, `security.instructions.md`,
-`concurrency.instructions.md`, and `testing.instructions.md`.
+`concurrency.instructions.md`, and `testing.instructions.md`. Decisions that the MVP issues (#82 to #87) have not settled
+yet stay in those issues; record each one here, not in the issue, in the change that settles it.
 
 ## Compatibility Target
 
@@ -64,8 +65,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
   It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
   credential records or the `jackfield://oauth-callback` flow state.
-- `KagentRepository` adapts generated message types to feature models and is the only type that imports them outside
-  `Generated/`. Expose it through a protocol so UseCases and ViewModels can be tested with doubles.
+- `KagentRepository` adapts generated message types to feature models. Outside `Generated/`, only `ConnectKagentRepository`,
+  `KagentAPIClient`, and `KagentPrincipalResolver` name a generated type. Expose it through a protocol so UseCases and
+  ViewModels can be tested with doubles, with one exception until #86: `KagentTurnStream` in `KagentRepository.swift`
+  names `Lf_A2a_V1_StreamResponse`, so nothing above the repository handles that raw type and agent chat maps it to
+  feature events.
 - `SettingsManager` has a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive `KagentServerConfiguration`
   (server URL, issuer URL, public client ID) and the discovered `KagentOAuthMetadata` endpoints, alongside the existing
   `SettingsManager+PersonalMCP.swift`. The access and refresh tokens, their expiry, and the origin they belong to form one
@@ -92,6 +96,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
   `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
   screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
+  A matching callback that AppAuth refuses ends that flow as a failed sign-in instead of leaving it pending, so
+  Settings never waits on a sign-in that can no longer complete.
   AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
   next attempt; only a completed session is restored on a cold start.
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
@@ -103,13 +109,17 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   signs the user out, and `validAccessToken()` refuses and discards a token whose origin differs from the configured
   server. A change that keeps the origin, such as a path change, keeps the session.
 - Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
-  Streams use the session's default redirect behaviour until a stream client can apply the same rule; until then a
-  stream is the only kagent request that may follow a redirect.
+  Streams use the session's default redirect behaviour, so a stream is the only kagent request that may follow a
+  redirect.
 - `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
   origin of the configured server, and refuses any other request without a token. A unary call answered as unauthenticated
   is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and streams are not
   retried. When the interceptor refuses a call, for example because the user is signed out, Connect
   completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers must inspect `result`.
+  That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
+  is `unavailable`, because the stored session is still valid.
+- Sign-in stores the session before it resolves the principal, and keeps it when the server cannot confirm the user
+  yet. When the server answers the newly issued token as unauthenticated, sign-in signs the session out again.
 - Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
   then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
 
@@ -124,13 +134,14 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 
 | Service | Used for |
 |---|---|
-| `kagent.api.v1.SystemService` | Resolve the signed-in principal with `GetCurrentUser` and verify the configuration. |
-| `kagent.api.v1.AgentService` | List and inspect agents, and create a declarative agent from a form. |
-| `kagent.api.v1.SessionService` | Create, list, load, and delete the conversations the principal has with an agent. |
-| A2A (`a2a.proto`) | Stream the turns of a session: send a message, receive incremental updates, cancel, resume. |
+| `kagent.api.v1.SystemService` | `GetCurrentUser`: resolve the signed-in principal and verify the configuration. |
+| `kagent.api.v1.AgentService` | `ListAgents`, `GetAgent`, and `CreateAgent` for the create-an-agent form. |
+| `kagent.api.v1.SessionService` | `CreateSession`, `ListSessions`, `GetSession`, and `DeleteSession`: the conversations the principal has with an agent. |
+| `A2AService` (`proto/a2a.proto`, package `lf.a2a.v1`) | `SendStreamingMessage` for a turn, `CancelTask` to stop it, `SubscribeToTask` and `GetTask` to reattach to a running or finished one. |
 
-- `AgentTemplate`, `Harness`, `Model`, `Tool`, and `EgressPolicy` services are not written by the MVP. Read-only calls
-  that a form needs, such as a model picker, are in scope only when the form cannot work without them.
+- `AgentTemplateService`, `HarnessService`, `ModelService`, `ToolService`, and `EgressPolicyService` are not written by the
+  MVP. Read-only calls that a form needs, such as `ModelService` for the model picker, are in scope only when the form
+  cannot work without them.
 - Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop approvals, scheduled runs,
   session shares, sandboxes, and checkpoints.
 - The RPCs in use, from the protos of the compatibility target:
@@ -150,9 +161,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   when the template is inline. `KagentAgentSummary` therefore reports them as absent for an agent that references a
   shared template.
 - A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
-  session are read with A2A `ListTasks` for its context, which agent chat (#86) adds.
-- `streamTurn` returns the raw `StreamResponse` sequence for now. Mapping it to feature events, cancelling the
-  server-side run, and resuming belong to agent chat. `KagentTurnStream.cancel()` only closes the client stream.
+  session are read with A2A `ListTasks` for its context; `KagentRepository` does not read them.
+- `streamTurn` returns the raw `StreamResponse` sequence. `KagentTurnStream.cancel()` only closes the client stream;
+  it does not cancel the server-side run.
 - An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
@@ -167,8 +178,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 
 ## Streaming Turns
 
-- A turn is one A2A request for a session that returns incremental updates. Cancel stops the stream and the server-side
-  run through the cancellation call that A2A defines for it; closing the socket alone is not a cancel.
+- A turn is one `SendStreamingMessage`, a server-streaming call that returns incremental updates. Cancel through
+  `CancelTask`, which stops the server-side run; closing the socket alone is not a cancel. Reattach to a session with
+  `SubscribeToTask` while its task is still running and `GetTask` for its latest state.
+- These server-streaming RPCs are covered by Connect-Swift's generator with `ServerOnlyAsyncStreamInterface` over
+  gRPC-Web, so no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
 - Surface token deltas as they arrive, keep partial output when a stream fails, and make resume reload the session's
   events instead of replaying the user's last message.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are
@@ -189,8 +203,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 ## Security Model
 
 - The app never assumes server-side authorization. Creator scoping of `Session` resources is a convenience, not a
-  security boundary, and kagent's resource-writing API (`AgentTemplate`, `Harness`, `EgressPolicy`) is unauthenticated
-  and unauthorised by default on the controller.
+  security boundary, and kagent's resource-writing API (`AgentTemplateService`, `HarnessService`, `EgressPolicyService`)
+  is unauthenticated and unauthorised by default on the controller.
 - Anyone who can reach the kagent API can create or modify those resources on that deployment. The app does not present
   the kagent account as proof that a resource belongs to the user, and does not display "only you" style assurances.
 - Treat every agent, its instructions, and its output as content chosen by whoever could reach the server. Agent system
@@ -214,32 +228,3 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   frame cut short.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
-
-## Open Questions
-
-Constraints to confirm against the compatibility target while implementing #82 to #87. Record the confirmed answer
-here in the same change.
-
-- Confirmed for #84: the RPC names and request fields of `SystemService`, `AgentService`, and `SessionService` in use
-  are recorded under Wire Contract. The request that creates a declarative agent, `AgentService/CreateAgent` with the
-  whole custom resource, belongs to #87.
-- Confirmed for #84: list calls are paginated through `PageRequest` and `PageResponse.next_page_token`. An agent list
-  with no limit returns every agent; a session list returns 50 per page unless it is asked for up to 100. A session
-  transcript is not part of `SessionService`; it is read with A2A `ListTasks`.
-- Unverified against the deployment: whether kagent's gRPC A2A handler requires the `a2a-version: 1.0` header that
-  its console sends and its JSON-RPC mux demands, and whether it accepts a gzip-compressed request body. The client
-  sends the header and does not compress requests; it accepts gzip answers, as Connect does by default.
-- The exact A2A cancel and resume calls. Confirmed for the pinned protos: `SendStreamingMessage` and `SubscribeToTask` are
-  server-streaming RPCs, which Connect-Swift's generator covers with `ServerOnlyAsyncStreamInterface` over gRPC-Web, so
-  no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
-- Confirmed for #83: Pocket ID has no dynamic client registration, so the app is a static public client whose ID the
-  user configures, and the scopes are `openid profile email offline_access`.
-- Confirmed for #83: the redirect URI is `jackfield://kagent-oauth-callback`, routed through the existing
-  `jackfield` scheme, `URLSchemeParser` and `URLSchemeManager.receive` in both apps. Still to confirm against the
-  deployment: that its Pocket ID client accepts that exact URI, and which host serves the issuer when the issuer field
-  is left empty.
-- Streams do not yet refuse cross-origin redirects. #86 must give the stream client the same rule as unary calls before
-  streams carry the token.
-- Whether the reference deployment accepts the client's bearer token on every service, including the resource-writing
-  ones, so that the app can warn rather than fail opaquely.
-- Whether any read-only `Model` or `Tool` calls are needed for the create-an-agent form.

@@ -11,9 +11,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Added
 - A new Agents tab in the iPhone and iPad tab bar and in the Mac sidebar lists the agents of the kagent server you are signed in to, with pull to refresh and empty, error and signed-out states; it appears only after kagent sign-in.
+- Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
-- Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
+- Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, where active rows pulse and finished rows fade, with arguments and results on expand.
 - Tool call arguments and results and Markdown code blocks are now syntax highlighted with a light and dark theme; a JSON tool result is pretty-printed when expanded.
 - A tool call row and the composer's running status now show the title an MCP server publishes for a tool, fall back to a monospaced raw tool name, and show the tool's description as a tooltip.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
@@ -27,6 +28,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The new `get_reminders` tool reads your incomplete reminders from the Reminders app, optionally filtered by list, with each reminder's due date and notes; it needs Reminders permission and runs without asking, and its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
+- The new `cron_create`, `cron_list`, and `cron_delete` tools let the assistant schedule a prompt to run once or on a recurring schedule; while the app is open, due tasks run in their chat and post the result as a notification when you are not looking at it.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Command-V in the macOS chat composer attaches a copied image or PDF, or image and PDF files copied in Finder; text pastes as before.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
@@ -66,6 +68,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - On-device models are gone: Models has no On Device section, models are no longer downloaded, and text chat runs on the server you pick. Models downloaded by earlier builds are removed from disk.
 
 ### Fixed
+- The welcome screen, the local network prompt and the MCP empty state describe the server you host, not models on the device, in all ten languages.
 - Requests to a server address that ends in `/v1` no longer repeat `/v1` in paths such as the audio, memory and skills endpoints.
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.

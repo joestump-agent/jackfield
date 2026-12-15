@@ -252,10 +252,14 @@ struct ToolRegistry: Sendable {
         locationTool: GetLocationTool = GetLocationTool(),
         contactTool: LookupContactTool = LookupContactTool(),
         reminderTool: SetReminderTool = SetReminderTool(),
-        getRemindersTool: GetRemindersTool = GetRemindersTool()
+        getRemindersTool: GetRemindersTool = GetRemindersTool(),
+        scheduledTaskStore: ScheduledTaskStore = .shared
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
-            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool
+            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool,
+            CronCreateTool(store: scheduledTaskStore),
+            CronListTool(store: scheduledTaskStore),
+            CronDeleteTool(store: scheduledTaskStore)
         ]
         if includesMemoryTools {
             let resolvedMemoryManager = memoryManager ?? MemoryManager()

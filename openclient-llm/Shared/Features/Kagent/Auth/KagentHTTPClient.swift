@@ -1,5 +1,5 @@
 //
-//  KagentURLSessionHTTPClient.swift
+//  KagentHTTPClient.swift
 //  openclient-llm
 //
 //  Created by Joe Stump on 14/12/2026.

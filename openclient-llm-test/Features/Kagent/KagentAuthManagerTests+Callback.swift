@@ -110,6 +110,26 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
     }
 
+    func test_handleCallbackURL_appAuthRefusesTheCallback_failsTheFlow() async throws {
+        // Given: the state matches, but AppAuth rejects the URL as a response to its request
+        let callback = try XCTUnwrap(
+            URL(string: "jackfield://kagent-oauth-callback/extra?code=abc&state=state-1")
+        )
+        let pending = SpyExternalUserAgentSession(resumeError: NSError(
+            domain: OIDGeneralErrorDomain, code: OIDErrorCode.programCanceledAuthorizationFlow.rawValue
+        ))
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then: the sign-in waiting on the flow fails instead of staying pending forever.
+        XCTAssertEqual(pending.resumedURLs, [])
+        XCTAssertEqual(pending.failedErrors.count, 1)
+        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+    }
+
     func test_parser_kagentCallbackCannotBeReadAsMCPCallback() throws {
         // Given
         let kagentCallback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=state-1"))
@@ -163,10 +183,17 @@ private typealias TokenContinuation = CheckedContinuation<KagentTokenSet, Error>
 
 /// Records what the manager asks AppAuth to do with a callback; it never opens a browser.
 nonisolated final class SpyExternalUserAgentSession: NSObject, OIDExternalUserAgentSession, @unchecked Sendable {
-    // Safety: `resumedURLs` and `failedErrors` are only read or written while holding `lock`.
+    // Safety: `resumedURLs` and `failedErrors` are only read or written while holding `lock`;
+    // `resumeError` is immutable.
+    private let resumeError: Error?
     private let lock = NSLock()
     private var resumed: [URL] = []
     private var failed: [Error] = []
+
+    init(resumeError: Error? = nil) {
+        self.resumeError = resumeError
+        super.init()
+    }
 
     var resumedURLs: [URL] {
         lock.lock()
@@ -181,6 +208,7 @@ nonisolated final class SpyExternalUserAgentSession: NSObject, OIDExternalUserAg
     }
 
     func resumeExternalUserAgentFlow(_ redirectURL: URL) throws {
+        if let resumeError { throw resumeError }
         record(redirectURL)
     }
 

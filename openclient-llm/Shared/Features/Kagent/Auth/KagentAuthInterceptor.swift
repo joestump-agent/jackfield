@@ -134,11 +134,14 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
     }
 
     /// The failure Connect completes a refused call with: `code == .ok` and this error in `result`.
-    /// The message is fixed; the underlying error carries no token.
+    /// The message is fixed; the underlying error carries no token. Only a signed-out caller is
+    /// unauthenticated; any other failure, such as an offline refresh, leaves the session in place,
+    /// so it is reported as transient rather than as a reason to sign in again.
     private static func refused(_ error: Error) -> ConnectError {
-        ConnectError(
-            code: .unauthenticated,
-            message: "kagent sign-in required",
+        let isSignedOut = (error as? KagentAuthError) == .signInRequired
+        return ConnectError(
+            code: isSignedOut ? .unauthenticated : .unavailable,
+            message: isSignedOut ? "kagent sign-in required" : "kagent access token unavailable",
             exception: error
         )
     }

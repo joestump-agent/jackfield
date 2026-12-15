@@ -119,6 +119,44 @@ final class KagentAuthManagerSessionTests: XCTestCase {
         XCTAssertEqual(sut.principal, KagentPrincipal(id: "user-1", label: "joe"))
     }
 
+    func test_signIn_serverRejectsIssuedToken_signsOutAndThrowsSignInRequired() async {
+        // Given: kagent answers the freshly issued token as unauthenticated
+        let revoked = expectation(description: "refresh token revoked")
+        let sut = fixture.makeSUT(
+            authorize: { _ in KagentTokenSet(accessToken: "access-9", refreshToken: "refresh-9", expirationDate: nil) },
+            performRevoke: { _, _, refreshToken in
+                XCTAssertEqual(refreshToken, "refresh-9")
+                revoked.fulfill()
+            },
+            fetchPrincipal: { _ in throw KagentAuthError.signInRequired }
+        )
+
+        // When
+        await fixture.assertThrows(KagentAuthError.signInRequired) { try await sut.signIn() }
+
+        // Then: a session the server refuses is not left behind as signed in
+        await fulfillment(of: [revoked], timeout: 5)
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertNil(settings.getKagentOAuthMetadata())
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    func test_signIn_serverUnavailable_keepsSession() async {
+        // Given: the token was issued but the server could not confirm the user yet
+        let sut = fixture.makeSUT(
+            authorize: { _ in KagentTokenSet(accessToken: "access-9", refreshToken: "refresh-9", expirationDate: nil) },
+            performRevoke: { _, _, _ in XCTFail("A transient failure must not sign out") },
+            fetchPrincipal: { _ in throw KagentAuthError.principalUnavailable }
+        )
+
+        // When
+        await fixture.assertThrows(KagentAuthError.principalUnavailable) { try await sut.signIn() }
+
+        // Then
+        XCTAssertEqual(keychain.getKagentCredentials()?.accessToken, "access-9")
+        XCTAssertTrue(sut.isSignedIn)
+    }
+
     func test_signIn_configuredIssuer_discoversThatIssuer() async throws {
         // Given
         fixture.settings.setKagentServerConfiguration(KagentServerConfiguration(
