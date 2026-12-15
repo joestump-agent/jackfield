@@ -1,0 +1,132 @@
+//
+//  KagentAuthInterceptorTests.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 14/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Connect
+import SwiftProtobuf
+import XCTest
+@testable import openclient_llm
+
+@MainActor
+final class KagentAuthInterceptorTests: XCTestCase {
+    // MARK: - Properties
+
+    private let host = "https://kagent.test/api"
+
+    // MARK: - Tests
+
+    func test_unaryCall_addsBearerMetadataUnderAPIPath() async throws {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "access-1")
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, Connect.Code.ok)
+        let request = try XCTUnwrap(http.recordedRequests.first)
+        XCTAssertEqual(request.url.absoluteString, "https://kagent.test/api/kagent.api.v1.SystemService/GetCurrentUser")
+        XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
+        XCTAssertEqual(provider.replacedTokens, [])
+    }
+
+    func test_unaryCall_rejectedOnce_refreshesAndResendsWithNewToken() async throws {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "stale", replacementToken: "fresh")
+        let http = MockKagentHTTPClient([
+            { _ in MockKagentHTTPClient.response(status: 401) },
+            { _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }
+        ])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, Connect.Code.ok)
+        guard case .success(let message) = response.result else {
+            return XCTFail("Expected the retried call to succeed")
+        }
+        XCTAssertEqual(message.claims.fields["sub"]?.stringValue, "user-1")
+        XCTAssertEqual(provider.replacedTokens, ["stale"])
+        let requests = http.recordedRequests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[0].headers["authorization"], ["Bearer stale"])
+        XCTAssertEqual(requests[1].headers["authorization"], ["Bearer fresh"])
+    }
+
+    func test_unaryCall_rejectedTwice_refreshesOnceAndReportsUnauthenticated() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "stale", replacementToken: "fresh")
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.response(status: 401) }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, Connect.Code.unauthenticated)
+        XCTAssertEqual(provider.replacedTokens.count, 1)
+        XCTAssertEqual(http.recordedRequests.count, 2)
+    }
+
+    func test_unaryCall_refreshFails_reportsOriginalRejectionWithoutResending() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "stale")
+        provider.replacementToken = nil
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.response(status: 401) }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, Connect.Code.unauthenticated)
+        XCTAssertEqual(http.recordedRequests.count, 1)
+    }
+
+    func test_unaryCall_signedOut_sendsNothing() async {
+        // Given
+        let provider = MockKagentTokenProvider()
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.error?.code, .unauthenticated)
+        XCTAssertTrue(http.recordedRequests.isEmpty)
+    }
+
+    // MARK: - Private
+
+    private func makeClient(
+        http: some HTTPClientInterface,
+        provider: some KagentAccessTokenProvider
+    ) -> Kagent_Api_V1_SystemServiceClient {
+        Kagent_Api_V1_SystemServiceClient(client: ProtocolClient(
+            httpClient: http,
+            config: ProtocolClientConfig(
+                host: host,
+                networkProtocol: .grpcWeb,
+                codec: ProtoCodec(),
+                interceptors: [KagentAuthInterceptor.factory(tokenProvider: provider)]
+            )
+        ))
+    }
+
+    nonisolated private static func principalResponse() -> Kagent_Api_V1_GetCurrentUserResponse {
+        var response = Kagent_Api_V1_GetCurrentUserResponse()
+        var subject = Google_Protobuf_Value()
+        subject.stringValue = "user-1"
+        response.claims.fields["sub"] = subject
+        return response
+    }
+}
