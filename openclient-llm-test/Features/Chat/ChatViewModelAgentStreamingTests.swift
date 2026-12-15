@@ -196,25 +196,30 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
 
         // When
         sut.applyAgentEvent(
-            .usage(TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110)),
+            .usage(TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110, generationSeconds: 2)),
             to: &state, assistantMessageId: assistant.id
         )
         let firstDelta = state.pendingAgentRoundUsage
         sut.applyAgentEvent(.transcriptAppended(transcript), to: &state, assistantMessageId: assistant.id)
         sut.applyAgentEvent(
-            .usage(TokenUsage(promptTokens: 230, completionTokens: 35, totalTokens: 265)),
+            .usage(TokenUsage(promptTokens: 230, completionTokens: 35, totalTokens: 265, generationSeconds: 5)),
             to: &state, assistantMessageId: assistant.id
         )
 
         // Then
-        XCTAssertEqual(firstDelta, TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110))
+        XCTAssertEqual(
+            firstDelta,
+            TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110, generationSeconds: 2)
+        )
         XCTAssertEqual(
             state.agentRoundUsages,
-            [transcript[0].id: TokenUsage(promptTokens: 100, completionTokens: 10, totalTokens: 110)]
+            [transcript[0].id: TokenUsage(
+                promptTokens: 100, completionTokens: 10, totalTokens: 110, generationSeconds: 2
+            )]
         )
         XCTAssertEqual(
             state.pendingAgentRoundUsage,
-            TokenUsage(promptTokens: 130, completionTokens: 25, totalTokens: 155)
+            TokenUsage(promptTokens: 130, completionTokens: 25, totalTokens: 155, generationSeconds: 3)
         )
         XCTAssertEqual(state.messages[1].tokenUsage?.totalTokens, 265)
     }

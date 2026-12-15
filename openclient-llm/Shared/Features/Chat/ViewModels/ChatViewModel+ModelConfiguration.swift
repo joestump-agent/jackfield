@@ -27,11 +27,7 @@ extension ChatViewModel {
 
     func effectiveModelConfiguration(for loadedState: LoadedState) -> ChatModelConfiguration {
         let overrides = loadedState.modelConfiguration
-        var configuration = overrides.hasCustomValues ? overrides : settingsManager.getGlobalChatModelConfiguration()
-        if let model = loadedState.selectedModel, model.isOnDevice, let limit = model.maxInputTokens {
-            configuration.contextWindowTokens = min(configuration.contextWindowTokens ?? limit, limit)
-        }
-        return configuration
+        return overrides.hasCustomValues ? overrides : settingsManager.getGlobalChatModelConfiguration()
     }
 
     func updateModelParameters(_ parameters: ModelParameters) {

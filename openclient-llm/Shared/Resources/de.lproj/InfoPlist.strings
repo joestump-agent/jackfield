@@ -7,6 +7,7 @@
 */
 
 "NSCameraUsageDescription" = "Jackfield verwendet die Kamera, um Fotos aufzunehmen und an das KI-Modell zu senden.";
+"NSContactsUsageDescription" = "Jackfield verwendet deine Kontakte, um auf Anfrage Telefonnummern und E-Mail-Adressen zu finden.";
 "NSMicrophoneUsageDescription" = "Jackfield verwendet das Mikrofon, um Audio aufzunehmen und es mit dem KI-Modell zu transkribieren.";
 "NSLocationWhenInUseUsageDescription" = "Jackfield verwendet deinen Standort, um Fragen zu beantworten, die davon abhängen, wo du dich befindest.";
 "NSLocalNetworkUsageDescription" = "Jackfield benötigt Zugriff auf Ihr lokales Netzwerk, um sich mit Ihrem Server zu verbinden, etwa LiteLLM, Ollama oder vLLM, und mit Ihren MCP-Servern.";

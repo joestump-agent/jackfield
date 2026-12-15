@@ -23,6 +23,38 @@ extension SettingsViewModel {
         state = .loaded(loadedState)
     }
 
+    func handleSpeechServerEvent(_ event: Event) {
+        switch event {
+        case .speechServerURLChanged(let url):
+            updateSpeechServer { $0.serverBaseURL = url }
+        case .speechServerAPIKeyChanged(let key):
+            updateSpeechServer { $0.apiKey = key }
+        case .speechServerTranscriptionModelChanged(let model):
+            updateSpeechServer { $0.transcriptionModelId = model }
+        case .speechServerSpeechModelChanged(let model):
+            updateSpeechServer { $0.speechModelId = model }
+        case .speechServerVoiceChanged(let voice):
+            updateSpeechServer { $0.voice = voice }
+        default:
+            break
+        }
+    }
+
+    /// Edits and saves the speech server together: an invalid URL or a failed save keeps the previous values
+    /// and shows the error, so a half-entered address never becomes the server that receives recordings.
+    func updateSpeechServer(_ mutate: (inout SpeechServerConfiguration) -> Void) {
+        guard case .loaded(var loadedState) = state else { return }
+        var draft = loadedState.speechServer
+        mutate(&draft)
+        loadedState.speechServer = draft
+        loadedState.speechServerError = SpeechServerConfiguration.validationError(serverBaseURL: draft.serverBaseURL)
+        if loadedState.speechServerError == nil,
+           !settingsManager.setSpeechServerConfiguration(draft) {
+            loadedState.speechServerError = String(localized: "The speech server settings could not be saved.")
+        }
+        state = .loaded(loadedState)
+    }
+
     func handleAdvancedServerEvent(_ event: Event) {
         guard case .loaded(var loadedState) = state else { return }
         switch event {

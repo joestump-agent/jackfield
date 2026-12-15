@@ -43,6 +43,35 @@ final class MCPModelsTests: XCTestCase {
         XCTAssertEqual(response.data.first?.inputSchema?.required, ["query"])
     }
 
+    func test_decodeTool_withTitle_exposesSanitizedChatDisplayName() throws {
+        // Given
+        let data = Data(#"{"name":"list_files","title":"List Files","description":"Lists files"}"#.utf8)
+        let decoder = JSONDecoder()
+
+        // When
+        let tool = try decoder.decode(MCPToolInfo.self, from: data)
+
+        // Then
+        XCTAssertEqual(tool.title, "List Files")
+        XCTAssertTrue(tool.hasDisplayTitle)
+        XCTAssertEqual(tool.chatDisplayName, "List Files")
+        XCTAssertEqual(tool.displayDescription, "Lists files")
+    }
+
+    func test_decodeTool_withoutTitle_fallsBackToToolName() throws {
+        // Given
+        let data = Data(#"{"name":"list_files"}"#.utf8)
+        let decoder = JSONDecoder()
+
+        // When
+        let tool = try decoder.decode(MCPToolInfo.self, from: data)
+
+        // Then
+        XCTAssertNil(tool.title)
+        XCTAssertFalse(tool.hasDisplayTitle)
+        XCTAssertEqual(tool.chatDisplayName, "list_files")
+    }
+
     func test_decodeTool_withProviderSpecificSchemaPlaceholder_marksSchemaUnsupported() throws {
         // Given
         let data = Data("""

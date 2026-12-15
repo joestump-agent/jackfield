@@ -28,8 +28,13 @@ struct ChatInputBarView: View {
     let onCancelRecording: () -> Void
     let onWebSearchToggled: () -> Void
     let onMCPButtonTapped: () -> Void
+    let onItemsPasted: ([ChatViewModel.AttachmentInput]) -> Void
 
     @State private var isPulsing = false
+    @FocusState private var isInputFocused: Bool
+#if os(macOS)
+    @Environment(\.appearsActive) private var appearsActive
+#endif
     @Binding var showActions: Bool
     @Binding var showImageFilePicker: Bool
     @ScaledMetric(relativeTo: .body) private var minimumEntryWidth: CGFloat = 200
@@ -165,9 +170,16 @@ private extension ChatInputBarView {
                 .textFieldStyle(.plain)
                 .textSelection(.enabled)
                 .lineLimit(1...5)
+                .focused($isInputFocused)
 #if os(iOS)
                 .submitLabel(.send)
 #elseif os(macOS)
+                .modifier(ChatPasteKeyMonitor(
+                    isActive: isInputFocused && appearsActive,
+                    canAttachImages: state.canAttachImages,
+                    canAttachDocuments: state.canUseChatActions,
+                    onItems: onItemsPasted
+                ))
                 .onKeyPress(keys: [.return]) { press in
                     guard press.modifiers == .shift else { return .ignored }
                     let newline = #selector(NSStandardKeyBindingResponding.insertNewlineIgnoringFieldEditor(_:))
@@ -388,7 +400,7 @@ private extension ChatInputBarView {
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(String(localized: "Preparing image"))
         } else if state.isStreaming {
-            if (hasText || hasAttachments) && hasModel && state.selectedModel?.isOnDevice != true {
+            if (hasText || hasAttachments) && hasModel {
                 sendButton
             } else {
                 stopStreamingButton

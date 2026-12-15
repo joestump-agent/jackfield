@@ -34,6 +34,13 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
 │   │   │   └── UseCases/
+│   │   ├── Kagent/
+│   │   │   ├── Generated/           # Checked-in protobuf and Connect sources from the kagent protos
+│   │   │   ├── Models/
+│   │   │   ├── Repositories/
+│   │   │   ├── UseCases/
+│   │   │   ├── ViewModels/
+│   │   │   └── Views/
 │   │   ├── Launch/
 │   │   │   ├── Models/
 │   │   │   ├── UseCases/
@@ -192,6 +199,14 @@ tests that access app-isolated types declare `@MainActor` explicitly.
 Legacy `openclient:device:` model IDs from earlier builds resolve like any unknown ID: the preferred model
 first, then catalog order. Models downloaded by earlier builds are removed from disk at launch.
 
+## Kagent Backend
+
+Beside the LiteLLM server, the app can connect to a kagent 1.0 server. `KagentAuthManager` signs the user in through
+OpenID Connect and keeps the tokens in `KeychainManager`, with the server URL in `SettingsManager`. `KagentRepository`
+goes through `KagentAPIClient`, which calls the gRPC-Web API under `<base>/api/` with Connect-Swift and streams turns
+over A2A. kagent sessions are remote-first: they are not stored as local `Conversation` values and are not synced
+through iCloud. `specs/kagent.instructions.md` holds the contract.
+
 ## Chat Execution
 
 `ChatViewModel` resolves the conversation's saved model before the new-chat default and captures it for each turn.
@@ -205,13 +220,14 @@ ChatViewModel → StreamMessageUseCase / AgentStreamUseCase / CompactConversatio
                          └── ChatRepository → APIClient → configured server
 ```
 
-The same engine handles the response and any context summaries. Cancellation waits for the generation worker
-before releasing the reservation. During preparation, the chat keeps a checkpoint so a rejected prompt can restore
-the draft or prior response.
+The same model handles the response and any context summaries. During preparation, the chat keeps a checkpoint so a
+rejected prompt can restore the draft or prior response.
 
 Models with `.functionCalling` use `AgentStreamUseCase` and `ToolRegistry`; dedicated image models use the separate
-image generation flow. The same registry controls date, time and memory tools. Server tools require explicit consent
-scoped to the open chat, model and server authorization scope. Speech actions require separate confirmation.
+image generation flow. The same registry controls date, time and memory tools.
+
+A chat waits for a model selection when the user cleared the default model. It has no model, and server tools and
+speech stay off until the user chooses one.
 
 ## Conversation Storage and Sync
 
@@ -222,8 +238,7 @@ Private Chat keeps its transcript and draft in memory.
 
 When enabled, `CloudSyncManager` uses private iCloud Documents for conversations, drafts, attachments, folders,
 profile, memories and custom prompt templates.
-Conversation backups and sync carry the model ID, never runtime caches or tool consent.
-Opening restored history does not trigger a model download.
+Conversation backups and sync carry the model ID, never runtime caches.
 
 ## Share Extension Data Flow
 

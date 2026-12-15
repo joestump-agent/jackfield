@@ -37,6 +37,9 @@ extension SettingsViewModel {
             handleServerDiscoveryEvent(event)
         case .memoryCloudSyncToggled, .memoryCloudNamespaceChanged:
             handleMemoryCloudEvent(event)
+        case .speechServerURLChanged, .speechServerAPIKeyChanged, .speechServerTranscriptionModelChanged,
+             .speechServerSpeechModelChanged, .speechServerVoiceChanged:
+            handleSpeechServerEvent(event)
         case .personalMCPServerEditorOpened, .personalMCPServerEditorCancelled,
              .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
              .personalMCPServerTransportChanged, .personalMCPServerAuthTypeChanged,

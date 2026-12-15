@@ -217,7 +217,7 @@ extension ChatViewModel {
             // Definitions are also estimated while the initial loaded state is being constructed.
             guard let self else { return false }
             guard case .loaded(let current) = self.state else { return true }
-            guard self.allowsServerTools(in: current), current.modelCatalogScope == scope,
+            guard !current.awaitingModelSelection, current.modelCatalogScope == scope,
                   (current.conversation?.id ?? current.pendingSessionId) == conversationId,
                   current.selectedModel?.id == principal.id,
                   current.selectedModel?.capabilities.contains(.functionCalling) == true,

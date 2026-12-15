@@ -7,6 +7,7 @@
 */
 
 "NSCameraUsageDescription" = "Το Jackfield χρησιμοποιεί την κάμερα για λήψη φωτογραφιών και αποστολή τους στο μοντέλο AI.";
+"NSContactsUsageDescription" = "Το Jackfield χρησιμοποιεί τις επαφές σας για να βρίσκει αριθμούς τηλεφώνου και διευθύνσεις email όταν το ζητάτε.";
 "NSMicrophoneUsageDescription" = "Το Jackfield χρησιμοποιεί το μικρόφωνο για εγγραφή ήχου και μεταγραφή του με το μοντέλο AI.";
 "NSLocationWhenInUseUsageDescription" = "Το Jackfield χρησιμοποιεί την τοποθεσία σας για να απαντά σε ερωτήσεις που εξαρτώνται από το πού βρίσκεστε.";
 "NSLocalNetworkUsageDescription" = "Το Jackfield χρειάζεται πρόσβαση στο τοπικό σας δίκτυο για να συνδεθεί με τον διακομιστή σας, όπως LiteLLM, Ollama ή vLLM, και με τους διακομιστές MCP σας.";
