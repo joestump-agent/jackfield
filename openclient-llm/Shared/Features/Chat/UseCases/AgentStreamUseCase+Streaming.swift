@@ -21,6 +21,10 @@ extension AgentStreamUseCase {
         tools: [ToolDefinition]
     ) async throws -> AgentRoundResult {
         try checkRequestIsCurrent(context)
+        // Rounds with visible deltas are timed from the first one; rounds without any (tool calls only, or a
+        // buffered completion) fall back to the whole request, so they never report a near-zero duration.
+        var requestTimer = GenerationTimer()
+        requestTimer.start()
         var generationTimer = GenerationTimer()
         let stream = repository.streamAgentCompletion(
             messages: messages,
@@ -50,8 +54,6 @@ extension AgentStreamUseCase {
                 streamed = false
             case .completed(let completed):
                 response = completed
-                // Buffered rounds expose no deltas, so their generation time is the whole request.
-                generationTimer.start()
                 finishStreamedText(&textGate, response: completed, continuation: context.continuation)
             }
         }
@@ -60,7 +62,7 @@ extension AgentStreamUseCase {
         return AgentRoundResult(
             response: response,
             streamed: streamed,
-            generationSeconds: generationTimer.elapsedSeconds()
+            generationSeconds: generationTimer.elapsedSeconds() ?? requestTimer.elapsedSeconds()
         )
     }
 
