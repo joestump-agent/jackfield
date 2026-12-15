@@ -17,12 +17,15 @@ extension ChatView {
         isStreaming: Bool,
         state: ChatMessageListState
     ) -> some View {
+        let spacing = state.itemSpacing[message.id] ?? ChatMessageListState.ItemSpacing()
         if isStreaming, let liveRound = state.liveAgentRound {
             AgentRoundCardView(state: liveRound)
+                .padding(.top, spacing.liveRound)
                 .transition(.opacity)
         }
         if let round = state.agentRounds[message.id] {
             AgentRoundCardView(state: round)
+                .padding(.top, spacing.round)
                 .id(message.id)
                 .transition(.opacity)
         }
@@ -36,7 +39,8 @@ extension ChatView {
         let canReattachImages = !state.isStreaming && state.canAttachImages
 
         // LazyVStack can fail to converge when upward scrolling overlaps live message layout updates.
-        return VStack(spacing: 16) {
+        // Each item sets its own top spacing from `itemSpacing`, so adjacent activity rows stay 8 pt apart.
+        return VStack(spacing: 0) {
             ForEach(state.messages) { message in
                 let isLast = message.id == lastMessageId
                 let isStreamingMsg = state.isStreaming && isLast && message.role == .assistant
@@ -69,6 +73,7 @@ extension ChatView {
                         } : nil,
                         onLayoutChanged: tracksLayout ? { renderedMessageRevision += 1 } : nil
                     )
+                    .padding(.top, state.itemSpacing[message.id]?.bubble ?? ChatMessageListState.messageSpacing)
                     .id(message.id)
                     .transition(.opacity)
                 }

@@ -89,7 +89,7 @@ private extension MessageBubbleView {
     }
 
     var assistantMessageLayout: some View {
-        // Matches the spacing and leading inset of the agent round cards, so the thinking lines up with them.
+        // Matches the leading inset of the agent round cards, so the thinking lines up with them.
         VStack(alignment: .leading, spacing: 16) {
             if let reasoning = message.reasoningContent, !reasoning.isEmpty {
                 thinkingDisclosureView(reasoning)
@@ -410,30 +410,11 @@ private extension MessageBubbleView {
     }
 
     func thinkingDisclosureView(_ reasoning: String) -> some View {
-        DisclosureGroup(isExpanded: thinkingExpansionBinding) {
-            ScrollView {
-                Text(reasoning)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-            }
-            .frame(maxHeight: 200)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "brain")
-                    .font(.system(size: 11))
-                Text(String(localized: "Thinking"))
-                    .font(.caption)
-                    .fontWeight(.medium)
-            }
-            .foregroundStyle(isActivelyReasoning ? AnyShapeStyle(Color.appAccent) : AnyShapeStyle(.secondary))
-            .opacity(isActivelyReasoning ? (cursorVisible ? 1.0 : 0.5) : 0.7)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
+        AgentThinkingRowView(
+            reasoning: reasoning,
+            isActive: isActivelyReasoning,
+            isExpanded: thinkingExpansionBinding
+        )
     }
 
     var thinkingExpansionBinding: Binding<Bool> {
