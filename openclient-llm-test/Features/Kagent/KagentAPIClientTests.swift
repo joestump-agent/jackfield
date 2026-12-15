@@ -133,7 +133,9 @@ final class KagentAPIClientTests: XCTestCase {
     func test_init_refusedTokenFailure_isUnavailableUnlessSignedOut() {
         XCTAssertEqual(
             KagentError(
-                connectError: ConnectError(code: .unavailable, message: nil, exception: URLError(.notConnectedToInternet)),
+                connectError: ConnectError(
+                    code: .unavailable, message: nil, exception: URLError(.notConnectedToInternet)
+                ),
                 responseCode: .ok
             ),
             .unavailable
@@ -147,7 +149,9 @@ final class KagentAPIClientTests: XCTestCase {
         )
         XCTAssertEqual(
             KagentError(
-                connectError: ConnectError(code: .unauthenticated, message: nil, exception: KagentAuthError.signInRequired),
+                connectError: ConnectError(
+                    code: .unauthenticated, message: nil, exception: KagentAuthError.signInRequired
+                ),
                 responseCode: .ok
             ),
             .invalidConfiguration(.signedOut)
