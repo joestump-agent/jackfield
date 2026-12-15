@@ -66,9 +66,31 @@ final class ScheduledTaskTests: XCTestCase {
 
     func test_init_invalidExpressions_throws() {
         for expression in ["", "* * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * 13 *", "* * * * 8",
-                           "5-1 * * * *", "a * * * *", "*/0 * * * *", "* * * * */"] {
+                           "5-1 * * * *", "a * * * *", "*/0 * * * *", "* * * * */", "-5 * * * *", "1-x * * * *",
+                           "1-2-3 * * * *", "+5 * * * *", "1, * * * *"] {
             XCTAssertThrowsError(try CronExpression(expression), expression)
         }
+    }
+
+    func test_nextFireDate_stepFromStarInDayField_staysUnrestricted() throws {
+        // "*/2" in day-of-month is unrestricted, so day-of-week alone decides: Mondays only.
+        let cron = try CronExpression("0 9 */2 * 1")
+
+        XCTAssertEqual(cron.nextFireDate(after: date(2026, 12, 14, 10), calendar: calendar), date(2026, 12, 21, 9))
+    }
+
+    func test_nextFireDate_yearlySchedule_findsNextYear() throws {
+        let cron = try CronExpression("15 6 29 2 *")
+
+        XCTAssertEqual(cron.nextFireDate(after: date(2026, 12, 14), calendar: calendar), date(2028, 2, 29, 6, 15))
+    }
+
+    func test_nextFireDate_fallBackHour_firesOnceAtTheFirstOccurrence() throws {
+        let cron = try CronExpression("30 1 * * *")
+
+        let fire = try XCTUnwrap(cron.nextFireDate(after: date(2026, 11, 1, 0), calendar: calendar))
+        XCTAssertEqual(fire, date(2026, 11, 1, 1, 30))
+        XCTAssertEqual(cron.nextFireDate(after: fire, calendar: calendar), date(2026, 11, 2, 1, 30))
     }
 
     func test_nextFireDate_unreachableSchedule_returnsNil() throws {

@@ -114,40 +114,65 @@ nonisolated struct CronExpression: Sendable {
         daysOfMonth = try Self.values(for: fields[2], minimum: 1, maximum: 31)
         months = try Self.values(for: fields[3], minimum: 1, maximum: 12)
         daysOfWeek = Set(try Self.values(for: fields[4], minimum: 0, maximum: 7).map { $0 % 7 })
-        isDayOfMonthRestricted = fields[2] != "*"
-        isDayOfWeekRestricted = fields[4] != "*"
+        // As in Vixie cron, a day field that starts with `*` (including `*/n`) is unrestricted.
+        isDayOfMonthRestricted = !fields[2].hasPrefix("*")
+        isDayOfWeekRestricted = !fields[4].hasPrefix("*")
         self.expression = fields.joined(separator: " ")
     }
 
     /// The first fire time strictly after `date`, on whole minutes in the calendar's time zone.
+    ///
+    /// The search skips whole months, days, and hours that cannot match, so even a yearly or
+    /// never-firing expression costs a few hundred steps rather than one per minute. The
+    /// scheduler evaluates it on the main actor on every tick.
     func nextFireDate(after date: Date, calendar: Calendar = .current) -> Date? {
         var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         components.second = 0
-        guard var candidate = calendar.date(from: components) else { return nil }
+        guard let start = calendar.date(from: components),
+              var candidate = calendar.date(byAdding: .minute, value: 1, to: start) else { return nil }
         let limit = date.addingTimeInterval(Self.maximumSearchInterval)
         while candidate <= limit {
-            guard let next = calendar.date(byAdding: .minute, value: 1, to: candidate) else { return nil }
-            candidate = next
             let parts = calendar.dateComponents([.minute, .hour, .day, .month, .weekday], from: candidate)
             guard let minute = parts.minute, let hour = parts.hour, let day = parts.day,
-                  let month = parts.month, let weekday = parts.weekday else { continue }
-            let matchesDay: Bool
-            switch (isDayOfMonthRestricted, isDayOfWeekRestricted) {
-            case (false, false): matchesDay = true
-            case (true, false): matchesDay = daysOfMonth.contains(day)
-            case (false, true): matchesDay = daysOfWeek.contains(weekday - 1)
-            case (true, true): matchesDay = daysOfMonth.contains(day) || daysOfWeek.contains(weekday - 1)
-            }
-            if matchesDay, months.contains(month), hours.contains(hour), minutes.contains(minute) {
+                  let month = parts.month, let weekday = parts.weekday else { return nil }
+            let next: Date?
+            if !months.contains(month) {
+                next = calendar.dateInterval(of: .month, for: candidate)?.end
+            } else if !matchesDay(day: day, weekday: weekday) {
+                next = calendar.dateInterval(of: .day, for: candidate)?.end
+            } else if !hours.contains(hour) {
+                next = calendar.dateInterval(of: .hour, for: candidate)?.end
+            } else if !minutes.contains(minute) || isRepeatedWallClockTime(candidate, calendar: calendar) {
+                next = calendar.date(byAdding: .minute, value: 1, to: candidate)
+            } else {
                 return candidate
             }
+            guard let next, next > candidate else { return nil }
+            candidate = next
         }
         return nil
     }
 
+    /// True for the second pass through an hour that daylight saving time repeats. The slot
+    /// already fired on the first pass, so, as in cron, it does not fire again.
+    private func isRepeatedWallClockTime(_ date: Date, calendar: Calendar) -> Bool {
+        let wallClock = calendar.dateComponents([.era, .year, .month, .day, .hour, .minute], from: date)
+        guard let firstOccurrence = calendar.date(from: wallClock) else { return false }
+        return firstOccurrence < date
+    }
+
+    private func matchesDay(day: Int, weekday: Int) -> Bool {
+        switch (isDayOfMonthRestricted, isDayOfWeekRestricted) {
+        case (false, false): true
+        case (true, false): daysOfMonth.contains(day)
+        case (false, true): daysOfWeek.contains(weekday - 1)
+        case (true, true): daysOfMonth.contains(day) || daysOfWeek.contains(weekday - 1)
+        }
+    }
+
     private static func values(for field: String, minimum: Int, maximum: Int) throws -> Set<Int> {
         var result: Set<Int> = []
-        for part in field.split(separator: ",") {
+        for part in field.split(separator: ",", omittingEmptySubsequences: false) {
             let stepParts = part.split(separator: "/", omittingEmptySubsequences: false)
             guard stepParts.count <= 2, stepParts.allSatisfy({ !$0.isEmpty }) else {
                 throw CronExpressionError.invalidField(String(part))
@@ -163,7 +188,12 @@ nonisolated struct CronExpression: Sendable {
                 result.formUnion(stride(from: minimum, through: maximum, by: step))
                 continue
             }
-            let bounds = range.split(separator: "-").compactMap { Int($0) }
+            // Every bound must be plain ASCII digits: "-5", "+5", "1-x", and "1-2-3" are rejected.
+            let rawBounds = range.split(separator: "-", omittingEmptySubsequences: false)
+            let bounds = rawBounds.compactMap { bound in
+                bound.allSatisfy { $0.isASCII && $0.isNumber } ? Int(bound) : nil
+            }
+            guard bounds.count == rawBounds.count else { throw CronExpressionError.invalidField(String(part)) }
             let lower: Int
             let upper: Int
             switch bounds.count {
