@@ -10,6 +10,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [1.8.0-build-153] - Unreleased
 
 ### Added
+- A new kagent section in Settings signs you in to a kagent server with OpenID Connect, using the server URL, sign-in provider and OAuth client ID you enter, and shows who is signed in.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
