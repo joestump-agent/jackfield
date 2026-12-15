@@ -213,36 +213,45 @@ private extension HomeView {
         }
     }
 
-    /// Chats shows its history, or the Search screen in its place. Search has no tab of its own:
-    /// the iPad sidebar's field opens it when the sidebar is visible, and the history's toolbar
-    /// button does otherwise, in which case the Search screen brings its own field.
-    @ViewBuilder
+    /// Chats shows its history with the Search screen over it. Search has no tab of its own: the
+    /// iPad sidebar's field opens it when the sidebar is visible, and the history's toolbar button
+    /// does otherwise, in which case the Search screen brings its own field. The history stays
+    /// underneath, so an open chat and the list's position survive a search.
     var chatsTab: some View {
-        if isSearchActive {
-            SearchConversationsView(
-                searchText: $searchText,
-                showsSearchField: !isSidebarSearchVisible,
-                sidebarFolderHistory: isSidebarSearchVisible ? mobileHistory : nil,
-                onConversationSelected: openSearchResult,
-                onDismiss: dismissSearch
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    isSidebarSearchFocusRequested = false
-                    isSidebarSearchFocused = false
-                }
-            )
-            .task(id: isSidebarSearchFocusRequested) {
-                // Without the sidebar no field takes the request, so it ends once the screen is up.
-                guard isSidebarSearchFocusRequested, !isSidebarSearchVisible else { return }
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                isSidebarSearchFocusRequested = false
-            }
-        } else {
+        ZStack {
             iPhoneChatsLayout
+                .accessibilityHidden(isSearchActive)
+            if isSearchActive {
+                searchScreen
+            }
+        }
+    }
+
+    var searchScreen: some View {
+        SearchConversationsView(
+            searchText: $searchText,
+            showsSearchField: !isSidebarSearchVisible,
+            sidebarFolderHistory: isSidebarSearchVisible ? mobileHistory : nil,
+            onConversationSelected: openSearchResult,
+            onDismiss: dismissSearch
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            // A tap on the results takes the focus from the sidebar's field. Without the sidebar
+            // there is none to take, and the gesture would swallow the taps on the results.
+            TapGesture().onEnded {
+                isSidebarSearchFocusRequested = false
+                isSidebarSearchFocused = false
+            },
+            isEnabled: isSidebarSearchVisible
+        )
+        .task(id: isSidebarSearchFocusRequested) {
+            // Without the sidebar no field takes the request, so it ends once the screen is up.
+            guard isSidebarSearchFocusRequested, !isSidebarSearchVisible else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            isSidebarSearchFocusRequested = false
         }
     }
 

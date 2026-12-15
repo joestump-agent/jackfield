@@ -10,15 +10,19 @@ import Connect
 import Foundation
 
 // The HTTP client kagent calls go through. A unary request refuses a redirect to another origin,
-// so the bearer token is never presented to a different server. Streams use the default
-// URLSession behaviour until a stream client can apply the same delegate.
+// so the bearer token is never presented to a different server. Streams follow redirects as
+// URLSession does by default until a stream client can apply the same delegate.
 // Safety: `redirectSafeSession` and `streamClient` are immutable; URLSession and
 // URLSessionHTTPClient are thread-safe.
 nonisolated final class KagentHTTPClient: HTTPClientInterface {
     // MARK: - Properties
 
+    /// How long a stream may stay silent before the transport gives up on it. URLSession's default
+    /// of one minute would end a turn whose agent is waiting on a slow tool.
+    static let streamIdleTimeout: TimeInterval = 3600
+
     private let redirectSafeSession: URLSession
-    private let streamClient = URLSessionHTTPClient()
+    private let streamClient: URLSessionHTTPClient
 
     // MARK: - Init
 
@@ -28,6 +32,15 @@ nonisolated final class KagentHTTPClient: HTTPClientInterface {
             delegate: ServerRequestRedirectDelegate.shared,
             delegateQueue: nil
         )
+        streamClient = URLSessionHTTPClient(configuration: Self.streamConfiguration(from: configuration))
+    }
+
+    /// The configuration of the stream session: the caller's, so a stream is stored no differently
+    /// from a unary call, with the stream's idle timeout. The caller's own is left as it was.
+    static func streamConfiguration(from configuration: URLSessionConfiguration) -> URLSessionConfiguration {
+        let stream = (configuration.copy() as? URLSessionConfiguration) ?? .ephemeral
+        stream.timeoutIntervalForRequest = streamIdleTimeout
+        return stream
     }
 
     // MARK: - Public
