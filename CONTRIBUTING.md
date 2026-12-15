@@ -44,6 +44,10 @@ choose your own team in **Signing & Capabilities** for each target. The bundle I
 (`wtf.stump.jackfield`, `group.wtf.stump.jackfield` and `iCloud.wtf.stump.jackfield`) belong to the maintainer's account. Use your
 own while you work, and leave them out of your pull request.
 
+The Mac app keeps server settings and other credentials in the data protection keychain, which only accepts a build signed
+with a team and a provisioning profile. An ad-hoc or "Sign to Run Locally" build runs, but setup fails with "The server
+configuration could not be saved." Choose your team for the macOS target to save settings.
+
 The Share Extension and iOS widget extension use `wtf.stump.jackfield.share-extension` and
 `wtf.stump.jackfield.ios-widgets`. The earlier IDs (`wtf.stump.jackfield.ShareExtension` and
 `wtf.stump.jackfield.widgets`) are registered to another Apple team and cannot be provisioned.
