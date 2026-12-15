@@ -103,6 +103,60 @@ final class KagentAuthInterceptorTests: XCTestCase {
         XCTAssertTrue(http.recordedRequests.isEmpty)
     }
 
+    // MARK: - Tests - origin binding
+
+    func test_unaryCall_clientBuiltForAnotherOrigin_sendsNoTokenAndNoRequest() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "access-1")
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(
+            http: http,
+            provider: provider,
+            host: "https://other.test/api"
+        )
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, .ok)
+        XCTAssertEqual(response.error?.code, .unauthenticated)
+        XCTAssertTrue(http.recordedRequests.isEmpty)
+        XCTAssertEqual(provider.validAccessTokenCallCount, 0)
+    }
+
+    func test_unaryCall_sameOriginDifferentPort_sendsNoTokenAndNoRequest() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "access-1")
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(
+            http: http,
+            provider: provider,
+            host: "https://kagent.test:8443/api"
+        )
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.error?.code, .unauthenticated)
+        XCTAssertTrue(http.recordedRequests.isEmpty)
+    }
+
+    func test_unaryCall_sameOriginDefaultPort_sendsToken() async throws {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "access-1")
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        _ = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        let request = try XCTUnwrap(http.recordedRequests.first)
+        XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
+    }
+
     // MARK: - Tests - Connect behaviour the retry relies on
 
     func test_unaryCall_unauthenticatedInGRPCTrailers_refreshesAndResends() async throws {
@@ -147,15 +201,18 @@ final class KagentAuthInterceptorTests: XCTestCase {
 
     private func makeClient(
         http: some HTTPClientInterface,
-        provider: some KagentAccessTokenProvider
+        provider: some KagentAccessTokenProvider,
+        host: String = "https://kagent.test/api"
     ) -> Kagent_Api_V1_SystemServiceClient {
         Kagent_Api_V1_SystemServiceClient(client: ProtocolClient(
             httpClient: http,
             config: ProtocolClientConfig(
-                host: "https://kagent.test/api",
+                host: host,
                 networkProtocol: .grpcWeb,
                 codec: ProtoCodec(),
-                interceptors: [KagentAuthInterceptor.factory(tokenProvider: provider)]
+                interceptors: [KagentAuthInterceptor.factory(
+                    tokenProvider: provider, allowedOrigin: "https://kagent.test"
+                )]
             )
         ))
     }

@@ -34,7 +34,10 @@ nonisolated enum KagentConnectClientFactory {
                 networkProtocol: .grpcWeb,
                 codec: ProtoCodec(),
                 timeout: timeout,
-                interceptors: [KagentAuthInterceptor.factory(tokenProvider: tokenProvider)]
+                interceptors: [KagentAuthInterceptor.factory(
+                    tokenProvider: tokenProvider,
+                    allowedOrigin: KagentServerAddress.origin(of: baseURL)
+                )]
             )
         )
     }

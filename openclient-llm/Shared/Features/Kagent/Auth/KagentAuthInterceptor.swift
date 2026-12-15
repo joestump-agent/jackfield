@@ -9,24 +9,43 @@
 import Connect
 import Foundation
 
-/// Adds `authorization: Bearer <token>` call metadata to every kagent call. A unary call the server
-/// answers as unauthenticated is refreshed once and sent again; the second answer is final.
+/// Adds `authorization: Bearer <token>` call metadata to kagent calls for `allowedOrigin`. A unary
+/// call the server answers as unauthenticated is refreshed once and sent again; the second answer is
+/// final.
 ///
-/// Connect creates one interceptor per call, so the retry state belongs to a single request.
+/// A request for any other origin is refused without a token, so the bearer token is never sent to
+/// a server it was not issued for even if a client is built with the wrong base URL.
+///
+/// Connect 1.2.3 has no retry facility. The retry relies on three of its documented behaviours,
+/// which `KagentAuthInterceptorTests` pin against the real `ProtocolClient`: Connect creates one
+/// interceptor per call, so the retry state belongs to a single request; the `proceed` closure of
+/// `handleUnaryRequest` can be invoked again to send the same request with new headers, and the
+/// answer then passes through `handleUnaryRawResponse` once more; and the gRPC-Web protocol
+/// interceptor runs before this one on the response path, so `response.code` is already the final
+/// Connect code. A refused call completes with `code == .ok` and the `ConnectError` in
+/// `ResponseMessage.result`.
 nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamInterceptor {
     // MARK: - Properties
 
     private let tokenProvider: any KagentAccessTokenProvider
+    /// The `scheme://host[:port]` the token was issued for; see `KagentServerAddress.origin(of:)`.
+    private let allowedOrigin: String
     private let state = KagentAuthInterceptorState()
 
     // MARK: - Init
 
-    init(tokenProvider: any KagentAccessTokenProvider) {
+    init(tokenProvider: any KagentAccessTokenProvider, allowedOrigin: String) {
         self.tokenProvider = tokenProvider
+        self.allowedOrigin = allowedOrigin
     }
 
-    static func factory(tokenProvider: any KagentAccessTokenProvider) -> InterceptorFactory {
-        InterceptorFactory { _ in KagentAuthInterceptor(tokenProvider: tokenProvider) }
+    static func factory(
+        tokenProvider: any KagentAccessTokenProvider,
+        allowedOrigin: String
+    ) -> InterceptorFactory {
+        InterceptorFactory { _ in
+            KagentAuthInterceptor(tokenProvider: tokenProvider, allowedOrigin: allowedOrigin)
+        }
     }
 
     // MARK: - Unary
@@ -46,17 +65,17 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
             )))
         }
         state.setHeaders(request.headers)
+        guard Self.isAllowed(request.url, origin: allowedOrigin) else {
+            proceed(.failure(Self.refused(KagentAuthError.signInRequired)))
+            return
+        }
         Task { @MainActor in
             do {
                 let token = try await tokenProvider.validAccessToken()
                 state.setToken(token)
                 proceed(.success(request.withAuthorization(token)))
             } catch {
-                proceed(.failure(ConnectError(
-                    code: .unauthenticated,
-                    message: "kagent sign-in required",
-                    exception: error
-                )))
+                proceed(.failure(Self.refused(error)))
             }
         }
     }
@@ -87,6 +106,10 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
         _ request: HTTPRequest<Void>,
         proceed: @escaping @Sendable (Result<HTTPRequest<Void>, ConnectError>) -> Void
     ) {
+        guard Self.isAllowed(request.url, origin: allowedOrigin) else {
+            proceed(.failure(Self.refused(KagentAuthError.signInRequired)))
+            return
+        }
         Task { @MainActor in
             do {
                 let token = try await tokenProvider.validAccessToken()
@@ -99,13 +122,25 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
                     idempotencyLevel: request.idempotencyLevel
                 )))
             } catch {
-                proceed(.failure(ConnectError(
-                    code: .unauthenticated,
-                    message: "kagent sign-in required",
-                    exception: error
-                )))
+                proceed(.failure(Self.refused(error)))
             }
         }
+    }
+
+    // MARK: - Private
+
+    private static func isAllowed(_ url: URL, origin: String) -> Bool {
+        KagentServerAddress.origin(of: url) == origin
+    }
+
+    /// The failure Connect completes a refused call with: `code == .ok` and this error in `result`.
+    /// The message is fixed; the underlying error carries no token.
+    private static func refused(_ error: Error) -> ConnectError {
+        ConnectError(
+            code: .unauthenticated,
+            message: "kagent sign-in required",
+            exception: error
+        )
     }
 }
 

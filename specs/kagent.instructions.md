@@ -99,9 +99,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
   Streams use the session's default redirect behaviour until a stream client can apply the same rule; until then a
   stream is the only kagent request that may follow a redirect.
-- `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams. A unary call answered
-  as unauthenticated is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and
-  streams are not retried. When the interceptor refuses a call, for example because the user is signed out, Connect
+- `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
+  origin of the configured server, and refuses any other request without a token. A unary call answered as unauthenticated
+  is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and streams are not
+  retried. When the interceptor refuses a call, for example because the user is signed out, Connect
   completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers must inspect `result`.
 - Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
   then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
