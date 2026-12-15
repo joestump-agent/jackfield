@@ -131,6 +131,64 @@ final class ChatMessageListStateTests: XCTestCase {
 
     // MARK: - Private
 
+    func test_itemSpacing_adjacentActivityRows_useRowSpacing() {
+        // Given
+        let user = ChatMessage(role: .user, content: "Question")
+        let firstRound = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "a", name: "web_search")])
+        let secondRound = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "b", name: "web_search")])
+        let answer = ChatMessage(role: .assistant, content: "Answer", reasoningContent: "Summing up")
+
+        // When
+        let spacing = ChatMessageListState.itemSpacing(
+            messages: [user, firstRound, secondRound, answer],
+            roundMessageIDs: [firstRound.id, secondRound.id],
+            liveRoundMessageID: nil
+        )
+
+        // Then
+        XCTAssertEqual(spacing[user.id]?.bubble, 0)
+        XCTAssertEqual(spacing[firstRound.id]?.round, ChatMessageListState.messageSpacing)
+        XCTAssertEqual(spacing[secondRound.id]?.round, AgentActivityLayout.rowSpacing)
+        XCTAssertEqual(spacing[answer.id]?.bubble, AgentActivityLayout.rowSpacing)
+    }
+
+    func test_itemSpacing_answerWithoutThinking_keepsMessageSpacingAfterRound() {
+        // Given
+        let user = ChatMessage(role: .user, content: "Question")
+        let round = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "a", name: "web_search")])
+        let answer = ChatMessage(role: .assistant, content: "Answer")
+        let nextUser = ChatMessage(role: .user, content: "Follow-up", reasoningContent: nil)
+
+        // When
+        let spacing = ChatMessageListState.itemSpacing(
+            messages: [user, round, answer, nextUser],
+            roundMessageIDs: [round.id],
+            liveRoundMessageID: nil
+        )
+
+        // Then
+        XCTAssertEqual(spacing[answer.id]?.bubble, ChatMessageListState.messageSpacing)
+        XCTAssertEqual(spacing[nextUser.id]?.bubble, ChatMessageListState.messageSpacing)
+    }
+
+    func test_itemSpacing_liveRound_joinsPreviousRoundAndStreamingThinking() {
+        // Given
+        let user = ChatMessage(role: .user, content: "Question")
+        let round = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "a", name: "web_search")])
+        let streaming = ChatMessage(role: .assistant, content: "", reasoningContent: "Still thinking")
+
+        // When
+        let spacing = ChatMessageListState.itemSpacing(
+            messages: [user, round, streaming],
+            roundMessageIDs: [round.id],
+            liveRoundMessageID: streaming.id
+        )
+
+        // Then
+        XCTAssertEqual(spacing[streaming.id]?.liveRound, AgentActivityLayout.rowSpacing)
+        XCTAssertEqual(spacing[streaming.id]?.bubble, AgentActivityLayout.rowSpacing)
+    }
+
     private func makeCall(id: String, name: String) -> ToolCall {
         ToolCall(id: id, type: "function", function: ToolCallFunction(name: name, arguments: "{}"))
     }

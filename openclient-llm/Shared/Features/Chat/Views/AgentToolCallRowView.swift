@@ -32,27 +32,16 @@ struct AgentToolCallRowView: View {
                     isExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: call.symbolName)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.appAccent)
-                        .frame(width: 16)
-                    Text(call.displayName)
-                        .font(call.showsMonospacedName ? .system(.caption, design: .monospaced) : .caption)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                AgentActivityRowHeader(
+                    symbolName: call.symbolName,
+                    title: call.displayName,
+                    titleFont: call.showsMonospacedName ? .system(.caption, design: .monospaced) : .caption,
+                    isActive: call.outcome == .running,
+                    isExpanded: isExpanded
+                ) {
                     statusView
                         .frame(width: 16)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(call.displayName), \(statusText)")
@@ -78,11 +67,11 @@ struct AgentToolCallRowView: View {
 
             if isExpanded {
                 expandedDetails
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, AgentActivityLayout.horizontalPadding)
+                    .padding(.bottom, AgentActivityLayout.verticalPadding)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
+        .agentActivitySurface()
         .animation(.easeInOut(duration: 0.2), value: call.outcome)
         .sheet(isPresented: $isInspecting) {
             AgentToolInspectView(call: call, roundIndex: roundIndex, roundUsage: roundUsage)
