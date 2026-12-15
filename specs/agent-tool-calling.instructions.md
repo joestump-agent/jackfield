@@ -75,7 +75,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `set_reminder`, and `get_reminders`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -136,6 +136,33 @@ description: "Use when changing automatic agent routing, tool registration, tool
   the call with a message telling the user to allow Reminders in system settings. Opening the Tools screen requests
   authorization while the tool is enabled and the status is undecided.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
+
+## Scheduled Tasks
+
+- `ScheduledTaskStore` is one process-wide actor that keeps at most 100 `ScheduledTask` values as JSON in the App Group
+  container. A missing file is an empty schedule; an unreadable file is an error and is never replaced. Resetting app data
+  deletes it. A task holds a prompt of at most 8,000 characters, an optional conversation ID, and either a one-shot
+  `fireAt` or a five-field cron `expression` (minute, hour, day-of-month, month, day-of-week; `*`, values, ranges, lists,
+  steps; day-of-week 0 and 7 are Sunday; when both day fields are restricted, a day matching either fires).
+- `cron_create`, `cron_list`, and `cron_delete` share the store and are unavailable in Private Chat, because a task
+  persists its prompt and its runs write to a saved chat.
+  `cron_create` takes `prompt`, exactly one of `fire_at` or `cron`, and an optional `conversation_id`; without the ID it
+  runs in the chat that created it, or in a new chat per run when there is none. Arguments are validated before
+  authorization and invalid arguments fail the call without saving. `cron_create` and `cron_delete` default to `ask`;
+  `cron_list` defaults to `alwaysAllow`. Deleting an unknown ID returns a bounded result, and deleting a running task
+  cancels its run.
+- `ScheduledTaskScheduler` runs from the launch view while the app is on a screen state other than background, on the same
+  gate as memory sync, and checks the store every 15 seconds. A task is due when its next run time is not after now: a
+  one-shot that has never run is due from its fire time onward, and a one-shot that has run never fires again. A recurring
+  task whose last run is far in the past is due once and then resumes on its cron grid, so missed occurrences are never
+  replayed. A task never runs twice at the same time.
+- A run uses its own `ChatViewModel` for the task's conversation, loaded locally, or for a new conversation. It sends the
+  prompt as a typed message and waits for the turn and its persistence to finish. A new conversation's ID is written back
+  to the task. When no chat model is available the run is recorded without sending anything. A task deleted during its
+  run is not recreated by the run's bookkeeping.
+- When a run finishes in a conversation that no chat view is showing, tracked by `ConversationVisibilityTracker` from
+  chat view appearance, the result or its error is posted as a local notification carrying the conversation ID. A run in
+  a visible conversation sends none.
 
 ## MCP Tools
 
