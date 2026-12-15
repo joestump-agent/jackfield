@@ -29,9 +29,7 @@ struct CodeBlockView: View {
             Divider()
                 .overlay(Color.primary.opacity(0.1))
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(code)
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
+                SyntaxHighlightedCode(code: code, language: language, fontSize: 17, relativeTo: .body)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)

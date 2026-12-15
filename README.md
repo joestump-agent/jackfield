@@ -137,6 +137,7 @@ use cases, repositories and managers. [ARCHITECTURE.md](ARCHITECTURE.md) has the
 |---|---|
 | Server chat | URLSession with server-sent events |
 | OAuth for personal MCP servers | AppAuth |
+| Code and JSON syntax highlighting | Highlightr |
 | Keys and tokens | Keychain |
 | Widgets, controls, Siri and Shortcuts | WidgetKit and AppIntents |
 | Code checks | SwiftLint |
