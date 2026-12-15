@@ -10,6 +10,9 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 
 - Classify data before persisting or sharing it. Credentials, tokens, private keys, and equivalent secrets belong in
   `KeychainManager`, never `UserDefaults`, logs, source code, or plain files.
+- `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
+  `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
+  build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
 - Store app-facing non-sensitive user preferences through `SettingsManager`. App Group snapshots, cross-process signals,
   migration markers, caches, and other specialized state may use dedicated stores.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not
