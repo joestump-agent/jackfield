@@ -16,7 +16,7 @@ nonisolated enum ScheduledTaskSchedule: Equatable, Sendable, Codable {
 
     var summary: String {
         switch self {
-        case .oneShot(let fireAt): "one-shot at \(fireAt)"
+        case .oneShot(let fireAt): "one-shot at \(CronToolFormatting.dateText(fireAt))"
         case .cron(let expression): "cron '\(expression)'"
         }
     }

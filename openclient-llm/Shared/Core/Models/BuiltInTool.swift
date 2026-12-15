@@ -135,7 +135,8 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
                 """)
         case .cronCreate:
             String(localized: """
-                Schedules a prompt for the assistant to run later, once or on a recurring schedule.                 Runs only while the app is open.
+                Schedules a prompt for the assistant to run later, once or on a recurring schedule. \
+                Runs only while the app is open.
                 """)
         case .cronList:
             String(localized: "Lists scheduled tasks with their next run times.")

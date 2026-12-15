@@ -179,7 +179,7 @@ struct CronCreateTool: ChatToolProtocol {
             String(localized: "Runs only while the app is open.")
         ]
         if request.task.conversationID == nil {
-            lines.append(String(localized: "Each run starts a new chat."))
+            lines.append(String(localized: "The first run starts a new chat; later runs continue it."))
         }
         return ToolExecutionResult(text: lines.joined(separator: "\n"))
     }

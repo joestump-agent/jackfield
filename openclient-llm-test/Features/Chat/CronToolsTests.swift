@@ -84,7 +84,7 @@ final class CronToolsTests: XCTestCase {
         let stored = try await store.tasks()
         let task = try XCTUnwrap(stored.first)
         XCTAssertNil(task.conversationID)
-        XCTAssertTrue(result.text.contains(String(localized: "Each run starts a new chat.")))
+        XCTAssertTrue(result.text.contains(String(localized: "The first run starts a new chat; later runs continue it.")))
     }
 
     func test_execute_zonedISO8601_acceptsOffsets() async throws {
