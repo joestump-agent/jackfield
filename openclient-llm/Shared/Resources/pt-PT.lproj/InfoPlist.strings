@@ -10,6 +10,6 @@
 "NSContactsUsageDescription" = "O Jackfield utiliza os seus contactos para encontrar números de telefone e endereços de e-mail quando o pede.";
 "NSMicrophoneUsageDescription" = "O Jackfield utiliza o microfone para gravar áudio e transcrevê-lo com o modelo de IA.";
 "NSLocationWhenInUseUsageDescription" = "O Jackfield utiliza a sua localização para responder a perguntas que dependem de onde se encontra.";
-"NSLocalNetworkUsageDescription" = "O Jackfield precisa de aceder à sua rede local para se ligar ao seu servidor LiteLLM.";
+"NSLocalNetworkUsageDescription" = "O Jackfield precisa de aceder à sua rede local para se ligar ao seu servidor, como LiteLLM, Ollama ou vLLM, e aos seus servidores MCP.";
 "NSPhotoLibraryAddUsageDescription" = "Guarde as imagens geradas na sua biblioteca de fotografias.";
 "NSSpeechRecognitionUsageDescription" = "O Jackfield utiliza o reconhecimento de voz da Apple para transcrever as mensagens que dita. A Apple pode processar o áudio nos seus servidores.";

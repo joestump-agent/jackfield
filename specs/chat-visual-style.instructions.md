@@ -171,6 +171,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.
+- Thinking chips and tool rows share one row presentation: a uniform solid rounded fill (not glass) and the same
+  height, padding, and chevron. While a row is active (a call running, or the final message still reasoning) its symbol
+  is fully opaque in the accent color, its title in the primary color, and the symbol pulses gently (not under Reduce
+  Motion). When it finishes, the symbol and title fade to a lighter accent; status symbols keep full strength.
+- Adjacent activity rows keep the in-card row spacing, including across consecutive round cards and into the final
+  message's Thinking chip. Other list items keep the regular message spacing.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.
