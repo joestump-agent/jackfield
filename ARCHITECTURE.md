@@ -34,6 +34,13 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
 │   │   │   └── UseCases/
+│   │   ├── Kagent/
+│   │   │   ├── Generated/           # Checked-in protobuf and Connect sources from the kagent protos
+│   │   │   ├── Models/
+│   │   │   ├── Repositories/
+│   │   │   ├── UseCases/
+│   │   │   ├── ViewModels/
+│   │   │   └── Views/
 │   │   ├── Launch/
 │   │   │   ├── Models/
 │   │   │   ├── UseCases/
@@ -191,6 +198,14 @@ tests that access app-isolated types declare `@MainActor` explicitly.
 
 Legacy `openclient:device:` model IDs from earlier builds resolve like any unknown ID: the preferred model
 first, then catalog order. Models downloaded by earlier builds are removed from disk at launch.
+
+## Kagent Backend
+
+Beside the LiteLLM server, the app can connect to a kagent 1.0 server. `KagentAuthManager` signs the user in through
+OpenID Connect and keeps the tokens in `KeychainManager`, with the server URL in `SettingsManager`. `KagentRepository`
+goes through `KagentAPIClient`, which calls the gRPC-Web API under `<base>/api/` with Connect-Swift and streams turns
+over A2A. kagent sessions are remote-first: they are not stored as local `Conversation` values and are not synced
+through iCloud. `specs/kagent.instructions.md` holds the contract.
 
 ## Chat Execution
 
