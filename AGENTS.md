@@ -80,8 +80,8 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/conversation-backup-format.instructions.md` | Changing conversation backup export, import, validation, or versioning. |
 | `specs/design-ui.instructions.md` | Designing general SwiftUI, accessibility, haptics, or animation. |
 | `specs/icloud-sync.instructions.md` | Changing iCloud synchronization, storage, conflicts, or cloud data management. |
-| `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |
 | `specs/kagent.instructions.md` | Changing the kagent backend: sign-in, gRPC-Web transport, agents, sessions, or A2A streaming. |
+| `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |
 | `specs/mcp-tool-search.instructions.md` | Changing MCP discovery in chat, deferred tool selection, round budgets, or authorization. |
 | `specs/readme.instructions.md` | Updating `README.md`. |
 | `specs/security.instructions.md` | Handling sensitive data, input, credentials, networking, or security review. |
