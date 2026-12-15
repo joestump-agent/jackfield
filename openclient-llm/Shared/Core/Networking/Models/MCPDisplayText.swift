@@ -46,6 +46,27 @@ nonisolated enum MCPDisplayText {
         return escaped
     }
 
+    /// Whether `value` decodes as a JSON object or array.
+    static func isJSON(_ value: String) -> Bool {
+        guard let data = value.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) else { return false }
+        return object is [String: Any] || object is [Any]
+    }
+
+    /// Pretty-printed `value` when it is a JSON object or array, otherwise `nil`. Key order is preserved.
+    static func prettyPrintedJSON(_ value: String) -> String? {
+        guard isJSON(value),
+              let data = value.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data),
+              let formatted = try? JSONSerialization.data(
+                  withJSONObject: object,
+                  options: [.prettyPrinted, .withoutEscapingSlashes]
+              ) else {
+            return nil
+        }
+        return String(data: formatted, encoding: .utf8)
+    }
+
     static func wrappedToolResultForModel(_ value: String, maximumBytes: Int = .max) -> String {
         guard maximumBytes >= 2 else { return "" }
         let fullResult = encodedToolResult(value)
