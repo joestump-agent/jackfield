@@ -130,4 +130,31 @@ extension APIClient {
         }
         return content
     }
+
+    func getSkillHubSkillArchive(name: String) async throws -> Data {
+        let endpoint = "skill-hub/skills/\(name)/archive"
+        LogManager.network("→ GET /\(endpoint)")
+        let prepared = try buildRequest(endpoint: endpoint, method: .get, body: nil, timeoutInterval: 120)
+        let (data, response) = try await performRequest(prepared)
+        try validateResponse(response)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        LogManager.network("← GET /\(endpoint) [\(statusCode)] \(data.count) bytes")
+        guard data.count <= SkillArchive.maximumBytes else {
+            throw APIError.invalidResponse
+        }
+        return data
+    }
+
+    func uploadSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult {
+        LogManager.network("→ MULTIPART POST /skill-hub/skills/upload file=\(file.fileName)")
+        let result: SkillHubPublishResult = try await multipartRequest(
+            endpoint: "skill-hub/skills/upload",
+            fields: [:],
+            files: [file],
+            queryItems: nil,
+            timeoutInterval: 125
+        )
+        LogManager.success("uploadSkillHubSkill \(result.logDescription)")
+        return result
+    }
 }

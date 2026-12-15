@@ -63,6 +63,8 @@ protocol APIClientProtocol: Sendable {
     func listSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
     func getSkillHubSkill(name: String) async throws -> SkillHubSkill
     func getSkillHubSkillContent(name: String) async throws -> String
+    func getSkillHubSkillArchive(name: String) async throws -> Data
+    func uploadSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult
 }
 
 extension APIClientProtocol {

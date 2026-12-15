@@ -185,14 +185,44 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   `created_by`, `published_by`, `approved_by`, `security_scan_passed`), `sort_order` (`asc`/`desc`), `offset`, and
   `limit` (max 100) parameters, returning `skills`, `count`, `next_offset`, and the full `tags` universe.
   `GET /skill-hub/skills/{name}` reads one skill, and `GET /skill-hub/skills/{name}/content` returns its SKILL.md as
-  text/markdown. Settings > Skills offers a read-only Hub browser with search, tag filter, sort, and offset-based
+  text/markdown. Settings > Skills offers a Hub browser with search, tag filter, sort, and offset-based
   load-more pagination; tapping a skill shows its metadata, keywords, download count, and rendered SKILL.md. Hub
-  browsing never changes the enabled-skill selection used by chat completions.
+  browsing and installing never change the enabled-skill selection used by chat completions.
 - Only the Skill Hub list response carries `download_count`; keep the list value when the single-skill response replaces
   an entry. The content endpoint answers 404 for skills without a stored archive, which is an empty state rather than an
   error, and its YAML front matter is not displayed. Load more repeats the query that produced the visible list, not
   unsubmitted search text or a filter whose request failed. Changing the server configuration clears the Hub catalog.
   Publishers control `homepage`, so only HTTP and HTTPS values become links.
+- A Hub entry holds exactly one skill, and Hub entries are not `/v1/skills` rows: chat completions accept only
+  `/v1/skills` IDs, and LiteLLM has no route that copies one into the other. Install therefore downloads
+  `GET /skill-hub/skills/{name}/archive` (a .zip with SKILL.md at its root; LiteLLM counts every request as a download)
+  and uploads it with `POST /v1/skills`, using the Hub name as `display_title`. A `/v1/skills` entry whose
+  `display_title` equals a Hub name is shown as installed. A server change cancels running installs.
+- The `/v1/skills` store drops the first path component of every nested file, so `SkillArchive` wraps the Hub archive in
+  one folder named after the skill before the upload, copying entries without inflating them. An archive already inside
+  one folder passes unchanged. Reject an archive with no SKILL.md at its root or in its single top-level folder, an
+  encrypted, split, or ZIP64 archive, an entry path that leaves the archive, and anything above LiteLLM's limits of
+  50 MiB and 1,000 entries.
+- LiteLLM sets `download_url` only on entries with stored files. An entry without it points at a repository or plugin:
+  show its `source`, an explanation, and a link that opens repository import with its `url` or `repo` instead of the
+  Install action. `POST /skill-hub/skills/import` takes one skill per call and answers 422 for a repository with several
+  SKILL.md files unless `path` or `skill` selects one; the app does not call it.
+- Repository import publishes every skill of a Git repository the person picks. `GitRepositoryArchiveRepository`
+  downloads the repository's ZIP from its host, not through LiteLLM: GitHub and GitHub Enterprise
+  `/repos/{owner}/{repo}/zipball[/{ref}]` (`api.github.com` or `/api/v3`), GitLab
+  `/api/v4/projects/{path}/repository/archive.zip[?sha=]`, and Gitea or Forgejo
+  `/api/v1/repos/{owner}/{repo}/archive/{ref}.zip` after reading `default_branch` when no ref is given. github.com and
+  gitlab.com need no host kind; other hosts take the kind the person picks. `SkillArchive.repositorySkills` lists each
+  folder holding a SKILL.md, relative to the folder the host wraps the tree in, with the `name` and `description` read
+  from its front matter and its size against LiteLLM's limits (1,000 entries, 50 MiB unpacked, 10 MiB per file, 10 MiB
+  upload). `SkillManifest` must read front matter as LiteLLM's YAML loader does: a leading byte order mark is ignored,
+  `|` blocks keep line breaks, folded and multi-line values turn blank lines into line breaks, double-quoted escapes
+  apply, values are trimmed, and length is counted in Unicode scalars, as Python counts it. Picked skills upload one at
+  a time with `POST /skill-hub/skills/upload` as multipart field `file`, holding only that folder with SKILL.md at the
+  archive root. The answer is the published `SkillHubSkill` or `{status: "pending_review", submission_id}` for keys that
+  are not proxy admins; 409 means the name is taken, 403 no permission, 413 too large, and 422 an invalid name or
+  description. A published skill refreshes the Hub list. Changing the address, ref, host kind, or token clears found
+  skills and drops an unfinished search.
 - Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
   each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
   client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,

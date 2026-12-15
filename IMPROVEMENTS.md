@@ -33,3 +33,10 @@ supported behavior and invariants, not pending improvements.
   user to start a new chat.
 
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
+
+## Skills
+
+- Repository import publishes through `POST /skill-hub/skills/upload`, so the entries it creates record no
+  `import_source` and LiteLLM cannot refresh them from the repository. For GitHub and GitLab repositories the proxy can
+  reach, consider `POST /skill-hub/skills/import` with `path` for each picked folder instead.
+- Offer to install the skills a repository import published, instead of opening each Skill Hub entry to install it.

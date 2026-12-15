@@ -72,6 +72,8 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var lastSkillHubLimit: Int?
     var lastSkillHubDetailName: String?
     var lastSkillHubContentName: String?
+    var lastSkillHubArchiveName: String?
+    var lastUploadedSkillHubFile: MultipartFileData?
 
     // MARK: - Public
 
@@ -295,6 +297,28 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
             throw error
         }
         guard let result = requestResult as? String else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func getSkillHubSkillArchive(name: String) async throws -> Data {
+        lastSkillHubArchiveName = name
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? Data else {
+            throw APIError.decodingError
+        }
+        return result
+    }
+
+    func uploadSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult {
+        lastUploadedSkillHubFile = file
+        if let error = requestError {
+            throw error
+        }
+        guard let result = requestResult as? SkillHubPublishResult else {
             throw APIError.decodingError
         }
         return result
