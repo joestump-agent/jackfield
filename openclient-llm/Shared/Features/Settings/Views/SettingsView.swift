@@ -264,6 +264,7 @@ private extension SettingsView {
                 webSearchSection(loadedState)
                 mcpSection(loadedState)
                 personalMCPServersSection(loadedState)
+                kagentSection()
                 skillsSection(loadedState)
                 supportSection
                 legalSection()
