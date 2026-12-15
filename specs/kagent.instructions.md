@@ -219,6 +219,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   shown.
 - The session is created on the first message and titled with its first line. The History sheet lists the signed-in
   user's sessions with the open agent; choosing one replaces the transcript with `loadTranscript`, which sends nothing.
+  A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
+  flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
   A stored task yields its user messages, its artifacts, and how it ended when it did not complete. The task's other
   history is not shown.
 - A turn that ends `input-required` or `auth-required` is reported as unsupported: the chat cannot answer or approve,

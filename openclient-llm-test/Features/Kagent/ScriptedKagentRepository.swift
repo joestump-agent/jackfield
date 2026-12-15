@@ -102,6 +102,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { transcriptError = error }
     }
 
+    func willLoadTranscriptAgain() {
+        lock.withLock { transcriptError = nil }
+    }
+
     func willFailCancel(with error: KagentError) {
         lock.withLock { cancelError = error }
     }

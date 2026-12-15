@@ -92,6 +92,12 @@ struct KagentChatContent: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         transcriptFailureView
+                        if viewModel.transcript == .loading {
+                            ProgressView()
+                                .tint(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityLabel(String(localized: "Loading the conversation"))
+                        }
                         ForEach(viewModel.blocks) { block in
                             KagentChatBlockView(block: block)
                                 .id(block.id)
@@ -182,7 +188,7 @@ struct KagentChatContent: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(String(localized: "Retry")) {
-                    viewModel.send(.viewAppeared)
+                    viewModel.send(.transcriptRetryTapped)
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)

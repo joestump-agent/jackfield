@@ -72,6 +72,7 @@ final class KagentChatViewModel {
         case sendTapped
         case stopTapped
         case viewAppeared
+        case transcriptRetryTapped
         case historyOpened
         case historyRefreshTapped
         case sessionSelected(KagentSessionSummary)
@@ -135,7 +136,9 @@ final class KagentChatViewModel {
     }
 
     var canSend: Bool {
-        phase == .idle && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSignedOut
+        // A transcript still loading would replace the turn when it arrives.
+        phase == .idle && transcript != .loading && !isSignedOut
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether the transcript shows no row yet.
@@ -184,7 +187,9 @@ final class KagentChatViewModel {
         case .stopTapped:
             stopTurn()
         case .viewAppeared:
-            if session != nil, transcript == .notLoaded { loadTranscript() }
+            loadTranscriptIfNeverAsked()
+        case .transcriptRetryTapped:
+            retryTranscript()
         case .historyOpened, .historyRefreshTapped:
             loadHistory()
         case .sessionSelected(let summary):
@@ -251,6 +256,8 @@ final class KagentChatViewModel {
     private func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
         guard turnGeneration == generation else { return false }
         session = created
+        // It was created here, empty: there is no stored transcript to load over the turn.
+        transcript = .loaded
         return true
     }
 
@@ -366,6 +373,15 @@ final class KagentChatViewModel {
         isCancelRequested = false
     }
 
+    /// A stored session's transcript loads once, the first time its chat appears.
+    private func loadTranscriptIfNeverAsked() {
+        if session != nil, transcript == .notLoaded { loadTranscript() }
+    }
+
+    private func retryTranscript() {
+        if case .failed = transcript { loadTranscript() }
+    }
+
     private func loadTranscript() {
         guard let sessionID = session?.id else { return }
         transcriptTask?.cancel()
@@ -375,14 +391,16 @@ final class KagentChatViewModel {
         transcriptTask = Task { [weak self] in
             do {
                 let entries = try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
-                guard let self, self.session?.id == sessionID else { return }
+                guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
                 self.load(entries)
                 self.transcript = .loaded
             } catch {
-                guard let self, self.session?.id == sessionID else { return }
+                // A load another one replaced was cancelled, which is not a failure to show.
+                guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
                 let failure = error as? KagentError ?? .unknown(code: .unknown)
                 if Self.invalidatesSession(failure) {
                     self.discardTranscript()
+                    self.appendFailure(failure.localizedDescription)
                 } else {
                     self.transcript = .failed(failure.localizedDescription)
                 }

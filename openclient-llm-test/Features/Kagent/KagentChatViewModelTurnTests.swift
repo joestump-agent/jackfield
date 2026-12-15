@@ -10,7 +10,7 @@ import XCTest
 @testable import openclient_llm
 
 /// How a kagent chat ends and replaces its turns: what a turn the user stopped or left may still
-/// write, and which rows keep streaming.
+/// write, which rows keep streaming, and how a stored transcript loads beside them.
 @MainActor
 final class KagentChatViewModelTurnTests: XCTestCase {
     // MARK: - Properties
@@ -147,6 +147,76 @@ final class KagentChatViewModelTurnTests: XCTestCase {
         await settle()
         XCTAssertEqual(sut.blocks.count, 3)
         XCTAssertEqual(failureNotices(in: sut), [])
+    }
+
+    // MARK: - Stored transcripts
+
+    func test_retry_afterAFailedLoad_loadsTheTranscript() async throws {
+        // Given
+        repository.willFailTranscript(with: .unavailable)
+        repository.willLoad(
+            transcript: [.message(id: "m-1", role: .agent, text: "Stored")], for: session.id
+        )
+        let sut = makeSUT(session: session)
+        sut.send(.viewAppeared)
+        await waitUntil { sut.transcript == .failed(KagentError.unavailable.localizedDescription) }
+
+        // When
+        repository.willLoadTranscriptAgain()
+        sut.send(.transcriptRetryTapped)
+        await waitUntil { sut.transcript == .loaded }
+
+        // Then
+        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "loadTranscript"])
+        XCTAssertEqual(sut.blocks, [.agentText(id: "m-1", text: "Stored", isStreaming: false)])
+    }
+
+    func test_reopen_refusedAsSignedOut_dropsTheSessionAndSaysWhy() async throws {
+        // Given
+        repository.willFailTranscript(with: .unauthenticated)
+        let sut = makeSUT(session: session)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.session == nil }
+
+        // Then
+        XCTAssertEqual(failureNotices(in: sut), [KagentError.unauthenticated.localizedDescription])
+        XCTAssertEqual(sut.blocks.count, 1)
+    }
+
+    func test_canSend_whileTheTranscriptLoads_isFalse() async throws {
+        // Given
+        repository.willLoad(transcript: [], for: session.id)
+        let sut = makeSUT(session: session)
+        sut.send(.draftChanged("Hello"))
+
+        // When: the load has started and not yet answered.
+        sut.send(.viewAppeared)
+
+        // Then
+        XCTAssertEqual(sut.transcript, .loading)
+        XCTAssertFalse(sut.canSend)
+        await waitUntil { sut.transcript == .loaded }
+        XCTAssertTrue(sut.canSend)
+    }
+
+    func test_firstSend_createsALoadedSession_soReappearingLoadsNothingOverTheTurn() async throws {
+        // Given
+        repository.willStream(events: [.textReplaced(id: "a", text: "Hello"), .finished(.completed)])
+        let sut = makeSUT()
+        sut.send(.draftChanged("Hi"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.phase == .idle }
+
+        // When
+        sut.send(.viewAppeared)
+        await settle()
+
+        // Then
+        XCTAssertEqual(sut.transcript, .loaded)
+        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
+        XCTAssertEqual(sut.blocks.count, 2)
     }
 
     // MARK: - Private

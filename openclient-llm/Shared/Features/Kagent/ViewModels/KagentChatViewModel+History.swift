@@ -38,7 +38,8 @@ extension KagentChatViewModel {
                 self.historySessions = sessions
                 self.historyState = .loaded
             } catch {
-                guard let self else { return }
+                // A listing another one replaced was cancelled, which is not a failure to show.
+                guard let self, !Task.isCancelled else { return }
                 let failure = error as? KagentError ?? .unknown(code: .unknown)
                 self.historyState = .failed(failure.localizedDescription)
             }
