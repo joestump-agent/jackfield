@@ -22,13 +22,22 @@ nonisolated enum KagentConnectClientFactory {
         baseURL.appendingPathComponent("api").absoluteString
     }
 
+    /// - parameter timeout: Sent to the server and enforced on the client. Connect applies it to
+    ///   streams too, cancelling an open stream when it elapses, so a turn that may run for
+    ///   minutes passes `nil`.
+    /// - parameter httpClient: Replaces `KagentHTTPClient` when a caller supplies its own transport,
+    ///   a test double in practice.
     static func makeClient(
         baseURL: URL,
         tokenProvider: any KagentAccessTokenProvider,
-        sessionConfiguration: URLSessionConfiguration = .ephemeral
+        sessionConfiguration: URLSessionConfiguration = .ephemeral,
+        httpClient: (any HTTPClientInterface)? = nil,
+        timeout: TimeInterval? = KagentConnectClientFactory.timeout
     ) -> ProtocolClient {
         ProtocolClient(
-            httpClient: KagentHTTPClient(configuration: sessionConfiguration),
+            httpClient: KagentWholeBodyHTTPClient(
+                underlying: httpClient ?? KagentHTTPClient(configuration: sessionConfiguration)
+            ),
             config: ProtocolClientConfig(
                 host: apiHost(for: baseURL),
                 networkProtocol: .grpcWeb,
