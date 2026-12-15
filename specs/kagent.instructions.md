@@ -236,7 +236,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
   are.
 - The session is created on the first message and titled with its first line. The History sheet lists the signed-in
-  user's sessions with the open agent; choosing one replaces the transcript with `loadTranscript`, which sends nothing.
+  user's sessions with the open agent, the one updated last first and those the server did not date after them in
+  its order; a row reads its title and its time. Choosing one replaces the transcript with `loadTranscript`, which
+  sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
   A stored task yields its user messages, its artifacts, and how it ended when it did not complete, with the turn's
