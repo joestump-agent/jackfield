@@ -84,10 +84,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   never parsed; the app always starts from the issuer's discovery document.
 - The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback. Both apps already register the
   `jackfield` scheme, so no entitlement or URL-type change is needed: `URLSchemeParser` turns the host into
-  `URLSchemeAction.kagentOAuthCallback`, `HomeViewModel` hands the URL to `KagentAuthManager.shared.handleCallbackURL`,
-  and the manager matches the `state` parameter to the pending AppAuth session. AppAuth 3.1.0 keeps no flow state on
-  disk, so a sign-in interrupted by the app being terminated starts over on the next attempt; only a completed session is
-  restored on a cold start.
+  `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
+  `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
+  screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
+  AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
+  next attempt; only a completed session is restored on a cold start.
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
   `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
   posted.
@@ -190,8 +191,9 @@ here in the same change.
 - Confirmed for #83: Pocket ID has no dynamic client registration, so the app is a static public client whose ID the
   user configures, and the scopes are `openid profile email offline_access`.
 - Confirmed for #83: the redirect URI is `jackfield://kagent-oauth-callback`, routed through the existing
-  `jackfield` scheme and `URLSchemeParser` in both apps. Still to confirm against the deployment: that its Pocket ID
-  client accepts that exact URI, and which host serves the issuer when the issuer field is left empty.
+  `jackfield` scheme, `URLSchemeParser` and `URLSchemeManager.receive` in both apps. Still to confirm against the
+  deployment: that its Pocket ID client accepts that exact URI, and which host serves the issuer when the issuer field
+  is left empty.
 - Streams do not yet refuse cross-origin redirects. #86 must give the stream client the same rule as unary calls before
   streams carry the token.
 - Whether the reference deployment accepts the client's bearer token on every service, including the resource-writing
