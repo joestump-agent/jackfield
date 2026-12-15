@@ -112,7 +112,7 @@ final class AgentToolCallStateTests: XCTestCase {
             from: [],
             roundIndex: 1,
             usage: nil,
-            mcpDisplayNames: [:],
+            mcpTools: [:],
             showsDebugDetails: false
         )
 
@@ -120,7 +120,7 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertNil(round)
     }
 
-    func test_liveRound_mcpDisplayNames_usesServerNameOrSanitizesToolName() throws {
+    func test_liveRound_titledMCPTool_usesTitleOrSanitizesToolName() throws {
         // Given
         let known = ToolCall(
             id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_known", arguments: "{}")
@@ -129,19 +129,90 @@ final class AgentToolCallStateTests: XCTestCase {
             id: "call-2", type: "function",
             function: ToolCallFunction(name: "mcp_\u{202E}hidden\u{1B}[0m name", arguments: "{}")
         )
+        let titled = MCPToolInfo(
+            name: "mcp_known", description: "Lists the files in a directory.", title: "List Files",
+            serverId: "server", serverName: "Files", inputSchema: nil
+        )
 
         // When
         let round = try XCTUnwrap(AgentRoundCardState.live(
             from: [AgentLiveToolCall(toolCall: known), AgentLiveToolCall(toolCall: unknown)],
             roundIndex: 1,
             usage: nil,
-            mcpDisplayNames: ["mcp_known": "List Files"],
+            mcpTools: ["mcp_known": titled],
             showsDebugDetails: false
         ))
 
         // Then
         XCTAssertEqual(round.toolCalls.map(\.displayName), ["List Files", "mcp_hidden [0m name"])
         XCTAssertEqual(round.toolCalls.map(\.arguments), ["{}", "{}"])
+    }
+
+    func test_liveRound_titledMCPTool_showsTitleAndDescriptionWithoutMonospace() throws {
+        // Given
+        let call = ToolCall(id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_a", arguments: "{}"))
+        let titled = MCPToolInfo(
+            name: "list_files", description: "Lists the files in a directory.", title: "List Files",
+            serverId: "server", serverName: "Files", inputSchema: nil
+        )
+
+        // When
+        let round = try XCTUnwrap(AgentRoundCardState.live(
+            from: [AgentLiveToolCall(toolCall: call)],
+            roundIndex: 1,
+            usage: nil,
+            mcpTools: ["mcp_a": titled],
+            showsDebugDetails: false
+        ))
+
+        // Then
+        let state = try XCTUnwrap(round.toolCalls.first)
+        XCTAssertEqual(state.displayName, "List Files")
+        XCTAssertFalse(state.showsMonospacedName)
+        XCTAssertEqual(state.displayDescription, "Lists the files in a directory.")
+    }
+
+    func test_liveRound_untitledMCPTool_showsSanitizedNameInMonospace() throws {
+        // Given
+        let call = ToolCall(id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_a", arguments: "{}"))
+        let untitled = MCPToolInfo(
+            name: "list_files\u{202E}", description: nil, title: nil,
+            serverId: "server", serverName: "Files", inputSchema: nil
+        )
+
+        // When
+        let round = try XCTUnwrap(AgentRoundCardState.live(
+            from: [AgentLiveToolCall(toolCall: call)],
+            roundIndex: 1,
+            usage: nil,
+            mcpTools: ["mcp_a": untitled],
+            showsDebugDetails: false
+        ))
+
+        // Then
+        let state = try XCTUnwrap(round.toolCalls.first)
+        XCTAssertEqual(state.displayName, "list_files")
+        XCTAssertTrue(state.showsMonospacedName)
+        XCTAssertNil(state.displayDescription)
+    }
+
+    func test_formattedResult_jsonObject_prettyPrintsWithoutSortingKeys() throws {
+        // Given
+        let call = makeCall(result: #"{"untrustedExternalToolResult":"{\"b\":1,\"a\":[true,null]}"}"#)
+
+        // When / Then
+        XCTAssertEqual(
+            try XCTUnwrap(call.formattedResult),
+            "{\n  \"b\" : 1,\n  \"a\" : [\n    true,\n    null\n  ]\n}"
+        )
+    }
+
+    func test_formattedResult_plainText_keepsDisplayResult() throws {
+        // Given
+        let call = makeCall(result: "Overcast, 12 C")
+
+        // When / Then
+        XCTAssertEqual(try XCTUnwrap(call.formattedResult), "Overcast, 12 C")
     }
 
     func test_symbolName_builtInTool_usesToolMetadata() {
