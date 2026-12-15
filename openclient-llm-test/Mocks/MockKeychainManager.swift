@@ -29,6 +29,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var mcpServerBearerTokens: [String: String] = [:]
     var mcpServerOAuthCredentials: [String: MCPServerOAuthCredentials] = [:]
     var mcpServerOAuthClients: [String: MCPServerOAuthClient] = [:]
+    var kagentCredentials: KagentCredentials?
 
     // MARK: - Public
 
@@ -146,7 +147,22 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         mcpServerOAuthClients.removeValue(forKey: serverId)
     }
 
+    func getKagentCredentials() -> KagentCredentials? {
+        kagentCredentials
+    }
+
+    @discardableResult
+    func setKagentCredentials(_ credentials: KagentCredentials) -> Bool {
+        kagentCredentials = credentials
+        return true
+    }
+
+    func deleteKagentCredentials() {
+        kagentCredentials = nil
+    }
+
     func deleteAll() {
+        kagentCredentials = nil
         serverBaseURL = ""
         apiKey = ""
         customHeaders = []
