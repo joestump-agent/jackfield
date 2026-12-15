@@ -86,6 +86,12 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
             return nil
         }
         XCTAssertEqual(usage.last?.totalTokens, 35)
+        // Both rounds streamed deltas, so the client measured generation time for each.
+        let firstSeconds = try XCTUnwrap(usage.first?.generationSeconds)
+        let totalSeconds = try XCTUnwrap(usage.last?.generationSeconds)
+        XCTAssertGreaterThan(firstSeconds, 0)
+        XCTAssertGreaterThan(totalSeconds, firstSeconds)
+        XCTAssertEqual(usage.last?.tokensPerSecond ?? 0, Double(5) / totalSeconds, accuracy: 1)
         XCTAssertEqual(tokens(Array(events.suffix(from: discardIndex))), ["Final answer"])
     }
 

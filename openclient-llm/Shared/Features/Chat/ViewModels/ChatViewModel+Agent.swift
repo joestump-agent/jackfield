@@ -174,13 +174,19 @@ extension ChatViewModel {
         }
     }
 
+    func generationSecondsDelta(_ current: Double?, since previous: Double?) -> Double? {
+        guard let current else { return nil }
+        return max(0, current - (previous ?? 0))
+    }
+
     func agentRoundUsage(_ usage: TokenUsage, since previous: TokenUsage?) -> TokenUsage {
         let promptTokens = max(0, usage.promptTokens - (previous?.promptTokens ?? 0))
         let completionTokens = max(0, usage.completionTokens - (previous?.completionTokens ?? 0))
         return TokenUsage(
             promptTokens: promptTokens,
             completionTokens: completionTokens,
-            totalTokens: promptTokens + completionTokens
+            totalTokens: promptTokens + completionTokens,
+            generationSeconds: generationSecondsDelta(usage.generationSeconds, since: previous?.generationSeconds)
         )
     }
 }

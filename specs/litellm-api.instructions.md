@@ -77,6 +77,13 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   Do not expose raw payloads in errors or automatically resend a failed streaming completion.
 - Notify the agent when the selected choice first contains decoded tool-call deltas, before validating those calls. Stop
   publishing text and reasoning for that round, while still accumulating and validating its full response.
+- Token usage carries an optional client-measured `generationSeconds`, and the token count label under an assistant
+  response appends the completion tokens per second (for example `110 tok/s`) when it is available. Streaming
+  completions time from the first content or reasoning delta to the usage chunk; buffered completions and agent rounds
+  without visible deltas time the whole request. Agent turns sum generation time across rounds and attribute each round
+  its delta. Omit the rate when there is no usage, no measured time, or no completion tokens; never derive it from
+  server timings. The field is omitted from persisted and exported usage when unmeasured, and older data decodes without
+  it. It is display-only and never affects cost or context calculations.
 - Multimodal input uses `image_url` content parts with base64 data URLs after the attachment preparation and size checks.
   PDFs remain text extraction inputs.
 - Historical assistant images must not become `image_url` parts in assistant content: the base Chat Completions contract
