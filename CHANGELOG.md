@@ -12,13 +12,17 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
+- Tool call arguments and results and Markdown code blocks are now syntax highlighted with a light and dark theme; a JSON tool result is pretty-printed when expanded.
+- A tool call row and the composer's running status now show the title an MCP server publishes for a tool, fall back to a monospaced raw tool name, and show the tool's description as a tooltip.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
 - The new `ask_user` tool lets the assistant pause a response and ask you a clarifying question, with optional choices or a typed answer, when a request is ambiguous; skipping the question makes the assistant answer with its best guess.
 - The chat model picker lets you choose a model for an existing conversation or set it as the default for new chats.
 - Chats can use the built-in date, time and memory tools.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
 - The new `set_reminder` tool schedules a local notification on your device after a delay or at a time you name, with a short title and body; it needs notification permission and runs without asking.
+- The new `lookup_contact` built-in searches your contacts by name and returns matching names with phone numbers and email addresses, available once contacts permission is granted and allowed by default; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
+- The new `get_reminders` tool reads your incomplete reminders from the Reminders app, optionally filtered by list, with each reminder's due date and notes; it needs Reminders permission and runs without asking, and its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.

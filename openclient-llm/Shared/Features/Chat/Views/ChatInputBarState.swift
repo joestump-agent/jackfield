@@ -69,7 +69,7 @@ struct ChatInputBarState: Equatable {
             return tool.id
         })
         mcpToolDisplayNames = loadedState.availableMCPTools.reduce(into: [:]) { names, tool in
-            names[tool.prefixedName] = tool.displayName
+            names[tool.prefixedName] = tool.chatDisplayName
         }
     }
 }
