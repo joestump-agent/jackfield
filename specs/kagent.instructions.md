@@ -87,6 +87,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
   `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
   screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
+  A matching callback that AppAuth refuses ends that flow as a failed sign-in instead of leaving it pending, so
+  Settings never waits on a sign-in that can no longer complete.
   AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
   next attempt; only a completed session is restored on a cold start.
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
