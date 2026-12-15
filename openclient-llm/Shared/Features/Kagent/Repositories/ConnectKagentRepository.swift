@@ -111,6 +111,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return KagentTurnStream(responses: stream.results(), cancel: { stream.cancel() })
     }
 
+    @discardableResult
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
         guard !taskID.isEmpty else { throw KagentError.unknown(code: .invalidArgument) }
         var request = Lf_A2a_V1_CancelTaskRequest()
