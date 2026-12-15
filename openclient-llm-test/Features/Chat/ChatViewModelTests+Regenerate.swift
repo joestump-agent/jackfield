@@ -19,12 +19,10 @@ extension ChatViewModelTests {
         // Given
         mockFetchModels.result = .success([LLMModel(id: "gpt-4")])
         mockStreamMessage.chunks = [.token("First")]
-        sut.send(.viewAppeared)
-        try await Task.sleep(for: .milliseconds(100))
+        await loadChat(sut)
 
         sut.send(.inputChanged("Hello"))
-        sut.send(.sendTapped)
-        try await Task.sleep(for: .milliseconds(200))
+        await sendAndWaitForStreamToEnd(sut, background: mockStreamingBackground)
 
         guard case .loaded(let afterFirst) = sut.state else {
             XCTFail("Expected loaded state")
@@ -37,8 +35,7 @@ extension ChatViewModelTests {
 
         // When — regenerate returns a different response
         mockStreamMessage.chunks = [.token("Regenerated")]
-        sut.send(.regenerateLastResponse)
-        try await Task.sleep(for: .milliseconds(200))
+        await sendAndWaitForStreamToEnd(sut, background: mockStreamingBackground, event: .regenerateLastResponse)
 
         // Then
         guard case .loaded(let loadedState) = sut.state else {

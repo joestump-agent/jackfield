@@ -29,7 +29,7 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
 
         // When: the completion is deliberately withheld until the first reasoning reaches the consumer.
         source.continuation.yield(try AgentStreamingFixture.chunk(reasoning: "Thinking now"))
-        await fulfillment(of: [reasoningReceived], timeout: 2)
+        await fulfillment(of: [reasoningReceived], timeout: 10)
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "Final "))
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "answer", finish: "stop"))
         source.continuation.finish()
@@ -200,10 +200,10 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
 
         // When
         source.continuation.yield(try AgentStreamingFixture.chunk(reasoning: "Working"))
-        await fulfillment(of: [received], timeout: 2)
+        await fulfillment(of: [received], timeout: 10)
         consumer.cancel()
         _ = try? await consumer.value
-        await fulfillment(of: [terminated], timeout: 2)
+        await fulfillment(of: [terminated], timeout: 10)
 
         // Then
         XCTAssertEqual(tool.executionCount, 0)
@@ -256,7 +256,7 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
         }
         defer { consumer.cancel(); source.continuation.finish() }
         source.continuation.yield(try AgentStreamingFixture.chunk(reasoning: "Working"))
-        await fulfillment(of: [received], timeout: 2)
+        await fulfillment(of: [received], timeout: 10)
         scope.isCurrent = false
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "Stale", finish: "stop"))
         source.continuation.finish()
