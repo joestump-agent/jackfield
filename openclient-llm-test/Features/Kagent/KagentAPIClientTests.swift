@@ -27,6 +27,8 @@ final class KagentAPIClientTests: XCTestCase {
             "https://kagent.test/",
             "https://kagent.test/api",
             "https://kagent.test/api/",
+            "https://kagent.test/api//",
+            "https://kagent.test/api?x=1",
             "  https://kagent.test  "
         ]
 
