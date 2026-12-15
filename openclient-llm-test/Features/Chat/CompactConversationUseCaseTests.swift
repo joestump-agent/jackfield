@@ -58,6 +58,39 @@ final class CompactConversationUseCaseTests: XCTestCase {
         XCTAssertTrue(sentSource.contains("[Reasoning: Final reasoning]"))
     }
 
+    func test_execute_maskedEphemeralContactResult_summarySourceKeepsPlaceholderWithoutContactData() async throws {
+        // Given
+        let repository = RecordingChatRepository()
+        let sut = CompactConversationUseCase(repository: repository)
+        let call = ToolCall(
+            id: "call", type: "function",
+            function: ToolCallFunction(name: "lookup_contact", arguments: #"{"name": "Ada"}"#)
+        )
+        let round = ChatMessage(role: .assistant, content: "", toolCalls: [call])
+        let full = ChatMessage(
+            role: .tool,
+            content: "Contacts matching \"Ada\":\n1. Ada Lovelace\nPhone: +1 206 555 0100\nEmail: ada@example.com",
+            toolCallId: "call",
+            toolName: "lookup_contact",
+            isEphemeralToolResult: true
+        )
+        let answer = ChatMessage(role: .assistant, content: String(repeating: "a", count: 5_000))
+        let restored = ChatMessage.maskingEphemeralResults(in: [round, full, answer])
+
+        // When
+        _ = try await sut.execute(
+            messages: [ChatMessage(role: .user, content: "Question")] + restored,
+            configuration: configuration()
+        )
+
+        // Then
+        let sentSource = repository.requests.map { request in request.map(\.content).joined() }.joined()
+        XCTAssertFalse(sentSource.isEmpty)
+        XCTAssertTrue(sentSource.contains(ChatMessage.ephemeralResultPlaceholder))
+        XCTAssertFalse(sentSource.contains("555 0100"))
+        XCTAssertFalse(sentSource.contains("ada@example.com"))
+    }
+
     func test_execute_historyFitsContext_returnsNilWithoutCompletion() async throws {
         // Given
         let repository = MockChatRepository()

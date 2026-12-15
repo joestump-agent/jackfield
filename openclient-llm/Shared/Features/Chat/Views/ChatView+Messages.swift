@@ -45,7 +45,7 @@ extension ChatView {
                 if state.agentRounds[message.id] == nil, shouldRenderMessage(message, isStreaming: isStreamingMsg) {
                     MessageBubbleView(
                         message: message,
-                        blocksRemoteImages: state.deviceChatID != nil,
+                        blocksRemoteImages: state.blocksRemoteImages,
                         isStreaming: isStreamingMsg,
                         speechPlayback: state.speechPlayback.messageID == message.id ? state.speechPlayback : .idle,
                         hasTTS: state.hasTTS && state.generatingMessageID != message.id,
@@ -54,7 +54,7 @@ extension ChatView {
                         isInterruptedRetryEnabled: state.canRetryInterruptedResponse,
                         isRunningTool: isLast && state.isRunningTool,
                         showsMessageActionsTip: message.id == tipMessageId && !state.isStreaming,
-                        onSpeakTapped: { requestSpeech(message, in: state) },
+                        onSpeakTapped: { viewModel.send(.speakMessageTapped(message)) },
                         onStopSpeakingTapped: { viewModel.send(.stopSpeakingTapped(message.id)) },
                         onEditTapped: message.role == .user && state.selectedModel != nil ? { edit(message) } : nil,
                         onRegenerateTapped: (message.role == .assistant && isLast && state.selectedModel != nil) ? {
@@ -85,16 +85,6 @@ extension ChatView {
         guard case .loaded = viewModel.state else { return }
         editingMessage = message
         editingMessageText = message.content
-    }
-
-    private func requestSpeech(_ message: ChatMessage, in state: ChatMessageListState) {
-        if let id = state.deviceChatID {
-            guard case .loaded(let current) = viewModel.state, current.chatID == id,
-                  let consent = viewModel.voiceOffer(for: .speak, in: current) else { return }
-            serverAction = .speak(consent, message)
-        } else {
-            viewModel.send(.speakMessageTapped(message))
-        }
     }
 
     func shouldRenderMessage(_ message: ChatMessage, isStreaming: Bool) -> Bool {

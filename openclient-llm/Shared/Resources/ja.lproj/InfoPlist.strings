@@ -7,6 +7,7 @@
  */
 
 "NSCameraUsageDescription" = "Jackfieldはカメラを使用して写真を撮影し、AIモデルに送信します。";
+"NSContactsUsageDescription" = "Jackfieldは、依頼されたときに連絡先から電話番号とメールアドレスを探すために連絡先を使用します。";
 "NSMicrophoneUsageDescription" = "Jackfieldはマイクを使用して音声を録音し、AIモデルで文字起こしします。";
 "NSLocationWhenInUseUsageDescription" = "Jackfieldは位置情報を使用して、現在地を必要とする質問に答えます。";
 "NSLocalNetworkUsageDescription" = "Jackfieldは、自己ホスト型LiteLLMサーバーに接続するためにローカルネットワークへのアクセスが必要です。";"NSPhotoLibraryAddUsageDescription" = "生成した画像をフォトライブラリに保存します。";
