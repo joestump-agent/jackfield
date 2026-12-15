@@ -173,6 +173,40 @@ final class KagentAuthInterceptorTests: XCTestCase {
         XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
     }
 
+    func test_unaryCall_rejectedOnce_asksForBothTokensByItsOwnOrigin() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "stale", replacementToken: "fresh")
+        let http = MockKagentHTTPClient([
+            { _ in MockKagentHTTPClient.response(status: 401) },
+            { _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }
+        ])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        _ = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(provider.requestedOrigins, ["https://kagent.test", "https://kagent.test"])
+    }
+
+    func test_unaryCall_clientBuiltForThePreviousServer_getsNoTokenFromTheSession() async {
+        // Given: a session for kagent.test, and a client built while the server was previous.test
+        let fixture = KagentAuthTestFixture()
+        let manager = fixture.makeSUT()
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(
+            http: http, provider: manager, host: "https://previous.test/api", allowedOrigin: "https://previous.test"
+        )
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then: nothing is sent, and the session for the configured server is untouched
+        XCTAssertEqual(response.error?.code, .unauthenticated)
+        XCTAssertTrue(http.recordedRequests.isEmpty)
+        XCTAssertTrue(manager.isSignedIn)
+    }
+
     // MARK: - Tests - Connect behaviour the retry relies on
 
     func test_unaryCall_unauthenticatedInGRPCTrailers_refreshesAndResends() async throws {
@@ -230,6 +264,7 @@ final class KagentAuthInterceptorTests: XCTestCase {
         }
 
         await fulfillment(of: [proceeded], timeout: 5)
+        XCTAssertEqual(provider.requestedOrigins, ["https://kagent.test"])
     }
 
     func test_handleStreamStart_anotherOrigin_refusesWithoutAskingForAToken() async {
@@ -268,7 +303,8 @@ final class KagentAuthInterceptorTests: XCTestCase {
     private func makeClient(
         http: some HTTPClientInterface,
         provider: some KagentAccessTokenProvider,
-        host: String = "https://kagent.test/api"
+        host: String = "https://kagent.test/api",
+        allowedOrigin: String = "https://kagent.test"
     ) -> Kagent_Api_V1_SystemServiceClient {
         Kagent_Api_V1_SystemServiceClient(client: ProtocolClient(
             httpClient: http,
@@ -277,7 +313,7 @@ final class KagentAuthInterceptorTests: XCTestCase {
                 networkProtocol: .grpcWeb,
                 codec: ProtoCodec(),
                 interceptors: [KagentAuthInterceptor.factory(
-                    tokenProvider: provider, allowedOrigin: "https://kagent.test"
+                    tokenProvider: provider, allowedOrigin: allowedOrigin
                 )]
             )
         ))
