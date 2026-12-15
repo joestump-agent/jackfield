@@ -72,6 +72,14 @@ nonisolated final class MockKagentHTTPClient: HTTPClientInterface, @unchecked Se
         )
     }
 
+    /// A trailers-only gRPC-Web answer that carries the given `grpc-status` and no message.
+    static func grpcWebTrailers(status: String) -> HTTPResponse {
+        let trailers = Data("grpc-status: \(status)\r\ngrpc-message: rejected\r\n".utf8)
+        let length = UInt32(trailers.count).bigEndian
+        let body = Data([0x80]) + withUnsafeBytes(of: length) { Data($0) } + trailers
+        return response(status: 200, message: body)
+    }
+
     /// A gRPC-Web unary answer: the enveloped message followed by the enveloped trailers.
     static func grpcWebOK(_ message: some Message) -> HTTPResponse {
         func envelope(_ payload: Data, trailers: Bool) -> Data {

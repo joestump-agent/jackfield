@@ -13,10 +13,6 @@ import XCTest
 
 @MainActor
 final class KagentAuthInterceptorTests: XCTestCase {
-    // MARK: - Properties
-
-    private let host = "https://kagent.test/api"
-
     // MARK: - Tests
 
     func test_unaryCall_addsBearerMetadataUnderAPIPath() async throws {
@@ -101,8 +97,50 @@ final class KagentAuthInterceptorTests: XCTestCase {
         let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
 
         // Then
+        // Connect reports an interceptor refusal with `code == .ok` and the error in `result`.
+        XCTAssertEqual(response.code, .ok)
         XCTAssertEqual(response.error?.code, .unauthenticated)
         XCTAssertTrue(http.recordedRequests.isEmpty)
+    }
+
+    // MARK: - Tests - Connect behaviour the retry relies on
+
+    func test_unaryCall_unauthenticatedInGRPCTrailers_refreshesAndResends() async throws {
+        // Given: HTTP 200 whose gRPC-Web trailer carries grpc-status 16 (UNAUTHENTICATED)
+        let provider = MockKagentTokenProvider(validToken: "stale", replacementToken: "fresh")
+        let http = MockKagentHTTPClient([
+            { _ in MockKagentHTTPClient.grpcWebTrailers(status: "16") },
+            { _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }
+        ])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, .ok)
+        guard case .success = response.result else {
+            return XCTFail("Expected the retried call to succeed")
+        }
+        XCTAssertEqual(provider.replacedTokens, ["stale"])
+        let requests = http.recordedRequests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[1].headers["authorization"], ["Bearer fresh"])
+    }
+
+    func test_unaryCall_unauthenticatedInGRPCTrailersTwice_reportsUnauthenticatedAfterOneRefresh() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "stale", replacementToken: "fresh")
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebTrailers(status: "16") }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(response.code, .unauthenticated)
+        XCTAssertEqual(provider.replacedTokens.count, 1)
+        XCTAssertEqual(http.recordedRequests.count, 2)
     }
 
     // MARK: - Private
@@ -114,7 +152,7 @@ final class KagentAuthInterceptorTests: XCTestCase {
         Kagent_Api_V1_SystemServiceClient(client: ProtocolClient(
             httpClient: http,
             config: ProtocolClientConfig(
-                host: host,
+                host: "https://kagent.test/api",
                 networkProtocol: .grpcWeb,
                 codec: ProtoCodec(),
                 interceptors: [KagentAuthInterceptor.factory(tokenProvider: provider)]
