@@ -42,6 +42,20 @@ final class HomeViewModelTests: XCTestCase {
         try await super.tearDown()
     }
 
+    // MARK: - URL scheme
+
+    func test_send_urlSchemeActionReceived_kagentOAuthCallback_consumesPendingAction() {
+        // Given
+        let callback = "jackfield://kagent-oauth-callback?code=abc&state=xyz"
+        URLSchemeManager.shared.pendingAction = .kagentOAuthCallback(url: callback)
+
+        // When
+        sut.send(.urlSchemeActionReceived)
+
+        // Then
+        XCTAssertNil(URLSchemeManager.shared.pendingAction)
+    }
+
     // MARK: - newChatShortcutTriggered
 
     func test_send_newChatShortcutTriggered_setsConversationWithCorrectModelId() {

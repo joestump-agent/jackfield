@@ -84,8 +84,10 @@ The result is 17 files: a `.pb.swift` per proto and a `.connect.swift` per servi
 ## Using the generated types
 
 - Import `Generated/` types only from `KagentRepository`, `KagentAPIClient`, and their tests, as the spec requires.
-- kagent speaks gRPC-Web. Build the client with `ProtocolClientConfig(host:networkProtocol: .grpcWeb, codec: ProtoCodec())`
-  and `URLSessionHTTPClient`; the `Connect` product carries gRPC-Web, so `ConnectNIO` is not needed.
+- kagent speaks gRPC-Web. Build the client with `ProtocolClientConfig(host:networkProtocol: .grpcWeb, codec: ProtoCodec())`;
+  the `Connect` product carries gRPC-Web, so `ConnectNIO` is not needed. The host is `<base>/api`, because Connect appends
+  each RPC path directly to it. `Auth/KagentConnectClientFactory` builds this client with `KagentHTTPClient` and the
+  bearer-token interceptor; new code uses the factory instead of `URLSessionHTTPClient` directly.
 - `A2AService.SendStreamingMessage` and `SubscribeToTask` are server-streaming RPCs. The generator covers them with
   `ServerOnlyAsyncStreamInterface`, so no hand-written streaming client is required.
   gRPC-Web does not carry client or bidirectional streaming, and the A2A service declares none.

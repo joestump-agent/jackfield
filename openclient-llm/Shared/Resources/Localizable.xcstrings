@@ -31808,71 +31808,6 @@
         }
       }
     },
-    "Models on your device or your server" : {
-      "comment" : "A benefit on the welcome screen.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelle auf deinem Gerät oder deinem Server"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Μοντέλα στη συσκευή σας ή στον διακομιστή σας"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Models on your device or your server"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelos en tu dispositivo o en tu servidor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Des modèles sur votre appareil ou votre serveur"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelli sul tuo dispositivo o sul tuo server"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "デバイスまたはサーバーのモデルを利用"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modellen op je apparaat of je server"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelos no seu dispositivo ou no seu servidor"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modeller på din enhet eller din server"
-          }
-        }
-      }
-    },
     "Mono" : {
       "comment" : "The name of the \"Mono\" app icon.",
       "localizations" : {
@@ -33676,71 +33611,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inget Jackfield-konto och ingen användningsanalys"
-          }
-        }
-      }
-    },
-    "No MCP servers configured. Add them in your LiteLLM server's config.yaml." : {
-      "comment" : "A message that appears when there are no MCP servers configured.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine MCP-Server konfiguriert. Fügen Sie sie in der config.yaml Ihres LiteLLM-Servers hinzu."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Δεν έχουν ρυθμιστεί MCP διακομιστές. Προσθέστε τους στο config.yaml του διακομιστή LiteLLM σας."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No MCP servers configured. Add them in your LiteLLM server's config.yaml."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay servidores MCP configurados. Agréguelos en el config.yaml de su servidor LiteLLM."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun serveur MCP configuré. Ajoutez-les dans le config.yaml de votre serveur LiteLLM."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessun server MCP configurato. Aggiungili nel file config.yaml del tuo server LiteLLM."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MCPサーバーが設定されていません。LiteLLMサーバーのconfig.yamlに追加してください。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geen MCP-servers geconfigureerd. Voeg ze toe in de config.yaml van je LiteLLM-server."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nenhum servidor MCP configurado. Adicione-os no config.yaml do seu servidor LiteLLM."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inga MCP-servrar konfigurerade. Lägg till dem i din LiteLLM-servers config.yaml."
           }
         }
       }
@@ -60962,6 +60832,331 @@
         }
       }
     },
+    "Models on your own server" : {
+      "comment" : "A benefit on the welcome screen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelle auf Ihrem eigenen Server"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μοντέλα στον δικό σας διακομιστή"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models on your own server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos en tu propio servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des modèles sur votre propre serveur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelli sul tuo server"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自分のサーバー上のモデル"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modellen op uw eigen server"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelos no seu próprio servidor"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modeller på din egen server"
+          }
+        }
+      }
+    },
+    "Use the base URL of your OpenAI-compatible server. Add /v1 at the end for a model server, and leave it out for LiteLLM." : {
+      "comment" : "Caption under the server URL field in onboarding, which says when the address ends in /v1.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwenden Sie die Basis-URL Ihres OpenAI-kompatiblen Servers. Hängen Sie /v1 für einen Modellserver an und lassen Sie es bei LiteLLM weg."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Χρησιμοποιήστε το βασικό URL του διακομιστή που είναι συμβατός με OpenAI. Προσθέστε /v1 στο τέλος για διακομιστή μοντέλων και παραλείψτε το για το LiteLLM."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the base URL of your OpenAI-compatible server. Add /v1 at the end for a model server, and leave it out for LiteLLM."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa la URL base de tu servidor compatible con OpenAI. Añade /v1 al final para un servidor de modelos y no la añadas para LiteLLM."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez l'URL de base de votre serveur compatible OpenAI. Ajoutez /v1 à la fin pour un serveur de modèles et ne l'ajoutez pas pour LiteLLM."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa l'URL di base del tuo server compatibile con OpenAI. Aggiungi /v1 alla fine per un server di modelli e omettilo per LiteLLM."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI互換サーバーのベースURLを入力してください。モデルサーバーの場合は末尾に /v1 を付け、LiteLLMの場合は付けません。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gebruik de basis-URL van uw OpenAI-compatibele server. Voeg /v1 toe aan het eind voor een modelserver en laat het weg voor LiteLLM."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use o URL base do seu servidor compatível com OpenAI. Adicione /v1 no final para um servidor de modelos e não o adicione para o LiteLLM."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Använd basadressen till din OpenAI-kompatibla server. Lägg till /v1 på slutet för en modellserver och utelämna det för LiteLLM."
+          }
+        }
+      }
+    },
+    "Example addresses" : {
+      "comment" : "Accessibility label for the LiteLLM and Ollama addresses shown under the server URL field.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beispieladressen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Παραδείγματα διευθύνσεων"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Example addresses"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direcciones de ejemplo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exemples d'adresses"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indirizzi di esempio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アドレスの例"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voorbeeldadressen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endereços de exemplo"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exempeladresser"
+          }
+        }
+      }
+    },
+    "Add /v1 to the URL for a model server such as Ollama. Leave it out for LiteLLM." : {
+      "comment" : "Footer of the Server section in Settings, which says when the address ends in /v1.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hängen Sie /v1 an die URL an, wenn es ein Modellserver wie Ollama ist. Lassen Sie es bei LiteLLM weg."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Προσθέστε /v1 στο URL για διακομιστή μοντέλων όπως το Ollama. Παραλείψτε το για το LiteLLM."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add /v1 to the URL for a model server such as Ollama. Leave it out for LiteLLM."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade /v1 a la URL para un servidor de modelos como Ollama. No la añadas para LiteLLM."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez /v1 à l'URL pour un serveur de modèles comme Ollama. Ne l'ajoutez pas pour LiteLLM."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi /v1 all'URL per un server di modelli come Ollama. Omettilo per LiteLLM."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ollama などのモデルサーバーでは、URLに /v1 を付けてください。LiteLLMでは付けません。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voeg /v1 toe aan de URL voor een modelserver zoals Ollama. Laat het weg voor LiteLLM."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione /v1 ao URL para um servidor de modelos como o Ollama. Não o adicione para o LiteLLM."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till /v1 i adressen för en modellserver som Ollama. Utelämna det för LiteLLM."
+          }
+        }
+      }
+    },
+    "No MCP servers configured. Set them up on your LiteLLM server, or add a personal MCP server in Settings." : {
+      "comment" : "A message that appears when there are no MCP servers configured.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine MCP-Server eingerichtet. Richten Sie sie auf Ihrem LiteLLM-Server ein oder fügen Sie in den Einstellungen einen persönlichen MCP-Server hinzu."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν έχουν ρυθμιστεί διακομιστές MCP. Ρυθμίστε τους στον διακομιστή LiteLLM ή προσθέστε έναν προσωπικό διακομιστή MCP στις Ρυθμίσεις."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No MCP servers configured. Set them up on your LiteLLM server, or add a personal MCP server in Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay servidores MCP configurados. Configúralos en tu servidor LiteLLM o añade un servidor MCP personal en Configuración."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun serveur MCP configuré. Configurez-les sur votre serveur LiteLLM ou ajoutez un serveur MCP personnel dans Paramètres."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun server MCP configurato. Configurali sul tuo server LiteLLM o aggiungi un server MCP personale in Impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCPサーバーが設定されていません。LiteLLMサーバーで設定するか、設定で個人用MCPサーバーを追加してください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geen MCP-servers ingesteld. Stel ze in op uw LiteLLM-server of voeg in Instellingen een persoonlijke MCP-server toe."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há servidores MCP configurados. Configure-os no seu servidor LiteLLM ou adicione um servidor MCP pessoal em Definições."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inga MCP-servrar har konfigurerats. Konfigurera dem på din LiteLLM-server eller lägg till en personlig MCP-server i Inställningar."
+          }
+        }
+      }
+    },
     "Tools" : {
       "comment" : "Button label for the \"Tools\" section.",
       "localizations" : {
@@ -63602,71 +63797,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Använd lokal data"
-          }
-        }
-      }
-    },
-    "Use the base URL of your OpenAI-compatible server." : {
-      "comment" : "A description of how to enter the server URL.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verwende die Basis-URL deines OpenAI-kompatiblen Servers."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Χρησιμοποιήστε τη βασική διεύθυνση URL του διακομιστή σας που είναι συμβατός με το OpenAI."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use the base URL of your OpenAI-compatible server."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa la URL base de tu servidor compatible con OpenAI."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilisez l’URL de base de votre serveur compatible avec OpenAI."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa l’URL di base del tuo server compatibile con OpenAI."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenAI互換サーバーのベースURLを使用します。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gebruik de basis-URL van je OpenAI-compatibele server."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilize o URL base do seu servidor compatível com OpenAI."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Använd bas-URL:en för din OpenAI-kompatibla server."
           }
         }
       }
