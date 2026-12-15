@@ -43,7 +43,6 @@ struct ChatView: View {
     var onURLSchemeTextProcessed: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
-    private let appReviewManager: AppReviewManagerProtocol
 
     // MARK: - Init
 
@@ -53,7 +52,6 @@ struct ChatView: View {
         isPrivateChat: Bool = false,
         shareItem: ShareExtensionItem? = nil,
         urlSchemeText: String? = nil,
-        appReviewManager: AppReviewManagerProtocol = AppReviewManager(),
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
@@ -71,7 +69,6 @@ struct ChatView: View {
         self.isPrivateChat = isPrivateChat
         self.shareItem = shareItem
         self.urlSchemeText = urlSchemeText
-        self.appReviewManager = appReviewManager
         self.isMenuBarPresentation = isMenuBarPresentation
         self.presentsMCPAuthorization = presentsMCPAuthorization
         self.onConversationUpdated = onConversationUpdated
@@ -388,7 +385,6 @@ private extension ChatView {
 
     func handleViewDisappeared() {
         viewModel.send(.viewDisappeared)
-        appReviewManager.requestReview()
     }
 
     // MARK: - Menu Content

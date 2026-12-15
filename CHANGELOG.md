@@ -39,6 +39,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app uses the `wtf.stump.jackfield` bundle identifier, its own App Group and iCloud container, and the `jackfield://` URL scheme, so it installs alongside OpenClient and does not read its data.
 - Server settings and iCloud data are now stored under Jackfield’s own identifiers. Earlier Jackfield test builds need their server details entered again.
 - The Mac app’s copyright line credits both Arturo Carretero Calvo and Joe Stump.
+- Jackfield asks for an App Store review far less often: closing a chat no longer triggers the request, and the app now waits for at least 10 positive moments over a week of use, then asks at most once per version and no more than every 120 days.
 - The privacy policy and terms are rewritten for Jackfield in all ten languages.
 - Intermediate tool rounds, previously hidden, now appear as collapsed cards in existing conversations when they are reopened.
 - The model's thinking now appears above its message, lined up with the agent activity cards, instead of inside the message.
