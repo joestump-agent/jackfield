@@ -57,7 +57,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
-  It must not reuse the MCP per-server credential records or the `jackfield://oauth-callback` flow state.
+  It must not reuse the MCP per-server credential records or the `wtf.stump.jackfield:/oauth-callback` flow state.
 - `KagentRepository` adapts generated message types to feature models and is the only type that imports them outside
   `Generated/`. Expose it through a protocol so UseCases and ViewModels can be tested with doubles.
 - `SettingsManager` gains a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive server URL and token
@@ -75,8 +75,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Store the access token, the refresh token, and the client registration in the Keychain under the kagent namespace, with
   the accessibility `KeychainManager` applies to every record (`AfterFirstUnlock`), as it does for MCP credentials.
   `deleteAll()` and Reset App Data must remove them.
-- Use a redirect URI for kagent sign-in that is distinct from the MCP callback `jackfield://oauth-callback`, so that an
-  authorization response cannot complete the wrong flow. Route it through the `jackfield://` URL-scheme handling in both
+- Use a redirect URI for kagent sign-in that is distinct from the MCP callback `wtf.stump.jackfield:/oauth-callback`, so that an
+  authorization response cannot complete the wrong flow. Route it through the app's URL-scheme handling in both
   apps.
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
