@@ -66,9 +66,11 @@ extension SettingsView {
                 Label(destination.title, systemImage: destination.systemImage)
                 Spacer()
                 if let status {
+                    // Read once, as the row's accessibility value, not again as part of its label.
                     Text(status)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .accessibilityHidden(true)
                 }
                 settingsChevron
             }
