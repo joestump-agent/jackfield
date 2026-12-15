@@ -34,7 +34,8 @@ is the contract for that integration. Read it with `architecture.instructions.md
   `openclient-llm-macOS` app targets only. `ShareExtension`, the widget extensions, and `WidgetsShared/` never compile
   them.
 - Do not hand-edit generated files and do not add the repository header to them. Keep the generator's output as
-  produced so that the folder can be regenerated deterministically.
+  produced so that the folder can be regenerated deterministically. The pinned kagent commit, the generator versions, and
+  the regeneration command are in `openclient-llm/Shared/Features/Kagent/README.md`.
 - The approved dependencies are Connect-Swift and SwiftProtobuf. Do not add another gRPC, protobuf, or OpenID Connect
   library.
 
@@ -151,8 +152,9 @@ here in the same change.
 
 - The exact RPC names and message fields of `SystemService`, `AgentService`, and `SessionService` in use, and the
   request that creates a declarative agent. Read them from the protos; the table above lists services, not methods.
-- How A2A streaming is carried: a server-streaming gRPC-Web RPC, and whether Connect-Swift can consume it or the stream
-  needs a dedicated `URLSession` client at the `KagentAPIClient` boundary. Also the exact cancel and resume calls.
+- The exact A2A cancel and resume calls. Confirmed for the pinned protos: `SendStreamingMessage` and `SubscribeToTask` are
+  server-streaming RPCs, which Connect-Swift's generator covers with `ServerOnlyAsyncStreamInterface` over gRPC-Web, so
+  no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
 - Whether Pocket ID on the reference deployment supports dynamic client registration, as `MCPOAuthManager` requires,
   or the app ships with a static public client ID and secret-free client. Also the scopes to request.
 - The redirect URI for kagent sign-in, which must be distinct from the MCP callback so that a response cannot complete

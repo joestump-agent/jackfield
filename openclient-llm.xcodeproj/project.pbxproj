@@ -102,6 +102,7 @@
 				App/JackfieldApp.swift,
 				App/SceneDelegate.swift,
 				Resources/Info.plist,
+				Shared/Features/Kagent/README.md,
 			);
 			target = 808077392F7A66EF009BC8C4 /* openclient-llm-macOS */;
 		};
@@ -192,6 +193,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resources/Info.plist,
+				Shared/Features/Kagent/README.md,
 			);
 			target = 805E798A2F79AC9B0070CBB3 /* openclient-llm */;
 		};
