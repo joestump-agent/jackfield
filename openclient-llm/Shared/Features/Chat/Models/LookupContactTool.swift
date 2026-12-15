@@ -121,26 +121,34 @@ struct LookupContactTool: ChatToolProtocol {
                 """))
         }
         for (index, match) in matches.enumerated() {
-            var details = ["\(index + 1). \(match.name)"]
-            if match.phoneNumbers.isEmpty && match.emailAddresses.isEmpty {
+            // Contact fields are user data that anyone sharing a card can write, so each one is folded onto a
+            // single line before it reaches the model and cannot forge extra entries in the list.
+            let phoneNumbers = match.phoneNumbers.map(singleLine).filter { !$0.isEmpty }
+            let emailAddresses = match.emailAddresses.map(singleLine).filter { !$0.isEmpty }
+            var details = ["\(index + 1). \(singleLine(match.name))"]
+            if phoneNumbers.isEmpty && emailAddresses.isEmpty {
                 details.append(String(localized: "No phone number or email address."))
             }
-            if !match.phoneNumbers.isEmpty {
-                details.append(String(localized: "Phone: \(match.phoneNumbers.joined(separator: ", "))"))
+            if !phoneNumbers.isEmpty {
+                details.append(String(localized: "Phone: \(phoneNumbers.joined(separator: ", "))"))
             }
-            if !match.emailAddresses.isEmpty {
-                details.append(String(localized: "Email: \(match.emailAddresses.joined(separator: ", "))"))
+            if !emailAddresses.isEmpty {
+                details.append(String(localized: "Email: \(emailAddresses.joined(separator: ", "))"))
             }
             lines.append(details.joined(separator: "\n"))
         }
         return String(lines.joined(separator: "\n").prefix(maximumResultLength))
     }
 
-    /// Removes control characters and collapses whitespace so a name cannot inject extra lines.
+    /// Turns control characters and line breaks into spaces and collapses whitespace, so a value cannot inject
+    /// extra lines and the words on either side of a break stay apart.
     private static func singleLine(_ value: String) -> String {
         value.unicodeScalars
-            .filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) }
-            .map(String.init)
+            .map { scalar in
+                CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar)
+                    ? " "
+                    : String(scalar)
+            }
             .joined()
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")

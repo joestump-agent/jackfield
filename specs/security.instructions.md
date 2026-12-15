@@ -31,7 +31,8 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   sandboxed macOS app enables Contacts resource access. The contact lookup tool searches only by a validated name through
   the Contacts predicate API, bounds the number of matches and details it returns, hides itself when access is denied or
   restricted, marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of phone
-  numbers and email addresses, and never logs contact data.
+  numbers and email addresses, and never logs contact data. Contact names, phone numbers, and email addresses are
+  folded onto one line each, so a contact card cannot add lines to the result.
 
 ## Logging And Diagnostics
 
