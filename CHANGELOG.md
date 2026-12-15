@@ -19,6 +19,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Chats can use the built-in date, time and memory tools.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
 - The new `set_reminder` tool schedules a local notification on your device after a delay or at a time you name, with a short title and body; it needs notification permission and runs without asking.
+- The new `lookup_contact` built-in searches your contacts by name and returns matching names with phone numbers and email addresses, available once contacts permission is granted and allowed by default; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
@@ -40,6 +41,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app uses the `wtf.stump.jackfield` bundle identifier, its own App Group and iCloud container, and the `jackfield://` URL scheme, so it installs alongside OpenClient and does not read its data.
 - Server settings and iCloud data are now stored under Jackfield’s own identifiers. Earlier Jackfield test builds need their server details entered again.
 - The Mac app’s copyright line credits both Arturo Carretero Calvo and Joe Stump.
+- Jackfield asks for an App Store review far less often: closing a chat no longer triggers the request, and the app now waits for at least 10 positive moments over a week of use, then asks at most once per version and no more than every 120 days.
 - The privacy policy and terms are rewritten for Jackfield in all ten languages.
 - Intermediate tool rounds, previously hidden, now appear as collapsed cards in existing conversations when they are reopened.
 - The model's thinking now appears above its message, lined up with the agent activity cards, instead of inside the message.

@@ -14,8 +14,8 @@ extension ChatViewModel {
     /// Minimum recording duration in seconds required to attempt transcription.
     private static let minimumRecordingDuration: TimeInterval = 0.3
 
-    func startRecording(consent: VoiceConsent? = nil) {
-        guard !isPreparingAppHandoff, allowsVoice(.record, consent: consent) else { return }
+    func startRecording() {
+        guard !isPreparingAppHandoff else { return }
         commitComposerEdit()
         guard case .loaded(var loadedState) = state,
               !loadedState.isStartingRecording, !loadedState.isRecording,
@@ -23,7 +23,6 @@ extension ChatViewModel {
               !loadedState.isPreparingAttachment,
               loadedState.selectedModel != nil, loadedState.transcriptionModelId != nil else { return }
         loadedState.isStartingRecording = true
-        loadedState.recordingConsent = consent
         loadedState.errorMessage = nil
         state = .loaded(loadedState)
         let generation = audioGeneration
@@ -31,11 +30,10 @@ extension ChatViewModel {
         recordingStartTask = Task { [weak self] in
             do {
                 try Task.checkCancellation()
-                guard self?.allowsActiveRecording(consent) == true else { throw CancellationError() }
                 try await useCase.startRecording()
                 guard !Task.isCancelled, let self, audioGeneration == generation else { return }
                 recordingStartTask = nil
-                guard case .loaded(var currentState) = state, allowsActiveRecording(consent) else {
+                guard case .loaded(var currentState) = state else {
                     cancelRecording()
                     return
                 }
@@ -61,15 +59,13 @@ extension ChatViewModel {
         guard loadedState.isRecording else { return }
         durationTrackingTask?.cancel()
         durationTrackingTask = nil
-        let consent = loadedState.recordingConsent
-        loadedState.recordingConsent = nil
         loadedState.isRecording = false
         loadedState.recordingDuration = 0
         state = .loaded(loadedState)
         do {
             let result = try recordAudioUseCase.stopRecording()
             guard let data = result.data else { throw AudioRecordingError.readFailed }
-            transcribeAudio(data: data, duration: result.duration, consent: consent)
+            transcribeAudio(data: data, duration: result.duration)
         } catch {
             recordAudioUseCase.cancelRecording()
             showAudioError(error)
@@ -87,7 +83,6 @@ extension ChatViewModel {
         durationTrackingTask = nil
         recordAudioUseCase.cancelRecording()
         guard case .loaded(var loadedState) = state else { return }
-        loadedState.recordingConsent = nil
         loadedState.isStartingRecording = false
         loadedState.isRecording = false
         loadedState.recordingDuration = 0
@@ -95,14 +90,10 @@ extension ChatViewModel {
         state = .loaded(loadedState)
     }
 
-    private func transcribeAudio(data: Data, duration: TimeInterval, consent: VoiceConsent?) {
+    private func transcribeAudio(data: Data, duration: TimeInterval) {
         guard case .loaded(var loadedState) = state, !loadedState.isTranscribing else { return }
         guard duration >= Self.minimumRecordingDuration, !data.isEmpty else { return }
-        guard allowsActiveRecording(consent) else {
-            showAudioErrorMessage(String(localized: "Voice settings changed. Please record again."))
-            return
-        }
-        guard let modelId = consent?.audioModelID ?? loadedState.transcriptionModelId else {
+        guard let modelId = loadedState.transcriptionModelId else {
             showAudioErrorMessage(String(localized: "No speech-to-text model is available."))
             return
         }
@@ -115,12 +106,10 @@ extension ChatViewModel {
         transcriptionTask = Task { [weak self] in
             do {
                 try Task.checkCancellation()
-                guard self?.allowsActiveRecording(consent) == true else { throw CancellationError() }
                 let text = try await useCase.execute(
                     audioData: data, model: modelId, language: nil, fileName: "recording.m4a"
                 )
                 guard !Task.isCancelled, let self, audioGeneration == generation else { return }
-                guard allowsActiveRecording(consent) else { throw CancellationError() }
                 finishTranscription(text, inputText: inputText, inputRevision: inputRevision)
             } catch {
                 guard !Task.isCancelled, let self, audioGeneration == generation,
@@ -161,16 +150,6 @@ extension ChatViewModel {
 // MARK: - Private
 
 private extension ChatViewModel {
-    func allowsActiveRecording(_ consent: VoiceConsent?) -> Bool {
-        // A late server catalog can change the next offer, never redirect an accepted Apple recording.
-        guard let consent, consent.destination == .appleSpeech else {
-            return allowsVoice(.record, consent: consent)
-        }
-        guard case .loaded(var current) = state else { return false }
-        current.transcriptionModelId = LLMModel.appleSpeechRecognition.id
-        return consent == voiceOffer(for: .record, in: current)
-    }
-
     func finishTranscription(_ text: String, inputText: String, inputRevision: Int) {
         guard case .loaded(var current) = state else { return }
         transcriptionTask = nil
