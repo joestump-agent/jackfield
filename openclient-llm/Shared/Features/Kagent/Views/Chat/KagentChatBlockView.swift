@@ -18,7 +18,9 @@ struct KagentChatBlockView: View {
     // MARK: - Properties
 
     let block: KagentChatBlock
+    var showsTokenUsage = true
 
+    /// When a reply the server has not dated yet first appeared.
     @State private var shownAt = Date()
 
     // MARK: - View
@@ -36,17 +38,18 @@ struct KagentChatBlockView: View {
                 blocksRemoteImages: true,
                 showTokenUsage: false
             )
-        case .agentText(_, let text, let isStreaming):
+        case .agentText(_, let text, let isStreaming, let sentAt, let usage):
             MessageBubbleView(
                 message: ChatMessage(
                     id: KagentChatBlockView.uuid(for: block.id),
                     role: .assistant,
                     content: text,
-                    timestamp: shownAt
+                    timestamp: sentAt ?? shownAt,
+                    tokenUsage: usage
                 ),
                 blocksRemoteImages: true,
                 isStreaming: isStreaming,
-                showTokenUsage: false
+                showTokenUsage: showsTokenUsage
             )
         case .tool(let row):
             toolRow(row)

@@ -220,14 +220,13 @@ nonisolated enum KagentTurnFixtures {
 
     static func artifactUpdate(
         _ parts: [Lf_A2a_V1_Part], artifactID: String = "artifact-1", taskID: String = taskID,
-        append: Bool = false, lastChunk: Bool = false
+        append: Bool = false, lastChunk: Bool = false, metadata: Google_Protobuf_Struct? = nil
     ) -> Lf_A2a_V1_StreamResponse {
         var response = Lf_A2a_V1_StreamResponse()
         var update = Lf_A2a_V1_TaskArtifactUpdateEvent()
         update.taskID = taskID
         update.contextID = sessionID
-        update.artifact.artifactID = artifactID
-        update.artifact.parts = parts
+        update.artifact = artifact(parts, id: artifactID, metadata: metadata)
         update.append = append
         update.lastChunk = lastChunk
         response.payload = .artifactUpdate(update)
@@ -236,16 +235,20 @@ nonisolated enum KagentTurnFixtures {
 
     static func taskSnapshot(
         state: Lf_A2a_V1_TaskState, taskID: String = taskID,
-        artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = []
+        artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = [],
+        metadata: Google_Protobuf_Struct? = nil
     ) -> Lf_A2a_V1_StreamResponse {
         var response = Lf_A2a_V1_StreamResponse()
-        response.payload = .task(task(state: state, taskID: taskID, artifacts: artifacts, history: history))
+        response.payload = .task(task(
+            state: state, taskID: taskID, artifacts: artifacts, history: history, metadata: metadata
+        ))
         return response
     }
 
     static func task(
         state: Lf_A2a_V1_TaskState, taskID: String = taskID,
-        artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = []
+        artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = [],
+        metadata: Google_Protobuf_Struct? = nil
     ) -> Lf_A2a_V1_Task {
         var value = Lf_A2a_V1_Task()
         value.id = taskID
@@ -253,14 +256,51 @@ nonisolated enum KagentTurnFixtures {
         value.status.state = state
         value.artifacts = artifacts
         value.history = history
+        if let metadata { value.metadata = metadata }
         return value
     }
 
-    static func artifact(_ parts: [Lf_A2a_V1_Part], id: String) -> Lf_A2a_V1_Artifact {
+    static func artifact(
+        _ parts: [Lf_A2a_V1_Part], id: String, metadata: Google_Protobuf_Struct? = nil
+    ) -> Lf_A2a_V1_Artifact {
         var artifact = Lf_A2a_V1_Artifact()
         artifact.artifactID = id
         artifact.parts = parts
+        if let metadata { artifact.metadata = metadata }
         return artifact
+    }
+
+    // MARK: Metadata
+
+    static func metadata(_ fields: [String: Google_Protobuf_Value]) -> Google_Protobuf_Struct {
+        var metadata = Google_Protobuf_Struct()
+        metadata.fields = fields
+        return metadata
+    }
+
+    /// Where kagent says a message or an artifact sits on the session's timeline.
+    static func timeline(_ time: String) -> Google_Protobuf_Struct {
+        metadata([KagentTurnEventMapper.timelinePositionKey: KagentTransportFixtures.text(time)])
+    }
+
+    /// A task's usage as kagent's usage extension writes it. A struct holds numbers as doubles.
+    static func taskUsage(input: Double, output: Double, total: Double) -> Google_Protobuf_Value {
+        KagentTransportFixtures.object([
+            "inputTokens": Google_Protobuf_Value(numberValue: input),
+            "outputTokens": Google_Protobuf_Value(numberValue: output),
+            "totalTokens": Google_Protobuf_Value(numberValue: total),
+            "cachedInputTokens": Google_Protobuf_Value(numberValue: 0),
+            "reasoningTokens": Google_Protobuf_Value(numberValue: 0)
+        ])
+    }
+
+    /// One model call's usage as kagent writes it on the artifact the call produced.
+    static func artifactUsage(prompt: Double, candidates: Double, total: Double) -> Google_Protobuf_Value {
+        KagentTransportFixtures.object([
+            "promptTokenCount": Google_Protobuf_Value(numberValue: prompt),
+            "candidatesTokenCount": Google_Protobuf_Value(numberValue: candidates),
+            "totalTokenCount": Google_Protobuf_Value(numberValue: total)
+        ])
     }
 
     /// The stream result that maps back to `event`, so a scripted repository can speak in events.
@@ -291,6 +331,13 @@ nonisolated enum KagentTurnFixtures {
                 )],
                 artifactID: artifactID(activity.id)
             )
+        case .usageReported(let usage):
+            response = artifactUpdate([], artifactID: "usage", metadata: metadata([
+                KagentTurnEventMapper.artifactUsageKey: artifactUsage(
+                    prompt: Double(usage.promptTokens), candidates: Double(usage.completionTokens),
+                    total: Double(usage.totalTokens)
+                )
+            ]))
         case .finished(let state):
             response = state == .interrupted ? nil : statusUpdate(a2aState(state))
         case .failed(let error):
@@ -323,13 +370,16 @@ nonisolated enum KagentTurnFixtures {
         }
     }
 
-    static func message(role: Lf_A2a_V1_Role, id: String, text: String, taskID: String = "") -> Lf_A2a_V1_Message {
+    static func message(
+        role: Lf_A2a_V1_Role, id: String, text: String, taskID: String = "", metadata: Google_Protobuf_Struct? = nil
+    ) -> Lf_A2a_V1_Message {
         var message = Lf_A2a_V1_Message()
         message.messageID = id
         message.taskID = taskID
         message.contextID = sessionID
         message.role = role
         message.parts = [textPart(text)]
+        if let metadata { message.metadata = metadata }
         return message
     }
 }
