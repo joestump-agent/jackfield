@@ -72,6 +72,11 @@ nonisolated enum KagentTurnEventMapper {
                 events += artifactEvents(task.artifacts, isSnapshot: true)
             case .statusUpdate(let update):
                 events += started(update.taskID)
+                // The update that ends an execution carries the task's total.
+                events += usageEvents(
+                    task: KagentTurnEventMapper.taskUsage(in: update.metadata),
+                    latestCall: KagentTurnEventMapper.artifactUsage(in: update.metadata)
+                )
                 if update.hasStatus {
                     events += statusEvents(update.status, taskID: update.taskID)
                 }

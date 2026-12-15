@@ -150,6 +150,23 @@ final class KagentTurnMetadataTests: XCTestCase {
         XCTAssertTrue(events.contains(.usageReported(callUsage)))
     }
 
+    func test_stream_usageOnTheStatusUpdateThatEndsTheTurn_isReportedBeforeTheEnd() throws {
+        // Given: kagent puts a task's total on the status update that ends the execution.
+        var turn = KagentTurnEventMapper.Turn()
+        var response = KagentTurnFixtures.statusUpdate(.completed)
+        guard case .statusUpdate(var update)? = response.payload else { return XCTFail("Expected a status update") }
+        update.metadata = taskUsageMetadata
+        response.payload = .statusUpdate(update)
+
+        // When
+        let events = turn.events(for: .message(response))
+
+        // Then
+        let total = try XCTUnwrap(events.firstIndex(of: .usageReported(taskUsage)))
+        let end = try XCTUnwrap(events.firstIndex(of: .finished(.completed)))
+        XCTAssertLessThan(total, end)
+    }
+
     // MARK: - Stored tasks
 
     func test_entries_datedMessages_keepTheirTimes_andTheLastReplyCarriesTheUsage() {
