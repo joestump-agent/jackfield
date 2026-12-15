@@ -61,8 +61,6 @@ extension ChatViewModel {
             model: model
         ) else { return }
 
-        guard validateDeviceImages(loadedState.pendingAttachments, in: loadedState),
-              reserveModel(model, in: loadedState, sendingDraft: true) else { return }
         if activeAssistantMessageId != nil {
             cancelActiveStreaming()
             guard case .loaded(var loadedState) = state else { return }
@@ -91,9 +89,7 @@ extension ChatViewModel {
         loadedState.pendingAttachments = []
         loadedState.isStreaming = true
         loadedState.errorMessage = nil
-        let assistantMessage = ChatMessage(
-            role: .assistant, content: "", generatedOnDevice: model.isOnDevice ? true : nil
-        )
+        let assistantMessage = ChatMessage(role: .assistant, content: "")
         loadedState.messages.append(assistantMessage)
         loadedState.agentRoundUsages = [:]
         loadedState.pendingAgentRoundUsage = nil
@@ -120,7 +116,7 @@ extension ChatViewModel {
         let currentMessages = loadedState.messages.filter { $0.id != assistantId }
         let systemPrompt = loadedState.systemPrompt
         let parameters = configuration.parameters
-        let webSearchEnabled = loadedState.effectiveSearch
+        let webSearchEnabled = loadedState.isWebSearchEnabled
         let modelCapabilities = model.capabilities
         let contextWindowTokens = configuration.contextWindowTokens
         let conversationConfiguration = loadedState.modelConfiguration

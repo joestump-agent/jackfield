@@ -11,11 +11,12 @@ import Foundation
 // Server catalog and model selection for ChatViewModel.
 //
 // Fetches the configured server's model list, resolves the initial selection for a chat,
-// merges catalog refreshes, and carries the per-chat server-tools consent that scopes MCP
-// tool discovery.
+// merges catalog refreshes, and handles chats that wait for the user to choose a model.
 //
 // @joestump-agent 12/14/2026 - Created when on-device models were removed. Carries the
 // catalog functions that used to live inline in ChatViewModel.swift.
+// @joestump-agent 12/14/2026 - Dropped the per-chat server-tools consent. Only on-device
+// models needed it, and none can be selected.
 
 extension ChatViewModel {
     func fetchAndBuildServerCatalog() async {
@@ -72,20 +73,19 @@ extension ChatViewModel {
     }
 
     func refreshToolsAfterModelChange(in current: LoadedState) {
-        if !current.isDeviceChat {
+        if !current.awaitingModelSelection {
             refreshMCPTools()
         } else if loadTask == nil, current.modelCatalogScope != nil || fetchModelsUseCase.isConfigured,
                   current.modelCatalogScope != settingsManager.getMCPAuthorizationScope() {
-            reloadServerCatalogForDeviceChat()
+            reloadServerCatalogAwaitingSelection()
         }
     }
 
-    func reloadServerCatalogForDeviceChat() {
-        setServerTools(nil)
+    func reloadServerCatalogAwaitingSelection() {
         stopSpeaking()
         cancelRecording()
-        guard case .loaded(var current) = state, current.isDeviceChat else { return }
-        current.availableModels.removeAll { !$0.isOnDevice }
+        guard case .loaded(var current) = state, current.awaitingModelSelection else { return }
+        current.availableModels = []
         current.modelCatalogScope = nil
         current.ttsModelId = nil
         current.transcriptionModelId = resolveAudioModelIdsUseCase.execute(from: []).transcriptionModelId
@@ -97,38 +97,22 @@ extension ChatViewModel {
     func mergeServerCatalog(_ models: [LLMModel], scope: String, error: String?, into current: inout LoadedState) {
         current.availableModels = models.filter(\.isChatChoice)
         current.modelCatalogScope = scope
-        if current.selectedModel == nil && !current.isDeviceChat {
+        if current.selectedModel == nil && !current.awaitingModelSelection {
             resolveInitialSelection(in: &current)
             current.errorMessage = error
             if error != nil { scheduleErrorDismiss() }
         }
         let audio = resolveAudioModelIdsUseCase.execute(from: models)
         current.ttsModelId = audio.ttsModelId
-        if current.isDeviceChat || (!current.isRecording && !current.isTranscribing && !current.isStartingRecording) {
+        if !current.isRecording && !current.isTranscribing && !current.isStartingRecording {
             current.transcriptionModelId = audio.transcriptionModelId
         }
-        if !current.isDeviceChat || current.deviceToolConsent != nil { refreshContextUsage(in: &current) }
+        if !current.awaitingModelSelection { refreshContextUsage(in: &current) }
     }
 
-    // Reserve the engine synchronously, before mutating drafts or replacing a previous response.
-    func reserveModel(_ model: LLMModel, in current: LoadedState, sendingDraft: Bool = false) -> Bool {
-        !LLMModel.isDeviceID(model.id)
-    }
-
-    func canUseDeviceImages(in current: LoadedState) -> Bool {
-        guard current.isDeviceChat, allowsServerTools(in: current) else { return false }
-        return current.availableModels.contains { model in
-            (model.isVisionSpecialist && settingsManager.getIsBuiltInToolEnabled(.analyzeImages)
-                && model.id == settingsManager.getSelectedVisionModelId())
-                || (model.mode == .imageGeneration && model.supportsNativeVision
-                    && settingsManager.getIsBuiltInToolEnabled(.editImage)
-                    && model.id == settingsManager.getSelectedImageGenerationModelId())
-        }
-    }
-
-    func validateDeviceImages(_ attachments: [ChatMessage.Attachment], in current: LoadedState) -> Bool {
-        guard current.isDeviceChat, attachments.contains(where: { $0.type == .image }),
-              !canUseDeviceImages(in: current) else { return true }
+    // The model that would receive the image is unknown until the user chooses one.
+    func validateImageSelection(_ attachment: ChatMessage.Attachment, in current: LoadedState) -> Bool {
+        guard current.awaitingModelSelection, attachment.type == .image else { return true }
         var update = current
         update.errorMessage = String(
             localized: "This model cannot use images. Remove the image or select a vision model."
@@ -143,60 +127,13 @@ extension ChatViewModel {
         if LLMModel.isDeviceID(id) {
             guard !current.isStreaming else { return }
             cancelMCPDiscovery()
-            current.deviceToolConsent = nil
             current.isLoadingMCPTools = false
             current.resolveSelection(preferred: getChatPreferencesUseCase.getSelectedModelId())
             clearMCPTools(scope: "", in: &current)
         } else if let model = current.availableModels.first(where: { $0.id == id }) {
             current.selectedModel = model
+            // The choice may come from another device, so it also ends the wait for one here.
+            current.awaitingModelSelection = false
         }
-    }
-
-    struct DeviceToolConsent: Equatable {
-        let chatID: UUID
-        let modelID: String
-        let scope: String
-        let server: String
-    }
-
-    func serverToolOffer(for current: LoadedState) -> DeviceToolConsent? {
-        guard let model = current.selectedModel, model.isOnDevice,
-              model.capabilities.contains(.functionCalling),
-              let scope = current.modelCatalogScope, !scope.isEmpty,
-              scope == settingsManager.getMCPAuthorizationScope(),
-              let url = URLComponents(string: settingsManager.getServerBaseURL().trimmingCharacters(
-                  in: .whitespacesAndNewlines
-              )),
-              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              let host = url.host, !host.isEmpty else { return nil }
-        let server = "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
-        return DeviceToolConsent(chatID: current.chatID, modelID: model.id, scope: scope, server: server)
-    }
-
-    func allowsServerTools(in current: LoadedState) -> Bool {
-        if !current.isDeviceChat { return true }
-        guard let consent = current.deviceToolConsent else { return false }
-        return consent == serverToolOffer(for: current)
-    }
-
-    func setServerTools(_ consent: DeviceToolConsent?) {
-        guard case .loaded(let snapshot) = state, snapshot.isDeviceChat,
-              snapshot.deviceToolConsent != consent else { return }
-        if let consent {
-            guard !snapshot.isStreaming, consent == serverToolOffer(for: snapshot) else { return }
-        } else {
-            cancelActiveStreaming()
-            cancelMCPDiscovery()
-        }
-        guard case .loaded(var current) = state else { return }
-        current.deviceToolConsent = consent
-        current.isWebSearchToolConfigured = !settingsManager.getWebSearchToolName().isEmpty
-        current.isLoadingMCPTools = false
-        // Tool availability closures recheck the live chat while estimating the updated context.
-        state = .loaded(current)
-        clearMCPTools(scope: "", in: &current)
-        state = .loaded(current)
-        LogManager.info("On-device chat server tools enabled=\(consent != nil)")
-        if consent != nil { refreshMCPTools() }
     }
 }

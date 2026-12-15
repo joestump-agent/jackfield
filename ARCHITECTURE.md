@@ -205,13 +205,14 @@ ChatViewModel → StreamMessageUseCase / AgentStreamUseCase / CompactConversatio
                          └── ChatRepository → APIClient → configured server
 ```
 
-The same engine handles the response and any context summaries. Cancellation waits for the generation worker
-before releasing the reservation. During preparation, the chat keeps a checkpoint so a rejected prompt can restore
-the draft or prior response.
+The same model handles the response and any context summaries. During preparation, the chat keeps a checkpoint so a
+rejected prompt can restore the draft or prior response.
 
 Models with `.functionCalling` use `AgentStreamUseCase` and `ToolRegistry`; dedicated image models use the separate
-image generation flow. The same registry controls date, time and memory tools. Server tools require explicit consent
-scoped to the open chat, model and server authorization scope. Speech actions require separate confirmation.
+image generation flow. The same registry controls date, time and memory tools.
+
+A chat waits for a model selection when the user cleared the default model. It has no model, and server tools and
+speech stay off until the user chooses one.
 
 ## Conversation Storage and Sync
 
@@ -222,8 +223,7 @@ Private Chat keeps its transcript and draft in memory.
 
 When enabled, `CloudSyncManager` uses private iCloud Documents for conversations, drafts, attachments, folders,
 profile, memories and custom prompt templates.
-Conversation backups and sync carry the model ID, never runtime caches or tool consent.
-Opening restored history does not trigger a model download.
+Conversation backups and sync carry the model ID, never runtime caches.
 
 ## Share Extension Data Flow
 

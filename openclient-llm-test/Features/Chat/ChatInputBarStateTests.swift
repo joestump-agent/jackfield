@@ -47,4 +47,18 @@ final class ChatInputBarStateTests: XCTestCase {
             XCTAssertTrue(state.canUseChatActions)
         }
     }
+
+    func test_init_awaitingModelSelection_hidesImagesAndServerTools() {
+        // Given
+        var loadedState = ChatViewModel.LoadedState(isWebSearchEnabled: true, isWebSearchToolConfigured: true)
+        loadedState.awaitingModelSelection = true
+
+        // When
+        let state = ChatInputBarState(loadedState: loadedState)
+
+        // Then
+        XCTAssertFalse(state.canAttachImages)
+        XCTAssertFalse(state.showsServerTools)
+        XCTAssertFalse(state.isWebSearchEnabled)
+    }
 }
