@@ -293,6 +293,13 @@ private extension ChatViewModel {
             AskUserTool()
         ]
         if isPrivateChat == false {
+            // Scheduled tasks persist their prompt and write their runs to a saved chat, so they
+            // stay out of Private Chat, which keeps nothing.
+            tools.append(CronCreateTool(
+                store: ScheduledTaskStore.shared, defaultConversationID: resolvedLoadedState(providedState)?.chatID
+            ))
+            tools.append(CronListTool(store: ScheduledTaskStore.shared))
+            tools.append(CronDeleteTool(store: ScheduledTaskStore.shared))
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             let historyUseCase = conversationHistoryUseCase ?? ConversationHistoryUseCase()

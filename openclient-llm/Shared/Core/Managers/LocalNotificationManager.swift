@@ -22,12 +22,15 @@ protocol LocalNotificationManagerProtocol {
     func requestAuthorization() async
     func sendCompletionNotification()
     func sendExpiredNotification()
+    func sendScheduledTaskNotification(title: String, body: String, conversationID: UUID?)
 }
 
 // MARK: - LocalNotificationManager
 
 /// Stateless — safe to use as @unchecked Sendable (UNUserNotificationCenter is internally thread-safe).
 final class LocalNotificationManager: LocalNotificationManagerProtocol, @unchecked Sendable {
+    nonisolated static let conversationIDKey = "conversationID"
+
     // MARK: - Public functions
 
     func requestAuthorization() async {
@@ -45,6 +48,17 @@ final class LocalNotificationManager: LocalNotificationManagerProtocol, @uncheck
         content.title = String(localized: "Response ready")
         content.body = String(localized: "The model finished responding. Tap to continue.")
         content.sound = .default
+
+        schedule(content: content)
+    }
+
+    /// Announces a finished scheduled task. `userInfo` carries the chat ID so a tap can open it.
+    func sendScheduledTaskNotification(title: String, body: String, conversationID: UUID?) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = conversationID.map { [LocalNotificationManager.conversationIDKey: $0.uuidString] } ?? [:]
 
         schedule(content: content)
     }
