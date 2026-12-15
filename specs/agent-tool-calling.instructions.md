@@ -135,6 +135,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   so the first call can present it. The first call requests full access only while undecided, and a denied decision fails
   the call with a message telling the user to allow Reminders in system settings. Opening the Tools screen requests
   authorization while the tool is enabled and the status is undecided.
+- A built-in that reads device or personal data, such as location, contacts or reminders, updates the hosted privacy policy
+  in the same change: `docs/privacy.html` and every `docs/legal/privacy-app-<language>.html` say what the tool reads, when it
+  runs, where the result goes, which Apple service takes part and how to turn the tool off. Publish that change before a
+  release that includes the tool.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
 
 ## Scheduled Tasks
