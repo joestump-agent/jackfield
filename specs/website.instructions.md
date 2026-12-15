@@ -43,6 +43,8 @@ versions of the app keep the address they shipped with, and GitHub Pages does no
 - Follow `brand-voice.instructions.md`. Describe only shipped behavior that the code or a specification confirms, and use the labels
   that the app shows. Update the matching guide when that behavior changes.
 - Do not offer a download until one exists.
+- When a change adds a tool that reads device or personal data, the privacy policy changes with it in every language. The
+  rule is in `agent-tool-calling.instructions.md`.
 - Keep the credit to OpenClient and Arturo Carretero Calvo and the link to the license in the footer.
 
 ## Design and privacy

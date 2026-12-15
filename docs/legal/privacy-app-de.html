@@ -28,7 +28,7 @@
     <div class="legal-content">
       <h2>Zusammenfassung</h2>
       <p>Jackfield läuft hauptsächlich auf Ihrem Gerät. Je nach Konfiguration kann die App Ihren Server und dessen
-        Anbieter, Apple Speech, iCloud und von Ihnen hinzugefügte MCP-Server kontaktieren. Sie
+        Anbieter, Apple Speech, Apple Maps, iCloud und von Ihnen hinzugefügte MCP-Server kontaktieren. Sie
         kontaktiert keinen vom Entwickler betriebenen Dienst.</p>
 
       <h2>Entwicklerdienste</h2>
@@ -76,8 +76,22 @@
         <li>Tool-Call-Eingaben und -Ausgaben, wenn der Agentenmodus aktiv ist</li>
         <li>Skills, die Sie auf Ihren LiteLLM-Server hochladen, und welche Skills für Ihre Chats aktiviert
           sind</li>
+        <li>Der Standort Ihres Geräts, wenn das Modell das Werkzeug <code>get_location</code> verwendet. Siehe <em>Gerätestandort</em> unten</li>
       </ul>
       <p>Der Entwickler erhält diese Kommunikation nicht, außer er betreibt den von Ihnen konfigurierten Server oder Anbieter.</p>
+
+      <h2>Gerätestandort</h2>
+      <p>Jackfield enthält ein Werkzeug <code>get_location</code> für Modelle. Ruft das Modell es auf, liest die App einmal den
+        genauen Standort Ihres Geräts und bittet Apples Kartendienst, die Koordinaten in einen Ortsnamen umzuwandeln. Apple
+        erhält dabei die Koordinaten. Das Ergebnis (Koordinaten, Genauigkeit und Ortsname) geht als Werkzeugergebnis in den
+        Chat ein. Es erreicht Ihren Server und jeden Anbieter dahinter, und die Antwort des Modells kann es wiederholen.</p>
+      <p>Das Werkzeug wird dem Modell nur angeboten, solange Jackfield auf den Standort zugreifen darf, und der Standort wird
+        nur gelesen, wenn das Modell das Werkzeug aufruft. Jackfield fragt den Zugriff ab, wenn Sie den Bildschirm „Werkzeuge“
+        öffnen oder wenn das Modell das Werkzeug zum ersten Mal aufruft, und liest den Standort nie im Hintergrund. Das
+        Ergebnis wird nicht aufbewahrt: Im gespeicherten Chat und in der iCloud-Synchronisierung steht statt der Koordinaten
+        ein Platzhalter. Zum Abschalten öffnen Sie Einstellungen &rarr; Werkzeuge und schalten <code>get_location</code>
+        (angezeigt als „Current Location“) aus oder entziehen Sie Jackfield den Standortzugriff in den Einstellungen Ihres
+        Geräts.</p>
 
       <h2>Persönliche MCP-Server</h2>
       <p>Wenn Sie einen persönlichen MCP-Server hinzufügen, verbindet sich die App direkt mit der von Ihnen
@@ -131,7 +145,7 @@
         daher keine Zugangsdaten, Kennungen oder personenbezogenen Daten.</p>
     </div>
 
-    <p class="legal-updated">Zuletzt aktualisiert: 13. Dezember 2026</p>
+    <p class="legal-updated">Zuletzt aktualisiert: 14. Dezember 2026</p>
   </div>
 </body>
 
