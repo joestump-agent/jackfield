@@ -250,9 +250,10 @@ struct ToolRegistry: Sendable {
         webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase(),
         memoryManager: MemoryManagerProtocol? = nil,
         locationTool: GetLocationTool = GetLocationTool(),
-        reminderTool: SetReminderTool = SetReminderTool()
+        reminderTool: SetReminderTool = SetReminderTool(),
+        getRemindersTool: GetRemindersTool = GetRemindersTool()
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), locationTool, reminderTool]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), locationTool, reminderTool, getRemindersTool]
         if includesMemoryTools {
             let resolvedMemoryManager = memoryManager ?? MemoryManager()
             tools.append(SaveMemoryTool(memoryManager: resolvedMemoryManager))

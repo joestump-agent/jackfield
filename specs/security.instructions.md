@@ -27,6 +27,11 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Notification scheduling requires explicit system authorization. The reminder tool requests it only while undecided,
   hides itself when access is denied, bounds the reminder text length, strips control characters from titles and bodies,
   and never logs reminder text.
+- Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
+  hides itself when access is denied or restricted, strips control characters from list names, titles, and notes, and
+  marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of reminder content.
+  The macOS app enables Calendar resource access in both Debug and Release and carries the personal-information calendars
+  entitlement.
 
 ## Logging And Diagnostics
 
