@@ -1488,6 +1488,16 @@
 			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
 			productName = AppAuth;
 		};
+		80A17E0330CD42F10085D142 /* AppAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
+			productName = AppAuth;
+		};
+		80A17E0330CD42F10085D142 /* AppAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
+			productName = AppAuth;
+		};
 		82A6E082000000000000011 /* Connect */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */;
