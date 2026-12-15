@@ -55,8 +55,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentAPIClient` owns the Connect configuration: the base URL, the gRPC-Web protocol for each service, call metadata,
   timeouts, cancellation, and the mapping of transport failures to one typed kagent error. It sends no request without
   a valid access token, which it obtains from `KagentAuthManager`. Unary calls time out after 30 seconds, on the
-  client and in `grpc-timeout`. The A2A stream has no timeout, because Connect would cancel an open stream when it
-  elapsed. `KagentWholeBodyHTTPClient` sits under the Connect client and fails a unary answer whose body was cut
+  client and in `grpc-timeout`. The A2A stream has no deadline, because Connect would cancel an open stream when it
+  elapsed; its URL session gives up only after an hour without a byte, not URLSession's default minute, so a turn
+  survives a slow tool call. `KagentWholeBodyHTTPClient` sits under the Connect client and fails a unary answer whose body was cut
   short: Connect 1.2.3 trusts a frame's announced length without checking the body holds it and would trap.
 - `ConnectKagentRepository` is the live `KagentRepository`. It follows `page.next_page_token` until it is empty,
   reads 100 sessions per page (kagent defaults to 50 and caps at 100), and asks for every agent in one call.
