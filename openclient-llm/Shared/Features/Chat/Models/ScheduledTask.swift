@@ -1,0 +1,174 @@
+//
+//  ScheduledTask.swift
+//  openclient-llm
+//
+//  Created by Arturo Carretero Calvo on 14/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Foundation
+
+// MARK: - ScheduledTaskSchedule
+
+nonisolated enum ScheduledTaskSchedule: Equatable, Sendable, Codable {
+    case oneShot(fireAt: Date)
+    case cron(expression: String)
+
+    var summary: String {
+        switch self {
+        case .oneShot(let fireAt): "one-shot at \(fireAt)"
+        case .cron(let expression): "cron '\(expression)'"
+        }
+    }
+}
+
+// MARK: - ScheduledTask
+
+nonisolated struct ScheduledTask: Identifiable, Equatable, Sendable, Codable {
+    let id: UUID
+    var prompt: String
+    var conversationID: UUID?
+    var schedule: ScheduledTaskSchedule
+    var createdAt: Date
+    var lastRunDate: Date?
+
+    init(
+        id: UUID = UUID(),
+        prompt: String,
+        conversationID: UUID? = nil,
+        schedule: ScheduledTaskSchedule,
+        createdAt: Date = Date(),
+        lastRunDate: Date? = nil
+    ) {
+        self.id = id
+        self.prompt = prompt
+        self.conversationID = conversationID
+        self.schedule = schedule
+        self.createdAt = createdAt
+        self.lastRunDate = lastRunDate
+    }
+
+    /// The next deadline on or after `now`, or nil when the task will not fire again.
+    ///
+    /// A recurring task that missed deadlines while the app was not running fires once and then
+    /// resumes on its grid, so missed occurrences are never replayed one by one.
+    func nextRunDate(at now: Date, calendar: Calendar = .current) -> Date? {
+        switch schedule {
+        case .oneShot(let fireAt):
+            guard lastRunDate == nil else { return nil }
+            return fireAt <= now ? now : fireAt
+        case .cron(let expression):
+            guard let cron = try? CronExpression(expression) else { return nil }
+            guard var fire = cron.nextFireDate(after: lastRunDate ?? createdAt, calendar: calendar) else { return nil }
+            while fire < now, let next = cron.nextFireDate(after: fire, calendar: calendar) {
+                fire = next
+            }
+            return fire
+        }
+    }
+}
+
+// MARK: - CronExpression
+
+enum CronExpressionError: LocalizedError {
+    case wrongFieldCount(Int)
+    case invalidField(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .wrongFieldCount(let count):
+            String(localized: "expected 5 fields (minute hour day-of-month month day-of-week), found \(count)")
+        case .invalidField(let field):
+            String(localized: "unsupported value '\(field)'")
+        }
+    }
+}
+
+/// Five-field cron expression: minute, hour, day-of-month, month, day-of-week (0 or 7 is Sunday).
+/// Supports `*`, values, ranges, lists, and steps.
+nonisolated struct CronExpression: Sendable {
+    nonisolated static let maximumSearchInterval: TimeInterval = 5 * 366 * 24 * 60 * 60
+
+    let expression: String
+    private let minutes: Set<Int>
+    private let hours: Set<Int>
+    private let daysOfMonth: Set<Int>
+    private let months: Set<Int>
+    private let daysOfWeek: Set<Int>
+    private let isDayOfMonthRestricted: Bool
+    private let isDayOfWeekRestricted: Bool
+
+    init(_ expression: String) throws {
+        let fields = expression.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard fields.count == 5 else { throw CronExpressionError.wrongFieldCount(fields.count) }
+        minutes = try Self.values(for: fields[0], minimum: 0, maximum: 59)
+        hours = try Self.values(for: fields[1], minimum: 0, maximum: 23)
+        daysOfMonth = try Self.values(for: fields[2], minimum: 1, maximum: 31)
+        months = try Self.values(for: fields[3], minimum: 1, maximum: 12)
+        daysOfWeek = Set(try Self.values(for: fields[4], minimum: 0, maximum: 7).map { $0 % 7 })
+        isDayOfMonthRestricted = fields[2] != "*"
+        isDayOfWeekRestricted = fields[4] != "*"
+        self.expression = fields.joined(separator: " ")
+    }
+
+    /// The first fire time strictly after `date`, on whole minutes in the calendar's time zone.
+    func nextFireDate(after date: Date, calendar: Calendar = .current) -> Date? {
+        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        components.second = 0
+        guard var candidate = calendar.date(from: components) else { return nil }
+        let limit = date.addingTimeInterval(Self.maximumSearchInterval)
+        while candidate <= limit {
+            guard let next = calendar.date(byAdding: .minute, value: 1, to: candidate) else { return nil }
+            candidate = next
+            let parts = calendar.dateComponents([.minute, .hour, .day, .month, .weekday], from: candidate)
+            guard let minute = parts.minute, let hour = parts.hour, let day = parts.day,
+                  let month = parts.month, let weekday = parts.weekday else { continue }
+            let matchesDay: Bool
+            switch (isDayOfMonthRestricted, isDayOfWeekRestricted) {
+            case (false, false): matchesDay = true
+            case (true, false): matchesDay = daysOfMonth.contains(day)
+            case (false, true): matchesDay = daysOfWeek.contains(weekday - 1)
+            case (true, true): matchesDay = daysOfMonth.contains(day) || daysOfWeek.contains(weekday - 1)
+            }
+            if matchesDay, months.contains(month), hours.contains(hour), minutes.contains(minute) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private static func values(for field: String, minimum: Int, maximum: Int) throws -> Set<Int> {
+        var result: Set<Int> = []
+        for part in field.split(separator: ",") {
+            let stepParts = part.split(separator: "/", omittingEmptySubsequences: false)
+            guard stepParts.count <= 2, stepParts.allSatisfy({ !$0.isEmpty }) else {
+                throw CronExpressionError.invalidField(String(part))
+            }
+            var step = 1
+            if stepParts.count == 2, let parsed = Int(stepParts[1]), parsed > 0 {
+                step = parsed
+            } else if stepParts.count == 2 {
+                throw CronExpressionError.invalidField(String(part))
+            }
+            let range = stepParts[0]
+            if range == "*" {
+                result.formUnion(stride(from: minimum, through: maximum, by: step))
+                continue
+            }
+            let bounds = range.split(separator: "-").compactMap { Int($0) }
+            let lower: Int
+            let upper: Int
+            switch bounds.count {
+            case 1: lower = bounds[0]; upper = stepParts.count == 2 ? maximum : bounds[0]
+            case 2: lower = bounds[0]; upper = bounds[1]
+            default: throw CronExpressionError.invalidField(String(part))
+            }
+            guard lower <= upper, lower >= minimum, upper <= maximum else {
+                throw CronExpressionError.invalidField(String(part))
+            }
+            result.formUnion(stride(from: lower, through: upper, by: step))
+        }
+        guard !result.isEmpty else { throw CronExpressionError.invalidField(field) }
+        return result
+    }
+}

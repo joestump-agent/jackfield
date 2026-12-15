@@ -211,6 +211,7 @@ private extension ChatView {
                 viewModel.send(.conversationLoaded(conversation))
             }
         }
+        .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
     }
 #endif
@@ -304,6 +305,7 @@ private extension ChatView {
                 viewModel.send(.conversationLoaded(conversation))
             }
         }
+        .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
         .imagePicker(isPresented: $showImagePicker) { images in
             viewModel.send(.imagesSelected(images))
@@ -386,7 +388,18 @@ private extension ChatView {
         .frame(maxWidth: .infinity)
     }
 
+    func markConversationVisible() {
+        guard let conversationID = conversationInput?.conversation.id else { return }
+        ConversationVisibilityTracker.shared.markVisible(conversationID)
+    }
+
     func handleViewDisappeared() {
+        guard let conversationID = conversationInput?.conversation.id else {
+            viewModel.send(.viewDisappeared)
+            appReviewManager.requestReview()
+            return
+        }
+        ConversationVisibilityTracker.shared.markHidden(conversationID)
         viewModel.send(.viewDisappeared)
         appReviewManager.requestReview()
     }

@@ -22,4 +22,10 @@ final class MockLocalNotificationManager: LocalNotificationManagerProtocol {
     func sendExpiredNotification() {
         expirationCallCount += 1
     }
+
+    private(set) var scheduledTaskNotifications: [(title: String, body: String, conversationID: UUID?)] = []
+
+    func sendScheduledTaskNotification(title: String, body: String, conversationID: UUID?) {
+        scheduledTaskNotifications.append((title, body, conversationID))
+    }
 }
