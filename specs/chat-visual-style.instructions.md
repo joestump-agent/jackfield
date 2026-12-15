@@ -171,6 +171,17 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   when it is a JSON object or array with its key order kept, as verbatim monospaced selectable text in scrollable fields;
   never render them as Markdown. Every such field, including those in Inspect and MCP approval, aligns short text to the
   leading edge and stays visible in light and dark mode.
+- A call to a shell tool is a shell row. A tool is a shell tool when its name, lowercased and without a `server__`,
+  `namespace.`, or `path/` prefix, is one of `AgentShellCommand.toolNames` (`bash`, `shell`, `run_shell_command`,
+  `execute_command`, `exec_command`, `run_terminal_cmd`, and similar), and its arguments carry the command as a string
+  or an argument vector under `command`, `cmd`, `script`, or `command_line`. Any other call, including a shell tool
+  without a command, keeps the generic row. A shell row shows a terminal symbol and, as its title, the call's
+  `description` or `explanation`, or else `$` and the command's first line in a monospaced font, both sanitized like an
+  MCP name; its accessibility label names the tool before the title. Expanding it shows the Command highlighted as Bash,
+  the other arguments when there are any, and the Output: the result's text unwrapped from a `result`, `output`,
+  `stdout`/`stderr`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
+  a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
+  with control characters escaped like the fields that show them.
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.
