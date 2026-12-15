@@ -27,6 +27,11 @@ final class SettingsViewModel {
         case customHeaderChanged(ServerHTTPHeader)
         case chatIDHeaderToggled(Bool)
         case chatIDHeaderNameChanged(String)
+        case speechServerURLChanged(String)
+        case speechServerAPIKeyChanged(String)
+        case speechServerTranscriptionModelChanged(String)
+        case speechServerSpeechModelChanged(String)
+        case speechServerVoiceChanged(String)
         case cloudSyncToggled(Bool)
         case cloudSyncConflictResolved(keepLocal: Bool)
         case cloudSyncConflictCancelled
@@ -92,6 +97,9 @@ final class SettingsViewModel {
         var customHeaderDraft: [ServerHTTPHeader]?
         var chatIDHeaderName: String?
         var chatIDHeaderNameDraft: String?
+        /// The speech server as entered, before trimming. Absent values mean it is not configured.
+        var speechServer: SpeechServerConfiguration = .empty
+        var speechServerError: String?
         var connectionStatus: ConnectionStatus = .idle
         var isSaved: Bool = false
         var serverPersistenceError: String?
@@ -298,6 +306,7 @@ extension SettingsViewModel {
             apiKey: settingsManager.getAPIKey(),
             customHeaders: settingsManager.getCustomHeaders(),
             chatIDHeaderName: settingsManager.getChatIDHeaderName(),
+            speechServer: settingsManager.getSpeechServerConfiguration(),
             isCloudSyncEnabled: settingsManager.getIsCloudSyncEnabled(),
             showTokenUsage: settingsManager.getShowTokenUsage(),
             showAgentDebugDetails: settingsManager.getShowAgentDebugDetails(),

@@ -27,7 +27,7 @@ Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack y
 3. Enter an API key if your server needs one. Jackfield keeps it in the Keychain and sends it as a bearer token.
 4. Test the connection and finish setup.
 
-Jackfield adds paths such as `/models` and `/chat/completions` to the URL you enter. It does not add or remove `/v1`, so the model servers need `/v1` in the URL and LiteLLM does not.
+Jackfield adds paths such as `/models` and `/chat/completions` to the URL you enter. It does not add `/v1`, so the model servers need `/v1` in the URL and LiteLLM does not. When the URL ends in `/v1`, Jackfield does not add a second `/v1` to the paths that start with it.
 
 If the test fails, check that the server listens on your network and not only on `localhost`. Many model servers start that way.
 
@@ -35,7 +35,7 @@ If the test fails, check that the server listens on your network and not only on
 
 **One model server.** Connect Jackfield straight to [Ollama](./ollama.mdx), vLLM, llama.cpp or LM Studio. This is enough for chat, and you can add [personal MCP servers](./mcp-servers.md).
 
-**A gateway.** Put [LiteLLM](./litellm.mdx) in front when you run more than one model server, or when you want web search, Skills, Memory Cloud, speech models or cost estimates. The guide includes SearXNG, so search works without an API key.
+**A gateway.** Put [LiteLLM](./litellm.mdx) in front when you run more than one model server, or when you want web search, Skills, Memory Cloud or cost estimates. The guide includes SearXNG, so search works without an API key.
 
 | Feature | One model server | Behind LiteLLM |
 | --- | --- | --- |
@@ -44,7 +44,9 @@ If the test fails, check that the server listens on your network and not only on
 | MCP servers set up on LiteLLM | No | Yes |
 | Web search | No | Yes |
 | Skills and Memory Cloud | No | Yes |
-| Speech models on your server | No | Yes |
+| Speech models on your server | Yes, with a speech server in Settings | Yes |
+
+To use a speech server without LiteLLM, such as [Speaches](https://speaches.ai), open **Settings** in Jackfield and fill in **Speech** with the server address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield sends your recordings and the text it reads aloud to that server.
 
 Dictation also works without a speech model on your server, with Apple's speech recognition.
 

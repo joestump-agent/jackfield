@@ -69,7 +69,7 @@ extension ChatViewModel {
 
     private func speechSynthesis(chatID: UUID) -> any SynthesizeSpeechUseCaseProtocol {
         synthesizeSpeechUseCase ?? SynthesizeSpeechUseCase(repository: TextToSpeechRepository(
-            apiClient: makeChatAPIClient(chatID: chatID)
+            apiClient: makeChatAPIClient(chatID: chatID), settingsManager: settingsManager
         ))
     }
 
