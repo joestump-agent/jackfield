@@ -12,7 +12,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
-- Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
+- Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, where active rows pulse and finished rows fade, with arguments and results on expand.
 - Tool call arguments and results and Markdown code blocks are now syntax highlighted with a light and dark theme; a JSON tool result is pretty-printed when expanded.
 - A tool call row and the composer's running status now show the title an MCP server publishes for a tool, fall back to a monospaced raw tool name, and show the tool's description as a tooltip.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
