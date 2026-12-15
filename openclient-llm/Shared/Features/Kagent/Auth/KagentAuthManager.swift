@@ -150,19 +150,23 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         if origin != credentials.origin { await signOut() }
     }
 
-    func validAccessToken() async throws -> String {
-        try await validAccessToken(replacing: nil)
+    func validAccessToken(for origin: String) async throws -> String {
+        try await validAccessToken(replacing: nil, for: origin)
     }
 
-    func accessToken(replacing rejectedAccessToken: String) async throws -> String {
-        try await validAccessToken(replacing: rejectedAccessToken)
+    func accessToken(replacing rejectedAccessToken: String, for origin: String) async throws -> String {
+        try await validAccessToken(replacing: rejectedAccessToken, for: origin)
     }
 
-    private func validAccessToken(replacing rejectedAccessToken: String?) async throws -> String {
+    private func validAccessToken(replacing rejectedAccessToken: String?, for origin: String) async throws -> String {
         guard let credentials = keychainManager.getKagentCredentials(), !credentials.accessToken.isEmpty else {
             throw KagentAuthError.signInRequired
         }
         try ensureOrigin(for: credentials)
+        // The session is intact, but this caller is not its server: a client built before the
+        // configured server changed still sends to the previous one. It gets no token, and the
+        // session is left alone.
+        guard origin == credentials.origin else { throw KagentAuthError.signInRequired }
         if !isExpired(credentials), credentials.accessToken != rejectedAccessToken {
             return credentials.accessToken
         }

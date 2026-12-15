@@ -106,16 +106,21 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
 - Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
-  signs the user out, and `validAccessToken()` refuses and discards a token whose origin differs from the configured
+  signs the user out, and `validAccessToken(for:)` refuses and discards a token whose origin differs from the configured
   server. A change that keeps the origin, such as a path change, keeps the session.
+- A token is requested for a named origin. A client outlives a change of the configured server, so
+  `validAccessToken(for:)` and `accessToken(replacing:for:)` also refuse a caller whose origin is not the session's,
+  without refreshing and without ending the session: a client built for the previous server never receives the token
+  of the new one.
 - Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
   Streams use the session's default redirect behaviour, so a stream is the only kagent request that may follow a
   redirect.
 - `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
-  origin of the configured server, and refuses any other request without a token. A unary call answered as unauthenticated
-  is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and streams are not
-  retried. When the interceptor refuses a call, for example because the user is signed out, Connect
-  completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers must inspect `result`.
+  origin its client was built for, asks for the token by that origin, and refuses any other request without a token. A
+  unary call answered as unauthenticated is refreshed once, through `accessToken(replacing:for:)`, and sent again; the
+  second answer is final and streams are not retried. When the interceptor refuses a call, for example because the user
+  is signed out, Connect completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers
+  must inspect `result`.
   That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
   is `unavailable`, because the stored session is still valid.
 - Sign-in stores the session before it resolves the principal, and keeps it when the server cannot confirm the user
