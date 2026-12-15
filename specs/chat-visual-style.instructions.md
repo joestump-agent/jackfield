@@ -27,6 +27,14 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   the manual sync and history reload finish. Automatic sync and background retries do not activate the button spinner.
 - In All Chats, show the folder icon and name after the date as secondary row metadata. Also identify filed chats in
   global search results. Omit this metadata for unfiled chats and when browsing a single folder.
+- Search has no tab of its own on iPhone or iPad: the Search screen shows in the Chats tab, over the history, which
+  stays alive underneath so an open chat and the list's position survive a search. With the iPad tab sidebar visible,
+  the sidebar's search field opens it. Without the sidebar, the history's trailing toolbar Search button opens it and
+  the Search screen presents and focuses its own field. Closing that field, opening a result, or choosing a tab or a
+  folder returns to Chats; an open search keeps its query across placement changes. The Search screen tells its host
+  the search ended from `isSearching`, not from the `isPresented` binding, which also falls back when a presentation
+  is refused. The tap gesture that takes the focus from the sidebar's field is enabled only with the sidebar: over a
+  search the screen presents itself it swallows the taps on the results.
 - The dedicated Search screen shows no results for a blank or whitespace-only query. Results use the same date and
   folder presentation as Chats, without model or tag badges.
 - Folders have one level and one optional membership per saved chat. Scope the existing tag filter, pinned group and

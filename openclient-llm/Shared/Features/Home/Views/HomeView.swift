@@ -14,6 +14,8 @@ struct HomeView: View {
     @Binding private var pendingSpotlightConversationID: UUID?
 
     @State private var viewModel = HomeViewModel()
+    /// Read for the Agents tab, which is offered only for a signed-in kagent session.
+    @State private var kagentAuthManager = KagentAuthManager.shared
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
@@ -33,9 +35,10 @@ struct HomeView: View {
     @State var showsFolderDrawer = false
     private var folderScope: ConversationFolderScope { mobileHistory.requestedScope }
     @State var selectedTab: AppTab = .chats
-    @State var iPadSearchText = ""
+    @State var searchText = ""
+    /// Search is showing in place of the Chats history.
+    @State var isSearchActive = false
     @State var isSidebarSearchVisible = false
-    @State var isSidebarSearchActive = false
     @State var isSidebarSearchFocusRequested = false
     @State var isSidebarSearchFocused = false
 #endif
@@ -73,7 +76,7 @@ struct HomeView: View {
             guard viewModel.isPrivateChatRequested else { return }
 #if os(iOS)
             showsFolderDrawer = false
-            dismissSidebarSearch()
+            dismissSearch()
             openConversation(nil)
             selectedTab = .chats
 #elseif os(macOS)
@@ -87,7 +90,7 @@ struct HomeView: View {
             guard let conversation = viewModel.pendingConversation else { return }
 #if os(iOS)
             showsFolderDrawer = false
-            dismissSidebarSearch()
+            dismissSearch()
             isPrivateChatActive = false
             selectedTab = .chats
 #elseif os(macOS)
@@ -134,22 +137,28 @@ private extension HomeView {
                 mobileHistory.onNewConversation = nil
                 mobileHistory.onPrivateChatSelected = nil
             }
+            .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
+                // The tab leaves the bar on sign-out; its selection cannot stay on it.
+                selectedTab = KagentAgentsTabVisibility.selection(
+                    selected: selectedTab, agents: .agents, fallback: .chats, isSignedIn: isSignedIn
+                )
+            }
             .onChange(of: selectedTab) { _, tab in
                 if tab != .chats {
                     showsFolderDrawer = false
-                    dismissSidebarSearch()
+                    dismissSearch()
                 }
             }
             .onChange(of: selectedConversation) { _, conversation in
                 if conversation != nil {
                     showsFolderDrawer = false
-                    dismissSidebarSearch()
+                    dismissSearch()
                 }
             }
             .onChange(of: isPrivateChatActive) { _, active in
                 if active {
                     showsFolderDrawer = false
-                    dismissSidebarSearch()
+                    dismissSearch()
                 }
             }
     }
@@ -189,35 +198,60 @@ private extension HomeView {
                         .symbolEffect(.rotate, value: selectedTab)
                 }
             }
-            Tab(value: AppTab.search, role: .search) {
-                searchTab
+            Tab(value: AppTab.agents) {
+                KagentAgentsTabView { selectedTab = .settings }
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
             } label: {
-                Label(String(localized: "Search"), systemImage: "magnifyingglass")
+                Label {
+                    Text(KagentAgentsTabVisibility.title)
+                } icon: {
+                    Image(systemName: KagentAgentsTabVisibility.symbol)
+                        .symbolEffect(.bounce, value: selectedTab)
+                }
             }
-            .hidden(isSidebarSearchVisible)
+            .hidden(!showsKagentAgentsTab)
         }
     }
 
-    @ViewBuilder
+    /// Chats shows its history with the Search screen over it. Search has no tab of its own: the
+    /// iPad sidebar's field opens it when the sidebar is visible, and the history's toolbar button
+    /// does otherwise, in which case the Search screen brings its own field. The history stays
+    /// underneath, so an open chat and the list's position survive a search.
     var chatsTab: some View {
-        if isSidebarSearchActive {
-            SearchConversationsView(
-                searchText: $iPadSearchText,
-                showsSearchField: false,
-                sidebarFolderHistory: mobileHistory,
-                onConversationSelected: openSearchResult
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    isSidebarSearchFocusRequested = false
-                    isSidebarSearchFocused = false
-                }
-            )
-        } else {
+        ZStack {
             iPhoneChatsLayout
+                .accessibilityHidden(isSearchActive)
+            if isSearchActive {
+                searchScreen
+            }
+        }
+    }
+
+    var searchScreen: some View {
+        SearchConversationsView(
+            searchText: $searchText,
+            showsSearchField: !isSidebarSearchVisible,
+            sidebarFolderHistory: isSidebarSearchVisible ? mobileHistory : nil,
+            onConversationSelected: openSearchResult,
+            onDismiss: dismissSearch
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            // A tap on the results takes the focus from the sidebar's field. Without the sidebar
+            // there is none to take, and the gesture would swallow the taps on the results.
+            TapGesture().onEnded {
+                isSidebarSearchFocusRequested = false
+                isSidebarSearchFocused = false
+            },
+            isEnabled: isSidebarSearchVisible
+        )
+        .task(id: isSidebarSearchFocusRequested) {
+            // Without the sidebar no field takes the request, so it ends once the screen is up.
+            guard isSidebarSearchFocusRequested, !isSidebarSearchVisible else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            isSidebarSearchFocusRequested = false
         }
     }
 
@@ -232,6 +266,18 @@ private extension HomeView {
                 onConversationSelected: openConversation,
                 onPrivateChatSelected: { isPrivateChatActive = true }
             )
+            .toolbar {
+                // The iPad sidebar has its own search field; the history offers search without it.
+                if !isSidebarSearchVisible {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(
+                            String(localized: "Search conversations"),
+                            systemImage: "magnifyingglass",
+                            action: activateSearch
+                        )
+                    }
+                }
+            }
             .navigationDestination(item: $selectedConversation, destination: chatDestination)
             .navigationDestination(isPresented: $isPrivateChatActive) {
                 ChatView(isPrivateChat: true)
@@ -240,6 +286,11 @@ private extension HomeView {
     }
 
 #endif
+
+    /// Whether the Agents tab is offered; it needs a signed-in kagent session.
+    var showsKagentAgentsTab: Bool {
+        KagentAgentsTabVisibility.isShown(isSignedIn: kagentAuthManager.isSignedIn)
+    }
 
     func handleShortcutAction(_ action: ShortcutAction) {
         switch action {
@@ -250,11 +301,7 @@ private extension HomeView {
         case .search:
 #if os(iOS)
             showsFolderDrawer = false
-            if isSidebarSearchVisible {
-                activateSidebarSearch()
-            } else {
-                selectedTab = .search
-            }
+            activateSearch()
 #else
             selectedConversation = nil
             isPrivateChatActive = false
@@ -273,7 +320,8 @@ private extension HomeView {
                     set: { destination in selectMacDestination(destination) }
                 ),
                 history: macHistory,
-                showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory
+                showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory,
+                showsAgents: showsKagentAgentsTab
             )
         } detail: {
             detailContent
@@ -281,6 +329,14 @@ private extension HomeView {
         }
         .task {
             macHistory.send(.viewAppeared)
+        }
+        .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
+            // The row leaves the sidebar on sign-out; its selection cannot stay on it.
+            if KagentAgentsTabVisibility.selection(
+                selected: sidebarDestination, agents: .agents, fallback: .history(.all), isSignedIn: isSignedIn
+            ) != sidebarDestination {
+                showMacHistoryForExternalEntry()
+            }
         }
         .onChange(of: macHistory.requestedScope) { _, scope in
             if isShowingMacHistory, folderScope != scope {
@@ -339,6 +395,8 @@ private extension HomeView {
             ModelsView()
         case .settings:
             SettingsView()
+        case .agents:
+            KagentAgentsTabView { selectMacDestination(.settings) }
         }
     }
 #endif
@@ -364,7 +422,7 @@ private extension HomeView {
             onForkCreated: { fork in
                 guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
 #if os(iOS)
-                guard selectedTab == .chats, !isSidebarSearchActive else { return }
+                guard selectedTab == .chats, !isSearchActive else { return }
 #endif
                 openConversation(fork)
             },
