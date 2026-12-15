@@ -13,28 +13,49 @@ import Foundation
 
 /// One A2A turn in progress.
 ///
-/// `responses` is the raw `StreamResponse` sequence of
-/// `lf.a2a.v1.A2AService/SendStreamingMessage`. It is deliberately not mapped to a feature
-/// event yet: the streamed-turn mapping belongs to agent chat (#86), which replaces this shape.
-/// A stream that fails to start, including a signed-out refusal, ends the sequence with
-/// `.complete(code:error:trailers:)`.
+/// `events` is the turn's `StreamResponse` sequence of
+/// `lf.a2a.v1.A2AService/SendStreamingMessage`, mapped to `KagentTurnEvent` as the frames
+/// arrive. A stream that fails to start, including a signed-out refusal, ends the sequence with
+/// `.failed`.
 nonisolated struct KagentTurnStream: Sendable {
-    let responses: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>
+    let events: AsyncStream<KagentTurnEvent>
 
     private let cancelStream: @Sendable () -> Void
+    /// Maps the raw responses until the events are consumed or this stream is cancelled.
+    private let mappingTask: Task<Void, Never>
 
+    /// - parameter responses: The raw `StreamResponse` results, in arrival order.
     init(
         responses: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>,
         cancel: @escaping @Sendable () -> Void
     ) {
-        self.responses = responses
         cancelStream = cancel
+        let (stream, continuation) = AsyncStream<KagentTurnEvent>.makeStream()
+        events = stream
+        // Safety: `mapper` is created inside and never leaves this task, so it is the only
+        // accessor of its mutable state. Nothing of the caller is captured.
+        mappingTask = Task {
+            var mapper = KagentTurnEventMapper.Turn()
+            for await result in responses {
+                for event in mapper.events(for: result) {
+                    continuation.yield(event)
+                }
+            }
+            // A stream can also simply end, without a completion result.
+            guard !Task.isCancelled else { return }
+            for event in mapper.streamEnded() {
+                continuation.yield(event)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { [mappingTask] _ in mappingTask.cancel() }
     }
 
-    /// Closes the client stream. It does not cancel the agent's run on the server: A2A has a
-    /// cancel call of its own, which agent chat owns.
+    /// Closes the client stream. It does not cancel the agent's run on the server: that is
+    /// `KagentRepository.cancelTurn(sessionID:agentID:taskID:)`.
     func cancel() {
         cancelStream()
+        mappingTask.cancel()
     }
 }
 
@@ -64,4 +85,26 @@ nonisolated protocol KagentRepository: Sendable {
 
     /// Sends one user message to a session and streams the agent's answer.
     func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream
+
+    /// Stops the agent's run for a turn on the server: `lf.a2a.v1.A2AService/CancelTask`.
+    /// Closing the stream alone leaves the run going.
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws
+
+    /// The transcript of a session as the server stored it, oldest first:
+    /// `lf.a2a.v1.A2AService/ListTasks` for the session's context. Reading it sends nothing.
+    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry]
+}
+
+// MARK: - Defaults
+
+extension KagentRepository {
+    /// Doubles written before agent chat need not implement these: they fail as unimplemented
+    /// rather than pretending a turn stopped or a transcript was read.
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+        throw KagentError.unknown(code: .unimplemented)
+    }
 }
