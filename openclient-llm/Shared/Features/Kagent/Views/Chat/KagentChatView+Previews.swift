@@ -1,0 +1,132 @@
+//
+//  KagentChatView+Previews.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+#if DEBUG
+import Connect
+import SwiftUI
+
+/// A transcript with every kind of row, filled from a scripted repository.
+@MainActor
+private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel {
+    let repository = PreviewKagentRepository()
+    let viewModel = KagentChatViewModel(
+        agent: KagentAgentSummary(
+            id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
+        ),
+        repository: repository,
+        isSignedIn: { true }
+    )
+    viewModel.load([
+        .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
+        .tool(KagentToolActivity(
+            id: "c/0", callID: "call-1", name: "get_weather", arguments: #"{"city":"Oslo"}"#, response: nil
+        )),
+        .tool(KagentToolActivity(
+            id: "r/0", callID: "call-1", name: "get_weather",
+            arguments: #"{"temp":4}"#, response: #"{"temp":4,"sky":"snow"}"#
+        )),
+        .message(id: "a-1", role: .agent, text: "It is **4°C** and snowing.\n\n- Bring a coat\n- Leave early"),
+        .message(id: "u-2", role: .user, text: "Write a script for that."),
+        .message(id: "a-2", role: .agent, text: "```swift\nlet temp = 4\nprint(\"It is \\(temp)°C\")\n```")
+    ])
+    if isStreaming {
+        repository.nextTurnEvents = nil
+        repository.keepsStreamOpen = true
+        viewModel.send(.draftChanged("And a test?"))
+        viewModel.send(.sendTapped)
+    }
+    viewModel.send(.draftChanged("Draft text"))
+    return viewModel
+}
+
+#Preview("Kagent chat") {
+    NavigationStack {
+        KagentChatView(viewModel: previewViewModel())
+    }
+}
+
+#Preview("Kagent chat, wide") {
+    NavigationStack {
+        KagentChatView(viewModel: previewViewModel())
+    }
+    .frame(width: 900, height: 700)
+}
+
+#Preview("Kagent chat, new") {
+    NavigationStack {
+        KagentChatView(viewModel: KagentChatViewModel(
+            agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+            repository: PreviewKagentRepository(),
+            isSignedIn: { true }
+        ))
+    }
+}
+
+#Preview("Kagent history") {
+    KagentChatHistoryView(
+        viewModel: KagentChatViewModel(
+            agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+            repository: PreviewKagentRepository(),
+            isSignedIn: { true }
+        ),
+        isPresented: .constant(true)
+    )
+}
+
+/// Streams nothing and lists two sessions.
+private final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
+    // Safety: `nextTurnEvents` and `keepsStreamOpen` are written only while building a preview,
+    // before any call is made, and never afterwards.
+    var nextTurnEvents: [KagentTurnEvent]?
+    var keepsStreamOpen = false
+
+    func currentUser() async throws -> KagentUser { KagentUser(id: "user-1", label: "joe") }
+
+    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { [] }
+
+    func getAgent(id: String) async throws -> KagentAgentDetail { throw KagentError.notFound }
+
+    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+        [
+            KagentSessionSummary(
+                id: "s-1", agentID: "kagent/coder", name: "Weather in Oslo", state: .ready,
+                updatedAt: Date().addingTimeInterval(-3_600), failureMessage: nil
+            ),
+            KagentSessionSummary(
+                id: "s-2", agentID: "kagent/coder", name: "", state: .ready,
+                updatedAt: Date().addingTimeInterval(-86_400 * 3), failureMessage: nil
+            )
+        ]
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary { throw KagentError.notFound }
+
+    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: "s-3", agentID: agentID, name: name, state: .ready, updatedAt: Date(), failureMessage: nil
+        )
+    }
+
+    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+        let keepsOpen = keepsStreamOpen
+        return KagentTurnStream(
+            responses: AsyncStream { continuation in
+                guard keepsOpen else {
+                    continuation.finish()
+                    return
+                }
+            },
+            cancel: {}
+        )
+    }
+
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {}
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] { [] }
+}
+#endif

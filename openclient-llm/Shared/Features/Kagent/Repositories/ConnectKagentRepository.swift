@@ -13,7 +13,8 @@ import SwiftProtobuf
 /// The live `KagentRepository` over `KagentAPIClient`. It is the only type outside `Generated/`
 /// and `KagentAPIClient` that names a generated message: everything it returns is a feature model.
 nonisolated struct ConnectKagentRepository: KagentRepository {
-    /// kagent serves a session list 50 at a time unless asked for more, up to 100.
+    /// kagent serves a session list, and a context's task list, 50 at a time unless asked for
+    /// more, up to 100.
     nonisolated static let sessionPageSize: Int32 = 100
 
     private let apiClient: KagentAPIClient
@@ -108,6 +109,45 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         request.message = message
         let stream = try await apiClient.sendStreamingMessage(request: request)
         return KagentTurnStream(responses: stream.results(), cancel: { stream.cancel() })
+    }
+
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
+        guard !taskID.isEmpty else { throw KagentError.unknown(code: .invalidArgument) }
+        var request = Lf_A2a_V1_CancelTaskRequest()
+        request.tenant = agentID
+        request.id = taskID
+        _ = try await apiClient.cancelTask(request: request)
+    }
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+        var entries: [KagentTranscriptEntry] = []
+        var pageToken = ""
+        repeat {
+            var request = Lf_A2a_V1_ListTasksRequest()
+            request.tenant = agentID
+            request.contextID = sessionID
+            request.pageSize = Self.sessionPageSize
+            request.includeArtifacts = true
+            request.pageToken = pageToken
+            let response = try await apiClient.listTasks(request: request)
+            for task in response.tasks {
+                entries += KagentTurnEventMapper.entries(for: task)
+            }
+            pageToken = try Self.nextToken(response.nextPageToken, after: pageToken)
+        } while !pageToken.isEmpty
+        return entries
+    }
+
+    /// The repository the apps use, built from the configured server and the signed-in session.
+    /// - throws: `KagentError.invalidConfiguration` when no server URL is configured or valid.
+    @MainActor static func live(
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        authManager: KagentAuthManager = .shared
+    ) throws -> ConnectKagentRepository {
+        ConnectKagentRepository(apiClient: try KagentAPIClient(
+            serverURL: settingsManager.getKagentServerConfiguration().serverURL,
+            tokenProvider: authManager
+        ))
     }
 
     // MARK: - Agent references
