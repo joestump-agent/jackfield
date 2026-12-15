@@ -152,6 +152,69 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         XCTAssertEqual(callCount, 2)
     }
 
+    // MARK: - Tests - session change
+
+    func test_send_sessionChanged_newSession_reloadsFromANewRepository() async {
+        // Given: the list of the session that was signed in when the tab first appeared
+        let other = [KagentAgentSummary(id: "default/other", namespace: "default", name: "Other")]
+        let previous = StubKagentRepository(result: .success(Self.agents))
+        let current = StubKagentRepository(result: .success(other))
+        var repositories: [any KagentRepository] = [previous, current]
+        let sut = KagentAgentsTabViewModel(makeRepository: { repositories.removeFirst() }, isSignedIn: { true })
+        sut.send(.viewAppeared)
+        await waitUntil { sut.state == .loaded(Self.agents) }
+
+        // When: the user signed out and in again, possibly to another server
+        sut.send(.sessionChanged)
+
+        // Then: the previous list is gone at once, and the previous server is not asked again
+        XCTAssertEqual(sut.state, .loading)
+        await waitUntil { sut.state == .loaded(other) }
+        let previousCallCount = await previous.listAgentsCallCount
+        XCTAssertEqual(previousCallCount, 1)
+        XCTAssertTrue(repositories.isEmpty)
+    }
+
+    func test_send_sessionChanged_signedOut_dropsTheListWithoutRequest() async {
+        // Given
+        let repository = StubKagentRepository(result: .success(Self.agents))
+        let isSignedIn = SignedInFlag(value: true)
+        let sut = makeSUT(repository: repository, signedInFlag: isSignedIn)
+        sut.send(.viewAppeared)
+        await waitUntil { sut.state == .loaded(Self.agents) }
+
+        // When
+        isSignedIn.value = false
+        sut.send(.sessionChanged)
+
+        // Then
+        XCTAssertEqual(sut.state, .signedOut)
+        XCTAssertFalse(sut.hasSession)
+        let callCount = await repository.listAgentsCallCount
+        XCTAssertEqual(callCount, 1)
+    }
+
+    func test_send_refreshTapped_sameSession_keepsItsRepository() async {
+        // Given
+        var builds = 0
+        let repository = StubKagentRepository(result: .success(Self.agents))
+        let sut = KagentAgentsTabViewModel(
+            makeRepository: {
+                builds += 1
+                return repository
+            },
+            isSignedIn: { true }
+        )
+        sut.send(.viewAppeared)
+        await waitUntil { sut.state == .loaded(Self.agents) }
+
+        // When
+        await sut.refresh()
+
+        // Then
+        XCTAssertEqual(builds, 1)
+    }
+
     // MARK: - Private
 
     private static let agents = [
@@ -163,14 +226,14 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         repository: any KagentRepository,
         isSignedIn: Bool = true
     ) -> KagentAgentsTabViewModel {
-        KagentAgentsTabViewModel(repository: repository, isSignedIn: { isSignedIn })
+        KagentAgentsTabViewModel(makeRepository: { repository }, isSignedIn: { isSignedIn })
     }
 
     private func makeSUT(
         repository: any KagentRepository,
         signedInFlag: SignedInFlag
     ) -> KagentAgentsTabViewModel {
-        KagentAgentsTabViewModel(repository: repository, isSignedIn: { signedInFlag.value })
+        KagentAgentsTabViewModel(makeRepository: { repository }, isSignedIn: { signedInFlag.value })
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async {

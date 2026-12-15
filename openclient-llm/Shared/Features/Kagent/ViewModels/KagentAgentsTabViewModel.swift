@@ -29,9 +29,12 @@ final class KagentAgentsTabViewModel {
         case viewAppeared
         case refreshTapped
         case retryTapped
+        /// The kagent session began or ended, so the list and the client it came from are stale.
+        case sessionChanged
     }
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
+    typealias MakeRepository = @MainActor () -> any KagentRepository
 
     // MARK: - Properties
 
@@ -39,7 +42,13 @@ final class KagentAgentsTabViewModel {
     /// A later load is in flight over a list that is already on screen.
     private(set) var isRefreshing = false
 
-    private let repository: any KagentRepository
+    /// Whether a kagent session exists. The view reads it while it renders, so it sees the
+    /// session begin or end and reports that with `sessionChanged`.
+    var hasSession: Bool { isSignedIn() }
+
+    private let makeRepository: MakeRepository
+    /// Built for the server configured when the session began; a new session builds a new one.
+    private var repository: (any KagentRepository)?
     private let isSignedIn: IsSignedIn
     private var hasLoaded = false
     private var loadTask: Task<Void, Never>?
@@ -47,11 +56,13 @@ final class KagentAgentsTabViewModel {
 
     // MARK: - Init
 
+    /// - parameter makeRepository: Builds the repository of the session at hand. It is called
+    ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
     init(
-        repository: any KagentRepository = KagentAgentsTabViewModel.liveRepository(),
+        makeRepository: @escaping MakeRepository = KagentAgentsTabViewModel.liveRepository,
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn }
     ) {
-        self.repository = repository
+        self.makeRepository = makeRepository
         self.isSignedIn = isSignedIn
     }
 
@@ -67,6 +78,12 @@ final class KagentAgentsTabViewModel {
             guard !hasLoaded else { return }
             load()
         case .refreshTapped, .retryTapped:
+            load()
+        case .sessionChanged:
+            // Nothing of the previous session stays: not its agents, and not the client that
+            // would go on asking the server it was built for.
+            repository = nil
+            hasLoaded = false
             load()
         }
     }
@@ -110,6 +127,8 @@ private extension KagentAgentsTabViewModel {
         } else {
             state = .loading
         }
+        let repository = repository ?? makeRepository()
+        self.repository = repository
         loadTask = Task {
             defer { finish(generation) }
             do {

@@ -33,6 +33,8 @@ struct KagentAgentRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)
+        // A plain button is hit only where it draws; the row is tappable across its width.
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }

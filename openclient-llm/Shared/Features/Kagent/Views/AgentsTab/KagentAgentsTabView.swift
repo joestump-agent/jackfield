@@ -42,6 +42,11 @@ struct KagentAgentsTabView: View {
                 KagentChatView(agent: selection.agent)
             }
         }
+        .onChange(of: viewModel.hasSession) {
+            // An open chat belongs to the session that ended, like the list behind it.
+            selectedAgent = nil
+            viewModel.send(.sessionChanged)
+        }
     }
 }
 
