@@ -61,6 +61,12 @@ extension KagentChatViewModel {
     // MARK: - Private
 
     private func setAgentText(id: String, text: String) {
+        // Only the row being written streams: the one before it is done once another starts.
+        if let previous = streamingBlockID, previous != id,
+           let index = blocks.lastIndex(where: { $0.id == previous }),
+           case .agentText(_, let finished, true) = blocks[index] {
+            blocks[index] = .agentText(id: previous, text: finished, isStreaming: false)
+        }
         let block = KagentChatBlock.agentText(id: id, text: text, isStreaming: true)
         if let index = blocks.lastIndex(where: { $0.id == id }) {
             blocks[index] = block

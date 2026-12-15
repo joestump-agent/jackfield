@@ -192,8 +192,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A turn is one A2A request for a session that returns incremental updates. Cancel stops the stream and the server-side
   run through the cancellation call that A2A defines for it; closing the socket alone is not a cancel, because the
   gateway keeps a disconnected run going. Stop therefore closes the stream at once, tells the server through
-  `CancelTask` with the task id a frame named, and reports when that call failed because the run may still be going.
-  A turn stopped before any frame named its task can only close the stream.
+  `CancelTask` with the task id a frame named, and reports when that call failed because the run may still be going;
+  not-found and failed-precondition mean the run had already ended and are not reported. A turn stopped before any
+  frame named its task can only close the stream. A turn the user stopped ends as stopped, whatever the call it
+  cancelled threw, and a stop that loses the race with a session being created sends no message.
+- A turn's tasks act only on the transcript that started them. New Chat, opening another session, and sign-out end the
+  turn and advance a generation; the turn's late end, its late stop failure, and frames still buffered are checked
+  against it and dropped. Only the text row being written streams: another row starting, and the turn ending, end it.
 - Reattaching to a session with `SubscribeToTask` while its task is still running, and `GetTask` for its latest state,
   is not used by this client yet.
 - These server-streaming RPCs are covered by Connect-Swift's generator with `ServerOnlyAsyncStreamInterface` over

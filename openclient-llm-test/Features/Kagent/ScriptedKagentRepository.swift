@@ -47,6 +47,7 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var isStreamCancelled = false
     private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
     private var sessionToCreate: KagentSessionSummary?
+    private var createGate: AsyncStream<Void>?
     private var sessions: [KagentSessionSummary] = []
     private var transcripts: [String: [KagentTranscriptEntry]] = [:]
     private var transcriptError: KagentError?
@@ -82,6 +83,11 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     /// The session `createSession` returns; `nil` makes it fail.
     func willCreate(session: KagentSessionSummary?) {
         lock.withLock { sessionToCreate = session }
+    }
+
+    /// Keeps the next `createSession` in flight until the caller is cancelled, as a slow call is.
+    func willHoldCreateSession() {
+        lock.withLock { createGate = AsyncStream { _ in } }
     }
 
     func willList(sessions: [KagentSessionSummary]) {
@@ -131,10 +137,16 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     }
 
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
-        let session = lock.withLock {
+        let (session, gate) = lock.withLock {
             calls.append("createSession")
             createdNames.append(name)
-            return sessionToCreate
+            return (sessionToCreate, createGate)
+        }
+        if let gate {
+            // Nothing ever arrives: the wait ends when the caller's task is cancelled, and the
+            // call then fails the way the API client reports a cancelled call.
+            for await _ in gate {}
+            throw KagentError.cancelled
         }
         guard let session else { throw KagentError.unavailable }
         return session

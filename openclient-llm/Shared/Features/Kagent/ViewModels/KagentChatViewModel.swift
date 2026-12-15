@@ -122,6 +122,9 @@ final class KagentChatViewModel {
     var turnOutcome: KagentTurnState?
     var turnFailure: KagentError?
     private var isCancelRequested = false
+    /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
+    /// count is still theirs, so a turn the user left cannot write into what came after it.
+    private var turnGeneration = 0
 
     var isTurnActive: Bool {
         phase != .idle
@@ -209,6 +212,8 @@ final class KagentChatViewModel {
         let agentID = agent.id
         let existingSessionID = session?.id
         let name = Self.sessionName(for: text)
+        turnGeneration += 1
+        let generation = turnGeneration
         turnTask = Task { [weak self] in
             do {
                 let target: String
@@ -216,28 +221,37 @@ final class KagentChatViewModel {
                     target = existingSessionID
                 } else {
                     let created = try await repository.createSession(agentID: agentID, name: name)
-                    self?.session = created
+                    guard self?.adopt(created, for: generation) == true else { return }
                     target = created.id
+                    // A stop that lost the race with the answer must not send the message.
+                    try Task.checkCancellation()
                 }
                 let turn = try await repository.streamTurn(sessionID: target, agentID: agentID, text: text)
                 // The view model stays alive for as long as the turn streams; `stop`, sign-out,
                 // and a turn that ends release it.
-                guard let self else {
+                guard let self, self.turnGeneration == generation, !Task.isCancelled else {
                     turn.cancel()
+                    self?.turnDidEnd(for: generation)
                     return
                 }
                 self.activeTurn = turn
                 self.phase = .streaming
                 for await event in turn.events {
+                    guard self.turnGeneration == generation else { break }
                     self.apply(event)
                 }
-                self.turnDidEnd()
-            } catch is CancellationError {
-                self?.turnDidEnd()
+                self.turnDidEnd(for: generation)
             } catch {
-                self?.turnDidEnd(failingWith: error)
+                self?.turnDidEnd(for: generation, failingWith: error)
             }
         }
+    }
+
+    /// Takes the session a turn created, unless the turn was left while it was being created.
+    private func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
+        guard turnGeneration == generation else { return false }
+        session = created
+        return true
     }
 
     private func stopTurn() {
@@ -251,20 +265,32 @@ final class KagentChatViewModel {
         guard let taskID, let sessionID = session?.id else { return }
         let repository = repository
         let agentID = agent.id
+        let generation = turnGeneration
         Task { [weak self] in
             do {
                 try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
+            } catch KagentError.notFound, KagentError.failedPrecondition {
+                // The run had already ended: there is nothing left to stop.
             } catch {
-                self?.appendFailure(String(localized: "The agent may still be running on the server."))
+                guard let self, self.turnGeneration == generation else { return }
+                self.appendFailure(String(localized: "The agent may still be running on the server."))
             }
         }
+    }
+
+    /// Ends the turn a task ran, unless the transcript has moved on from it. A turn the user
+    /// stopped ends as stopped, whatever its cancelled call threw.
+    private func turnDidEnd(for generation: Int, failingWith error: (any Error)? = nil) {
+        guard turnGeneration == generation else { return }
+        turnDidEnd(failingWith: isCancelRequested || error is CancellationError ? nil : error)
     }
 
     private func turnDidEnd(failingWith error: (any Error)? = nil) {
         if let error { turnFailure = error as? KagentError ?? .unknown(code: .unknown) }
         let outcome = turnOutcome
-        let failure = turnFailure
         let wasCancelled = isCancelRequested
+        // The stream of a turn the user stopped can close as cancelled, which is the stop itself.
+        let failure = wasCancelled && turnFailure == .cancelled ? nil : turnFailure
         clearTurn()
         if let failure {
             if Self.invalidatesSession(failure) {
@@ -279,8 +305,9 @@ final class KagentChatViewModel {
     }
 
     private func clearTurn() {
-        if let index = blocks.lastIndex(where: { if case .agentText = $0 { true } else { false } }) {
-            if case .agentText(let id, let text, _) = blocks[index] {
+        // A turn can leave several text rows behind, and none of them is still being written.
+        for index in blocks.indices {
+            if case .agentText(let id, let text, true) = blocks[index] {
                 blocks[index] = .agentText(id: id, text: text, isStreaming: false)
             }
         }
@@ -330,10 +357,13 @@ final class KagentChatViewModel {
 
     /// Ends a turn without waiting for the server, stopping its run there when it started.
     private func abandonTurn() {
-        guard isTurnActive else { return }
-        stopTurn()
-        turnTask?.cancel()
-        turnDidEnd()
+        if isTurnActive {
+            stopTurn()
+            turnDidEnd()
+        }
+        // Whatever the turn's tasks do from here on belongs to no transcript.
+        turnGeneration += 1
+        isCancelRequested = false
     }
 
     private func loadTranscript() {
