@@ -6,6 +6,7 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
+import Security
 import XCTest
 @testable import openclient_llm
 
@@ -50,6 +51,61 @@ final class KeychainManagerKagentTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sut.getKagentCredentials(), credentials)
+    }
+
+    func test_setKagentCredentials_isDeviceOnlyAndReadableAfterFirstUnlock() throws {
+        // Given
+        sut.setKagentCredentials(KagentCredentials(
+            accessToken: "access-1", refreshToken: "refresh-1", accessTokenExpirationDate: nil,
+            origin: "https://kagent.test", principalID: nil, principalLabel: nil
+        ))
+        // The Keychain item `KeychainManager.Keys.kagentCredentials` is stored under.
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: testService,
+            kSecAttrAccount as String: "wtf.stump.jackfield.kagent.credentials",
+            kSecReturnAttributes as String: true,
+            kSecUseDataProtectionKeychain as String: true
+        ]
+        var result: AnyObject?
+
+        // When
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+
+        // Then: tokens never migrate to another device with a backup.
+        XCTAssertEqual(status, errSecSuccess)
+        let attributes = try XCTUnwrap(result as? [String: Any])
+        XCTAssertEqual(
+            attributes[kSecAttrAccessible as String] as? String,
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+        )
+    }
+
+    func test_setKagentCredentials_overwritingKeepsDeviceOnlyAccessibility() throws {
+        // Given
+        sut.setKagentCredentials(KagentAuthTestFixture.storedCredentials())
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: testService,
+            kSecAttrAccount as String: "wtf.stump.jackfield.kagent.credentials",
+            kSecReturnAttributes as String: true,
+            kSecUseDataProtectionKeychain as String: true
+        ]
+        var result: AnyObject?
+
+        // When: the update path replaces the tokens of the existing item.
+        var credentials = KagentAuthTestFixture.storedCredentials()
+        credentials.accessToken = "access-2"
+        sut.setKagentCredentials(credentials)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+
+        // Then
+        XCTAssertEqual(status, errSecSuccess)
+        let attributes = try XCTUnwrap(result as? [String: Any])
+        XCTAssertEqual(
+            attributes[kSecAttrAccessible as String] as? String,
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
+        )
     }
 
     func test_deleteKagentCredentials_removesOnlyKagentSession() {

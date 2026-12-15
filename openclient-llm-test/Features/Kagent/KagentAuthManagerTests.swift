@@ -86,6 +86,43 @@ final class KagentAuthManagerTests: XCTestCase {
         XCTAssertEqual(exchangeCount, 1)
     }
 
+    func test_refresh_afterARotation_usesTheRotatedRefreshToken() async throws {
+        // Given: a rotating provider invalidates each refresh token as it is used.
+        let now = KagentAuthTestFixture.now
+        let clock = KagentTestClock()
+        clock.now = now.addingTimeInterval(3_600)
+        var usedRefreshTokens: [String] = []
+        let fixture = try XCTUnwrap(fixture)
+        let sut = KagentAuthManager(
+            settingsManager: fixture.settings,
+            keychainManager: fixture.keychain,
+            discovery: StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc),
+            performRefresh: { request in
+                usedRefreshTokens.append(request.refreshToken)
+                let generation = usedRefreshTokens.count + 1
+                return KagentTokenSet(
+                    accessToken: "access-\(generation)",
+                    refreshToken: "refresh-\(generation)",
+                    expirationDate: now.addingTimeInterval(3_600 * Double(generation))
+                )
+            },
+            authorize: { _ in throw KagentAuthError.signInFailed },
+            performRevoke: { _, _, _ in },
+            fetchPrincipal: { _ in KagentPrincipal(id: "user-1", label: "joe") },
+            now: { clock.now }
+        )
+
+        // When: the first refresh rotates the tokens, then the new access token nears expiry.
+        _ = try await sut.validAccessToken()
+        clock.now = now.addingTimeInterval(3_600 + 7_200 - 30)
+        let token = try await sut.validAccessToken()
+
+        // Then: the second exchange presents the stored refresh token, never the rotated-out one.
+        XCTAssertEqual(usedRefreshTokens, ["refresh-1", "refresh-2"])
+        XCTAssertEqual(token, "access-3")
+        XCTAssertEqual(keychain.getKagentCredentials()?.refreshToken, "refresh-3")
+    }
+
     func test_accessToken_replacingTokenAlreadyRotated_returnsCurrentWithoutSecondRefresh() async throws {
         // Given
         let keychain = keychain
@@ -211,4 +248,12 @@ final class KagentAuthManagerTests: XCTestCase {
         // Then
         XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet)
     }
+}
+
+// MARK: - KagentTestClock
+
+/// A clock a test moves forward while the manager under test keeps running.
+nonisolated final class KagentTestClock: @unchecked Sendable {
+    // Safety: `now` is only read or written on the main actor while a test owns the clock.
+    var now = Date(timeIntervalSince1970: 1_700_000_000)
 }
