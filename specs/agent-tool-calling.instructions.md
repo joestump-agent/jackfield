@@ -179,8 +179,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Request ids are unique within a direct session, because parallel tool calls share it. A legacy SSE message endpoint must
   share the configured server's origin, since requests to it carry the server credentials, and its stream is closed after
   the last response.
-- Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the app's
-  URL scheme callback. Discovery follows the `WWW-Authenticate` `resource_metadata` parameter, then the RFC 9728 well-known
+- Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the
+  RFC 8252 reverse-domain redirect `wtf.stump.jackfield:/oauth-callback`, registered as an app URL scheme; single-label
+  custom schemes such as `jackfield:` are rejected by authorization servers like Cairn. Discovery follows the `WWW-Authenticate` `resource_metadata` parameter, then the RFC 9728 well-known
   locations, then the server origin, and reads RFC 8414 metadata without requiring OpenID Connect fields. Sign-in registers
   a client dynamically and only starts from Settings.
 - A 401 refreshes OAuth credentials once and retries. Concurrent refreshes share one exchange, a response without a refresh

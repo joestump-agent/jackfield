@@ -18,7 +18,8 @@ import Foundation
 /// - `jackfield://chat?text=Hello`        — open a new chat pre-filled with text
 /// - `jackfield://chat?url=https://...`   — open a new chat pre-filled with a URL
 /// - `jackfield://conversation?id=<UUID>` — open an existing conversation by ID
-/// - `jackfield://oauth-callback?code=...&state=...` — complete an MCP OAuth authorization flow
+/// - `wtf.stump.jackfield:/oauth-callback?code=...&state=...` — complete an MCP OAuth authorization flow
+///   (`jackfield://oauth-callback` is still accepted)
 enum URLSchemeAction: Equatable, Sendable {
     /// Open a new blank conversation.
     case newChat

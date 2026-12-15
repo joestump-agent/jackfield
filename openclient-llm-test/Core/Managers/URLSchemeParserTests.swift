@@ -93,6 +93,24 @@ final class URLSchemeParserTests: XCTestCase {
         XCTAssertEqual(result, .oauthCallback(url: url.absoluteString))
     }
 
+    func test_parse_reverseDomainOAuthCallback_returnsAction() throws {
+        let url = try XCTUnwrap(URL(string: "wtf.stump.jackfield:/oauth-callback?code=abc123&state=xyz"))
+        let result = URLSchemeParser.parse(url)
+        XCTAssertEqual(result, .oauthCallback(url: url.absoluteString))
+    }
+
+    func test_parse_reverseDomainUnknownPath_returnsNil() throws {
+        let url = try XCTUnwrap(URL(string: "wtf.stump.jackfield:/new-chat"))
+        XCTAssertNil(URLSchemeParser.parse(url))
+    }
+
+    func test_oauthRedirectURL_usesReverseDomainScheme() {
+        // Cairn rejects single-label custom schemes, so registration must use the RFC 8252 reverse-domain form.
+        let redirectURL = MCPOAuthManager.oauthRedirectURL()
+        XCTAssertEqual(redirectURL.absoluteString, "wtf.stump.jackfield:/oauth-callback")
+        XCTAssertEqual(URLSchemeParser.parse(redirectURL), .oauthCallback(url: redirectURL.absoluteString))
+    }
+
     func test_parse_unknownHost_returnsNil() throws {
         let url = try XCTUnwrap(URL(string: "jackfield://unknown"))
         let result = URLSchemeParser.parse(url)
