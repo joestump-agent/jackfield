@@ -21,6 +21,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
+- Debug logs report Keychain failures with their status code.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 - Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
