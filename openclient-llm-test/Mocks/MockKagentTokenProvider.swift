@@ -9,7 +9,8 @@
 import Foundation
 @testable import openclient_llm
 
-/// Scripted `KagentAccessTokenProvider` that records the tokens it was asked to replace.
+/// Scripted `KagentAccessTokenProvider` that records the tokens it was asked to replace and the
+/// origins it was asked for a token for.
 @MainActor
 final class MockKagentTokenProvider: KagentAccessTokenProvider {
     // MARK: - Properties
@@ -19,6 +20,7 @@ final class MockKagentTokenProvider: KagentAccessTokenProvider {
     var error: Error?
     private(set) var validAccessTokenCallCount = 0
     private(set) var replacedTokens: [String] = []
+    private(set) var requestedOrigins: [String] = []
 
     // MARK: - Init
 
@@ -29,15 +31,17 @@ final class MockKagentTokenProvider: KagentAccessTokenProvider {
 
     // MARK: - Public
 
-    func validAccessToken() async throws -> String {
+    func validAccessToken(for origin: String) async throws -> String {
         validAccessTokenCallCount += 1
+        requestedOrigins.append(origin)
         if let error { throw error }
         guard let validToken else { throw KagentAuthError.signInRequired }
         return validToken
     }
 
-    func accessToken(replacing rejectedAccessToken: String) async throws -> String {
+    func accessToken(replacing rejectedAccessToken: String, for origin: String) async throws -> String {
         replacedTokens.append(rejectedAccessToken)
+        requestedOrigins.append(origin)
         if let error { throw error }
         guard let replacementToken else { throw KagentAuthError.signInRequired }
         return replacementToken

@@ -49,6 +49,36 @@ final class KagentAuthManagerSessionTests: XCTestCase {
         XCTAssertFalse(sut.isSignedIn)
     }
 
+    func test_validAccessToken_forAnotherOrigin_refusesTokenAndKeepsSession() async {
+        // Given: a client that was built for the server the user has since replaced in Settings
+        let sut = fixture.makeSUT(performRevoke: { _, _, _ in XCTFail("The session must be kept") })
+
+        // When / Then
+        await fixture.assertThrows(KagentAuthError.signInRequired) {
+            _ = try await sut.validAccessToken(for: "https://previous.test")
+        }
+        await fixture.assertThrows(KagentAuthError.signInRequired) {
+            _ = try await sut.accessToken(replacing: "access-1", for: "https://previous.test")
+        }
+        XCTAssertEqual(keychain.getKagentCredentials(), KagentAuthTestFixture.storedCredentials())
+        XCTAssertTrue(sut.isSignedIn)
+    }
+
+    func test_validAccessToken_forAnotherOrigin_expiredToken_doesNotRefresh() async {
+        // Given
+        fixture.now = KagentAuthTestFixture.now.addingTimeInterval(3_600)
+        let sut = fixture.makeSUT(performRefresh: { _ in
+            XCTFail("A caller for another origin must not spend the refresh token")
+            throw URLError(.badServerResponse)
+        })
+
+        // When / Then
+        await fixture.assertThrows(KagentAuthError.signInRequired) {
+            _ = try await sut.validAccessToken(for: "https://previous.test")
+        }
+        XCTAssertEqual(keychain.getKagentCredentials(), KagentAuthTestFixture.storedCredentials())
+    }
+
     func test_serverConfigurationDidChange_sameOriginPathChange_keepsSession() async {
         // Given
         setServerURL("https://kagent.test/other/path/")
