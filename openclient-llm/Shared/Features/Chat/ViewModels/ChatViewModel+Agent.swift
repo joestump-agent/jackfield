@@ -22,13 +22,10 @@ extension ChatViewModel {
     func requestSystemPrompt(
         _ conversationSystemPrompt: String,
         modelCapabilities: [LLMModel.Capability],
-        advertisedTools: [ToolDefinition],
-        usesDeviceGuidance: Bool
+        advertisedTools: [ToolDefinition]
     ) -> String {
         guard modelCapabilities.contains(.functionCalling) else { return conversationSystemPrompt }
-        return usesDeviceGuidance
-            ? deviceAgentPrompt(conversationSystemPrompt, tools: advertisedTools)
-            : buildAgentSystemPrompt(conversationSystemPrompt, advertisedTools: advertisedTools)
+        return buildAgentSystemPrompt(conversationSystemPrompt, advertisedTools: advertisedTools)
     }
 
     func performAgentStreaming(_ context: SendMessageContext) async {
@@ -207,7 +204,6 @@ private extension ChatViewModel {
         flushStreamingTextUpdates(for: assistantMessageId)
         guard case .loaded(var currentState) = state else { return }
         LogManager.error("performAgentStreaming failed type=\(type(of: error))")
-        restoreRejectedDeviceTurn(in: &currentState)
         if let index = currentState.messages.firstIndex(where: { $0.id == assistantMessageId }),
            currentState.messages[index].content.isEmpty,
            (currentState.messages[index].reasoningContent ?? "").isEmpty,
@@ -231,7 +227,6 @@ private extension ChatViewModel {
     }
 
     func processAgentStreamEvent(_ event: AgentEvent, assistantMessageId: UUID) async -> Bool {
-        updateDeviceTurn(for: event)
         if let phase = streamingBackgroundPhase(for: event) {
             streamingBackgroundUseCase.update(phase)
         }
@@ -291,8 +286,7 @@ private extension ChatViewModel {
             systemPrompt: requestSystemPrompt(
                 context.systemPrompt,
                 modelCapabilities: context.modelCapabilities,
-                advertisedTools: tools,
-                usesDeviceGuidance: context.selectedModel.isOnDevice
+                advertisedTools: tools
             ),
             tools: tools
         )
@@ -304,10 +298,7 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool()]
-        if resolvedLoadedState(providedState)?.isDeviceChat != true {
-            tools.append(AskUserTool())
-        }
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), AskUserTool()]
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))

@@ -29,7 +29,6 @@ extension ChatViewModel {
         defer { streamingBackgroundUseCase.end(success: false) }
         guard case .loaded(var loadedState) = state else { return }
         guard loadedState.isStreaming else { return }
-        restoreRejectedDeviceTurn(in: &loadedState, keepSentMessage: true)
         loadedState.isStreaming = false
         loadedState.isSearchingWeb = false
         loadedState.activeToolCallIds = []
@@ -48,9 +47,6 @@ extension ChatViewModel {
     }
 
     func beginStreamingBackground(for assistantMessageId: UUID) {
-        if let turn = deviceTurn, case .loaded(let current) = state {
-            deviceTurn?.provisionalIDs = Set(current.messages.suffix(turn.sendingDraft ? 2 : 1).map(\.id))
-        }
         startBackgroundPersistenceCheckpoints(for: assistantMessageId)
         streamingBackgroundUseCase.begin { [weak self] in
             LogManager.warning("Background time expired; saving partial response")
@@ -72,14 +68,9 @@ extension ChatViewModel {
         activeModelConfiguration = nil
         guard case .loaded(var current) = state else { return }
         let wasGenerating = current.isStreaming
-        if deviceTurn?.hasProvisionalText == true { deviceTurn = nil }
-        if deviceTurn?.edit != nil {
-            restoreRejectedDeviceTurn(in: &current)
-        } else if wasGenerating, let index = current.messages.firstIndex(where: { $0.id == assistantMessageId }) {
-            deviceTurn?.restoreSummary(in: &current)
+        if wasGenerating, let index = current.messages.firstIndex(where: { $0.id == assistantMessageId }) {
             current.messages[index].responseInterruption = .backgroundTaskEnded
         }
-        deviceTurn = nil
         current.isStreaming = false
         current.isSearchingWeb = false
         current.activeToolCallIds = []
@@ -102,15 +93,7 @@ extension ChatViewModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isActiveStream(assistantMessageId) else { return }
-                if case .loaded(let current) = self.state, let model = current.selectedModel,
-                   model.isOnDevice, model.id != LLMModel.appleDeviceID {
-                    // A normal iOS background task does not grant access to Metal.
-                    self.interruptStreaming(assistantMessageId)
-                    self.streamingBackgroundUseCase.end(success: false)
-                    Task { await MLXChatRepository.reset() }
-                } else {
-                    self.persistBackgroundCheckpoint(for: assistantMessageId)
-                }
+                self.persistBackgroundCheckpoint(for: assistantMessageId)
             }
         }
         backgroundPersistenceCheckpointTask = Task { @MainActor [weak self] in

@@ -112,6 +112,10 @@ extension LLMModel {
     // A reserved ID alone (for example, in an imported conversation) never grants an execution route.
     nonisolated var isOnDevice: Bool { deviceName != nil }
     nonisolated var displayName: String { deviceName ?? Self.serverWireID(for: id) }
+
+    nonisolated var isChatChoice: Bool {
+        [.chat, .completion, .unknown, .imageGeneration].contains(mode)
+    }
 }
 
 // MARK: - On-device inference
@@ -123,23 +127,6 @@ extension LLMModel {
             provider: .onDevice, providerName: "Apple", maxInputTokens: contextSize
         )
         model.deviceName = String(localized: "Apple Intelligence")
-        return model
-    }
-
-    static func mlxDeviceModel(
-        offer: DeviceModelOffer, contextSize: Int?, maxOutputTokens: Int? = nil, supportsTools: Bool = false
-    ) -> LLMModel {
-        let declared = Set((offer.capabilities ?? []).compactMap(Capability.init(rawValue:)))
-        var capabilities: [Capability] = [.text]
-        if declared.contains(.thinking) { capabilities.append(.thinking) }
-        if supportsTools && declared.contains(.functionCalling) { capabilities.append(.functionCalling) }
-        var model = LLMModel(
-            id: deviceID(repoID: offer.repoID), ownedBy: offer.repoID,
-            capabilities: capabilities,
-            provider: .onDevice, providerName: "MLX", maxInputTokens: contextSize,
-            maxOutputTokens: maxOutputTokens
-        )
-        model.deviceName = offer.name
         return model
     }
 }

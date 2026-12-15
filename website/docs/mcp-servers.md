@@ -3,7 +3,7 @@ title: MCP servers
 description: Connect Jackfield to MCP servers directly or through LiteLLM, and choose what each tool may do.
 ---
 
-MCP (Model Context Protocol) servers give models tools, such as searching a code host or reading a database. You need a model that supports tool calling.
+MCP (Model Context Protocol) servers give models tools, such as searching your code host, reading a database or controlling your home. Run them next to the rest of your stack. You need a model that supports tool calling.
 
 There are two ways to add them, and you can use both:
 
@@ -21,7 +21,25 @@ There are two ways to add them, and you can use both:
    - **OAuth** to sign in on the server's own page. The server must support automatic client registration.
 5. Choose **Test Connection**, then **Save**.
 
+Jackfield connects over HTTP, so a server that only speaks stdio needs an HTTP transport or a bridge in front of it.
+
 Tokens and OAuth sign-ins are kept in the Keychain on that device. If iCloud sync is on, the server's name, address and settings sync to your other devices, but you sign in again on each one.
+
+### Example: read web pages with Firecrawl
+
+Web search gives a model links and short extracts. To let it read a whole page, add a server that fetches pages. If you [host Firecrawl](https://docs.firecrawl.dev/contributing/self-host), its MCP server can point at your copy:
+
+```bash
+docker run -d --name firecrawl-mcp -p 3000:3000 \
+  -e HTTP_STREAMABLE_SERVER=true \
+  -e FIRECRAWL_API_URL=http://your-firecrawl-server:3002 \
+  -e FIRECRAWL_MCP_ALLOWED_HOSTS=your-server \
+  ghcr.io/firecrawl/firecrawl-mcp-server:latest
+```
+
+Set `FIRECRAWL_MCP_ALLOWED_HOSTS` to the name or IP address you will enter in the app, or the server answers `403`. Then add `http://your-server:3000/mcp` in **Personal MCPs**.
+
+Neither Firecrawl nor its MCP server asks for a sign-in in this setup, so keep both on your own network. Firecrawl can open any address it can reach, and that may include other machines on that network. Leave its tools on **Ask Every Time**, and check the address before you allow a request.
 
 ## Use servers from LiteLLM
 

@@ -96,13 +96,11 @@ final class BuiltInToolTests: XCTestCase {
         }
     }
 
-    func test_guidance_everyTool_ownsModelFacingAndDeviceGuidance() {
+    func test_guidance_everyTool_ownsModelFacingGuidance() {
         // Given / When / Then
         for tool in BuiltInTool.allCases {
             XCTAssertFalse(tool.agentGuidance.isEmpty)
-            XCTAssertFalse(tool.deviceGuidance.isEmpty)
             XCTAssertTrue(tool.agentGuidance.contains(tool.rawValue))
-            XCTAssertTrue(tool.deviceGuidance.contains(tool.rawValue))
         }
     }
 }

@@ -1,10 +1,13 @@
 # Connect Jackfield to LiteLLM
 
-[LiteLLM](https://docs.litellm.ai) is a server that puts many AI providers behind one address. Jackfield talks to LiteLLM, and
-LiteLLM passes each message to the right model, whether that is OpenAI, Anthropic or Ollama on a computer at home.
+[LiteLLM](https://docs.litellm.ai) is a gateway: it puts everything in your AI stack behind one address. Jackfield talks to
+LiteLLM, and LiteLLM passes each message to the right model, whether that is Ollama on the machine under your desk, vLLM on a
+GPU server or a cloud provider.
 
-This guide sets it up with Docker Compose. You will create three files, start two containers (LiteLLM and its Postgres
-database) and connect the app.
+This guide starts three containers with Docker Compose: LiteLLM, its Postgres database, and
+[SearXNG](https://docs.searxng.org) for web search. None of them needs an account or an API key from anyone else. You bring at
+least one model server. If you do not have one yet, start with the
+[Ollama guide](https://github.com/joestump-agent/jackfield/blob/develop/Ollama.md).
 
 > [!IMPORTANT]
 > In Jackfield, enter the server address without `/v1`, for example `http://your-server:4000`. The app adds the rest of each
@@ -32,6 +35,15 @@ services:
       timeout: 5s
       retries: 5
 
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: searxng
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET}
+    volumes:
+      - /opt/docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
+
   litellm:
     image: docker.litellm.ai/berriai/litellm-database:main-stable
     container_name: litellm
@@ -46,130 +58,89 @@ services:
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       DATABASE_URL: ${DATABASE_URL}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
-      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
-      BRAVE_API_KEY: ${BRAVE_API_KEY}
-      LINKUP_API_KEY: ${LINKUP_API_KEY}
     command: ["--config", "/app/config.yaml", "--port", "4000"]
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 ```
 
-The database stores virtual keys, spending records and Skills. If you need none of those, you can use the smaller
-`litellm:main-stable` image without Postgres. The `extra_hosts` lines let LiteLLM reach Ollama when Ollama runs on the same
-machine, at `http://host.docker.internal:11434`.
+LiteLLM is the only one with a published port. SearXNG and Postgres stay inside the Compose network.
 
-## 2. Add your keys
+The database stores virtual keys, spending records, Skills and Memory Cloud. If you need none of those, you can use the smaller
+`litellm:main-stable` image without Postgres.
 
-Save this as `.env` in the same folder, and replace the values. Remove the providers you do not use here, in
-`docker-compose.yml` and in `config.yaml`.
+## 2. Set the secrets
+
+Save this as `.env` in the same folder, and replace the values:
 
 ```env
 LITELLM_MASTER_KEY=sk-your-master-key
 POSTGRES_PASSWORD=your-postgres-password
 DATABASE_URL=postgresql://litellm:your-postgres-password@litellm-db:5432/litellm
-OPENAI_API_KEY=your-openai-api-key
-ANTHROPIC_API_KEY=your-anthropic-api-key
-GOOGLE_API_KEY=your-google-api-key
-DEEPSEEK_API_KEY=your-deepseek-api-key
-FIRECRAWL_API_KEY=your-firecrawl-api-key
-BRAVE_API_KEY=your-brave-api-key
-LINKUP_API_KEY=your-linkup-api-key
+SEARXNG_SECRET=your-searxng-secret
 ```
 
-`LITELLM_MASTER_KEY` is the password for your server, and it must start with `sk-`. This command makes a good one:
+`LITELLM_MASTER_KEY` is the admin password for your server, and it must start with `sk-`. `openssl rand -hex 32` makes a good
+value for each secret. Keep `.env` private and out of version control.
+
+## 3. Turn on SearXNG's JSON output
+
+SearXNG only serves web pages by default, and LiteLLM needs JSON. Make the data folders:
 
 ```bash
-echo "sk-$(openssl rand -hex 32)"
-```
-
-Keep `.env` private and out of version control.
-
-## 3. List your models
-
-Make a folder for LiteLLM's data:
-
-```bash
-sudo mkdir -p /opt/docker/litellm
+sudo mkdir -p /opt/docker/litellm /opt/docker/searxng
 sudo chown -R 1000:1000 /opt/docker/litellm
 ```
 
-Open a new configuration file in it:
+Then save this as `/opt/docker/searxng/settings.yml`:
 
-```bash
-sudo nano /opt/docker/litellm/config.yaml
+```yaml
+use_default_settings: true
+
+server:
+  limiter: false
+
+search:
+  formats:
+    - html
+    - json
 ```
 
-Then paste this example and edit it. Each `model_name` is the name that Jackfield shows.
+The limiter blocks automated requests, so it has to be off here. That is safe while SearXNG has no published port.
+
+## 4. List your models
+
+Save this as `/opt/docker/litellm/config.yaml`, and keep the entries that match what you run. Each `model_name` is the name
+that Jackfield shows.
 
 ```yaml
 model_list:
-  # Ollama — Google
+  # Ollama
   - model_name: gemma4:12b
     litellm_params:
       model: ollama_chat/gemma4:12b
-      api_base: http://your_ollama_ip_server:11434
+      api_base: http://your-ollama-server:11434
 
-  # DeepSeek
-  - model_name: deepseek-v4-flash
+  # vLLM
+  - model_name: qwen-vllm
     litellm_params:
-      model: deepseek/deepseek-v4-flash
-      api_key: os.environ/DEEPSEEK_API_KEY
+      model: hosted_vllm/your-vllm-model
+      api_base: http://your-vllm-server:8000/v1
+    model_info:
+      supports_function_calling: true
+      max_input_tokens: 32768
 
-  - model_name: deepseek-v4-pro
+  # LM Studio
+  - model_name: qwen-lm-studio
     litellm_params:
-      model: deepseek/deepseek-v4-pro
-      api_key: os.environ/DEEPSEEK_API_KEY
-
-  # OpenAI
-  - model_name: gpt-5.6-sol
-    litellm_params:
-      model: openai/gpt-5.6-sol
-      api_key: os.environ/OPENAI_API_KEY
-
-  - model_name: gpt-5.6-terra
-    litellm_params:
-      model: openai/gpt-5.6-terra
-      api_key: os.environ/OPENAI_API_KEY
-
-  - model_name: gpt-5.6-luna
-    litellm_params:
-      model: openai/gpt-5.6-luna
-      api_key: os.environ/OPENAI_API_KEY
-
-  - model_name: tts-1
-    litellm_params:
-      model: openai/tts-1
-      api_key: os.environ/OPENAI_API_KEY
-
-  - model_name: gpt-4o-mini-transcribe
-    litellm_params:
-      model: openai/gpt-4o-mini-transcribe
-      api_key: os.environ/OPENAI_API_KEY
-
-  - model_name: gpt-image-2
-    litellm_params:
-      model: openai/gpt-image-2
-      api_key: os.environ/OPENAI_API_KEY
+      model: lm_studio/your-lm-studio-model
+      api_base: http://your-lm-studio-server:1234/v1
+      api_key: none
+    model_info:
+      supports_function_calling: true
 
 search_tools:
-  - search_tool_name: brave-search
+  - search_tool_name: searxng
     litellm_params:
-      search_provider: brave
-      api_key: os.environ/BRAVE_API_KEY
-
-  - search_tool_name: firecrawl-search
-    litellm_params:
-      search_provider: firecrawl
-      api_key: os.environ/FIRECRAWL_API_KEY
-
-  - search_tool_name: linkup-search
-    litellm_params:
-      search_provider: linkup
-      api_key: os.environ/LINKUP_API_KEY
+      search_provider: searxng
+      api_base: http://searxng:8080
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
@@ -178,12 +149,51 @@ general_settings:
 litellm_settings:
   drop_params: true
   modify_params: true
-  route_all_chat_openai_to_responses: true
 ```
 
-The `search_tools` part is optional. It adds web search, and you only need one provider.
+### Tell Jackfield what each model can do
 
-## 4. Start it and check the line
+Jackfield offers tools, pictures and speech only to models that can use them, and it learns that from LiteLLM.
+
+- **Ollama:** use the `ollama_chat/` prefix. With `ollama/`, Jackfield does not offer tools. The app also asks Ollama what each
+  model can do, straight from your device, so set `api_base` to an address that your phone can reach too. If it cannot be one,
+  add a `model_info` block as below.
+- **Everything else:** LiteLLM does not know your own models, so say it in `model_info`. `supports_function_calling` turns on
+  tools, web search and MCP, `supports_vision` turns on pictures, and `max_input_tokens` sets the size of the context window.
+- **vLLM:** for tools, vLLM itself must run with `--enable-auto-tool-choice` and a `--tool-call-parser` that fits the model.
+
+Use the prefix made for your server when there is one. Jackfield lists `ollama_chat/`, `hosted_vllm/` and `lm_studio/` models
+under **Local**. Models that use the general `openai/` prefix work, but they appear under **Cloud** with the OpenAI logo, even
+when they run at home.
+
+You can also correct a model in the app: open it in **Models**, turn off **Automatic capabilities** and choose them yourself.
+
+### Add speech
+
+Any speech server with an OpenAI-compatible API can handle dictation and reading aloud. This example uses
+[Speaches](https://speaches.ai), which runs Whisper and Kokoro. Set `mode`, because that is how Jackfield finds the model:
+
+```yaml
+  - model_name: whisper
+    litellm_params:
+      model: openai/Systran/faster-whisper-small
+      api_base: http://your-speech-server:8000/v1
+      api_key: none
+    model_info:
+      mode: audio_transcription
+
+  - model_name: kokoro
+    litellm_params:
+      model: openai/speaches-ai/Kokoro-82M-v1.0-ONNX
+      api_base: http://your-speech-server:8000/v1
+      api_key: none
+    model_info:
+      mode: audio_speech
+```
+
+Add both to `model_list`.
+
+## 5. Start it and check the line
 
 ```bash
 docker compose up -d
@@ -214,14 +224,58 @@ curl http://localhost:4000/chat/completions \
   }'
 ```
 
-If all three work, open Jackfield, go to **Settings**, enter the address and your key, then test the connection. Every app that
-uses the server sends the key in the same way:
+Does search work?
 
 ```bash
-Authorization: Bearer sk-xxxxxxxx...
+curl http://localhost:4000/v1/search/searxng \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -d '{"query": "telephone switchboard history"}'
 ```
 
+If they all work, open Jackfield, go to **Settings**, enter the address and your key, then test the connection. For search, find
+**Web Search** in **Settings**, choose **Load Available Tools** and pick `searxng`.
+
 LiteLLM also has an admin page at `/ui` on the same address.
+
+## Reach it from outside your home
+
+Jackfield connects to whatever address you enter, so the usual choices work: a VPN such as WireGuard or Tailscale, or a reverse
+proxy with HTTPS. Plain `http://` sends your key and your messages unencrypted, so keep it to your own network or a VPN.
+
+The master key can change everything on the server. For a phone, or for someone else in the house, make a virtual key on the
+`/ui` page and enter that instead. The list of
+[addresses Jackfield uses](#which-addresses-jackfield-uses) shows what the key has to reach.
+
+## Add cloud providers
+
+This step is optional. A cloud model sits next to your local ones in the same list, and the messages you send to it leave your
+network. Add the key to `.env`, pass it to the `litellm` container under `environment`, and add the model to `model_list`:
+
+```yaml
+  - model_name: deepseek-v4-pro
+    litellm_params:
+      model: deepseek/deepseek-v4-pro
+      api_key: os.environ/DEEPSEEK_API_KEY
+
+  - model_name: gpt-5.6-sol
+    litellm_params:
+      model: openai/gpt-5.6-sol
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: gpt-image-2
+    litellm_params:
+      model: openai/gpt-image-2
+      api_key: os.environ/OPENAI_API_KEY
+```
+
+OpenAI's reasoning models may need the Responses API. To send one model there, write `openai/responses/` in place of `openai/`.
+Avoid the global `route_all_chat_openai_to_responses` setting if you also use `openai/` for your own servers, because it
+applies to those as well and many of them only have `/chat/completions`.
+
+LiteLLM has a [list of providers](https://docs.litellm.ai/docs/providers). It can also use a
+[search API](https://docs.litellm.ai/docs/search) such as Brave or Linkup in place of SearXNG, as another entry in
+`search_tools`.
 
 ## Skills
 
@@ -248,7 +302,7 @@ curl http://localhost:4000/chat/completions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer sk-your-master-key" \
   -d '{
-    "model": "gpt-5.6-sol",
+    "model": "qwen-vllm",
     "messages": [{"role": "user", "content": "Summarize the attached PDF"}],
     "container": {"skills": [{"skill_id": "litellm_skill_abc123"}]}
   }'

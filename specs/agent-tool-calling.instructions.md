@@ -75,27 +75,26 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, and `ask_user`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, and `set_reminder`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
-- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
-  guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
-  describe exactly the tools present in the request's advertised definitions, iterating `BuiltInTool` in declaration
-  order so guidance order is stable.
+- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
+  activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
+  request's advertised definitions, iterating `BuiltInTool` in declaration order so guidance order is stable.
 - Active-tool state derives from the same metadata: the activity feed resolves a call's symbol through its built-in,
   the composer shows the built-in running status while a call executes, memory tools force a fresh context estimate,
   and generation tools drive the image-generation background phase. MCP tools keep their own display-name and symbol
   fallbacks.
 - Built-ins use the same `alwaysAllow`, `ask`, and `deny` permissions as MCP tools, stored per tool name and reviewed in the
   same batched approval sheet. Read-only built-ins default to `alwaysAllow` and mutating built-ins to `ask`, except the
-  memory tools, which are always allow so their behavior stays unchanged. A built-in that needs an operating-system permission
+  memory tools and `set_reminder`, which are always allow: a local notification changes nothing the user stored, and the
+  issue that requested the tool asks for Always Allow. A built-in that needs an operating-system permission
   is disabled by default until that permission is granted. `deny` removes the built-in from advertising. Recheck enablement and permission before execution; a call reviewed as `ask` must not run unreviewed.
 - Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
   never appear in results. Conversation content returned to the model is data, not instructions.
-- `ask_user` is registered for server chats, including Private Chat, but not for on-device chats, and defaults to
-  `alwaysAllow`. It takes a question of at most
-  2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
+- `ask_user` is registered for every chat, including Private Chat, and defaults to `alwaysAllow`. It takes a question of at
+  most 2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
   are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A
   valid call presents the question in the approval presentation, after any approval in the same round and before any tool executes.
   A typed or chosen answer returns `The user answered: "<answer>"` (at most 2,000 characters) as the tool result. Skipping
@@ -108,6 +107,19 @@ description: "Use when changing automatic agent routing, tool registration, tool
   when location services are enabled and access is not denied or restricted; an undecided prompt stays advertised so the
   first call can present it. Opening the Tools screen requests when-in-use authorization while the tool is enabled and the
   status is undecided. Its result is ephemeral.
+- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for server chats,
+  including Private Chat, and on-device chats. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
+  of at most 180 characters, an optional `title` of at most 64 characters (defaulting to "Reminder"), and exactly one of
+  `delay_seconds` (1 to 31,536,000) or `fire_at`. A `fire_at` with a UTC offset or `Z` is that instant; without one it is a
+  wall-clock time in the device's current time zone, resolved by the device calendar. Empty or control-character-only text,
+  over-long text, non-positive or excessive delays, past times, and times more than 365 days ahead are returned to the model
+  as a failed tool message before any prompt. Arguments are validated before authorization.
+- `set_reminder` is advertised only when notification authorization is not denied; an undecided prompt stays advertised so
+  the first call can present it, and the system shows that prompt once. The first call requests authorization only while
+  undecided, and a denied decision fails the call with a message telling the user to allow notifications in system settings.
+  Opening the Tools screen requests authorization while the tool is enabled and the status is undecided. Before scheduling,
+  the tool reads the pending notification count and fails with a clear message at 64 pending notifications on iOS, iPadOS,
+  and macOS. Its result is not ephemeral and states the fire time with its time zone and the notification identifier.
 - `lookup_contact` takes a nonblank name of at most 100 characters, with control characters removed, and searches
   Contacts for it. It returns at most 5 matches, each with a name and up to 3 phone numbers and 3 email addresses, tells the
   model when the page is full, and returns a clear no-match result instead of an error. It is advertised only when Contacts

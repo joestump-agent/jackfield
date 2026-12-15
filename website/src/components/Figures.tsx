@@ -14,8 +14,8 @@ const Figure = ({children}: {children: ReactNode}) => (
   </svg>
 );
 
-/** The whole patch stays inside the device. */
-export const OnDeviceFigure = () => (
+/** The whole patch stays inside the outline, which stands for your stack. */
+export const StackFigure = () => (
   <Figure>
     <rect className={styles.outline} x={4} y={4} width={180} height={120} rx={20} />
     <path className={styles.patch} d="M40 92H100A44 44 0 0 0 144 48V40" />

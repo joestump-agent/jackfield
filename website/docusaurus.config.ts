@@ -12,7 +12,7 @@ const baseUrl = process.env.SITE_BASE_URL ?? `/${repository}/`;
 const github = `https://github.com/${owner}/${repository}`;
 
 const description =
-  'Jackfield is a free chat app for iPhone, iPad and Mac that connects you to a model on your device or on a server you pick, such as LiteLLM or Ollama.';
+  'Jackfield is a free chat app for iPhone, iPad and Mac that connects to the AI stack you host: LiteLLM, Ollama, vLLM, MCP servers and more.';
 
 const config: Config = {
   title: 'Jackfield',
@@ -80,7 +80,6 @@ const config: Config = {
           title: 'Docs',
           items: [
             {label: 'Getting started', to: '/docs/getting-started'},
-            {label: 'On-device models', to: '/docs/on-device-models'},
             {label: 'MCP servers', to: '/docs/mcp-servers'},
             {label: 'Build from source', to: '/docs/build-from-source'},
           ],

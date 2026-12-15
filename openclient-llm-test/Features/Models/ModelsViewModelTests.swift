@@ -59,7 +59,10 @@ final class ModelsViewModelTests: XCTestCase {
         sut = ModelsViewModel(fetchModelsUseCase: UnconfiguredServer(), settingsManager: mockSettingsManager)
 
         await sut.refreshAsync()
-        sut.send(.modelTapped(LLMModel(id: LLMModel.appleDeviceID)))
+        XCTAssertEqual(sut.selectedModelID, saved)
+        XCTAssertEqual(mockSettingsManager.selectedModelId, saved)
+
+        sut.send(.modelTapped(LLMModel.appleDeviceModel(contextSize: 4_096)))
 
         guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
         XCTAssertFalse(state.isServerConfigured)

@@ -28,7 +28,7 @@ extension ChatViewModel {
     }
 
     func voiceOffer(for action: VoiceAction, in current: LoadedState) -> VoiceConsent? {
-        guard current.isDeviceChat, let modelID = current.selectedModel?.id ?? current.unavailableDeviceID,
+        guard current.isDeviceChat, let modelID = current.selectedModel?.id,
               let audioModelID = action == .record ? current.transcriptionModelId : current.ttsModelId else {
             return nil
         }

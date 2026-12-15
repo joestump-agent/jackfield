@@ -6,10 +6,9 @@
 • Configuración incluye ahora enlaces al código fuente, la licencia y el proyecto original.
 • Desde la nueva pantalla de bienvenida puedes configurar tu servidor en dos pasos o dejarlo para más tarde.
 • En Mac, hemos agrupado los ajustes del servidor en una tarjeta compacta para que los botones estén siempre a la vista, incluso en ventanas pequeñas.
-• Ya puedes chatear sin conexión en un iPhone, iPad o Mac compatible con Apple Intelligence o con un modelo MLX descargado. No necesitas configurar un servidor.
-• En Modelos puedes consultar qué modelos son compatibles con tu dispositivo y cuánto ocupa cada descarga. También puedes pausar y reanudar las descargas o eliminar modelos sin perder tus chats.
-• Puedes elegir un modelo del dispositivo para una conversación existente o usarlo por defecto en los chats nuevos. Jackfield te pedirá confirmación antes de pasar de un modelo del dispositivo a uno del servidor.
-• Los modelos compatibles pueden consultar la fecha y la hora y usar la memoria sin conexión. Si tienes un servidor configurado, puedes activar o desactivar sus herramientas en cada chat.
+• En Modelos puedes ver los modelos que informa tu servidor. Puedes elegir uno para un chat o usarlo por defecto en los chats nuevos.
+• Jackfield te pedirá confirmación antes de que un chat envíe sus mensajes y adjuntos anteriores a un servidor cuando elijas un modelo.
+• Los modelos pueden consultar la fecha y la hora y usar herramientas de memoria.
 • Si tu servidor LiteLLM ofrece Skills, actívalas en Configuración para usarlas en tus chats.
 • Los modelos compatibles ahora buscan y cargan las herramientas MCP cuando las necesitan, lo que deja más espacio para el historial del chat.
 • Añade tus propios servidores MCP en la sección MCP personales de Configuración. Jackfield se conecta a ellos directamente, con un token Bearer o con inicio de sesión OAuth si lo necesitan.

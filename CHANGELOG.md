@@ -14,16 +14,14 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
 - The new Show Agent Debug Details setting reveals tool call IDs, raw arguments, per-round token usage, and an Inspect menu with copy for each tool call.
 - The new `ask_user` tool lets the assistant pause a response and ask you a clarifying question, with optional choices or a typed answer, when a request is ambiguous; skipping the question makes the assistant answer with its best guess.
-- Offline text chat with Apple Intelligence or downloaded MLX models on compatible iPhones, iPads, and Macs, with no server setup required.
-- The new On Device section in Models lets you check compatibility, review download sizes and licenses, pause or resume downloads, and remove models without deleting chats.
-- The chat model picker lets you choose an on-device model for an existing conversation or set it as the default for new chats.
-- The app includes its own list of MLX downloads, and installed models remain available offline after one is removed from the list.
-- Compatible on-device models can use date, time and memory offline and access configured server tools with permission for each chat.
+- The chat model picker lets you choose a model for an existing conversation or set it as the default for new chats.
+- Chats can use the built-in date, time and memory tools.
 - The new `search_mcp_tools` function lets any tool-capable model find enabled MCP tools on demand, leaving more context for the conversation.
+- The new `set_reminder` tool schedules a local notification on your device after a delay or at a time you name, with a short title and body; it needs notification permission and runs without asking.
 - The new `lookup_contact` built-in searches your contacts by name and returns matching names with phone numbers and email addresses, available once contacts permission is granted and allowed by default; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
-- Debug logs report on-device model download, verification, installation and inference failures.
+- Debug logs report model catalog and chat inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 - Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
@@ -56,6 +54,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The Tip Jar, RevenueCat, Votice feedback, and confetti are gone, along with their network requests.
 - Remote Config is gone, including remote banners, What’s New cards, forced updates, and update prompts.
 - The Rate the App row and links to the original author’s App Store listing, website, and social accounts are gone.
+- On-device models are gone: Models has no On Device section, models are no longer downloaded, and text chat runs on the server you pick. Models downloaded by earlier builds are removed from disk.
 
 ### Fixed
 
@@ -65,13 +64,11 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Deleting a skill in Settings asks for confirmation, because it removes the skill from the LiteLLM server for everyone.
 - A final agent response containing only generated files completes the turn without an extra follow-up request.
 - The OpenAI logo now appears in white in Dark Mode so it stays visible in the Models list and model details.
-- Removing a downloaded model now clears its checkmark in Models and leaves new chats without a default if it was selected.
-- The server tools button and the warning for unavailable on-device models now have a glass background and more space above the message field for easier reading while scrolling.
+- The server tools button now has a glass background and more space above the message field for easier reading while scrolling.
 
 ### Security
 
-- Jackfield checks downloaded model files against the hashes from the selected release before installation.
-- Switching an on-device chat to a server model requires confirmation that earlier messages and attachments may be sent to the server.
+- Choosing a model for a chat requires confirmation that earlier messages and attachments may be sent to the server.
 
 ## [1.7.70-build-151] - 2026-12-12
 

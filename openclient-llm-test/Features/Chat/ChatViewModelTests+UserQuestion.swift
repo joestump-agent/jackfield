@@ -107,8 +107,7 @@ extension ChatViewModelTests {
         let prompt = viewModel.requestSystemPrompt(
             "",
             modelCapabilities: [.functionCalling],
-            advertisedTools: definitions,
-            usesDeviceGuidance: false
+            advertisedTools: definitions
         )
 
         // Then

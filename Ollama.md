@@ -1,7 +1,7 @@
 # Connect Jackfield to Ollama
 
-[Ollama](https://ollama.com) runs open models on a computer you own. This guide starts it with Docker Compose, on a CPU or an NVIDIA
-graphics card, and then connects the app.
+[Ollama](https://ollama.com) runs open models on your own hardware. It is the shortest way to a working stack: one container, on a
+CPU or an NVIDIA graphics card, with Jackfield connected straight to it.
 
 > [!IMPORTANT]
 > In Jackfield, enter the server address with `/v1` at the end, for example `http://your-server:11434/v1`. The app does not add it
@@ -124,5 +124,10 @@ If both answer, open Jackfield, go to **Settings**, enter the address with `/v1`
 Chat works, and so do images and tools when the model supports them. Jackfield asks Ollama what each model can do through its
 `/api/show` address.
 
-Ollama does not offer web search tools, prices or LiteLLM Skills to Jackfield, and server speech depends on the server. If you want
-those, put [LiteLLM](https://github.com/joestump-agent/jackfield/blob/develop/LiteLLM.md) in front of Ollama.
+Personal MCP servers work too, because Jackfield connects to them itself.
+
+Web search, Skills, Memory Cloud, speech models and cost estimates go through LiteLLM. When you want those, put
+[LiteLLM](https://github.com/joestump-agent/jackfield/blob/develop/LiteLLM.md) in front of Ollama. That guide also sets up SearXNG, so
+you can search without an API key.
+
+Ollama has no sign-in of its own. Anyone who can reach port 11434 can use it, so keep it on your own network or a VPN.
