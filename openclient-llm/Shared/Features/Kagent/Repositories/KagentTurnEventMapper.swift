@@ -145,7 +145,7 @@ nonisolated enum KagentTurnEventMapper {
                 }
                 for activity in activities {
                     // A snapshot repeats what the stream already delivered under the same ids.
-                    guard isSnapshot || !deliveredToolIDs.contains(activity.id) else { continue }
+                    guard !deliveredToolIDs.contains(activity.id) else { continue }
                     deliveredToolIDs.insert(activity.id)
                     events.append(activity.response == nil ? .toolCall(activity) : .toolResult(activity))
                 }

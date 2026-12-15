@@ -215,8 +215,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   block so the reply is shown once. The user message a status echoes is not shown.
 - A data part whose `kagent.dev/a2a/part-type` metadata is `function_call` or `function_response` is a
   `KagentToolActivity`, bounded to 32 KiB of JSON per argument or response. The chat pairs a result with the call that
-  shares its call id, or its name when the agent gave none. Raw, URL, structured-output, and other data parts are not
-  shown.
+  shares its call id, or its name when the agent gave none. A task snapshot delivers a tool part only when the stream
+  has not already delivered it. Raw, URL, structured-output, and other data parts are not shown.
 - The session is created on the first message and titled with its first line. The History sheet lists the signed-in
   user's sessions with the open agent; choosing one replaces the transcript with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
