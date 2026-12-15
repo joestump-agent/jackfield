@@ -182,6 +182,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `stdout`/`stderr`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
   a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
   with control characters escaped like the fields that show them.
+- A run of consecutive tool calls may be folded into one tool group row (`AgentToolGroupView`) with the row
+  presentation: a terminal symbol and "N commands" when every call is a shell call, otherwise "N tool calls", and the
+  group's status: running while any call runs, else the outcome all calls share, else failed when any failed, else
+  completed. Expanding it shows a row per call, indented by the row padding. Round cards do not fold their calls.
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.

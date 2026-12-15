@@ -255,8 +255,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   not otherwise detected.
 - `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and an
   optional `KagentSessionSummary` to reopen. Its text rows reuse `MessageBubbleView` and its tool rows
-  `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. Retrying, reattaching with
-  `SubscribeToTask`, and background continuation are not implemented.
+  `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. The transcript shows
+  `KagentChatDisplayItem`s: two or more consecutive tool rows fold into one `AgentToolGroupView`, named after its first
+  row so it keeps its identity and expanded state as calls join it, and a lone tool row stays a row. Retrying,
+  reattaching with `SubscribeToTask`, and background continuation are not implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are
   untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.

@@ -53,6 +53,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Changed
 - Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
+- The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Settings is now a short root list on iPhone, iPad and Mac: App Icon, then Server, iCloud Sync, Agents, Personalization, Tools, Skills, General and Support & About, each opening a page that holds its settings; the Server, iCloud Sync and Agents rows show their current status, and the Agents tab's shortcut opens Settings > Agents.
 - Conversation search on iPhone and iPad moved from its own tab into Chats: the history's toolbar Search button opens it, and the iPad sidebar's search field still does when the sidebar is visible.
 

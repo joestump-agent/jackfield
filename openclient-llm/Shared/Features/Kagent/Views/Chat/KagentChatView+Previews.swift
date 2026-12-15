@@ -32,7 +32,19 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         )),
         .message(id: "a-1", role: .agent, text: "It is **4°C** and snowing.\n\n- Bring a coat\n- Leave early"),
         .message(id: "u-2", role: .user, text: "Write a script for that."),
-        .message(id: "a-2", role: .agent, text: "```swift\nlet temp = 4\nprint(\"It is \\(temp)°C\")\n```")
+        .message(id: "a-2", role: .agent, text: "```swift\nlet temp = 4\nprint(\"It is \\(temp)°C\")\n```"),
+        .message(id: "u-3", role: .user, text: "Is the repository clean?"),
+        .tool(KagentToolActivity(
+            id: "b/0", callID: "bash-1", name: "Bash",
+            arguments: #"{"command":"git status -sb","description":"Show working tree status"}"#,
+            response: #"{"result":"On branch main\n M README.md"}"#
+        )),
+        .tool(KagentToolActivity(
+            id: "b/1", callID: "bash-2", name: "Bash",
+            arguments: #"{"command":"git diff --stat"}"#,
+            response: #"{"result":" README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)"}"#
+        )),
+        .message(id: "a-3", role: .agent, text: "One file changed: `README.md`.")
     ])
     if isStreaming {
         repository.nextTurnEvents = nil

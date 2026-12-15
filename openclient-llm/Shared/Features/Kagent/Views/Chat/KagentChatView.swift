@@ -99,9 +99,9 @@ struct KagentChatContent: View {
                                     .frame(maxWidth: .infinity)
                                     .accessibilityLabel(String(localized: "Loading the conversation"))
                             }
-                            ForEach(viewModel.blocks) { block in
-                                KagentChatBlockView(block: block, showsTokenUsage: viewModel.showsTokenUsage)
-                                    .id(block.id)
+                            ForEach(KagentChatDisplayItem.items(for: viewModel.blocks)) { item in
+                                itemView(item)
+                                    .id(item.id)
                             }
                             if isWaitingForFirstText {
                                 waitingRow
@@ -164,6 +164,16 @@ struct KagentChatContent: View {
     // MARK: - Private
 
     private static let endID = "kagent.chat.end"
+
+    @ViewBuilder
+    private func itemView(_ item: KagentChatDisplayItem) -> some View {
+        switch item {
+        case .block(let block):
+            KagentChatBlockView(block: block, showsTokenUsage: viewModel.showsTokenUsage)
+        case .toolGroup(_, let rows):
+            KagentChatToolGroupView(rows: rows)
+        }
+    }
 
     private var waitingRow: some View {
         HStack(alignment: .top, spacing: 10) {
