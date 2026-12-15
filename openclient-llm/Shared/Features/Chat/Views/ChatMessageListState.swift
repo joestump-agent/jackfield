@@ -28,13 +28,13 @@ struct ChatMessageListState: Equatable {
 
     init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
         let lastMessageId = loadedState.messages.last?.id
-        let mcpDisplayNames = loadedState.availableMCPTools.reduce(into: [:]) { names, tool in
-            names[tool.prefixedName] = tool.displayName
+        let mcpTools = loadedState.availableMCPTools.reduce(into: [:]) { tools, tool in
+            tools[tool.prefixedName] = tool
         }
         let builtRounds = AgentRoundCardState.rounds(
             in: loadedState.messages,
             usages: loadedState.agentRoundUsages,
-            mcpDisplayNames: mcpDisplayNames,
+            mcpTools: mcpTools,
             showsDebugDetails: loadedState.showAgentDebugDetails
         )
         let rounds = builtRounds.byMessage
@@ -43,7 +43,7 @@ struct ChatMessageListState: Equatable {
             from: loadedState.liveAgentToolCalls,
             roundIndex: builtRounds.countInLatestTurn + 1,
             usage: loadedState.pendingAgentRoundUsage,
-            mcpDisplayNames: mcpDisplayNames,
+            mcpTools: mcpTools,
             showsDebugDetails: loadedState.showAgentDebugDetails
         )
         messages = loadedState.messages.filter { message in

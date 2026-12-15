@@ -239,6 +239,7 @@ extension DirectMCPRepository {
             return MCPToolInfo(
                 name: directTool.name,
                 description: directTool.description ?? directTool.title,
+                title: directTool.title,
                 serverId: configuration.id.uuidString,
                 serverName: configuration.displayName,
                 inputSchema: inputSchema,

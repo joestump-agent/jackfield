@@ -245,6 +245,7 @@ struct APIClient: APIClientProtocol, Sendable {
             MCPToolInfo(
                 name: tool.name,
                 description: tool.description,
+                title: tool.title,
                 serverId: serverId,
                 serverName: serverId,
                 inputSchema: tool.inputSchema,

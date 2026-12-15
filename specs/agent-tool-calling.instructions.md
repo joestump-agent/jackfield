@@ -159,6 +159,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   authorization and again before execution. For `anyOf`, require at least one matching alternative and distinguish
   JSON booleans from numeric zero and one. Unsupported JSON Schema keywords are not enforced locally.
 - Prefix model-facing MCP names to avoid registry collisions, but send the original server tool name when executing.
+  A server may publish an optional human `title` with a tool; keep it alongside the name and use it for display only, as
+  described in `chat-visual-style.instructions.md`. It never changes identity, permissions, or execution.
 - Permissions are `alwaysAllow`, `ask`, and `deny`, defaulting to `ask`. Batch all approval requests for a model round
   before starting any call. Dismissal denies the batch; cancellation abandons it.
 - Persist permanent decisions only when the user submits the completed review. Permission identity includes normalized

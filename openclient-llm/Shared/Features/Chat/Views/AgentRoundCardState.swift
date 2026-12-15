@@ -37,7 +37,7 @@ struct AgentRoundCardState: Equatable {
     static func rounds(
         in messages: [ChatMessage],
         usages: [UUID: TokenUsage],
-        mcpDisplayNames: [String: String],
+        mcpTools: [String: MCPToolInfo],
         showsDebugDetails: Bool
     ) -> Rounds {
         var rounds: [UUID: AgentRoundCardState] = [:]
@@ -57,7 +57,7 @@ struct AgentRoundCardState: Equatable {
                         name: toolCall.function.name,
                         arguments: toolCall.function.arguments,
                         result: results[toolCall.id],
-                        mcpDisplayNames: mcpDisplayNames
+                        mcpTools: mcpTools
                     )
                 },
                 showsDebugDetails: showsDebugDetails
@@ -97,7 +97,7 @@ struct AgentRoundCardState: Equatable {
         from calls: [AgentLiveToolCall],
         roundIndex: Int,
         usage: TokenUsage?,
-        mcpDisplayNames: [String: String],
+        mcpTools: [String: MCPToolInfo],
         showsDebugDetails: Bool
     ) -> AgentRoundCardState? {
         guard !calls.isEmpty else { return nil }
@@ -111,7 +111,7 @@ struct AgentRoundCardState: Equatable {
                     name: call.toolCall.function.name,
                     arguments: call.toolCall.function.arguments,
                     result: call.result,
-                    mcpDisplayNames: mcpDisplayNames
+                    mcpTools: mcpTools
                 )
             },
             showsDebugDetails: showsDebugDetails
@@ -125,21 +125,36 @@ struct AgentRoundCardState: Equatable {
         name: String,
         arguments: String,
         result: String?,
-        mcpDisplayNames: [String: String]
+        mcpTools: [String: MCPToolInfo]
     ) -> AgentToolCallState {
-        AgentToolCallState(
+        if let builtIn = BuiltInTool(rawValue: name) {
+            return AgentToolCallState(
+                id: id,
+                name: name,
+                displayName: builtIn.displayName,
+                arguments: arguments,
+                result: result
+            )
+        }
+        if name == MCPToolSearchTool.name {
+            return AgentToolCallState(
+                id: id,
+                name: name,
+                displayName: String(localized: "Search MCP Tools"),
+                arguments: arguments,
+                result: result
+            )
+        }
+        let mcpTool = mcpTools[name]
+        return AgentToolCallState(
             id: id,
             name: name,
-            displayName: displayName(for: name, mcpDisplayNames: mcpDisplayNames),
+            displayName: mcpTool?.chatDisplayName
+                ?? MCPDisplayText.sanitize(name, fallback: String(localized: "External tool"), maximumLength: 160),
             arguments: arguments,
-            result: result
+            result: result,
+            showsMonospacedName: mcpTool?.hasDisplayTitle != true,
+            displayDescription: mcpTool?.displayDescription
         )
-    }
-
-    private static func displayName(for toolName: String, mcpDisplayNames: [String: String]) -> String {
-        if let builtIn = BuiltInTool(rawValue: toolName) { return builtIn.displayName }
-        if toolName == MCPToolSearchTool.name { return String(localized: "Search MCP Tools") }
-        return mcpDisplayNames[toolName]
-            ?? MCPDisplayText.sanitize(toolName, fallback: String(localized: "External tool"), maximumLength: 160)
     }
 }
