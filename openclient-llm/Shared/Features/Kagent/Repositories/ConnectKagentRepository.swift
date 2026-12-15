@@ -111,12 +111,13 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return KagentTurnStream(responses: stream.results(), cancel: { stream.cancel() })
     }
 
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
         guard !taskID.isEmpty else { throw KagentError.unknown(code: .invalidArgument) }
         var request = Lf_A2a_V1_CancelTaskRequest()
         request.tenant = agentID
         request.id = taskID
-        _ = try await apiClient.cancelTask(request: request)
+        let task = try await apiClient.cancelTask(request: request)
+        return KagentTurnEventMapper.state(task.status.state)
     }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {

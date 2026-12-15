@@ -197,6 +197,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   not-found and failed-precondition mean the run had already ended and are not reported. A turn stopped before any
   frame named its task can only close the stream. A turn the user stopped ends as stopped, whatever the call it
   cancelled threw, and a stop that loses the race with a session being created sends no message.
+- `cancelTurn` returns the state `CancelTask` left the task in. kagent answers a task that had already finished with
+  the state it finished in rather than an error, so `completed` means the stop came too late: the server holds the
+  whole reply and the closed stream left only its beginning. The chat then reloads the session's transcript in place
+  of the cut-off text and its stopped notice, unless the transcript has moved on from that turn. A task the server
+  did cancel is stored without its partial reply, so the chat keeps what arrived and reloads nothing.
 - A turn's tasks act only on the transcript that started them. New Chat, opening another session, and sign-out end the
   turn and advance a generation; the turn's late end, its late stop failure, and frames still buffered are checked
   against it and dropped. Only the text row being written streams: another row starting, and the turn ending, end it.

@@ -287,7 +287,11 @@ final class KagentChatViewModel {
         let generation = turnGeneration
         Task { [weak self] in
             do {
-                try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
+                let state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
+                // The run finished before the stop reached it: the server holds the whole reply,
+                // and what the closed stream left here is only its beginning.
+                guard state == .completed, let self, self.turnGeneration == generation else { return }
+                self.loadTranscript()
             } catch KagentError.notFound, KagentError.failedPrecondition {
                 // The run had already ended: there is nothing left to stop.
             } catch {
