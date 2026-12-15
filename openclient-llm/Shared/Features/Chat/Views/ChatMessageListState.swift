@@ -25,6 +25,18 @@ struct ChatMessageListState: Equatable {
     let canFork: Bool
     let canRetryInterruptedResponse: Bool
     let scrollSnapshot: ChatScrollState.Snapshot
+    /// Top spacing of each item the list renders, keyed by message ID.
+    let itemSpacing: [UUID: ItemSpacing]
+
+    /// Spacing between unrelated list items, such as two messages.
+    static let messageSpacing: CGFloat = 16
+
+    /// The top spacing of the items the list renders for one message, in render order.
+    struct ItemSpacing: Equatable {
+        var liveRound: CGFloat = 0
+        var round: CGFloat = 0
+        var bubble: CGFloat = 0
+    }
 
     init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
         let lastMessageId = loadedState.messages.last?.id
@@ -70,5 +82,49 @@ struct ChatMessageListState: Equatable {
         canFork = loadedState.conversation != nil
         canRetryInterruptedResponse = loadedState.canRetryInterruptedResponse
         scrollSnapshot = ChatScrollState.Snapshot(loadedState: loadedState)
+        let lastVisible = messages.last
+        itemSpacing = Self.itemSpacing(
+            messages: messages,
+            roundMessageIDs: Set(rounds.keys),
+            liveRoundMessageID: liveAgentRound != nil && loadedState.isStreaming && lastVisible?.role == .assistant
+                ? lastVisible?.id : nil
+        )
+    }
+
+    // MARK: - Spacing
+
+    /// Adjacent activity rows keep the in-card row spacing, so a round card followed by another card, or by a
+    /// message that opens with its Thinking row, reads as one feed. Every other pair uses `messageSpacing`.
+    static func itemSpacing(
+        messages: [ChatMessage],
+        roundMessageIDs: Set<UUID>,
+        liveRoundMessageID: UUID?
+    ) -> [UUID: ItemSpacing] {
+        var spacing: [UUID: ItemSpacing] = [:]
+        // `nil` until the first item, which needs no top spacing.
+        var previousEndsWithActivity: Bool?
+
+        func gap(startsWithActivity: Bool) -> CGFloat {
+            guard let previousEndsWithActivity else { return 0 }
+            return previousEndsWithActivity && startsWithActivity ? AgentActivityLayout.rowSpacing : messageSpacing
+        }
+
+        for message in messages {
+            var item = ItemSpacing()
+            if message.id == liveRoundMessageID {
+                item.liveRound = gap(startsWithActivity: true)
+                previousEndsWithActivity = true
+            }
+            if roundMessageIDs.contains(message.id) {
+                item.round = gap(startsWithActivity: true)
+                previousEndsWithActivity = true
+            } else {
+                let opensWithThinking = message.role != .user && !(message.reasoningContent ?? "").isEmpty
+                item.bubble = gap(startsWithActivity: opensWithThinking)
+                previousEndsWithActivity = false
+            }
+            spacing[message.id] = item
+        }
+        return spacing
     }
 }
