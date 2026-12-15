@@ -71,6 +71,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+- On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
+  supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
+  Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
+  capability, and every paste the composer does not attach falls through to the text field unchanged.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image
@@ -153,9 +157,15 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `role: "tool"` messages as ordinary bubbles.
 - A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
   tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
-  status symbol, and a chevron. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result as
-  verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field, including
-  those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark mode.
+  status symbol, and a chevron. An MCP tool is named by the title its server publishes, when that differs from the tool
+  name; otherwise by its raw tool name in a monospaced font. The sanitized MCP description is the row's tooltip and
+  accessibility hint. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result, pretty-printed
+  when it is a JSON object or array with its key order kept, as verbatim monospaced selectable text in scrollable fields;
+  never render them as Markdown. Every such field, including those in Inspect and MCP approval, aligns short text to the
+  leading edge and stays visible in light and dark mode.
+- Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
+  that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
+  long text, and falls back to plain text whenever it would change a single character.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.

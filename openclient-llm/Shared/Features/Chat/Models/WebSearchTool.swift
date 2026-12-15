@@ -12,9 +12,6 @@ struct WebSearchTool: ChatToolProtocol {
     // MARK: - Properties
 
     private let webSearchUseCase: WebSearchUseCaseProtocol
-    private let isAvailable: @MainActor @Sendable () -> Bool
-
-    var isAvailableForAdvertisement: Bool { isAvailable() }
 
     var definition: ToolDefinition {
         ToolDefinition(
@@ -39,19 +36,14 @@ struct WebSearchTool: ChatToolProtocol {
 
     // MARK: - Init
 
-    init(
-        webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase(),
-        isAvailable: @escaping @MainActor @Sendable () -> Bool = { true }
-    ) {
+    init(webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase()) {
         self.webSearchUseCase = webSearchUseCase
-        self.isAvailable = isAvailable
     }
 
     // MARK: - Execute
 
     func execute(arguments: String) async throws -> ToolExecutionResult {
         try Task.checkCancellation()
-        guard isAvailable() else { throw CancellationError() }
         guard let data = arguments.data(using: .utf8),
               let json = try? JSONDecoder().decode([String: String].self, from: data),
               let query = json["query"], !query.isEmpty else {
@@ -63,7 +55,6 @@ struct WebSearchTool: ChatToolProtocol {
 
         let results = try await webSearchUseCase.execute(query: query)
         try Task.checkCancellation()
-        guard isAvailable() else { throw CancellationError() }
 
         guard !results.isEmpty else {
             return ToolExecutionResult(

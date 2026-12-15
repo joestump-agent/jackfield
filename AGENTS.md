@@ -81,6 +81,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/design-ui.instructions.md` | Designing general SwiftUI, accessibility, haptics, or animation. |
 | `specs/icloud-sync.instructions.md` | Changing iCloud synchronization, storage, conflicts, or cloud data management. |
 | `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |
+| `specs/kagent.instructions.md` | Changing the kagent backend: sign-in, gRPC-Web transport, agents, sessions, or A2A streaming. |
 | `specs/mcp-tool-search.instructions.md` | Changing MCP discovery in chat, deferred tool selection, round budgets, or authorization. |
 | `specs/readme.instructions.md` | Updating `README.md`. |
 | `specs/security.instructions.md` | Handling sensitive data, input, credentials, networking, or security review. |
@@ -93,6 +94,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 ## Architecture At A Glance
 
 - The app uses SwiftUI and connects to a user-configurable LiteLLM/OpenAI-compatible server.
+- The app also connects to a user-configured kagent 1.0 server through OpenID Connect sign-in and a gRPC-Web API; see `specs/kagent.instructions.md`.
 - Shared app code belongs in `openclient-llm/Shared/` and is compiled by the iOS/iPadOS and macOS app targets.
 - Platform-only app code belongs in `openclient-llm/` or `openclient-llm-macOS/` as appropriate.
 - `ShareExtension` is standalone and does not link the shared feature layer. `WidgetsShared/` is compiled by both widget

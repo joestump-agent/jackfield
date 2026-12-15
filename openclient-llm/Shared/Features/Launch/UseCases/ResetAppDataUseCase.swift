@@ -22,6 +22,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
     private let promptTemplateRepository: PromptTemplateRepositoryProtocol
     private let categoryOperationGate: CloudCategoryOperationGate
     private let mutationGate: CloudSynchronizationMutationGate
+    private let scheduledTaskStore: ScheduledTaskStore
 
     // MARK: - Init
 
@@ -32,7 +33,8 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
         memoryManager: MemoryManagerProtocol = MemoryManager(),
         promptTemplateRepository: PromptTemplateRepositoryProtocol = PromptTemplateRepository(),
         categoryOperationGate: CloudCategoryOperationGate = .shared,
-        mutationGate: CloudSynchronizationMutationGate = .shared
+        mutationGate: CloudSynchronizationMutationGate = .shared,
+        scheduledTaskStore: ScheduledTaskStore = .shared
     ) {
         self.settingsManager = settingsManager
         self.conversationRepository = conversationRepository
@@ -41,6 +43,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
         self.promptTemplateRepository = promptTemplateRepository
         self.categoryOperationGate = categoryOperationGate
         self.mutationGate = mutationGate
+        self.scheduledTaskStore = scheduledTaskStore
     }
 
     // MARK: - Execute
@@ -59,6 +62,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
                 try await self.memoryManager.deleteLocalData()
                 try await self.promptTemplateRepository.deleteAllLocal()
                 await self.settingsManager.deleteAll()
+                try? await self.scheduledTaskStore.deleteAll()
             }
         }
     }

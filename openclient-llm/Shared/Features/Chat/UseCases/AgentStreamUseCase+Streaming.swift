@@ -8,13 +8,24 @@
 
 import Foundation
 
+nonisolated struct AgentRoundResult: Sendable {
+    let response: ChatCompletionResponse
+    let streamed: Bool
+    let generationSeconds: Double?
+}
+
 extension AgentStreamUseCase {
     func request(
         context: AgentLoopContext,
         messages: [ChatMessage],
         tools: [ToolDefinition]
-    ) async throws -> (response: ChatCompletionResponse, streamed: Bool) {
+    ) async throws -> AgentRoundResult {
         try checkRequestIsCurrent(context)
+        // Rounds with visible deltas are timed from the first one; rounds without any (tool calls only, or a
+        // buffered completion) fall back to the whole request, so they never report a near-zero duration.
+        var requestTimer = GenerationTimer()
+        requestTimer.start()
+        var generationTimer = GenerationTimer()
         let stream = repository.streamAgentCompletion(
             messages: messages,
             model: context.model,
@@ -30,9 +41,11 @@ extension AgentStreamUseCase {
             switch event {
             case .token(let text):
                 streamed = true
+                if !text.isEmpty { generationTimer.start() }
                 if let visible = textGate.append(text) { context.continuation.yield(.token(visible)) }
             case .reasoning(let text):
                 streamed = true
+                if !text.isEmpty { generationTimer.start() }
                 context.continuation.yield(.reasoning(text))
             case .toolCallsDetected:
                 context.continuation.yield(.responseDiscarded)
@@ -46,7 +59,11 @@ extension AgentStreamUseCase {
         }
         try checkRequestIsCurrent(context)
         guard let response else { throw AgentStreamError.invalidResponse }
-        return (response, streamed)
+        return AgentRoundResult(
+            response: response,
+            streamed: streamed,
+            generationSeconds: generationTimer.elapsedSeconds() ?? requestTimer.elapsedSeconds()
+        )
     }
 
     private func checkRequestIsCurrent(_ context: AgentLoopContext) throws {

@@ -455,10 +455,17 @@ private extension MessageBubbleView {
         HStack(spacing: 4) {
             Image(systemName: "number")
                 .font(.system(size: 9))
-            Text(String(localized: "\(usage.totalTokens) tokens"))
+            Text(tokenUsageText(usage))
                 .font(.caption2)
         }
         .foregroundStyle(.secondary)
+    }
+
+    func tokenUsageText(_ usage: TokenUsage) -> String {
+        let tokens = String(localized: "\(usage.totalTokens) tokens")
+        guard let tokensPerSecond = usage.tokensPerSecond else { return tokens }
+        let rate = String(localized: "\(Int(tokensPerSecond.rounded())) tok/s")
+        return "\(tokens) · \(rate)"
     }
 
     var timestampLabel: some View {

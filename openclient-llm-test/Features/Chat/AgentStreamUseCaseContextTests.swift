@@ -61,7 +61,13 @@ final class AgentStreamUseCaseContextTests: XCTestCase {
         }
 
         // Then
-        XCTAssertEqual(usages.last, TokenUsage(promptTokens: 30, completionTokens: 5, totalTokens: 35))
+        let last = try XCTUnwrap(usages.last)
+        XCTAssertEqual(last.promptTokens, 30)
+        XCTAssertEqual(last.completionTokens, 5)
+        XCTAssertEqual(last.totalTokens, 35)
+        // Neither round streams a delta, so each is timed over its whole request and the turn sums both.
+        let firstSeconds = try XCTUnwrap(usages.first?.generationSeconds)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(last.generationSeconds), firstSeconds)
         XCTAssertEqual(promptUsages, [10, 20])
     }
 
