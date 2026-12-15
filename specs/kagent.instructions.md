@@ -25,8 +25,9 @@ is the contract for that integration. Read it with `architecture.instructions.md
 
 ## Feature Home And Target Ownership
 
-- The feature lives in `openclient-llm/Shared/Features/Kagent/`. Create only the folders it needs: `Generated/`,
-  `Models/`, `Repositories/`, `UseCases/`, `ViewModels/`, and `Views/`.
+- The feature lives in `openclient-llm/Shared/Features/Kagent/`. Create only the folders it needs: `Auth/`,
+  `Generated/`, `Models/`, `Repositories/`, `UseCases/`, `ViewModels/`, and `Views/`. `Auth/` holds sign-in, token
+  storage, the Connect interceptor that attaches the bearer token, and the HTTP client kagent calls go through.
 - `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` belong to this feature, not to `Core/`. Promote a piece
   to `Core/` only when a second feature owns it.
 - Protobuf and Connect sources generated from the kagent protos are checked in under
@@ -56,30 +57,54 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
-  It must not reuse the MCP per-server credential records or the `jackfield://oauth-callback` flow state.
+  It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
+  credential records or the `jackfield://oauth-callback` flow state.
 - `KagentRepository` adapts generated message types to feature models and is the only type that imports them outside
   `Generated/`. Expose it through a protocol so UseCases and ViewModels can be tested with doubles.
-- `SettingsManager` gains a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive server URL and token
-  expiry metadata, alongside the existing `SettingsManager+PersonalMCP.swift`. The access and refresh tokens go through
-  new `KeychainManagerProtocol` methods in the kagent namespace; they never go through `SettingsManager` values, logs,
-  or `UserDefaults`.
+- `SettingsManager` has a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive `KagentServerConfiguration`
+  (server URL, issuer URL, public client ID) and the discovered `KagentOAuthMetadata` endpoints, alongside the existing
+  `SettingsManager+PersonalMCP.swift`. The access and refresh tokens, their expiry, and the origin they belong to form one
+  `KagentCredentials` record behind `KeychainManagerProtocol` methods in the kagent namespace; they never go through
+  `SettingsManager` values, logs, or `UserDefaults`.
+- `KagentConnectClientFactory` builds the Connect client: gRPC-Web with host `<base>/api`, `KagentHTTPClient`, and
+  `KagentAuthInterceptor`. `KagentAPIClient` (#84) builds on it rather than configuring Connect itself.
 
 ## Authentication
 
 - kagent decodes the bearer token but does not verify it (`trusted-proxy`). The app must therefore obtain a real access
   token from Pocket ID, the provider in front of kagent. A self-signed or made-up token is a bug, not a shortcut.
 - Sign in with OpenID Connect through the existing `appauth-ios` dependency using the authorization-code flow with
-  PKCE and a public client. Discover the provider's endpoints from the issuer's OpenID Connect metadata rather than
-  hardcoding them.
-- Store the access token, the refresh token, and the client registration in the Keychain under the kagent namespace with
-  device-only accessibility, as `KeychainManager` already does for MCP credentials. `deleteAll()` and Reset App Data
-  must remove them.
+  PKCE and a public client. Request the scopes `openid profile email offline_access`. Discover the provider's endpoints
+  from the issuer's OpenID Connect metadata rather than hardcoding them.
+- The client is a static public client. Pocket ID has no dynamic client registration, so the user registers Jackfield once
+  in Pocket ID and pastes the client ID into Settings; there is no client secret. `KagentClientRegistration` is the seam
+  that supplies the ID, so a registered client can be introduced without touching sign-in.
+- The issuer is a Settings field with no default. When it is empty the server's origin is the issuer, which is where
+  Pocket ID serves its metadata when it fronts the kagent host itself. A browser redirect to a sign-in page is therefore
+  never parsed; the app always starts from the issuer's discovery document.
+- The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback. Both apps already register the
+  `jackfield` scheme, so no entitlement or URL-type change is needed: `URLSchemeParser` turns the host into
+  `URLSchemeAction.kagentOAuthCallback`, `HomeViewModel` hands the URL to `KagentAuthManager.shared.handleCallbackURL`,
+  and the manager matches the `state` parameter to the pending AppAuth session. AppAuth 3.1.0 keeps no flow state on
+  disk, so a sign-in interrupted by the app being terminated starts over on the next attempt; only a completed session is
+  restored on a cold start.
+- Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
+  `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
+  posted.
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
-- Bind credentials to the origin they were issued for. Changing the kagent server URL signs the user out, and an access
-  token is never sent to a base URL with a different scheme, host, or port. Requests carrying the token do not follow
-  cross-origin redirects.
-- Sign-out removes the tokens, the client registration, the expiry metadata, and any in-memory account state.
+- Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
+  signs the user out, and `validAccessToken()` refuses and discards a token whose origin differs from the configured
+  server. A change that keeps the origin, such as a path change, keeps the session.
+- Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
+  Streams use the session's default redirect behaviour until a stream client can apply the same rule; until then a
+  stream is the only kagent request that may follow a redirect.
+- `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams. A unary call answered
+  as unauthenticated is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and
+  streams are not retried. When the interceptor refuses a call, for example because the user is signed out, Connect
+  completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers must inspect `result`.
+- Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
+  then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
 
 ## Wire Contract
 
@@ -101,6 +126,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   that a form needs, such as a model picker, are in scope only when the form cannot work without them.
 - Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop approvals, scheduled runs,
   session shares, sandboxes, and checkpoints.
+- An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
   exceeded are retryable. User-facing messages are localized and never include server payloads.
@@ -141,7 +167,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 ## Tests
 
 - Test `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` against injected doubles under
-  `openclient-llm-test/Features/Kagent/`. Never contact the real deployment from tests.
+  `openclient-llm-test/Features/Kagent/`. `KagentAuthTestFixture` is a signed-in session with scripted discovery,
+  sign-in, refresh, and revocation; `MockKagentHTTPClient` answers Connect calls without a network. Never contact the
+  real deployment from tests.
+- `KagentAuthManagerTests` and `KagentAuthManagerSessionTests` cover the refresh race, rejection versus offline, origin
+  binding, sign-in, cold-start restore, sign-out, and the reset notification. `KagentAuthInterceptorTests` run the real
+  `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
 
@@ -155,10 +186,13 @@ here in the same change.
 - The exact A2A cancel and resume calls. Confirmed for the pinned protos: `SendStreamingMessage` and `SubscribeToTask` are
   server-streaming RPCs, which Connect-Swift's generator covers with `ServerOnlyAsyncStreamInterface` over gRPC-Web, so
   no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
-- Whether Pocket ID on the reference deployment supports dynamic client registration, as `MCPOAuthManager` requires,
-  or the app ships with a static public client ID and secret-free client. Also the scopes to request.
-- The redirect URI for kagent sign-in, which must be distinct from the MCP callback so that a response cannot complete
-  the wrong flow, and the URL-scheme routing change it needs in both apps.
+- Confirmed for #83: Pocket ID has no dynamic client registration, so the app is a static public client whose ID the
+  user configures, and the scopes are `openid profile email offline_access`.
+- Confirmed for #83: the redirect URI is `jackfield://kagent-oauth-callback`, routed through the existing
+  `jackfield` scheme and `URLSchemeParser` in both apps. Still to confirm against the deployment: that its Pocket ID
+  client accepts that exact URI, and which host serves the issuer when the issuer field is left empty.
+- Streams do not yet refuse cross-origin redirects. #86 must give the stream client the same rule as unary calls before
+  streams carry the token.
 - Whether the reference deployment accepts the client's bearer token on every service, including the resource-writing
   ones, so that the app can warn rather than fail opaquely.
 - Whether any read-only `Model` or `Tool` calls are needed for the create-an-agent form.
