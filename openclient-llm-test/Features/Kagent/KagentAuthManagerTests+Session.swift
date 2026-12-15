@@ -1,0 +1,243 @@
+//
+//  KagentAuthManagerTests+Session.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 14/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import XCTest
+@testable import openclient_llm
+
+@MainActor
+final class KagentAuthManagerSessionTests: XCTestCase {
+    // MARK: - Properties
+
+    private var fixture: KagentAuthTestFixture!
+    private var keychain: MockKeychainManager { fixture.keychain }
+    private var settings: MockSettingsManager { fixture.settings }
+
+    // MARK: - Setup
+
+    override func setUp() async throws {
+        try await super.setUp()
+        fixture = KagentAuthTestFixture()
+    }
+
+    override func tearDown() async throws {
+        fixture = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Tests — origin binding
+
+    func test_validAccessToken_serverOnAnotherOrigin_refusesTokenAndSignsOut() async {
+        // Given
+        let revoked = expectation(description: "refresh token revoked")
+        setServerURL("https://other.test")
+        let sut = fixture.makeSUT(performRevoke: { endpoint, clientID, refreshToken in
+            XCTAssertEqual(endpoint.absoluteString, "https://kagent.test/revoke")
+            XCTAssertEqual(clientID, "client-1")
+            XCTAssertEqual(refreshToken, "refresh-1")
+            revoked.fulfill()
+        })
+
+        // When / Then
+        await fixture.assertThrows(KagentAuthError.signInRequired) { _ = try await sut.validAccessToken() }
+        await fulfillment(of: [revoked], timeout: 5)
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    func test_serverConfigurationDidChange_sameOriginPathChange_keepsSession() async {
+        // Given
+        setServerURL("https://kagent.test/other/path/")
+        let sut = fixture.makeSUT(performRevoke: { _, _, _ in XCTFail("The origin did not change") })
+
+        // When
+        await sut.serverConfigurationDidChange()
+
+        // Then
+        XCTAssertTrue(sut.isSignedIn)
+        XCTAssertEqual(keychain.getKagentCredentials()?.accessToken, "access-1")
+    }
+
+    func test_serverConfigurationDidChange_anotherOrigin_signsOutAndRevokes() async {
+        // Given
+        setServerURL("http://kagent.test:8080")
+        let sut = fixture.makeSUT(performRevoke: { _, _, _ in })
+
+        // When
+        await sut.serverConfigurationDidChange()
+
+        // Then
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertNil(settings.getKagentOAuthMetadata())
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    func test_serverConfigurationDidChange_invalidURL_signsOut() async {
+        // Given
+        setServerURL("not a url")
+        let sut = fixture.makeSUT(performRevoke: { _, _, _ in })
+
+        // When
+        await sut.serverConfigurationDidChange()
+
+        // Then
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    // MARK: - Tests — sign-in and restore
+
+    func test_signIn_storesTokensForOriginAndResolvesPrincipal() async throws {
+        // Given
+        let discovery = StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc)
+        let sut = fixture.makeSUT(
+            authorize: { request in
+                XCTAssertEqual(request.clientID, "client-1")
+                XCTAssertEqual(request.redirectURL.absoluteString, "jackfield://kagent-oauth-callback")
+                XCTAssertEqual(request.scopes, ["openid", "profile", "email", "offline_access"])
+                return KagentTokenSet(
+                    accessToken: "access-9", refreshToken: "refresh-9",
+                    expirationDate: KagentAuthTestFixture.now.addingTimeInterval(300)
+                )
+            },
+            discovery: discovery
+        )
+
+        // When
+        try await sut.signIn()
+
+        // Then
+        XCTAssertEqual(discovery.recordedIssuers, [KagentAuthTestFixture.url("https://kagent.test")])
+        let credentials = try XCTUnwrap(keychain.getKagentCredentials())
+        XCTAssertEqual(credentials.accessToken, "access-9")
+        XCTAssertEqual(credentials.origin, "https://kagent.test")
+        XCTAssertEqual(credentials.principalLabel, "joe")
+        XCTAssertEqual(sut.principal, KagentPrincipal(id: "user-1", label: "joe"))
+    }
+
+    func test_signIn_configuredIssuer_discoversThatIssuer() async throws {
+        // Given
+        fixture.settings.setKagentServerConfiguration(KagentServerConfiguration(
+            serverURL: "https://kagent.test", issuerURL: "https://id.example.com/", clientID: "client-1"
+        ))
+        let discovery = StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc)
+        let sut = fixture.makeSUT(
+            authorize: { _ in KagentTokenSet(accessToken: "access-9", refreshToken: nil, expirationDate: nil) },
+            discovery: discovery
+        )
+
+        // When
+        try await sut.signIn()
+
+        // Then
+        XCTAssertEqual(discovery.recordedIssuers, [KagentAuthTestFixture.url("https://id.example.com/")])
+    }
+
+    func test_signIn_missingClientID_throwsClientNotConfigured() async {
+        // Given
+        fixture.settings.setKagentServerConfiguration(KagentServerConfiguration(
+            serverURL: "https://kagent.test", issuerURL: "", clientID: "  "
+        ))
+        let sut = fixture.makeSUT(authorize: { _ in
+            XCTFail("Sign-in must not start without a client ID")
+            throw KagentAuthError.signInFailed
+        })
+
+        // When / Then
+        await fixture.assertThrows(KagentAuthError.clientNotConfigured) { try await sut.signIn() }
+    }
+
+    func test_init_storedSessionForConfiguredOrigin_restoresPrincipal() {
+        // Given
+        keychain.setKagentCredentials(KagentAuthTestFixture.storedCredentials())
+
+        // When
+        let sut = fixture.makeSUT()
+
+        // Then
+        XCTAssertTrue(sut.isSignedIn)
+        XCTAssertEqual(sut.principal?.label, "joe")
+    }
+
+    func test_init_storedSessionForAnotherOrigin_discardsIt() async {
+        // Given
+        setServerURL("https://other.test")
+        let revoked = expectation(description: "revoked")
+
+        // When
+        let sut = fixture.makeSUT(performRevoke: { _, _, _ in revoked.fulfill() })
+
+        // Then
+        XCTAssertFalse(sut.isSignedIn)
+        await fulfillment(of: [revoked], timeout: 5)
+        XCTAssertNil(keychain.getKagentCredentials())
+    }
+
+    // MARK: - Tests — sign-out
+
+    func test_signOut_clearsTokensMetadataAndInMemoryState() async {
+        // Given
+        let revoked = expectation(description: "revoked")
+        let sut = fixture.makeSUT(performRevoke: { endpoint, clientID, refreshToken in
+            XCTAssertEqual(endpoint.absoluteString, "https://kagent.test/revoke")
+            XCTAssertEqual(clientID, "client-1")
+            XCTAssertEqual(refreshToken, "refresh-1")
+            revoked.fulfill()
+        })
+        XCTAssertTrue(sut.isSignedIn)
+
+        // When
+        await sut.signOut()
+
+        // Then
+        await fulfillment(of: [revoked], timeout: 5)
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertNil(settings.getKagentOAuthMetadata())
+        XCTAssertFalse(sut.isSignedIn)
+        XCTAssertNil(sut.principal)
+        await fixture.assertThrows(KagentAuthError.signInRequired) { _ = try await sut.validAccessToken() }
+    }
+
+    func test_signOut_withoutRefreshToken_skipsRevocation() async {
+        // Given
+        keychain.setKagentCredentials(KagentCredentials(
+            accessToken: "access-1", refreshToken: nil, accessTokenExpirationDate: nil,
+            origin: "https://kagent.test", principalID: nil, principalLabel: nil
+        ))
+        let sut = fixture.makeSUT(performRevoke: { _, _, _ in XCTFail("Nothing to revoke") })
+
+        // When
+        await sut.signOut()
+
+        // Then
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    // MARK: - Tests — app data reset
+
+    func test_appDataDidReset_clearsInMemorySession() async {
+        // Given
+        let sut = fixture.makeSUT()
+        XCTAssertTrue(sut.isSignedIn)
+
+        // When
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        for _ in 0..<20 where sut.isSignedIn { await Task.yield() }
+
+        // Then
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    // MARK: - Private
+
+    private func setServerURL(_ value: String) {
+        settings.setKagentServerConfiguration(KagentServerConfiguration(
+            serverURL: value, issuerURL: "", clientID: "client-1"
+        ))
+    }
+}

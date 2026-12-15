@@ -1,0 +1,298 @@
+//
+//  KagentAuthManager.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 14/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import AppAuth
+import Connect
+import Foundation
+
+// MARK: - KagentAuthManager
+
+/// OpenID Connect sign-in to a kagent server: discovery, the authorization-code flow with PKCE,
+/// token storage in the Keychain, refresh, and sign-out.
+@Observable
+@MainActor
+final class KagentAuthManager: KagentAccessTokenProvider {
+    typealias RefreshPerformer = @MainActor @Sendable (KagentRefreshRequest) async throws -> KagentTokenSet
+    typealias Authorizer = @MainActor @Sendable (KagentAuthorizationRequest) async throws -> KagentTokenSet
+    typealias Revoker = @Sendable (_ endpoint: URL, _ clientID: String, _ refreshToken: String) async -> Void
+    typealias PrincipalFetcher = @Sendable (_ client: any ProtocolClientInterface) async throws -> KagentPrincipal
+
+    // MARK: - Properties
+
+    static let shared = KagentAuthManager()
+
+    /// Distinct from the MCP callback so a response cannot complete the wrong flow.
+    nonisolated static let redirectURL = URL(string: "jackfield://kagent-oauth-callback")
+        ?? URL(fileURLWithPath: "/")
+    nonisolated static let scopes = ["openid", "profile", "email", "offline_access"]
+    /// A token this close to expiry is refreshed ahead of time.
+    nonisolated static let refreshSkew: TimeInterval = 60
+
+    /// The signed-in user, or `nil` when signed out.
+    private(set) var principal: KagentPrincipal?
+
+    private let settingsManager: SettingsManagerProtocol
+    private let keychainManager: KeychainManagerProtocol
+    private let discovery: any KagentOIDCDiscovering
+    private let registration: any KagentClientRegistration
+    private let performRefresh: RefreshPerformer
+    private let authorize: Authorizer
+    private let performRevoke: Revoker
+    private let fetchPrincipal: PrincipalFetcher
+    private let now: @Sendable () -> Date
+    private var refreshTask: Task<String, Error>?
+    private var resetObserver: NSObjectProtocol?
+
+    var isSignedIn: Bool {
+        principal != nil
+    }
+
+    // MARK: - Init
+
+    init(
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        keychainManager: KeychainManagerProtocol = KeychainManager(),
+        discovery: any KagentOIDCDiscovering = KagentOIDCDiscovery(),
+        registration: (any KagentClientRegistration)? = nil,
+        performRefresh: @escaping RefreshPerformer = KagentAuthManager.performAppAuthRefresh,
+        authorize: @escaping Authorizer = KagentAuthManager.presentAppAuthAuthorization,
+        performRevoke: @escaping Revoker = KagentAuthManager.performAppAuthRevocation,
+        fetchPrincipal: @escaping PrincipalFetcher = KagentPrincipalResolver.resolve,
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
+        self.settingsManager = settingsManager
+        self.keychainManager = keychainManager
+        self.discovery = discovery
+        self.registration = registration ?? KagentStaticClientRegistration(settingsManager: settingsManager)
+        self.performRefresh = performRefresh
+        self.authorize = authorize
+        self.performRevoke = performRevoke
+        self.fetchPrincipal = fetchPrincipal
+        self.now = now
+        observeAppDataReset()
+        restoreSession()
+    }
+
+    isolated deinit {
+        if let resetObserver { NotificationCenter.default.removeObserver(resetObserver) }
+    }
+
+    // MARK: - Public
+
+    /// Runs sign-in, stores the session, and resolves the signed-in principal with `GetCurrentUser`.
+    func signIn() async throws {
+        let serverURL = try KagentServerAddress.normalizedBaseURL(
+            from: settingsManager.getKagentServerConfiguration().serverURL
+        )
+        let issuer = try KagentServerAddress.issuerURL(
+            for: settingsManager.getKagentServerConfiguration(), serverURL: serverURL
+        )
+        let configuration = try await discovery.discoverConfiguration(issuer: issuer)
+        settingsManager.setKagentOAuthMetadata(KagentOAuthMetadata(
+            issuer: configuration.issuer.absoluteString,
+            authorizationEndpoint: configuration.authorizationEndpoint.absoluteString,
+            tokenEndpoint: configuration.tokenEndpoint.absoluteString,
+            revocationEndpoint: configuration.revocationEndpoint?.absoluteString
+        ))
+        let clientID = try await registration.clientID(for: issuer)
+        let tokens = try await authorize(KagentAuthorizationRequest(
+            configuration: configuration,
+            clientID: clientID,
+            redirectURL: Self.redirectURL,
+            scopes: Self.scopes
+        ))
+        store(KagentCredentials(
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            accessTokenExpirationDate: tokens.expirationDate,
+            origin: KagentServerAddress.origin(of: serverURL),
+            principalID: nil,
+            principalLabel: nil
+        ))
+        // The session exists from here on, even if the principal cannot be resolved yet.
+        principal = KagentPrincipal(id: nil, label: "")
+        try await resolvePrincipal(serverURL: serverURL)
+    }
+
+    /// Revokes the grant at the provider when possible, then removes every trace of the session.
+    func signOut() async {
+        let credentials = keychainManager.getKagentCredentials()
+        let metadata = settingsManager.getKagentOAuthMetadata()
+        discardLocalSession()
+        keychainManager.deleteKagentCredentials()
+        settingsManager.setKagentOAuthMetadata(nil)
+        guard let refreshToken = credentials?.refreshToken, !refreshToken.isEmpty,
+              let metadata,
+              let endpoint = metadata.revocationEndpoint.flatMap(URL.init(string:)),
+              let issuer = URL(string: metadata.issuer),
+              let clientID = try? await registration.clientID(for: issuer) else { return }
+        await performRevoke(endpoint, clientID, refreshToken)
+    }
+
+    /// Signs the user out when the kagent server now points at a different origin: the stored
+    /// tokens were issued for the previous one and must not be sent to the new server.
+    func serverConfigurationDidChange() async {
+        guard let credentials = keychainManager.getKagentCredentials() else { return }
+        let origin = (try? KagentServerAddress.normalizedBaseURL(
+            from: settingsManager.getKagentServerConfiguration().serverURL
+        )).map(KagentServerAddress.origin(of:))
+        if origin != credentials.origin { await signOut() }
+    }
+
+    func validAccessToken() async throws -> String {
+        try await validAccessToken(replacing: nil)
+    }
+
+    func accessToken(replacing rejectedAccessToken: String) async throws -> String {
+        try await validAccessToken(replacing: rejectedAccessToken)
+    }
+
+    private func validAccessToken(replacing rejectedAccessToken: String?) async throws -> String {
+        guard let credentials = keychainManager.getKagentCredentials(), !credentials.accessToken.isEmpty else {
+            throw KagentAuthError.signInRequired
+        }
+        try ensureOrigin(for: credentials)
+        if !isExpired(credentials), credentials.accessToken != rejectedAccessToken {
+            return credentials.accessToken
+        }
+        if let refreshTask { return try await refreshTask.value }
+        // Unstructured so cancelling one caller cannot abandon a rotation before its tokens are stored.
+        let refreshTask = Task {
+            defer { self.refreshTask = nil }
+            return try await self.refresh(credentials)
+        }
+        self.refreshTask = refreshTask
+        return try await refreshTask.value
+    }
+
+    /// Completes a pending sign-in when its callback URL arrives through the app's URL scheme.
+    func handleCallbackURL(_ url: URL) {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let state = components.queryItems?.first(where: { $0.name == "state" })?.value,
+              let flow = KagentPendingAuthorizationFlows.current[state] else { return }
+        try? flow.session.resumeExternalUserAgentFlow(url)
+    }
+
+    // MARK: - Private
+
+    /// Reset App Data removes the Keychain record outside this manager; drop what it mirrors.
+    private func observeAppDataReset() {
+        resetObserver = NotificationCenter.default.addObserver(
+            forName: .appDataDidReset,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.discardLocalSession() }
+        }
+    }
+
+    /// Restores a stored session after a cold start. Tokens bound to another origin are discarded.
+    private func restoreSession() {
+        guard let credentials = keychainManager.getKagentCredentials(),
+              (try? ensureOrigin(for: credentials)) != nil else { return }
+        principal = KagentPrincipal(id: credentials.principalID, label: credentials.principalLabel ?? "")
+    }
+
+    private func refresh(_ credentials: KagentCredentials) async throws -> String {
+        guard let refreshToken = credentials.refreshToken, !refreshToken.isEmpty else {
+            discardLocalSession()
+            keychainManager.deleteKagentCredentials()
+            throw KagentAuthError.signInRequired
+        }
+        let configuration = try await storedConfiguration()
+        let clientID = try await registration.clientID(for: configuration.issuer)
+        let tokens: KagentTokenSet
+        do {
+            tokens = try await performRefresh(KagentRefreshRequest(
+                configuration: configuration,
+                clientID: clientID,
+                refreshToken: refreshToken
+            ))
+        } catch KagentAuthError.signInRequired {
+            discardLocalSession()
+            keychainManager.deleteKagentCredentials()
+            throw KagentAuthError.signInRequired
+        }
+        // The user may have signed out while the exchange was in flight.
+        guard keychainManager.getKagentCredentials()?.refreshToken == refreshToken else {
+            throw KagentAuthError.signInRequired
+        }
+        var refreshed = credentials
+        refreshed.accessToken = tokens.accessToken
+        // RFC 6749 section 6: a response without a refresh token keeps the current one valid.
+        refreshed.refreshToken = tokens.refreshToken ?? refreshToken
+        refreshed.accessTokenExpirationDate = tokens.expirationDate
+        store(refreshed)
+        return refreshed.accessToken
+    }
+
+    private func storedConfiguration() async throws -> KagentOIDCConfiguration {
+        if let metadata = settingsManager.getKagentOAuthMetadata(),
+           let issuer = URL(string: metadata.issuer),
+           let authorizationEndpoint = URL(string: metadata.authorizationEndpoint),
+           let tokenEndpoint = URL(string: metadata.tokenEndpoint) {
+            return KagentOIDCConfiguration(
+                issuer: issuer,
+                authorizationEndpoint: authorizationEndpoint,
+                tokenEndpoint: tokenEndpoint,
+                revocationEndpoint: metadata.revocationEndpoint.flatMap(URL.init(string:))
+            )
+        }
+        let serverURL = try KagentServerAddress.normalizedBaseURL(
+            from: settingsManager.getKagentServerConfiguration().serverURL
+        )
+        return try await discovery.discoverConfiguration(
+            issuer: KagentServerAddress.issuerURL(
+                for: settingsManager.getKagentServerConfiguration(), serverURL: serverURL
+            )
+        )
+    }
+
+    private func resolvePrincipal(serverURL: URL) async throws {
+        let client = KagentConnectClientFactory.makeClient(baseURL: serverURL, tokenProvider: self)
+        let principal = try await fetchPrincipal(client)
+        if var credentials = keychainManager.getKagentCredentials() {
+            credentials.principalID = principal.id
+            credentials.principalLabel = principal.label
+            store(credentials)
+        }
+        self.principal = principal
+    }
+
+    private func isExpired(_ credentials: KagentCredentials) -> Bool {
+        guard let expirationDate = credentials.accessTokenExpirationDate else { return false }
+        return expirationDate.timeIntervalSince(now()) <= Self.refreshSkew
+    }
+
+    /// Tokens are only handed out for the origin they were issued for.
+    private func ensureOrigin(for credentials: KagentCredentials) throws {
+        guard let serverURL = try? KagentServerAddress.normalizedBaseURL(
+            from: settingsManager.getKagentServerConfiguration().serverURL
+        ), KagentServerAddress.origin(of: serverURL) == credentials.origin else {
+            Task { await signOut() }
+            throw KagentAuthError.signInRequired
+        }
+    }
+
+    private func store(_ credentials: KagentCredentials) {
+        _ = keychainManager.setKagentCredentials(credentials)
+    }
+
+    /// Drops in-memory state only; the Keychain and Settings are cleared by the caller.
+    private func discardLocalSession() {
+        for flow in KagentPendingAuthorizationFlows.current.values {
+            flow.session.failExternalUserAgentFlowWithError(
+                NSError(domain: OIDGeneralErrorDomain, code: OIDErrorCode.programCanceledAuthorizationFlow.rawValue)
+            )
+        }
+        KagentPendingAuthorizationFlows.current.removeAll()
+        refreshTask?.cancel()
+        refreshTask = nil
+        principal = nil
+    }
+}
