@@ -37,6 +37,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The new `get_reminders` tool reads your incomplete reminders from the Reminders app, optionally filtered by list, with each reminder's due date and notes; it needs Reminders permission and runs without asking, and its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
+- Debug logs report Keychain failures with their status code.
 - The new `cron_create`, `cron_list`, and `cron_delete` tools let the assistant schedule a prompt to run once or on a recurring schedule; while the app is open, due tasks run in their chat and post the result as a notification when you are not looking at it.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
 - Command-V in the macOS chat composer attaches a copied image or PDF, or image and PDF files copied in Finder; text pastes as before.

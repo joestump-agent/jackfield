@@ -28,7 +28,7 @@
     <div class="legal-content">
       <h2>Riepilogo</h2>
       <p>Jackfield funziona principalmente sul tuo dispositivo. A seconda della configurazione, può contattare il
-        tuo server e i suoi fornitori, Apple Speech, iCloud e i server MCP che aggiungi. Non contatta alcun servizio
+        tuo server e i suoi fornitori, Apple Speech, Apple Maps, iCloud e i server MCP che aggiungi. Non contatta alcun servizio
         gestito dallo sviluppatore.</p>
 
       <h2>Servizi dello sviluppatore</h2>
@@ -77,8 +77,22 @@
           (es.: Brave, Tavily, DuckDuckGo). L'app non contatta mai direttamente i provider di ricerca.</li>
         <li>Input e output delle chiamate agli strumenti quando la modalità agente è attiva</li>
         <li>Le skill che carichi sul tuo server LiteLLM e quelle attive nelle tue chat</li>
+        <li>La posizione del tuo dispositivo, quando il modello usa lo strumento <code>get_location</code>. Vedi <em>Posizione del dispositivo</em> più avanti</li>
       </ul>
       <p>Lo sviluppatore non riceve questa comunicazione, salvo che gestisca il server o provider configurato.</p>
+
+      <h2>Posizione del dispositivo</h2>
+      <p>Jackfield include uno strumento <code>get_location</code> per i modelli. Quando il modello lo richiama, l'app legge
+        una sola volta la posizione precisa del tuo dispositivo e chiede al servizio Mappe di Apple di trasformare le
+        coordinate in un nome di luogo, quindi Apple riceve le coordinate. Il risultato (coordinate, precisione e nome del
+        luogo) entra nella chat come risultato dello strumento. Arriva al tuo server e a ogni fornitore dietro di esso, e la
+        risposta del modello può ripeterlo.</p>
+      <p>Lo strumento viene offerto al modello solo mentre Jackfield ha accesso alla posizione, e la posizione viene letta solo
+        quando il modello richiama lo strumento. Jackfield chiede l'accesso quando apri la schermata Strumenti o quando il
+        modello richiama lo strumento per la prima volta, e non legge mai la posizione in background. Non conserva il
+        risultato: nella chat salvata e nella sincronizzazione iCloud, al posto delle coordinate c'è un segnaposto. Per
+        disattivarlo, apri Impostazioni &rarr; Strumenti e disattiva <code>get_location</code> (mostrato come «Current
+        Location»), oppure revoca a Jackfield l'accesso alla posizione nelle impostazioni del tuo dispositivo.</p>
 
       <h2>Server MCP personali</h2>
       <p>Se aggiungi un server MCP personale, l'app si connette direttamente all'indirizzo che inserisci. Quando
@@ -131,7 +145,7 @@
         pubblicarvi credenziali, identificativi o dati personali.</p>
     </div>
 
-    <p class="legal-updated">Ultimo aggiornamento: 13 dicembre 2026</p>
+    <p class="legal-updated">Ultimo aggiornamento: 14 dicembre 2026</p>
   </div>
 </body>
 
