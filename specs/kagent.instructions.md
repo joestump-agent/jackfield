@@ -231,7 +231,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. Retrying, reattaching with
   `SubscribeToTask`, and background continuation are not implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are
-  untrusted and cannot change app permissions.
+  untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
+  choice, and fetching it would hand that server whatever the agent put in it.
 
 ## Relationship To Local Conversations
 

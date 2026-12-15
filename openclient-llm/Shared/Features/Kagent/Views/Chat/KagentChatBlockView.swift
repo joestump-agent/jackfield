@@ -11,7 +11,9 @@ import Foundation
 import SwiftUI
 
 /// One row of a kagent transcript. Text goes through the chat's own message view, tool calls
-/// through its tool call row, so a kagent chat looks and reads like any other chat.
+/// through its tool call row, so a kagent chat looks and reads like any other chat. A remote image
+/// a row names is never fetched: the address is the agent's choice, and fetching it would hand
+/// whatever the agent put in it to that server.
 struct KagentChatBlockView: View {
     // MARK: - Properties
 
@@ -31,6 +33,7 @@ struct KagentChatBlockView: View {
                     content: text,
                     timestamp: sentAt
                 ),
+                blocksRemoteImages: true,
                 showTokenUsage: false
             )
         case .agentText(_, let text, let isStreaming):
@@ -41,6 +44,7 @@ struct KagentChatBlockView: View {
                     content: text,
                     timestamp: shownAt
                 ),
+                blocksRemoteImages: true,
                 isStreaming: isStreaming,
                 showTokenUsage: false
             )
