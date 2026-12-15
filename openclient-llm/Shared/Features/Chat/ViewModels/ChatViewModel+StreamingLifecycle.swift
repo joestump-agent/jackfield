@@ -36,7 +36,7 @@ extension ChatViewModel {
         loadedState.liveAgentToolCalls = []
         refreshContextUsage(in: &loadedState)
         state = .loaded(loadedState)
-        if shouldPersist && loadedState.hasTurnToPersist {
+        if shouldPersist {
             scheduleConversationPersistence()
         }
     }

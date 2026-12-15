@@ -30,7 +30,7 @@ extension FetchModelsUseCaseTests {
         XCTAssertEqual(models.map(\.displayName), wireIDs)
         XCTAssertEqual(Set(models.map(\.id)).count, wireIDs.count)
         XCTAssertEqual(models.suffix(ordinary.count).map(\.id), ordinary)
-        XCTAssertTrue(models.allSatisfy { !$0.isOnDevice && !LLMModel.isDeviceID($0.id) && $0.isChatChoice })
+        XCTAssertTrue(models.allSatisfy { !LLMModel.isDeviceID($0.id) && $0.isChatChoice })
         XCTAssertEqual(refreshed.map(\.id), models.reversed().map(\.id))
         XCTAssertEqual(refreshed.last?.detectedCapabilities, [.vision])
         XCTAssertEqual(refreshed.last?.capabilities, [.text])
@@ -38,26 +38,22 @@ extension FetchModelsUseCaseTests {
     }
 
     func test_resolveSelection_collidingServerModel_neverSubstitutesForMissingDevice() async throws {
-        let device = LLMModel.appleDeviceModel(contextSize: 4_096)
+        let deviceID = LLMModel.appleDeviceID
         let repository = MockModelsRepository()
-        repository.fetchModelsResult = .success([LLMModel(id: "other"), LLMModel(id: device.id)])
+        repository.fetchModelsResult = .success([LLMModel(id: "other"), LLMModel(id: deviceID)])
         let catalog = try await FetchModelsUseCase(repository: repository, settingsManager: MockSettingsManager())
             .execute()
-        let server = try XCTUnwrap(catalog.first { $0.displayName == device.id })
-        var state = ChatViewModel.LoadedState(conversation: Conversation(modelId: device.id), availableModels: catalog)
+        let server = try XCTUnwrap(catalog.first { $0.displayName == deviceID })
+        var state = ChatViewModel.LoadedState(conversation: Conversation(modelId: deviceID), availableModels: catalog)
 
         // A legacy on-device ID resolves like any unknown ID: preferred first, then catalog order.
         state.resolveSelection(preferred: server.id)
         XCTAssertEqual(state.selectedModel, server)
 
-        state.availableModels.append(device)
-        state.resolveSelection(preferred: server.id)
-        XCTAssertEqual(state.selectedModel, device)
-
         state.conversation?.modelId = server.id
-        state.resolveSelection(preferred: device.id)
+        state.resolveSelection(preferred: deviceID)
         XCTAssertEqual(state.selectedModel, server)
-        XCTAssertFalse(state.isDeviceChat)
+        XCTAssertFalse(state.awaitingModelSelection)
     }
 
     func test_execute_reservedAudioIDs_preservesOriginalIDsInSpeechAndTranscriptionRequests() async throws {
