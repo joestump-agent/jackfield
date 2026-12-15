@@ -21,29 +21,26 @@ final class KagentRepositoryStreamTests: XCTestCase {
 
     // MARK: - Streaming a turn
 
-    func test_streamTurn_sendsAUserMessageForTheSession_andYieldsTheRawResponses() async throws {
+    func test_streamTurn_sendsAUserMessageForTheSession_andYieldsMappedEvents() async throws {
         // Given
-        let http = MockKagentStreamHTTPClient(
-            responses: [Self.streamUpdate(text: "Hel"), Self.streamUpdate(text: "lo")]
-        )
+        let http = MockKagentStreamHTTPClient(responses: [
+            Self.agentMessage(id: "m-1", text: "Hel"), Self.agentMessage(id: "m-2", text: "lo")
+        ])
         let repository = try makeRepository(http: http)
 
         // When
         let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
-        var results: [StreamResult<Lf_A2a_V1_StreamResponse>] = []
-        for await result in turn.responses {
-            results.append(result)
+        var events: [KagentTurnEvent] = []
+        for await event in turn.events {
+            events.append(event)
         }
 
         // Then
-        XCTAssertEqual(results.count, 4)
-        guard case .headers = results[0], case .complete(let code, let error, _) = results[3] else {
-            return XCTFail("Expected headers, two messages and a clean end")
-        }
-        XCTAssertEqual(code, .ok)
-        XCTAssertNil(error)
-        XCTAssertEqual(results[1].messageValue?.message.parts.first?.text, "Hel")
-        XCTAssertEqual(results[2].messageValue?.message.parts.first?.text, "lo")
+        XCTAssertEqual(events, [
+            .textReplaced(id: "m-1", text: "Hel"),
+            .textReplaced(id: "m-2", text: "lo"),
+            .finished(.completed)
+        ])
 
         let request = try XCTUnwrap(http.recordedRequests.first)
         XCTAssertEqual(request.url.absoluteString, "https://kagent.test/api/lf.a2a.v1.A2AService/SendStreamingMessage")
@@ -64,7 +61,7 @@ final class KagentRepositoryStreamTests: XCTestCase {
         let http = MockKagentStreamHTTPClient()
         let repository = try makeRepository(http: http)
         let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
-        for await _ in turn.responses {}
+        for await _ in turn.events {}
 
         // When
         turn.cancel()
@@ -73,12 +70,12 @@ final class KagentRepositoryStreamTests: XCTestCase {
         XCTAssertEqual(http.recordedCancelCount, 1)
     }
 
-    func test_streamTurn_streamIsCutMidMessage_keepsTheEarlierMessagesAndEndsUnavailable() async throws {
+    func test_streamTurn_streamIsCutMidMessage_keepsTheEarlierTextAndEndsUnavailable() async throws {
         // Given
         let http = MockKagentStreamHTTPClient(
             frames: [
-                MockKagentStreamHTTPClient.frame(for: Self.streamUpdate(text: "Hel")),
-                MockKagentStreamHTTPClient.truncatedFrame(for: Self.streamUpdate(text: "lo"))
+                MockKagentStreamHTTPClient.frame(for: Self.agentMessage(id: "m-1", text: "Hel")),
+                MockKagentStreamHTTPClient.truncatedFrame(for: Self.agentMessage(id: "m-2", text: "lo"))
             ],
             closeCode: .unavailable
         )
@@ -86,18 +83,13 @@ final class KagentRepositoryStreamTests: XCTestCase {
 
         // When
         let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
-        var results: [StreamResult<Lf_A2a_V1_StreamResponse>] = []
-        for await result in turn.responses {
-            results.append(result)
+        var events: [KagentTurnEvent] = []
+        for await event in turn.events {
+            events.append(event)
         }
 
         // Then
-        let messages = results.compactMap(\.messageValue)
-        XCTAssertEqual(messages.map(\.message.parts.first?.text), ["Hel"])
-        guard case .complete(let code, let error, _)? = results.last else {
-            return XCTFail("Expected the stream to end")
-        }
-        XCTAssertEqual(KagentError(streamCode: code, error: error), .unavailable)
+        XCTAssertEqual(events, [.textReplaced(id: "m-1", text: "Hel"), .failed(.unavailable)])
     }
 
     func test_streamTurn_signedOut_endsTheStreamAsSignedOutWithoutSending() async throws {
@@ -107,17 +99,14 @@ final class KagentRepositoryStreamTests: XCTestCase {
 
         // When
         let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
-        var results: [StreamResult<Lf_A2a_V1_StreamResponse>] = []
-        for await result in turn.responses {
-            results.append(result)
+        var events: [KagentTurnEvent] = []
+        for await event in turn.events {
+            events.append(event)
         }
 
         // Then
         XCTAssertTrue(http.recordedRequests.isEmpty)
-        guard case .complete(let code, let error, _)? = results.last else {
-            return XCTFail("Expected the stream to end")
-        }
-        XCTAssertEqual(KagentError(streamCode: code, error: error), .invalidConfiguration(.signedOut))
+        XCTAssertEqual(events, [.failed(.invalidConfiguration(.signedOut))])
     }
 
     // MARK: - Private
@@ -134,10 +123,10 @@ final class KagentRepositoryStreamTests: XCTestCase {
         ))
     }
 
-    nonisolated private static func streamUpdate(text: String) -> Lf_A2a_V1_StreamResponse {
+    nonisolated private static func agentMessage(id: String, text: String) -> Lf_A2a_V1_StreamResponse {
         var response = Lf_A2a_V1_StreamResponse()
         var message = Lf_A2a_V1_Message()
-        message.messageID = "update"
+        message.messageID = id
         message.role = .agent
         var part = Lf_A2a_V1_Part()
         part.text = text

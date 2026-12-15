@@ -11,6 +11,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Added
 - A new kagent section in Settings signs you in to a kagent server with OpenID Connect, using the server URL, sign-in provider and OAuth client ID you enter, and shows who is signed in.
+- A new Agents tab in the iPhone and iPad tab bar and in the Mac sidebar lists the agents of the kagent server you are signed in to, with pull to refresh and empty, error and signed-out states; it appears only after kagent sign-in.
+- Chat with a kagent agent from the Agents tab: the session is created on the first message, each turn streams over A2A with text, tool calls and results shown like any chat, Stop also cancels the run on the server, and a History sheet reopens an earlier session from the server.
+- The `KagentRepository` protocol gains `cancelTurn(sessionID:agentID:taskID:)` and `loadTranscript(sessionID:agentID:)`, with defaults that fail as unimplemented, and `streamTurn` now returns mapped `KagentTurnEvent`s instead of raw `StreamResponse`s.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
@@ -45,6 +48,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Conversation search on iPhone and iPad moved from its own tab into Chats: the history's toolbar Search button opens it, and the iPad sidebar's search field still does when the sidebar is visible.
 
 - The app is now Jackfield, an independently maintained fork of OpenClient by Arturo Carretero Calvo, with a new logo, app icons, launch animation, and menu bar icon.
 - The app uses the `wtf.stump.jackfield` bundle identifier, its own App Group and iCloud container, and the `jackfield://` URL scheme, so it installs alongside OpenClient and does not read its data.
