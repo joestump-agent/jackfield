@@ -21,11 +21,34 @@ struct AgentToolCallState: Equatable, Identifiable {
 
     let id: String
     let name: String
+    /// The localized built-in name, the title a server publishes for an MCP tool, or the sanitized tool name.
     let displayName: String
+    /// Whether `displayName` is a raw tool identifier, which is shown in a monospaced font.
+    let showsMonospacedName: Bool
+    /// The description a server publishes for the tool, shown as a tooltip.
+    let displayDescription: String?
     /// Raw argument JSON exactly as the model sent it.
     let arguments: String
     /// The bounded result stored in the transcript, or `nil` while the call is running.
     let result: String?
+
+    init(
+        id: String,
+        name: String,
+        displayName: String,
+        arguments: String,
+        result: String?,
+        showsMonospacedName: Bool = false,
+        displayDescription: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.displayName = displayName
+        self.showsMonospacedName = showsMonospacedName
+        self.displayDescription = displayDescription
+        self.arguments = arguments
+        self.result = result
+    }
 
     var outcome: Outcome {
         Self.outcome(forResult: result)
@@ -49,6 +72,11 @@ struct AgentToolCallState: Equatable, Identifiable {
     var displayResult: String? {
         guard let result else { return nil }
         return MCPDisplayText.escapedForCodeDisplay(Self.unwrappedResult(result))
+    }
+
+    /// The display result pretty-printed when it is a JSON object or array.
+    var formattedResult: String? {
+        displayResult.map { MCPDisplayText.prettyPrintedJSON($0) ?? $0 }
     }
 
     /// The model-supplied tool name with control characters escaped.
