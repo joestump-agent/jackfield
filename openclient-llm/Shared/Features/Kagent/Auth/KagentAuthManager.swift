@@ -116,7 +116,13 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         ))
         // The session exists from here on, even if the principal cannot be resolved yet.
         principal = KagentPrincipal(id: nil, label: "")
-        try await resolvePrincipal(serverURL: serverURL)
+        do {
+            try await resolvePrincipal(serverURL: serverURL)
+        } catch KagentAuthError.signInRequired {
+            // The server refuses the token it was just issued for, so the session cannot be used.
+            await signOut()
+            throw KagentAuthError.signInRequired
+        }
     }
 
     /// Revokes the grant at the provider when possible, then removes every trace of the session.
