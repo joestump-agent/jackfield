@@ -144,7 +144,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   deletes it. A task holds a prompt of at most 8,000 characters, an optional conversation ID, and either a one-shot
   `fireAt` or a five-field cron `expression` (minute, hour, day-of-month, month, day-of-week; `*`, values, ranges, lists,
   steps; day-of-week 0 and 7 are Sunday; when both day fields are restricted, a day matching either fires).
-- `cron_create`, `cron_list`, and `cron_delete` are registered for every chat, including Private Chat, and share the store.
+- `cron_create`, `cron_list`, and `cron_delete` share the store and are unavailable in Private Chat, because a task
+  persists its prompt and its runs write to a saved chat.
   `cron_create` takes `prompt`, exactly one of `fire_at` or `cron`, and an optional `conversation_id`; without the ID it
   runs in the chat that created it, or in a new chat per run when there is none. Arguments are validated before
   authorization and invalid arguments fail the call without saving. `cron_create` and `cron_delete` default to `ask`;

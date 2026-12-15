@@ -274,6 +274,44 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
         XCTAssertTrue(notifications.scheduledTaskNotifications.isEmpty)
     }
 
+    // MARK: - Tool availability
+
+    func test_agentTools_privateChat_excludeCronTools() async throws {
+        let cronTools: Set<String> = ["cron_create", "cron_list", "cron_delete"]
+
+        let regular = try await toolNames(isPrivateChat: false)
+        let privateChat = try await toolNames(isPrivateChat: true)
+
+        XCTAssertTrue(cronTools.isSubset(of: regular))
+        XCTAssertTrue(cronTools.isDisjoint(with: privateChat))
+    }
+
+    /// Sends one agent turn and returns the tool names it advertised.
+    private func toolNames(isPrivateChat: Bool) async throws -> Set<String> {
+        let agent = MockAgentStreamUseCase()
+        agent.events = [.token("Answer")]
+        let viewModel = ChatViewModel(
+            isPrivateChat: isPrivateChat,
+            fetchModelsUseCase: models,
+            agentStreamUseCase: agent,
+            saveConversationUseCase: MockSaveConversationUseCase(),
+            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
+            settingsManager: MockSettingsManager(),
+            getUserProfileContextUseCase: MockGetUserProfileContextUseCase(),
+            getMemoryContextUseCase: MockGetMemoryContextUseCase(),
+            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
+            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase(),
+            compactConversationUseCase: MockCompactConversationUseCase()
+        )
+        viewModel.send(.viewAppeared)
+        await viewModel.loadTask?.value
+        viewModel.updateInput("Hello")
+        viewModel.sendMessage()
+        await viewModel.streamTask?.value
+        XCTAssertEqual(agent.executeCallCount, 1)
+        return Set(agent.receivedToolNames)
+    }
+
     // MARK: - Visibility
 
     func test_visibilityTracker_multipleWindows_staysVisibleUntilAllLeave() {
