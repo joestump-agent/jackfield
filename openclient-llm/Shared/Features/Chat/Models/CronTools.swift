@@ -174,7 +174,9 @@ struct CronCreateTool: ChatToolProtocol {
         }
         try await store.save(request.task)
         var lines = [
-            String(localized: "Scheduled task \(request.task.id.uuidString) created. \(request.task.schedule.summary)."),
+            String(localized: """
+                Scheduled task \(request.task.id.uuidString) created. \(request.task.schedule.summary).
+                """),
             String(localized: "Next run: \(CronToolFormatting.dateText(next))."),
             String(localized: "Runs only while the app is open.")
         ]
@@ -297,7 +299,9 @@ struct CronDeleteTool: ChatToolProtocol {
                 parameters: ToolParameters(
                     type: "object",
                     properties: [
-                        "task_id": ToolParameterProperty(type: "string", description: "UUID from cron_list or cron_create.")
+                        "task_id": ToolParameterProperty(
+                            type: "string", description: "UUID from cron_list or cron_create."
+                        )
                     ],
                     required: ["task_id"]
                 )
@@ -314,7 +318,7 @@ struct CronDeleteTool: ChatToolProtocol {
         guard try await store.delete(id: id) else {
             return ToolExecutionResult(text: String(localized: "No scheduled task with ID \(id.uuidString)."))
         }
-        await scheduler.cancelRun(taskID: id)
+        scheduler.cancelRun(taskID: id)
         return ToolExecutionResult(text: String(localized: "Scheduled task \(id.uuidString) deleted."))
     }
 

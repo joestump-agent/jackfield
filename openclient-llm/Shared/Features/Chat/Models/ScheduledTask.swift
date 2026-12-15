@@ -170,43 +170,51 @@ nonisolated struct CronExpression: Sendable {
         }
     }
 
+    /// A field number written as ASCII digits only. `Int("+5")` would also accept a sign.
+    private static func number(_ text: Substring) -> Int? {
+        text.allSatisfy { $0.isASCII && $0.isNumber } ? Int(text) : nil
+    }
+
     private static func values(for field: String, minimum: Int, maximum: Int) throws -> Set<Int> {
         var result: Set<Int> = []
         for part in field.split(separator: ",", omittingEmptySubsequences: false) {
-            let stepParts = part.split(separator: "/", omittingEmptySubsequences: false)
-            guard stepParts.count <= 2, stepParts.allSatisfy({ !$0.isEmpty }) else {
-                throw CronExpressionError.invalidField(String(part))
-            }
-            var step = 1
-            if stepParts.count == 2, let parsed = Int(stepParts[1]), parsed > 0 {
-                step = parsed
-            } else if stepParts.count == 2 {
-                throw CronExpressionError.invalidField(String(part))
-            }
-            let range = stepParts[0]
-            if range == "*" {
-                result.formUnion(stride(from: minimum, through: maximum, by: step))
-                continue
-            }
-            // Every bound must be plain ASCII digits: "-5", "+5", "1-x", and "1-2-3" are rejected.
-            let rawBounds = range.split(separator: "-", omittingEmptySubsequences: false)
-            let bounds = rawBounds.compactMap { bound in
-                bound.allSatisfy { $0.isASCII && $0.isNumber } ? Int(bound) : nil
-            }
-            guard bounds.count == rawBounds.count else { throw CronExpressionError.invalidField(String(part)) }
-            let lower: Int
-            let upper: Int
-            switch bounds.count {
-            case 1: lower = bounds[0]; upper = stepParts.count == 2 ? maximum : bounds[0]
-            case 2: lower = bounds[0]; upper = bounds[1]
-            default: throw CronExpressionError.invalidField(String(part))
-            }
-            guard lower <= upper, lower >= minimum, upper <= maximum else {
-                throw CronExpressionError.invalidField(String(part))
-            }
-            result.formUnion(stride(from: lower, through: upper, by: step))
+            result.formUnion(try values(forItem: part, minimum: minimum, maximum: maximum))
         }
         guard !result.isEmpty else { throw CronExpressionError.invalidField(field) }
         return result
+    }
+
+    /// One comma-separated item: `*`, a value, or a range, each with an optional `/step`.
+    private static func values(forItem part: Substring, minimum: Int, maximum: Int) throws -> StrideThrough<Int> {
+        let stepParts = part.split(separator: "/", omittingEmptySubsequences: false)
+        guard stepParts.count <= 2, stepParts.allSatisfy({ !$0.isEmpty }) else {
+            throw CronExpressionError.invalidField(String(part))
+        }
+        var step = 1
+        if stepParts.count == 2 {
+            guard let parsed = number(stepParts[1]), parsed > 0 else {
+                throw CronExpressionError.invalidField(String(part))
+            }
+            step = parsed
+        }
+        let range = stepParts[0]
+        if range == "*" {
+            return stride(from: minimum, through: maximum, by: step)
+        }
+        // Every bound must be plain digits: "-5", "+5", "1-x", and "1-2-3" are rejected.
+        let rawBounds = range.split(separator: "-", omittingEmptySubsequences: false)
+        let bounds = rawBounds.compactMap(number)
+        guard bounds.count == rawBounds.count else { throw CronExpressionError.invalidField(String(part)) }
+        let lower: Int
+        let upper: Int
+        switch bounds.count {
+        case 1: lower = bounds[0]; upper = stepParts.count == 2 ? maximum : bounds[0]
+        case 2: lower = bounds[0]; upper = bounds[1]
+        default: throw CronExpressionError.invalidField(String(part))
+        }
+        guard lower <= upper, lower >= minimum, upper <= maximum else {
+            throw CronExpressionError.invalidField(String(part))
+        }
+        return stride(from: lower, through: upper, by: step)
     }
 }

@@ -23,9 +23,17 @@ final class MockLocalNotificationManager: LocalNotificationManagerProtocol {
         expirationCallCount += 1
     }
 
-    private(set) var scheduledTaskNotifications: [(title: String, body: String, conversationID: UUID?)] = []
+    struct ScheduledTaskNotification {
+        let title: String
+        let body: String
+        let conversationID: UUID?
+    }
+
+    private(set) var scheduledTaskNotifications: [ScheduledTaskNotification] = []
 
     func sendScheduledTaskNotification(title: String, body: String, conversationID: UUID?) {
-        scheduledTaskNotifications.append((title, body, conversationID))
+        scheduledTaskNotifications.append(
+            ScheduledTaskNotification(title: title, body: body, conversationID: conversationID)
+        )
     }
 }

@@ -17,7 +17,8 @@ final class ScheduledTaskTests: XCTestCase {
     }
 
     private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
-        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)) ?? .distantPast
+        let components = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+        return calendar.date(from: components) ?? .distantPast
     }
 
     // MARK: - CronExpression
@@ -25,8 +26,12 @@ final class ScheduledTaskTests: XCTestCase {
     func test_nextFireDate_everyFifteenMinutes_advancesToNextSlot() throws {
         let cron = try CronExpression("*/15 * * * *")
 
-        XCTAssertEqual(cron.nextFireDate(after: date(2026, 12, 14, 9, 7), calendar: calendar), date(2026, 12, 14, 9, 15))
-        XCTAssertEqual(cron.nextFireDate(after: date(2026, 12, 14, 9, 15), calendar: calendar), date(2026, 12, 14, 9, 30))
+        XCTAssertEqual(
+            cron.nextFireDate(after: date(2026, 12, 14, 9, 7), calendar: calendar), date(2026, 12, 14, 9, 15)
+        )
+        XCTAssertEqual(
+            cron.nextFireDate(after: date(2026, 12, 14, 9, 15), calendar: calendar), date(2026, 12, 14, 9, 30)
+        )
     }
 
     func test_nextFireDate_weekdayRange_skipsWeekend() throws {

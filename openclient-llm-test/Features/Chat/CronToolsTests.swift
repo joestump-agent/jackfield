@@ -39,7 +39,7 @@ final class CronToolsTests: XCTestCase {
 
     private func arguments(_ object: [String: String]) -> String {
         let data = (try? JSONEncoder().encode(object)) ?? Data()
-        return String(decoding: data, as: UTF8.self)
+        return String(bytes: data, encoding: .utf8) ?? ""
     }
 
     private func localDateText(_ date: Date) -> String {
@@ -84,7 +84,8 @@ final class CronToolsTests: XCTestCase {
         let stored = try await store.tasks()
         let task = try XCTUnwrap(stored.first)
         XCTAssertNil(task.conversationID)
-        XCTAssertTrue(result.text.contains(String(localized: "The first run starts a new chat; later runs continue it.")))
+        let continuation = String(localized: "The first run starts a new chat; later runs continue it.")
+        XCTAssertTrue(result.text.contains(continuation))
     }
 
     func test_execute_zonedISO8601_acceptsOffsets() async throws {
@@ -184,7 +185,8 @@ final class CronToolsTests: XCTestCase {
         let nextNine = try XCTUnwrap(try CronExpression("0 9 * * *").nextFireDate(after: clock.now))
         XCTAssertGreaterThan(nextNine, clock.now)
         XCTAssertTrue(lines[1].contains(String(localized: "next run \(localDateText(nextNine))")))
-        XCTAssertTrue(lines[1].contains(String(localized: "last run \(localDateText(clock.now.addingTimeInterval(-3_600)))")))
+        let lastRun = localDateText(clock.now.addingTimeInterval(-3_600))
+        XCTAssertTrue(lines[1].contains(String(localized: "last run \(lastRun)")))
         XCTAssertTrue(lines[2].contains(String(localized: "finished")))
     }
 

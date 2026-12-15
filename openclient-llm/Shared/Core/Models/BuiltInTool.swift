@@ -212,6 +212,20 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Whether a completed call should force a fresh context-window estimate.
+    var refreshesContextEstimate: Bool {
+        self == .saveMemory || self == .deleteMemory
+    }
+
+    /// Whether the tool delegates work to an image generation specialist.
+    var isImageGenerationTool: Bool {
+        self == .generateImage || self == .editImage
+    }
+}
+
+// MARK: - Agent guidance
+
+extension BuiltInTool {
     /// Guidance appended to the agent system prompt when this tool is advertised.
     var agentGuidance: String {
         switch self {
@@ -328,15 +342,5 @@ enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             or from the cron_create result; never invent an ID.\n
             """
         }
-    }
-
-    /// Whether a completed call should force a fresh context-window estimate.
-    var refreshesContextEstimate: Bool {
-        self == .saveMemory || self == .deleteMemory
-    }
-
-    /// Whether the tool delegates work to an image generation specialist.
-    var isImageGenerationTool: Bool {
-        self == .generateImage || self == .editImage
     }
 }

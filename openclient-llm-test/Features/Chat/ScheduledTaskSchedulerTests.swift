@@ -42,27 +42,28 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
             loadConversationsUseCase: loadConversations,
             notificationManager: notifications,
             visibilityTracker: visibility,
-            now: { [clock] in clock.now }
-        ) { [weak self] conversation in
-            guard let self else { return ChatViewModel(conversation: conversation) }
-            let save = MockSaveConversationUseCase()
-            saves.append(save)
-            let viewModel = ChatViewModel(
-                conversation: conversation,
-                fetchModelsUseCase: self.models,
-                agentStreamUseCase: self.agent,
-                saveConversationUseCase: save,
-                fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-                settingsManager: MockSettingsManager(),
-                getUserProfileContextUseCase: MockGetUserProfileContextUseCase(),
-                getMemoryContextUseCase: MockGetMemoryContextUseCase(),
-                streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-                notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase(),
-                compactConversationUseCase: MockCompactConversationUseCase()
-            )
-            self.viewModels.append(viewModel)
-            return viewModel
-        }
+            now: { [clock] in clock.now },
+            makeChatViewModel: { [weak self] conversation in
+                guard let self else { return ChatViewModel(conversation: conversation) }
+                let save = MockSaveConversationUseCase()
+                saves.append(save)
+                let viewModel = ChatViewModel(
+                    conversation: conversation,
+                    fetchModelsUseCase: self.models,
+                    agentStreamUseCase: self.agent,
+                    saveConversationUseCase: save,
+                    fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
+                    settingsManager: MockSettingsManager(),
+                    getUserProfileContextUseCase: MockGetUserProfileContextUseCase(),
+                    getMemoryContextUseCase: MockGetMemoryContextUseCase(),
+                    streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
+                    notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase(),
+                    compactConversationUseCase: MockCompactConversationUseCase()
+                )
+                self.viewModels.append(viewModel)
+                return viewModel
+            }
+        )
     }
 
     override func tearDown() async throws {
@@ -107,7 +108,8 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
     }
 
     func test_startDueTasks_futureTask_doesNotRun() async throws {
-        try await store.save(ScheduledTask(prompt: "Later", schedule: .oneShot(fireAt: clock.now.addingTimeInterval(3_600))))
+        let later = clock.now.addingTimeInterval(3_600)
+        try await store.save(ScheduledTask(prompt: "Later", schedule: .oneShot(fireAt: later)))
 
         await scheduler.startDueTasks()
 
@@ -325,4 +327,3 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
         XCTAssertFalse(visibility.isVisible(id))
     }
 }
-
