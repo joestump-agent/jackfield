@@ -47,6 +47,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
+    var kagentServerConfiguration: KagentServerConfiguration = .empty
+    var kagentOAuthMetadata: KagentOAuthMetadata?
     var enabledSkillIds: [String] = []
     var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
@@ -286,10 +288,24 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         chatIDHeaderName = nil
         memoryCloudSyncEnabled = false
         memoryCloudNamespace = ""
+        kagentServerConfiguration = .empty
+        kagentOAuthMetadata = nil
     }
 }
 
 extension MockSettingsManager {
+    func getKagentServerConfiguration() -> KagentServerConfiguration { kagentServerConfiguration }
+
+    func setKagentServerConfiguration(_ configuration: KagentServerConfiguration) {
+        kagentServerConfiguration = configuration
+    }
+
+    func getKagentOAuthMetadata() -> KagentOAuthMetadata? { kagentOAuthMetadata }
+
+    func setKagentOAuthMetadata(_ metadata: KagentOAuthMetadata?) {
+        kagentOAuthMetadata = metadata
+    }
+
     func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
     func getChatIDHeaderName() -> String? { chatIDHeaderName }
 
