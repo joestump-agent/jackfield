@@ -48,6 +48,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Settings is now a short root list on iPhone, iPad and Mac: App Icon, then Server, iCloud Sync, Agents, Personalization, Tools, Skills, General and Support & About, each opening a page that holds its settings; the Server, iCloud Sync and Agents rows show their current status, and the Agents tab's shortcut opens Settings > Agents.
 - Conversation search on iPhone and iPad moved from its own tab into Chats: the history's toolbar Search button opens it, and the iPad sidebar's search field still does when the sidebar is visible.
 
 - The app is now Jackfield, an independently maintained fork of OpenClient by Arturo Carretero Calvo, with a new logo, app icons, launch animation, and menu bar icon.
