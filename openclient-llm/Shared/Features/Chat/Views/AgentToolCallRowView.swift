@@ -38,7 +38,7 @@ struct AgentToolCallRowView: View {
                         .foregroundStyle(Color.appAccent)
                         .frame(width: 16)
                     Text(call.displayName)
-                        .font(.caption)
+                        .font(call.showsMonospacedName ? .system(.caption, design: .monospaced) : .caption)
                         .fontWeight(.medium)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -58,6 +58,7 @@ struct AgentToolCallRowView: View {
             .accessibilityLabel("\(call.displayName), \(statusText)")
             .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
             .accessibilityHint(String(localized: "Shows the arguments and result of this tool call."))
+            .toolDescription(call.displayDescription)
             .contextMenu {
                 if showsDebugDetails {
                     Button {
@@ -135,7 +136,7 @@ struct AgentToolCallRowView: View {
             )
         }
         AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
-        if let result = call.displayResult {
+        if let result = call.formattedResult {
             AgentToolPayloadView(title: String(localized: "Result"), text: result)
         } else {
             Text(String(localized: "Waiting for the result..."))
@@ -151,5 +152,26 @@ struct AgentToolCallRowView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
 #endif
+    }
+}
+
+// MARK: - Tooltip
+
+private extension View {
+    /// Shows a tool description as a tooltip and accessibility hint only when the server published one.
+    func toolDescription(_ description: String?) -> some View {
+        modifier(ToolDescriptionModifier(description: description))
+    }
+}
+
+private struct ToolDescriptionModifier: ViewModifier {
+    let description: String?
+
+    func body(content: Content) -> some View {
+        if let description {
+            content.help(description)
+        } else {
+            content
+        }
     }
 }

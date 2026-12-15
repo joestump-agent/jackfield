@@ -69,7 +69,7 @@ const features = [
   },
   {
     title: 'Voice',
-    text: 'Say your message and listen to the answer. Speech models on your own server work through LiteLLM.',
+    text: 'Say your message and listen to the answer. Speech models on your own server connect directly or through LiteLLM.',
   },
   {
     title: 'Photos and PDFs',

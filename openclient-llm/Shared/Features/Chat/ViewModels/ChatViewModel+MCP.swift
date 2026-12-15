@@ -91,7 +91,7 @@ extension ChatViewModel {
     }
 
     func refreshMCPTools(replacingCurrent: Bool = false) {
-        guard case .loaded(let loadedState) = state, allowsServerTools(in: loadedState),
+        guard case .loaded(let loadedState) = state, !loadedState.awaitingModelSelection,
               fetchModelsUseCase.isConfigured else { return }
         guard !loadedState.isLoadingMCPTools || replacingCurrent else { return }
         mcpDiscoveryTask?.cancel()
@@ -133,7 +133,7 @@ extension ChatViewModel {
 
     private func validatedMCPDiscoveryState(generation: Int, scope: String) -> LoadedState? {
         guard !Task.isCancelled, generation == mcpDiscoveryGeneration,
-              case .loaded(let current) = state, allowsServerTools(in: current) else { return nil }
+              case .loaded(let current) = state, !current.awaitingModelSelection else { return nil }
         guard scope == settingsManager.getMCPAuthorizationScope() else {
             refreshMCPTools(replacingCurrent: true)
             return nil
@@ -316,12 +316,11 @@ extension ChatViewModel {
                 let currentScope = settingsManager.getMCPAuthorizationScope()
                 let scopeChanged = currentScope != observedMCPAuthorizationScope
                 observedMCPAuthorizationScope = currentScope
-                if case .loaded(let current) = state, current.isDeviceChat {
-                    if scopeChanged { reloadServerCatalogForDeviceChat() }
-                    guard allowsServerTools(in: current) && !scopeChanged else { continue }
-                } else if scopeChanged {
-                    cancelActiveStreaming()
+                if case .loaded(let current) = state, current.awaitingModelSelection {
+                    if scopeChanged { reloadServerCatalogAwaitingSelection() }
+                    continue
                 }
+                if scopeChanged { cancelActiveStreaming() }
                 let needsRefresh = scopeChanged || mcpConfigurationNeedsRefresh()
                 if needsRefresh {
                     refreshMCPTools(replacingCurrent: true)
@@ -402,7 +401,7 @@ extension ChatViewModel {
             },
             isConfigurationCurrent: { [weak self, settingsManager] in
                 guard let self, case .loaded(let currentState) = self.state,
-                      self.allowsServerTools(in: currentState),
+                      !currentState.awaitingModelSelection,
                       !currentState.failedMCPServerIds.contains(tool.serverId),
                       !settingsManager.getIsMCPDiscoveryFailed(),
                       !settingsManager.getFailedMCPServerIds().contains(tool.serverId) else { return false }

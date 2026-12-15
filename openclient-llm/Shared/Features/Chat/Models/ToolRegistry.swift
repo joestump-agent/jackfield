@@ -250,11 +250,13 @@ struct ToolRegistry: Sendable {
         webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase(),
         memoryManager: MemoryManagerProtocol? = nil,
         locationTool: GetLocationTool = GetLocationTool(),
+        contactTool: LookupContactTool = LookupContactTool(),
         reminderTool: SetReminderTool = SetReminderTool(),
+        getRemindersTool: GetRemindersTool = GetRemindersTool(),
         scheduledTaskStore: ScheduledTaskStore = .shared
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
-            GetCurrentDatetimeTool(), locationTool, reminderTool,
+            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool,
             CronCreateTool(store: scheduledTaskStore),
             CronListTool(store: scheduledTaskStore),
             CronDeleteTool(store: scheduledTaskStore)

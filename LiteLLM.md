@@ -153,7 +153,7 @@ litellm_settings:
 
 ### Tell Jackfield what each model can do
 
-Jackfield offers tools, pictures and speech only to models that can use them, and it learns that from LiteLLM.
+Jackfield offers tools and pictures only to models that can use them, and it learns that from LiteLLM.
 
 - **Ollama:** use the `ollama_chat/` prefix. With `ollama/`, Jackfield does not offer tools. The app also asks Ollama what each
   model can do, straight from your device, so set `api_base` to an address that your phone can reach too. If it cannot be one,
@@ -171,7 +171,8 @@ You can also correct a model in the app: open it in **Models**, turn off **Autom
 ### Add speech
 
 Any speech server with an OpenAI-compatible API can handle dictation and reading aloud. This example uses
-[Speaches](https://speaches.ai), which runs Whisper and Kokoro. Set `mode`, because that is how Jackfield finds the model:
+[Speaches](https://speaches.ai), which runs Whisper and Kokoro. Set `mode`, because that is how Jackfield finds the model through
+LiteLLM:
 
 ```yaml
   - model_name: whisper
@@ -192,6 +193,10 @@ Any speech server with an OpenAI-compatible API can handle dictation and reading
 ```
 
 Add both to `model_list`.
+
+You can also connect Jackfield to the speech server directly, without LiteLLM. Open **Settings** and fill in **Speech** with its
+address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield then sends your recordings and the
+text it reads aloud to that server, and the two models above are no longer needed in `model_list`.
 
 ## 5. Start it and check the line
 

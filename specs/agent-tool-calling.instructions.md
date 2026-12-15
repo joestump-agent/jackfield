@@ -73,9 +73,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - `ToolRegistry` contains eligible built-ins and enabled, currently discovered MCP tools. Advertise the local
   `search_mcp_tools` function instead of the full MCP catalog. Follow `mcp-tool-search.instructions.md` for deferred
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
-- Built-ins are `get_current_datetime`, `get_location`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
+- Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `set_reminder`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -107,8 +107,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   when location services are enabled and access is not denied or restricted; an undecided prompt stays advertised so the
   first call can present it. Opening the Tools screen requests when-in-use authorization while the tool is enabled and the
   status is undecided. Its result is ephemeral.
-- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for server chats,
-  including Private Chat, and on-device chats. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
+- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for every chat,
+  including Private Chat. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
   of at most 180 characters, an optional `title` of at most 64 characters (defaulting to "Reminder"), and exactly one of
   `delay_seconds` (1 to 31,536,000) or `fire_at`. A `fire_at` with a UTC offset or `Z` is that instant; without one it is a
   wall-clock time in the device's current time zone, resolved by the device calendar. Empty or control-character-only text,
@@ -120,6 +120,21 @@ description: "Use when changing automatic agent routing, tool registration, tool
   Opening the Tools screen requests authorization while the tool is enabled and the status is undecided. Before scheduling,
   the tool reads the pending notification count and fails with a clear message at 64 pending notifications on iOS, iPadOS,
   and macOS. Its result is not ephemeral and states the fire time with its time zone and the notification identifier.
+- `lookup_contact` takes a nonblank name of at most 100 characters, with control characters removed, and searches
+  Contacts for it. It returns at most 5 matches, each with a name and up to 3 phone numbers and 3 email addresses, tells the
+  model when the page is full, and returns a clear no-match result instead of an error. It is advertised only when Contacts
+  access is not denied or restricted; an undecided prompt stays advertised so the first call can present it, and opening the
+  Tools screen requests access while the tool is enabled and the status is undecided. Its result is ephemeral, and contact
+  data is never logged.
+- `get_reminders` reads incomplete reminders from the Reminders app through EventKit and is registered for server chats,
+  including Private Chat, and on-device chats. It defaults to `alwaysAllow` and is enabled by default. It takes an optional
+  `list` matched case-insensitively against the user's reminder list names; an unknown name fails with the available list
+  names. Results are capped at 100 reminders, and each reminder states its title, list, due date in the device time zone
+  when set, and notes bounded to 500 characters. Its result is ephemeral.
+- `get_reminders` is advertised only when Reminders access is not denied or restricted; an undecided prompt stays advertised
+  so the first call can present it. The first call requests full access only while undecided, and a denied decision fails
+  the call with a message telling the user to allow Reminders in system settings. Opening the Tools screen requests
+  authorization while the tool is enabled and the status is undecided.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
 
 ## Scheduled Tasks
@@ -185,6 +200,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   authorization and again before execution. For `anyOf`, require at least one matching alternative and distinguish
   JSON booleans from numeric zero and one. Unsupported JSON Schema keywords are not enforced locally.
 - Prefix model-facing MCP names to avoid registry collisions, but send the original server tool name when executing.
+  A server may publish an optional human `title` with a tool; keep it alongside the name and use it for display only, as
+  described in `chat-visual-style.instructions.md`. It never changes identity, permissions, or execution.
 - Permissions are `alwaysAllow`, `ask`, and `deny`, defaulting to `ask`. Batch all approval requests for a model round
   before starting any call. Dismissal denies the batch; cancellation abandons it.
 - Persist permanent decisions only when the user submits the completed review. Permission identity includes normalized

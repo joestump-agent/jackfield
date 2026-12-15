@@ -10,9 +10,9 @@ import XCTest
 @testable import openclient_llm
 
 extension ChatViewModelImageToolsTests {
-    func test_send_320AlreadyCompactedImagesAndTextOnlyTurn_reachesAgentWithin6144TokenContext() async throws {
+    func test_send_320AlreadyCompactedImagesAndTextOnlyTurn_reachesAgentWithin6000TokenContext() async throws {
         // Given
-        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_144)
+        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_000)
         let conversation = try inventoryConversation(imageCount: 320, compacted: true)
         let sut = makeViewModel(model: model, conversation: conversation)
         let oldIDs = conversation.messages.flatMap(\.attachments).map(\.id)
@@ -45,7 +45,7 @@ extension ChatViewModelImageToolsTests {
 
     func test_send_oneVersus320CompactedImages_advertisesIdenticalDefinitionsAndConstantTokenCost() async throws {
         // Given
-        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_144)
+        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_000)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var encodedDefinitions: [Data] = []
@@ -88,7 +88,7 @@ extension ChatViewModelImageToolsTests {
     func test_analyzeImages_page310OfRestoredCompactedHistory_loadsReturnedIDWithSelectedSpecialistLimit()
         async throws {
         // Given
-        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_144)
+        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_000)
         let specialist = LLMModel(id: "limited-vision-specialist", capabilities: [.vision], maxOutputTokens: 1_024)
         settings.setSelectedVisionModelId(specialist.id)
         let restored = try inventoryConversation(imageCount: 320, compacted: true)
@@ -177,7 +177,7 @@ extension ChatViewModelImageToolsTests {
 
     func test_send_320UncompactedImageTurns_compactsWithToolsAndKeepsHistoricalInventoryReachable() async throws {
         // Given
-        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_144)
+        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 5_000)
         let conversation = try inventoryConversation(imageCount: 320, compacted: false)
         let compaction = MockCompactConversationUseCase()
         let cursor = try XCTUnwrap(conversation.messages.last?.id)
@@ -202,7 +202,7 @@ extension ChatViewModelImageToolsTests {
         let configuration = try XCTUnwrap(compaction.receivedConfigurations.first)
         XCTAssertNil(configuration.existingSummary)
         XCTAssertNil(configuration.summaryCursorMessageId)
-        XCTAssertEqual(configuration.contextWindowTokens, 6_144)
+        XCTAssertEqual(configuration.contextWindowTokens, 5_000)
         XCTAssertTrue(configuration.tools.contains { $0.function.name == "analyze_images" })
         XCTAssertTrue(configuration.tools.contains { $0.function.name == "list_image_attachments" })
         let registry = try capturedRegistry()

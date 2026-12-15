@@ -31,6 +31,7 @@ private struct ChatInputBarPreview: View {
             onCancelRecording: {},
             onWebSearchToggled: {},
             onMCPButtonTapped: {},
+            onItemsPasted: { _ in },
             showActions: $showActions,
             showImageFilePicker: .constant(false)
         )

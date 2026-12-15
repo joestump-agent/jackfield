@@ -36,6 +36,8 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var lastMultipartTimeoutInterval: TimeInterval?
     var rawDataResult: Data?
     var rawDataError: Error?
+    var lastRawDataEndpoint: String?
+    var lastRawDataBody: (any Encodable & Sendable)?
     var downloadResult: (data: Data, mimeType: String)?
     var downloadError: Error?
     var lastSkillDisplayTitle: String?
@@ -156,6 +158,8 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
         endpoint: String,
         body: any Encodable & Sendable
     ) async throws -> Data {
+        lastRawDataEndpoint = endpoint
+        lastRawDataBody = body
         if let error = rawDataError {
             throw error
         }
