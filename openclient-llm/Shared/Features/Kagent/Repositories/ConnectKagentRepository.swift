@@ -1,0 +1,219 @@
+//
+//  ConnectKagentRepository.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 14/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Connect
+import Foundation
+import SwiftProtobuf
+
+/// The live `KagentRepository` over `KagentAPIClient`. It is the only type outside `Generated/`
+/// and `KagentAPIClient` that names a generated message: everything it returns is a feature model.
+nonisolated struct ConnectKagentRepository: KagentRepository {
+    /// kagent serves a session list 50 at a time unless asked for more, up to 100.
+    nonisolated static let sessionPageSize: Int32 = 100
+
+    private let apiClient: KagentAPIClient
+
+    init(apiClient: KagentAPIClient) {
+        self.apiClient = apiClient
+    }
+
+    // MARK: - KagentRepository
+
+    func currentUser() async throws -> KagentUser {
+        try await apiClient.currentUser()
+    }
+
+    func listAgents(namespace: String? = nil) async throws -> [KagentAgentSummary] {
+        var summaries: [KagentAgentSummary] = []
+        var pageToken = ""
+        repeat {
+            let response = try await apiClient.listAgents(namespace: namespace, page: Self.page(token: pageToken))
+            summaries += response.agents.map(Self.summary(from:))
+            pageToken = try Self.nextToken(response.page.nextPageToken, after: pageToken)
+        } while !pageToken.isEmpty
+        return summaries
+    }
+
+    func getAgent(id: String) async throws -> KagentAgentDetail {
+        let reference = try Self.reference(fromAgentID: id)
+        let agent = try await apiClient.getAgent(namespace: reference.namespace, name: reference.name)
+        guard agent.hasRef else { throw KagentError.invalidResponse }
+        let resource = agent.resource
+        let spec = Self.fields(resource.value.fields["spec"])
+        let template = Self.fields(spec["template"])
+        let status = Self.fields(resource.value.fields["status"])
+        var isReady = false
+        for condition in Self.list(status["conditions"]) {
+            if Self.string(Self.fields(condition)["type"]) == "Ready",
+               Self.string(Self.fields(condition)["status"]) == "True" {
+                isReady = true
+            }
+        }
+        return KagentAgentDetail(
+            id: Self.agentID(namespace: agent.ref.namespace, name: agent.ref.name),
+            namespace: agent.ref.namespace,
+            name: agent.ref.name,
+            description: Self.inlineDescription(in: template),
+            modelName: Self.inlineModelName(in: template),
+            apiVersion: resource.apiVersion,
+            kind: resource.kind,
+            templateName: Self.string(Self.fields(template["ref"])["name"]),
+            harnessName: Self.string(Self.fields(spec["harnessRef"])["name"]),
+            preparedRevision: Self.string(status["latestSuccessfulRevision"]),
+            isReady: isReady
+        )
+    }
+
+    func listSessions(agentID: String? = nil) async throws -> [KagentSessionSummary] {
+        let agent = try agentID.map { try Self.reference(fromAgentID: $0).resourceReference }
+        var summaries: [KagentSessionSummary] = []
+        var pageToken = ""
+        repeat {
+            var page = Self.page(token: pageToken)
+            page.limit = Self.sessionPageSize
+            let response = try await apiClient.listSessions(agent: agent, page: page)
+            summaries += response.sessions.map(Self.summary(from:))
+            pageToken = try Self.nextToken(response.page.nextPageToken, after: pageToken)
+        } while !pageToken.isEmpty
+        return summaries
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary {
+        Self.summary(from: try await apiClient.getSession(id: id))
+    }
+
+    func createSession(agentID: String, name: String = "") async throws -> KagentSessionSummary {
+        let agent = try Self.reference(fromAgentID: agentID)
+        let session = try await apiClient.createSession(
+            agent: agent.resourceReference, requestID: UUID().uuidString, name: name
+        )
+        return Self.summary(from: session)
+    }
+
+    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+        var message = Lf_A2a_V1_Message()
+        message.messageID = UUID().uuidString
+        message.contextID = sessionID
+        message.role = .user
+        var part = Lf_A2a_V1_Part()
+        part.text = text
+        message.parts = [part]
+        var request = Lf_A2a_V1_SendMessageRequest()
+        request.tenant = agentID
+        request.message = message
+        let stream = try await apiClient.sendStreamingMessage(request: request)
+        return KagentTurnStream(responses: stream.results(), cancel: { stream.cancel() })
+    }
+
+    // MARK: - Agent references
+
+    /// `namespace/name`, the form every service and the A2A tenant use for an agent.
+    static func agentID(namespace: String, name: String) -> String {
+        "\(namespace)/\(name)"
+    }
+
+    private struct Reference {
+        let namespace: String
+        let name: String
+
+        var resourceReference: Kagent_Api_V1_ResourceReference {
+            var reference = Kagent_Api_V1_ResourceReference()
+            reference.namespace = namespace
+            reference.name = name
+            return reference
+        }
+    }
+
+    private static func reference(fromAgentID agentID: String) throws -> Reference {
+        let parts = agentID.split(separator: "/", omittingEmptySubsequences: true)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
+            throw KagentError.unknown(code: .invalidArgument)
+        }
+        return Reference(namespace: String(parts[0]), name: String(parts[1]))
+    }
+
+    // MARK: - Mapping
+
+    private static func summary(from agent: Kagent_Api_V1_Agent) -> KagentAgentSummary {
+        let template = Self.fields(Self.fields(agent.resource.value.fields["spec"])["template"])
+        return KagentAgentSummary(
+            id: agentID(namespace: agent.ref.namespace, name: agent.ref.name),
+            namespace: agent.ref.namespace,
+            name: agent.ref.name,
+            description: inlineDescription(in: template),
+            modelName: inlineModelName(in: template)
+        )
+    }
+
+    private static func summary(from session: Kagent_Api_V1_Session) -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: session.id,
+            agentID: session.hasAgent && !session.agent.ref.name.isEmpty
+                ? agentID(namespace: session.agent.ref.namespace, name: session.agent.ref.name)
+                : nil,
+            name: session.name,
+            state: state(from: session.state),
+            updatedAt: session.hasUpdatedAt ? session.updatedAt.date : nil,
+            failureMessage: session.hasFailure && !session.failure.message.isEmpty
+                ? session.failure.message
+                : nil
+        )
+    }
+
+    private static func state(from state: Kagent_Api_V1_RuntimeState) -> KagentSessionState {
+        switch state {
+        case .creating: .creating
+        case .ready: .ready
+        case .suspended: .suspended
+        case .failed: .failed
+        case .deleting: .deleting
+        case .deleted: .deleted
+        case .unspecified, .UNRECOGNIZED: .unknown
+        }
+    }
+
+    // MARK: - StructuredObject readers
+
+    /// An agent's template description and model exist only when the template is inline.
+    private static func inlineDescription(in template: [String: Google_Protobuf_Value]) -> String? {
+        string(fields(template["inline"])["description"])
+    }
+
+    private static func inlineModelName(in template: [String: Google_Protobuf_Value]) -> String? {
+        string(fields(fields(template["inline"])["modelConfig"])["name"])
+    }
+
+    private static func fields(_ value: Google_Protobuf_Value?) -> [String: Google_Protobuf_Value] {
+        guard case .structValue(let object)? = value?.kind else { return [:] }
+        return object.fields
+    }
+
+    private static func list(_ value: Google_Protobuf_Value?) -> [Google_Protobuf_Value] {
+        guard case .listValue(let list)? = value?.kind else { return [] }
+        return list.values
+    }
+
+    private static func string(_ value: Google_Protobuf_Value?) -> String? {
+        guard case .stringValue(let text)? = value?.kind, !text.isEmpty else { return nil }
+        return text
+    }
+
+    // MARK: - Paging
+
+    private static func page(token: String) -> Kagent_Api_V1_PageRequest {
+        var page = Kagent_Api_V1_PageRequest()
+        page.pageToken = token
+        return page
+    }
+
+    /// A next token equal to the one just sent would re-read the same page forever.
+    private static func nextToken(_ next: String, after current: String) throws -> String {
+        guard next.isEmpty || next != current else { throw KagentError.invalidResponse }
+        return next
+    }
+}

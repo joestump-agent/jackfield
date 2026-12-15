@@ -160,6 +160,10 @@ private extension HomeViewModel {
             if let callbackURL = URL(string: urlString) {
                 MCPOAuthManager.shared.handleCallbackURL(callbackURL)
             }
+        case .kagentOAuthCallback(let urlString):
+            if let callbackURL = URL(string: urlString) {
+                KagentAuthManager.shared.handleCallbackURL(callbackURL)
+            }
         }
     }
 }
