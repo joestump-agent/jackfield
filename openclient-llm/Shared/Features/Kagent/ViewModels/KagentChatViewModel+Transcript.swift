@@ -20,7 +20,7 @@ extension KagentChatViewModel {
             break
         case .textAppended(let id, let text):
             let current = blocks.last { $0.id == id }
-            if case .agentText(_, let existing, _) = current {
+            if case .agentText(_, let existing, _, _, _) = current {
                 setAgentText(id: id, text: existing + text)
             } else {
                 setAgentText(id: id, text: text)
@@ -29,6 +29,8 @@ extension KagentChatViewModel {
             setAgentText(id: id, text: text)
         case .toolCall(let activity), .toolResult(let activity):
             mergeTool(activity)
+        case .usageReported(let usage):
+            turnUsage = usage
         case .finished(let state):
             turnOutcome = state
         case .failed(let error):
@@ -38,22 +40,46 @@ extension KagentChatViewModel {
 
     // MARK: - Stored transcripts
 
-    /// Replaces the transcript with what the server stored for the session.
+    /// Replaces the transcript with what the server stored for the session. A user message the
+    /// server did not date is shown as read now.
     func load(_ entries: [KagentTranscriptEntry]) {
+        let loadedAt = Date()
         blocks = []
         for entry in entries {
             switch entry {
-            case .message(let id, let role, let text):
+            case .message(let id, let role, let text, let sentAt, let usage):
                 switch role {
                 case .user:
-                    blocks.append(.userMessage(id: id, text: text, sentAt: Date()))
+                    blocks.append(.userMessage(id: id, text: text, sentAt: sentAt ?? loadedAt))
                 case .agent:
-                    blocks.append(.agentText(id: id, text: text, isStreaming: false))
+                    blocks.append(.agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage))
                 }
             case .tool(let activity):
                 mergeTool(activity)
             case .turnEnded(_, let state):
                 appendTurnEnded(state)
+            }
+        }
+    }
+
+    // MARK: - Token usage
+
+    /// Puts the turn's usage on the last text the agent wrote in it, where the chat shows it.
+    func attachTurnUsage() {
+        defer { turnUsage = nil }
+        guard let turnUsage else { return }
+        for index in blocks.indices.reversed() {
+            switch blocks[index] {
+            case .userMessage:
+                // The turn starts at the user's message: what is above it is another turn's.
+                return
+            case .agentText(let id, let text, let isStreaming, let sentAt, _):
+                blocks[index] = .agentText(
+                    id: id, text: text, isStreaming: isStreaming, sentAt: sentAt, usage: turnUsage
+                )
+                return
+            case .tool, .notice:
+                continue
             }
         }
     }
@@ -64,8 +90,8 @@ extension KagentChatViewModel {
         // Only the row being written streams: the one before it is done once another starts.
         if let previous = streamingBlockID, previous != id,
            let index = blocks.lastIndex(where: { $0.id == previous }),
-           case .agentText(_, let finished, true) = blocks[index] {
-            blocks[index] = .agentText(id: previous, text: finished, isStreaming: false)
+           case .agentText(_, let finished, true, let sentAt, let usage) = blocks[index] {
+            blocks[index] = .agentText(id: previous, text: finished, isStreaming: false, sentAt: sentAt, usage: usage)
         }
         let block = KagentChatBlock.agentText(id: id, text: text, isStreaming: true)
         if let index = blocks.lastIndex(where: { $0.id == id }) {

@@ -218,12 +218,23 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentToolActivity`, bounded to 32 KiB of JSON per argument or response. The chat pairs a result with the call that
   shares its call id, or its name when the agent gave none. A task snapshot delivers a tool part only when the stream
   has not already delivered it. Raw, URL, structured-output, and other data parts are not shown.
+- kagent reports token usage in A2A metadata, and the mapper emits `usageReported` when a frame carries a count. A
+  task's `https://kagent.dev/extensions/usage/v1` entry (`inputTokens`, `outputTokens`, `totalTokens`) counts the whole
+  turn. An artifact's `kagent.dev/a2a/usage` entry (`promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`)
+  counts the model call that produced it, and stands in until the task's count arrives, never after. A count of
+  nothing, a negative one, and a value that is not a number are absent. The chat puts the turn's usage on the last
+  text row of the turn, under the Show Token Usage setting, and shows no rate: it measures no generation time for a
+  kagent turn.
+- A stored message is dated by its `kagent.dev/a2a/timeline-position` metadata, an RFC 3339 time. Without one, a user
+  message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
+  message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
+  are.
 - The session is created on the first message and titled with its first line. The History sheet lists the signed-in
   user's sessions with the open agent; choosing one replaces the transcript with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
-  A stored task yields its user messages, its artifacts, and how it ended when it did not complete. The task's other
-  history is not shown.
+  A stored task yields its user messages, its artifacts, and how it ended when it did not complete, with the turn's
+  usage on the last text of its reply. The task's other history is not shown.
 - A turn that ends `input-required` or `auth-required` is reported as unsupported: the chat cannot answer or approve,
   and such a task holds the session's active-task slot, so the user is told to start a new chat. Approval requests are
   not otherwise detected.

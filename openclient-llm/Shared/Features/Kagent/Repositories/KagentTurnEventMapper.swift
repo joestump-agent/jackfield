@@ -32,6 +32,8 @@ nonisolated enum KagentTurnEventMapper {
         private var unmatchedStatusTexts: [String: String] = [:]
         private var deliveredToolIDs: Set<String> = []
         private var hasTask = false
+        private var hasTaskUsage = false
+        private var reportedUsage: TokenUsage?
         private var messageCount = 0
         private var isStreamEnded = false
 
@@ -60,6 +62,10 @@ nonisolated enum KagentTurnEventMapper {
             switch response.payload {
             case .task(let task):
                 events += started(task.id)
+                events += usageEvents(
+                    task: KagentTurnEventMapper.taskUsage(in: task.metadata),
+                    latestCall: KagentTurnEventMapper.latestArtifactUsage(in: task.artifacts)
+                )
                 if task.hasStatus {
                     events += statusEvents(task.status, taskID: task.id)
                 }
@@ -74,6 +80,11 @@ nonisolated enum KagentTurnEventMapper {
                 if update.hasArtifact {
                     events += artifactEvents([update.artifact], isSnapshot: false, appends: update.append)
                 }
+                events += usageEvents(
+                    task: nil,
+                    latestCall: KagentTurnEventMapper.artifactUsage(in: update.artifact.metadata)
+                        ?? KagentTurnEventMapper.artifactUsage(in: update.metadata)
+                )
             case .message(let message):
                 events += messageEvents(message)
             case .none:
@@ -88,6 +99,15 @@ nonisolated enum KagentTurnEventMapper {
             taskID = id
             hasTask = true
             return [.taskStarted(id: id)]
+        }
+
+        /// The task's own count is the turn's total. An artifact's count is one model call: it is
+        /// what the turn used until the total arrives, and never replaces it.
+        private mutating func usageEvents(task: TokenUsage?, latestCall: TokenUsage?) -> [KagentTurnEvent] {
+            if task != nil { hasTaskUsage = true }
+            guard let usage = task ?? (hasTaskUsage ? nil : latestCall), usage != reportedUsage else { return [] }
+            reportedUsage = usage
+            return [.usageReported(usage)]
         }
 
         /// A reply the server sends as a message rather than as task events.
@@ -208,30 +228,10 @@ nonisolated enum KagentTurnEventMapper {
         /// The entries of one stored task, in the order the transcript shows them: the user's
         /// messages, then the artifacts of the agent's reply, then how the turn ended.
         static func entries(for task: Lf_A2a_V1_Task) -> [KagentTranscriptEntry] {
-            var entries: [KagentTranscriptEntry] = []
-            for (index, message) in task.history.enumerated() where message.role == .user {
-                let text = text(of: message.parts)
-                guard !text.isEmpty else { continue }
-                let id = message.messageID.isEmpty ? "\(task.id)/history/\(index)" : message.messageID
-                entries.append(.message(id: id, role: .user, text: text))
-            }
-            let replyTexts = Set(task.artifacts.map { text(of: $0.parts) }.filter { !$0.isEmpty })
-            if task.hasStatus, task.status.message.role == .agent {
-                let text = text(of: task.status.message.parts)
-                // A status message that repeats an artifact is the same reply arriving twice.
-                if !text.isEmpty, !replyTexts.contains(text) {
-                    entries.append(.message(id: "\(task.id)/status", role: .agent, text: text))
-                }
-            }
-            for artifact in task.artifacts where !artifact.artifactID.isEmpty {
-                let text = text(of: artifact.parts)
-                if !text.isEmpty {
-                    entries.append(.message(id: artifact.artifactID, role: .agent, text: text))
-                }
-                for activity in toolActivities(in: artifact) {
-                    entries.append(.tool(activity))
-                }
-            }
+            var entries = userEntries(of: task)
+            entries += withUsage(
+                taskUsage(in: task.metadata) ?? latestArtifactUsage(in: task.artifacts), on: replyEntries(of: task)
+            )
             if task.hasStatus {
                 let state = state(task.status.state)
                 if state.isTerminal, state != .completed {
@@ -241,9 +241,63 @@ nonisolated enum KagentTurnEventMapper {
             return entries
         }
 
+        private static func userEntries(of task: Lf_A2a_V1_Task) -> [KagentTranscriptEntry] {
+            let createdAt = date(task.metadata.fields[taskCreatedAtKey])
+            var entries: [KagentTranscriptEntry] = []
+            for (index, message) in task.history.enumerated() where message.role == .user {
+                let text = text(of: message.parts)
+                guard !text.isEmpty else { continue }
+                let id = message.messageID.isEmpty ? "\(task.id)/history/\(index)" : message.messageID
+                let sentAt = timelinePosition(in: message.metadata) ?? createdAt
+                entries.append(.message(id: id, role: .user, text: text, sentAt: sentAt))
+            }
+            return entries
+        }
+
+        /// The agent's side of a stored task: its status text, then each artifact's text and tools.
+        private static func replyEntries(of task: Lf_A2a_V1_Task) -> [KagentTranscriptEntry] {
+            // The status is stamped when the task reached its state, which is when the reply ended.
+            let endedAt = task.hasStatus && task.status.hasTimestamp ? date(task.status.timestamp) : nil
+            var entries: [KagentTranscriptEntry] = []
+            let replyTexts = Set(task.artifacts.map { text(of: $0.parts) }.filter { !$0.isEmpty })
+            if task.hasStatus, task.status.message.role == .agent {
+                let text = text(of: task.status.message.parts)
+                // A status message that repeats an artifact is the same reply arriving twice.
+                if !text.isEmpty, !replyTexts.contains(text) {
+                    let sentAt = timelinePosition(in: task.status.message.metadata) ?? endedAt
+                    entries.append(.message(id: "\(task.id)/status", role: .agent, text: text, sentAt: sentAt))
+                }
+            }
+            for artifact in task.artifacts where !artifact.artifactID.isEmpty {
+                let text = text(of: artifact.parts)
+                if !text.isEmpty {
+                    let sentAt = timelinePosition(in: artifact.metadata) ?? endedAt
+                    entries.append(.message(id: artifact.artifactID, role: .agent, text: text, sentAt: sentAt))
+                }
+                for activity in toolActivities(in: artifact) {
+                    entries.append(.tool(activity))
+                }
+            }
+            return entries
+        }
+
+        /// Puts a turn's usage on the last text of its reply, where the chat shows it.
+        private static func withUsage(
+            _ usage: TokenUsage?, on entries: [KagentTranscriptEntry]
+        ) -> [KagentTranscriptEntry] {
+            guard let usage else { return entries }
+            var entries = entries
+            for index in entries.indices.reversed() {
+                guard case .message(let id, .agent, let text, let sentAt, _) = entries[index] else { continue }
+                entries[index] = .message(id: id, role: .agent, text: text, sentAt: sentAt, usage: usage)
+                break
+            }
+            return entries
+        }
+
         // MARK: - Readers
 
-        private static func state(_ state: Lf_A2a_V1_TaskState) -> KagentTurnState {
+        static func state(_ state: Lf_A2a_V1_TaskState) -> KagentTurnState {
             switch state {
             case .submitted: .submitted
             case .working: .working

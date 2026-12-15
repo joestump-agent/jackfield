@@ -16,14 +16,16 @@ import Observation
 /// written to the local `Conversation` store, sync, widgets, or backups.
 nonisolated enum KagentChatBlock: Equatable, Identifiable, Sendable {
     case userMessage(id: String, text: String, sentAt: Date)
-    case agentText(id: String, text: String, isStreaming: Bool)
+    /// `sentAt` is the time the server gave a stored reply; a reply still arriving has none.
+    /// `usage` is the token usage of the whole turn, on the last text the agent wrote in it.
+    case agentText(id: String, text: String, isStreaming: Bool, sentAt: Date? = nil, usage: TokenUsage? = nil)
     case tool(KagentChatToolRow)
     case notice(KagentChatNotice)
 
     var id: String {
         switch self {
         case .userMessage(let id, _, _): id
-        case .agentText(let id, _, _): id
+        case .agentText(let id, _, _, _, _): id
         case .tool(let row): row.id
         case .notice(let notice): notice.id
         }
@@ -32,7 +34,7 @@ nonisolated enum KagentChatBlock: Equatable, Identifiable, Sendable {
     var text: String? {
         switch self {
         case .userMessage(_, let text, _): text
-        case .agentText(_, let text, _): text
+        case .agentText(_, let text, _, _, _): text
         case .tool, .notice: nil
         }
     }
@@ -108,8 +110,11 @@ final class KagentChatViewModel {
     /// The agent text block still receiving text, when there is one.
     var streamingBlockID: String?
     private(set) var transcript = TranscriptState.notLoaded
+    /// The Show Token Usage setting, read when the chat appears.
+    private(set) var showsTokenUsage: Bool
 
     let repository: any KagentRepository
+    private let settingsManager: SettingsManagerProtocol
     private let isSignedIn: @MainActor () -> Bool
     private var activeTurn: KagentTurnStream?
     private var turnTask: Task<Void, Never>?
@@ -122,6 +127,8 @@ final class KagentChatViewModel {
     var taskID: String?
     var turnOutcome: KagentTurnState?
     var turnFailure: KagentError?
+    /// The tokens the current turn used, as its latest frame that said so counted them.
+    var turnUsage: TokenUsage?
     private var isCancelRequested = false
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
     /// count is still theirs, so a turn the user left cannot write into what came after it.
@@ -156,11 +163,14 @@ final class KagentChatViewModel {
         agent: KagentAgentSummary,
         session: KagentSessionSummary? = nil,
         repository: (any KagentRepository)? = nil,
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
         isSignedIn: @escaping @MainActor () -> Bool = { KagentAuthManager.shared.isSignedIn }
     ) {
         self.agent = agent
         self.session = session
         self.repository = repository ?? (try? ConnectKagentRepository.live()) ?? UnconfiguredKagentRepository()
+        self.settingsManager = settingsManager
+        showsTokenUsage = settingsManager.getShowTokenUsage()
         self.isSignedIn = isSignedIn
     }
 
@@ -187,6 +197,7 @@ final class KagentChatViewModel {
         case .stopTapped:
             stopTurn()
         case .viewAppeared:
+            showsTokenUsage = settingsManager.getShowTokenUsage()
             loadTranscriptIfNeverAsked()
         case .transcriptRetryTapped:
             retryTranscript()
@@ -211,6 +222,7 @@ final class KagentChatViewModel {
         taskID = nil
         turnOutcome = nil
         turnFailure = nil
+        turnUsage = nil
         isCancelRequested = false
         blocks.append(.userMessage(id: UUID().uuidString, text: text, sentAt: Date()))
         let repository = repository
@@ -314,10 +326,11 @@ final class KagentChatViewModel {
     private func clearTurn() {
         // A turn can leave several text rows behind, and none of them is still being written.
         for index in blocks.indices {
-            if case .agentText(let id, let text, true) = blocks[index] {
-                blocks[index] = .agentText(id: id, text: text, isStreaming: false)
+            if case .agentText(let id, let text, true, let sentAt, let usage) = blocks[index] {
+                blocks[index] = .agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage)
             }
         }
+        attachTurnUsage()
         streamingBlockID = nil
         activeTurn = nil
         turnTask = nil

@@ -99,7 +99,7 @@ struct KagentChatContent: View {
                                 .accessibilityLabel(String(localized: "Loading the conversation"))
                         }
                         ForEach(viewModel.blocks) { block in
-                            KagentChatBlockView(block: block)
+                            KagentChatBlockView(block: block, showsTokenUsage: viewModel.showsTokenUsage)
                                 .id(block.id)
                         }
                         if isWaitingForFirstText {

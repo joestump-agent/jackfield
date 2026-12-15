@@ -222,7 +222,10 @@ final class KagentChatViewModelTurnTests: XCTestCase {
     // MARK: - Private
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(agent: agent, session: session, repository: repository, isSignedIn: { true })
+        KagentChatViewModel(
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            isSignedIn: { true }
+        )
     }
 
     /// A chat whose streaming turn the user just stopped, once the server was asked to stop it.
