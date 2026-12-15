@@ -28,7 +28,7 @@
     <div class="legal-content">
       <h2>Sammanfattning</h2>
       <p>Jackfield körs främst på din enhet. Beroende på konfigurationen kan appen kontakta din server och dess
-        leverantörer, Apple Speech, iCloud och MCP-servrar som du lägger till. Den kontaktar inte någon
+        leverantörer, Apple Speech, Apple Maps, iCloud och MCP-servrar som du lägger till. Den kontaktar inte någon
         tjänst som drivs av utvecklaren.</p>
 
       <h2>Utvecklartjänster</h2>
@@ -77,8 +77,21 @@
         <li>In- och utdata för verktygsanrop när agentläget är aktivt</li>
         <li>Skills som du laddar upp till din LiteLLM-server och vilka skills som är aktiverade för dina
           chattar</li>
+        <li>Din enhets plats, när modellen använder verktyget <code>get_location</code>. Se <em>Enhetsplats</em> nedan</li>
       </ul>
       <p>Utvecklaren tar inte emot kommunikationen om denne inte driver den konfigurerade servern eller leverantören.</p>
+
+      <h2>Enhetsplats</h2>
+      <p>Jackfield har ett verktyg <code>get_location</code> för modeller. När modellen anropar det läser appen enhetens exakta
+        plats en gång och ber Apples tjänst Karta att omvandla koordinaterna till ett ortsnamn, så Apple tar emot
+        koordinaterna. Resultatet (koordinater, noggrannhet och ortsnamn) förs in i chatten som ett verktygsresultat. Det når
+        din server och varje leverantör bakom den, och modellens svar kan upprepa det.</p>
+      <p>Verktyget erbjuds bara modellen medan Jackfield har åtkomst till platsen, och platsen läses bara när modellen anropar
+        verktyget. Jackfield ber om åtkomst när du öppnar skärmen Verktyg eller när modellen anropar verktyget för första
+        gången, och läser aldrig platsen i bakgrunden. Resultatet sparas inte: i den sparade chatten och i
+        iCloud-synkroniseringen står en platshållare i stället för koordinaterna. Stäng av det under Inställningar &rarr;
+        Verktyg genom att slå av <code>get_location</code> (visas som ”Current Location”), eller dra tillbaka Jackfields
+        platsåtkomst i enhetens inställningar.</p>
 
       <h2>Personliga MCP-servrar</h2>
       <p>Om du lägger till en personlig MCP-server ansluter appen direkt till adressen du anger. När en chatt
@@ -129,7 +142,7 @@
         inte inloggningsuppgifter, identifierare eller personuppgifter där.</p>
     </div>
 
-    <p class="legal-updated">Senast uppdaterad: 13 december 2026</p>
+    <p class="legal-updated">Senast uppdaterad: 14 december 2026</p>
   </div>
 </body>
 
