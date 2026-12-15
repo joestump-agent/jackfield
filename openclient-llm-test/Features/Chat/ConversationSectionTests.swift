@@ -86,4 +86,30 @@ final class ConversationSectionTests: XCTestCase {
         XCTAssertNotNil(todaySection)
         XCTAssertEqual(todaySection?.conversations.first?.id, conversation.id)
     }
+
+    // MARK: - Tests — period
+
+    func test_period_countsDaysFromTheGivenNow() throws {
+        // Given: noon on a Tuesday, in a fixed calendar.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12)))
+        func date(day: Int, hour: Int) throws -> Date {
+            try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour)))
+        }
+
+        // When / Then
+        XCTAssertEqual(
+            ConversationSection.period(for: try date(day: 15, hour: 0), now: now, calendar: calendar), .today
+        )
+        XCTAssertEqual(
+            ConversationSection.period(for: try date(day: 14, hour: 23), now: now, calendar: calendar), .yesterday
+        )
+        XCTAssertEqual(
+            ConversationSection.period(for: try date(day: 9, hour: 13), now: now, calendar: calendar), .thisWeek
+        )
+        XCTAssertEqual(
+            ConversationSection.period(for: try date(day: 8, hour: 11), now: now, calendar: calendar), .earlier
+        )
+    }
 }

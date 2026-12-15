@@ -312,27 +312,17 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertEqual(repository.recordedCalls, ["loadTranscript"])
     }
 
-    func test_history_listsTheSessionsOfThisAgent_andSelectingOneReopensIt() async throws {
-        // Given
-        repository.willList(sessions: [session])
-        let sut = makeSUT()
-        sut.send(.historyOpened)
-        await waitUntil { sut.historyState == .loaded }
-
-        // Then
-        XCTAssertEqual(repository.recordedListedAgentIDs, [agent.id])
-        XCTAssertEqual(sut.historySessions, [session])
-
-        // When
-        sut.send(.sessionSelected(session))
+    func test_newChat_leavesTheReopenedSessionWithoutSendingAnythingToIt() async throws {
+        // Given: a session the chat list reopened.
+        repository.willLoad(transcript: [.message(id: "user-1", role: .user, text: "Find it")], for: session.id)
+        let sut = makeSUT(session: session)
+        sut.send(.viewAppeared)
         await waitUntil { sut.transcript == .loaded }
 
-        // Then
-        XCTAssertEqual(sut.session, session)
-        XCTAssertEqual(repository.recordedCalls, ["listSessions", "loadTranscript"])
-
-        // When: a new chat leaves the session without sending anything to it.
+        // When
         sut.send(.newChatTapped)
+
+        // Then
         XCTAssertNil(sut.session)
         XCTAssertTrue(sut.blocks.isEmpty)
         XCTAssertEqual(sut.transcript, .notLoaded)
@@ -363,13 +353,10 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertEqual(sut.transcript, .notLoaded)
     }
 
-    func test_signedOut_discardsTheTranscriptTheSessionAndTheHistory() async throws {
+    func test_signedOut_discardsTheTranscriptAndTheSession() async throws {
         // Given
-        repository.willList(sessions: [session])
         repository.willLoad(transcript: [.message(id: "user-1", role: .user, text: "Find it")], for: session.id)
         let sut = makeSUT(session: session)
-        sut.send(.historyOpened)
-        await waitUntil { sut.historyState == .loaded }
         sut.send(.viewAppeared)
         await waitUntil { sut.transcript == .loaded }
 
@@ -380,7 +367,6 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertTrue(sut.blocks.isEmpty)
         XCTAssertNil(sut.session)
         XCTAssertEqual(sut.transcript, .notLoaded)
-        XCTAssertTrue(sut.historySessions.isEmpty)
         XCTAssertFalse(sut.canSend)
     }
 

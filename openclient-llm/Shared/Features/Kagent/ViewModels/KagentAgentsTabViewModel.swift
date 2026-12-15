@@ -59,7 +59,7 @@ final class KagentAgentsTabViewModel {
     /// - parameter makeRepository: Builds the repository of the session at hand. It is called
     ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
     init(
-        makeRepository: @escaping MakeRepository = KagentAgentsTabViewModel.liveRepository,
+        makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn }
     ) {
         self.makeRepository = makeRepository
@@ -92,20 +92,6 @@ final class KagentAgentsTabViewModel {
     func refresh() async {
         load()
         await loadTask?.value
-    }
-
-    // MARK: - Private
-
-    private static func liveRepository() -> any KagentRepository {
-        let configuration = SettingsManager().getKagentServerConfiguration()
-        do {
-            let apiClient = try KagentAPIClient(
-                serverURL: configuration.serverURL, tokenProvider: KagentAuthManager.shared
-            )
-            return ConnectKagentRepository(apiClient: apiClient)
-        } catch {
-            return UnconfiguredKagentRepository(error: error)
-        }
     }
 }
 
@@ -162,24 +148,4 @@ private extension KagentAgentsTabViewModel {
             return .failed(error.localizedDescription)
         }
     }
-}
-
-/// The repository of a kagent configuration no request can be built from. Every call fails
-/// with the configuration problem, which is what the tab shows.
-private struct UnconfiguredKagentRepository: KagentRepository {
-    let error: any Error
-
-    func currentUser() async throws -> KagentUser { throw error }
-
-    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { throw error }
-
-    func getAgent(id: String) async throws -> KagentAgentDetail { throw error }
-
-    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] { throw error }
-
-    func getSession(id: String) async throws -> KagentSessionSummary { throw error }
-
-    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary { throw error }
-
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream { throw error }
 }

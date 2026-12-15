@@ -75,9 +75,6 @@ final class KagentChatViewModel {
         case stopTapped
         case viewAppeared
         case transcriptRetryTapped
-        case historyOpened
-        case historyRefreshTapped
-        case sessionSelected(KagentSessionSummary)
         case newChatTapped
         case signedOut
     }
@@ -119,10 +116,6 @@ final class KagentChatViewModel {
     private var activeTurn: KagentTurnStream?
     private var turnTask: Task<Void, Never>?
     private var transcriptTask: Task<Void, Never>?
-    var historyTask: Task<Void, Never>?
-    /// The sessions of the History sheet.
-    var historySessions: [KagentSessionSummary] = []
-    var historyState = HistoryState.idle
     /// The A2A task the current turn runs as, known once a frame names it.
     var taskID: String?
     var turnOutcome: KagentTurnState?
@@ -168,7 +161,7 @@ final class KagentChatViewModel {
     ) {
         self.agent = agent
         self.session = session
-        self.repository = repository ?? (try? ConnectKagentRepository.live()) ?? UnconfiguredKagentRepository()
+        self.repository = repository ?? ConnectKagentRepository.liveOrUnconfigured()
         self.settingsManager = settingsManager
         showsTokenUsage = settingsManager.getShowTokenUsage()
         self.isSignedIn = isSignedIn
@@ -178,7 +171,6 @@ final class KagentChatViewModel {
         activeTurn?.cancel()
         turnTask?.cancel()
         transcriptTask?.cancel()
-        historyTask?.cancel()
         // Dropping the stream does not stop the agent's run; the server is told best effort.
         guard let taskID, let sessionID = session?.id, phase != .idle else { return }
         let repository = repository
@@ -201,10 +193,6 @@ final class KagentChatViewModel {
             loadTranscriptIfNeverAsked()
         case .transcriptRetryTapped:
             retryTranscript()
-        case .historyOpened, .historyRefreshTapped:
-            loadHistory()
-        case .sessionSelected(let summary):
-            open(summary)
         case .newChatTapped:
             startNewChat()
         case .signedOut:
@@ -350,14 +338,6 @@ final class KagentChatViewModel {
         blocks.append(.notice(.failure(id: UUID().uuidString, message: message)))
     }
 
-    private func open(_ summary: KagentSessionSummary) {
-        abandonTurn()
-        session = summary
-        blocks = []
-        transcript = .notLoaded
-        loadTranscript()
-    }
-
     private func startNewChat() {
         abandonTurn()
         session = nil
@@ -375,8 +355,6 @@ final class KagentChatViewModel {
         session = nil
         blocks = []
         transcript = .notLoaded
-        historySessions = []
-        historyState = .idle
     }
 
     /// Ends a turn without waiting for the server, stopping its run there when it started.
@@ -441,36 +419,5 @@ final class KagentChatViewModel {
     /// Whether a failure means the session is no longer the user's to read.
     private static func invalidatesSession(_ error: KagentError) -> Bool {
         error == .unauthenticated || error == .invalidConfiguration(.signedOut)
-    }
-}
-
-// MARK: - UnconfiguredKagentRepository
-
-/// The repository of a chat without a kagent server: every call fails as unconfigured.
-private struct UnconfiguredKagentRepository: KagentRepository {
-    func currentUser() async throws -> KagentUser { throw KagentError.invalidConfiguration(.missingServerURL) }
-
-    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] {
-        throw KagentError.invalidConfiguration(.missingServerURL)
-    }
-
-    func getAgent(id: String) async throws -> KagentAgentDetail {
-        throw KagentError.invalidConfiguration(.missingServerURL)
-    }
-
-    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
-        throw KagentError.invalidConfiguration(.missingServerURL)
-    }
-
-    func getSession(id: String) async throws -> KagentSessionSummary {
-        throw KagentError.invalidConfiguration(.missingServerURL)
-    }
-
-    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
-        throw KagentError.invalidConfiguration(.missingServerURL)
-    }
-
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
-        throw KagentError.invalidConfiguration(.missingServerURL)
     }
 }

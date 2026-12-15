@@ -331,7 +331,7 @@ private extension ConversationListView {
                             }
                     }
                 } header: {
-                    sectionHeader(for: section)
+                    ConversationSectionHeader(period: section.period)
                 }
             }
         }
@@ -388,31 +388,6 @@ private extension ConversationListView {
         } label: {
             Label(String(localized: "Delete"), systemImage: "trash")
         }
-    }
-
-    @ViewBuilder
-    func sectionHeader(for section: ConversationSection) -> some View {
-        HStack(spacing: 4) {
-            if section.period == .pinned {
-                Image(systemName: "pin.fill")
-                    .font(.caption2)
-            }
-            Text(section.period.localizedTitle)
-                .font(.poppins(.semiBold, size: 11, relativeTo: .caption2))
-        }
-        .foregroundStyle(.secondary)
-        .textCase(nil)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .listRowInsets(EdgeInsets())
-        #if os(iOS)
-        .background(
-            UIDevice.current.userInterfaceIdiom == .pad ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.bar)
-        )
-        #else
-        .background(.bar)
-        #endif
     }
 
     func tagFilterBar(_ loadedState: ConversationListViewModel.LoadedState) -> some View {

@@ -12,7 +12,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 - A new kagent section in Settings signs you in to a kagent server with OpenID Connect, using the server URL, sign-in provider and OAuth client ID you enter, and shows who is signed in.
 - A new Agents tab in the iPhone and iPad tab bar and in the Mac sidebar lists the agents of the kagent server you are signed in to, with pull to refresh and empty, error and signed-out states; it appears only after kagent sign-in.
-- Chat with a kagent agent from the Agents tab: the session is created on the first message, each turn streams over A2A with text, tool calls and results shown like any chat, Stop also cancels the run on the server, a button returns to the latest reply once you scroll away, and a History sheet lists earlier sessions newest first and reopens one from the server.
+- Chat with a kagent agent from the Agents tab: the session is created on the first message, each turn streams over A2A with text, tool calls and results shown like any chat, Stop also cancels the run on the server, and a button returns to the latest reply once you scroll away.
+- Choosing an agent in the Agents tab opens its chats in a list laid out like Chats, grouped by day with the latest first, where New Chat starts a chat with the agent and a row reopens a chat from the server.
 - A kagent chat shows the tokens each reply used, under the Show Token Usage setting, and dates the messages of a reopened conversation with the server's times.
 - The `KagentRepository` protocol gains `cancelTurn(sessionID:agentID:taskID:)`, which returns the state the server left the task in, and `loadTranscript(sessionID:agentID:)`, with defaults that fail as unimplemented, and `streamTurn` now returns mapped `KagentTurnEvent`s instead of raw `StreamResponse`s.
 - Stopping a kagent reply that the server had already finished shows the whole reply rather than a cut-off one marked as stopped.

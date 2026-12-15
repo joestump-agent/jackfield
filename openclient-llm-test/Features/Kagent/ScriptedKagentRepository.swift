@@ -49,6 +49,7 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var sessionToCreate: KagentSessionSummary?
     private var createGate: AsyncStream<Void>?
     private var sessions: [KagentSessionSummary] = []
+    private var listSessionsError: KagentError?
     private var transcripts: [String: [KagentTranscriptEntry]] = [:]
     private var transcriptError: KagentError?
     private var cancelError: KagentError?
@@ -93,7 +94,14 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     }
 
     func willList(sessions: [KagentSessionSummary]) {
-        lock.withLock { self.sessions = sessions }
+        lock.withLock {
+            self.sessions = sessions
+            listSessionsError = nil
+        }
+    }
+
+    func willFailListSessions(with error: KagentError) {
+        lock.withLock { listSessionsError = error }
     }
 
     func willLoad(transcript: [KagentTranscriptEntry], for sessionID: String) {
@@ -146,11 +154,13 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     }
 
     func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
-        lock.withLock {
+        let script = lock.withLock {
             calls.append("listSessions")
             listedAgentIDs.append(agentID)
-            return sessions
+            return (error: listSessionsError, sessions: sessions)
         }
+        if let error = script.error { throw error }
+        return script.sessions
     }
 
     func getSession(id: String) async throws -> KagentSessionSummary {

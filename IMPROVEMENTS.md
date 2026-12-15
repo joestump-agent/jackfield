@@ -26,6 +26,9 @@ supported behavior and invariants, not pending improvements.
 - Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream, and retry a failed turn, instead of
   keeping the partial reply and asking for a new message.
 
+- Delete and rename a kagent chat from the agent's chat list with `SessionService` `DeleteSession` and an update of
+  the session's name, as the Chats history deletes and renames a conversation.
+
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
 
