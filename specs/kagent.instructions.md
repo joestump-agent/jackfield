@@ -105,6 +105,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and streams are not
   retried. When the interceptor refuses a call, for example because the user is signed out, Connect
   completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers must inspect `result`.
+  That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
+  is `unavailable`, because the stored session is still valid.
+- Sign-in stores the session before it resolves the principal, and keeps it when the server cannot confirm the user
+  yet. When the server answers the newly issued token as unauthenticated, sign-in signs the session out again.
 - Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
   then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
 
