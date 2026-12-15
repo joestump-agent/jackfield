@@ -111,6 +111,12 @@ final class URLSchemeParserTests: XCTestCase {
         XCTAssertEqual(URLSchemeParser.parse(redirectURL), .oauthCallback(url: redirectURL.absoluteString))
     }
 
+    func test_parse_kagentOAuthCallback_returnsAction() throws {
+        let url = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc123&state=xyz"))
+        let result = URLSchemeParser.parse(url)
+        XCTAssertEqual(result, .kagentOAuthCallback(url: url.absoluteString))
+    }
+
     func test_parse_unknownHost_returnsNil() throws {
         let url = try XCTUnwrap(URL(string: "jackfield://unknown"))
         let result = URLSchemeParser.parse(url)

@@ -26,8 +26,9 @@ yet stay in those issues; record each one here, not in the issue, in the change 
 
 ## Feature Home And Target Ownership
 
-- The feature lives in `openclient-llm/Shared/Features/Kagent/`. Create only the folders it needs: `Generated/`,
-  `Models/`, `Repositories/`, `UseCases/`, `ViewModels/`, and `Views/`.
+- The feature lives in `openclient-llm/Shared/Features/Kagent/`. Create only the folders it needs: `Auth/`,
+  `Generated/`, `Models/`, `Repositories/`, `UseCases/`, `ViewModels/`, and `Views/`. `Auth/` holds sign-in, token
+  storage, the Connect interceptor that attaches the bearer token, and the HTTP client kagent calls go through.
 - `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` belong to this feature, not to `Core/`. Promote a piece
   to `Core/` only when a second feature owns it.
 - Protobuf and Connect sources generated from the kagent protos are checked in under
@@ -53,37 +54,81 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 
 - `KagentAPIClient` owns the Connect configuration: the base URL, the gRPC-Web protocol for each service, call metadata,
   timeouts, cancellation, and the mapping of transport failures to one typed kagent error. It sends no request without
-  a valid access token, which it obtains from `KagentAuthManager`.
+  a valid access token, which it obtains from `KagentAuthManager`. Unary calls time out after 30 seconds, on the
+  client and in `grpc-timeout`. The A2A stream has no deadline, because Connect would cancel an open stream when it
+  elapsed; its URL session gives up only after an hour without a byte, not URLSession's default minute, so a turn
+  survives a slow tool call. Live clients share one `KagentHTTPClient`: a URL session per client would never be
+  released. `KagentWholeBodyHTTPClient` sits under the Connect client and fails a unary answer whose body was cut
+  short: Connect 1.2.3 trusts a frame's announced length without checking the body holds it and would trap.
+- `ConnectKagentRepository` is the live `KagentRepository`. It follows `page.next_page_token` until it is empty,
+  reads 100 sessions per page (kagent defaults to 50 and caps at 100), and asks for every agent in one call.
 - `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
-  It must not reuse the MCP per-server credential records or the `wtf.stump.jackfield:/oauth-callback` flow state.
-- `KagentRepository` adapts generated message types to feature models and is the only type that imports them outside
-  `Generated/`. Expose it through a protocol so UseCases and ViewModels can be tested with doubles.
-- `SettingsManager` gains a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive server URL and token
-  expiry metadata, alongside the existing `SettingsManager+PersonalMCP.swift`. The access and refresh tokens go through
-  new `KeychainManagerProtocol` methods in the kagent namespace; they never go through `SettingsManager` values, logs,
-  or `UserDefaults`.
+  It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
+  credential records or the `wtf.stump.jackfield:/oauth-callback` flow state.
+- `KagentRepository` adapts generated message types to feature models. Outside `Generated/`, only `ConnectKagentRepository`,
+  `KagentAPIClient`, and `KagentPrincipalResolver` name a generated type. Expose it through a protocol so UseCases and
+  ViewModels can be tested with doubles, with one exception until #86: `KagentTurnStream` in `KagentRepository.swift`
+  names `Lf_A2a_V1_StreamResponse`, so nothing above the repository handles that raw type and agent chat maps it to
+  feature events.
+- `SettingsManager` has a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive `KagentServerConfiguration`
+  (server URL, issuer URL, public client ID) and the discovered `KagentOAuthMetadata` endpoints, alongside the existing
+  `SettingsManager+PersonalMCP.swift`. The access and refresh tokens, their expiry, and the origin they belong to form one
+  `KagentCredentials` record behind `KeychainManagerProtocol` methods in the kagent namespace; they never go through
+  `SettingsManager` values, logs, or `UserDefaults`.
+- `KagentConnectClientFactory` builds the Connect client: gRPC-Web with host `<base>/api`, `KagentHTTPClient`, and
+  `KagentAuthInterceptor`. `KagentAPIClient` (#84) builds on it rather than configuring Connect itself.
 
 ## Authentication
 
 - kagent decodes the bearer token but does not verify it (`trusted-proxy`). The app must therefore obtain a real access
   token from Pocket ID, the provider in front of kagent. A self-signed or made-up token is a bug, not a shortcut.
 - Sign in with OpenID Connect through the existing `appauth-ios` dependency using the authorization-code flow with
-  PKCE and a public client. Discover the provider's endpoints from the issuer's OpenID Connect metadata rather than
-  hardcoding them.
-- Store the access token, the refresh token, and the client registration in the Keychain under the kagent namespace, with
-  the accessibility `KeychainManager` applies to every record (`AfterFirstUnlock`), as it does for MCP credentials.
-  `deleteAll()` and Reset App Data must remove them.
-- Use a redirect URI for kagent sign-in that is distinct from the MCP callback `wtf.stump.jackfield:/oauth-callback`, so that an
-  authorization response cannot complete the wrong flow. Route it through the app's URL-scheme handling in both
-  apps.
+  PKCE and a public client. Request the scopes `openid profile email offline_access`. Discover the provider's endpoints
+  from the issuer's OpenID Connect metadata rather than hardcoding them.
+- The client is a static public client. Pocket ID has no dynamic client registration, so the user registers Jackfield once
+  in Pocket ID and pastes the client ID into Settings; there is no client secret. `KagentClientRegistration` is the seam
+  that supplies the ID, so a registered client can be introduced without touching sign-in.
+- The issuer is a Settings field with no default. When it is empty the server's origin is the issuer, which is where
+  Pocket ID serves its metadata when it fronts the kagent host itself. A browser redirect to a sign-in page is therefore
+  never parsed; the app always starts from the issuer's discovery document.
+- The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback `wtf.stump.jackfield:/oauth-callback`. Both apps already register the
+  `jackfield` scheme, so no entitlement or URL-type change is needed: `URLSchemeParser` turns the host into
+  `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
+  `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
+  screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
+  A matching callback that AppAuth refuses ends that flow as a failed sign-in instead of leaving it pending, so
+  Settings never waits on a sign-in that can no longer complete.
+  AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
+  next attempt; only a completed session is restored on a cold start.
+- Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
+  `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
+  posted.
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
-- Bind credentials to the origin they were issued for. Changing the kagent server URL signs the user out, and an access
-  token is never sent to a base URL with a different scheme, host, or port. Requests carrying the token do not follow
-  cross-origin redirects.
-- Sign-out removes the tokens, the client registration, the expiry metadata, and any in-memory account state.
+- Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
+  signs the user out, and `validAccessToken(for:)` refuses and discards a token whose origin differs from the configured
+  server. A change that keeps the origin, such as a path change, keeps the session.
+- A token is requested for a named origin. A client outlives a change of the configured server, so
+  `validAccessToken(for:)` and `accessToken(replacing:for:)` also refuse a caller whose origin is not the session's,
+  without refreshing and without ending the session: a client built for the previous server never receives the token
+  of the new one.
+- Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
+  Streams use the session's default redirect behaviour, so a stream is the only kagent request that may follow a
+  redirect.
+- `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
+  origin its client was built for, asks for the token by that origin, and refuses any other request without a token. A
+  unary call answered as unauthenticated is refreshed once, through `accessToken(replacing:for:)`, and sent again; the
+  second answer is final and streams are not retried. When the interceptor refuses a call, for example because the user
+  is signed out, Connect completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers
+  must inspect `result`.
+  That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
+  is `unavailable`, because the stored session is still valid.
+- Sign-in stores the session before it resolves the principal, and keeps it when the server cannot confirm the user
+  yet. When the server answers the newly issued token as unauthenticated, sign-in signs the session out again.
+- Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
+  then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
 
 ## Wire Contract
 
@@ -91,7 +136,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   <token>` call metadata. The token travels as metadata, never as a query parameter or a header added outside
   `KagentAPIClient`.
 - Normalize the configured base URL once: trim whitespace, require an `http` or `https` scheme and a host, and remove a
-  trailing slash or a pasted `/api` suffix before appending `/api/`.
+  trailing slash or a pasted `/api` suffix before appending `/api/`. Reject a URL that carries a user name or password,
+  and keep the path percent-encoded while rebuilding it.
 - Services in scope for the MVP, with the purpose of each:
 
 | Service | Used for |
@@ -106,9 +152,37 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   cannot work without them.
 - Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop approvals, scheduled runs,
   session shares, sandboxes, and checkpoints.
+- The RPCs in use, from the protos of the compatibility target:
+
+| Repository call | RPC | Request |
+|---|---|---|
+| `currentUser()` | `kagent.api.v1.SystemService/GetCurrentUser` | Empty; the answer carries the token's claims. |
+| `listAgents(namespace:)` | `kagent.api.v1.AgentService/ListAgents` | `namespace`, optional; no limit asks for every agent. |
+| `getAgent(id:)` | `kagent.api.v1.AgentService/GetAgent` | `ref` with the agent's namespace and name. |
+| `listSessions(agentID:)` | `kagent.api.v1.SessionService/ListSessions` | Optional `agent` reference; the caller's sessions only. |
+| `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
+| `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
+| `streamTurn(sessionID:agentID:text:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID. |
+
+- An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
+  `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
+  when the template is inline. `KagentAgentSummary` therefore reports them as absent for an agent that references a
+  shared template.
+- A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
+  session are read with A2A `ListTasks` for its context; `KagentRepository` does not read them.
+- `streamTurn` returns the raw `StreamResponse` sequence. `KagentTurnStream.cancel()` only closes the client stream;
+  it does not cancel the server-side run.
+- An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
   exceeded are retryable. User-facing messages are localized and never include server payloads.
+- `KagentError` is that mapping. A status kagent sends in trailers maps by its meaning: unauthenticated, permission
+  denied, not found, failed precondition, unavailable, and deadline exceeded keep their case, canceled becomes
+  `cancelled`, and every other code is `unknown(code:)`. An HTTP status from a proxy follows Connect's own mapping,
+  so an HTTP 404 is `unimplemented`, not a missing item. A refused interceptor is `invalidConfiguration(.signedOut)`,
+  an answer Connect cannot read is `invalidResponse`, and an empty or malformed server URL is
+  `invalidConfiguration(.missingServerURL)` or `.invalidServerURL`. Only `unavailable` and `deadlineExceeded` are
+  retryable.
 
 ## Streaming Turns
 
@@ -149,6 +223,16 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 ## Tests
 
 - Test `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` against injected doubles under
-  `openclient-llm-test/Features/Kagent/`. Never contact the real deployment from tests.
+  `openclient-llm-test/Features/Kagent/`. `KagentAuthTestFixture` is a signed-in session with scripted discovery,
+  sign-in, refresh, and revocation; `MockKagentHTTPClient` answers Connect calls without a network. Never contact the
+  real deployment from tests.
+- `KagentAuthManagerTests` and `KagentAuthManagerSessionTests` cover the refresh race, rejection versus offline, origin
+  binding, sign-in, cold-start restore, sign-out, and the reset notification. `KagentAuthInterceptorTests` run the real
+  `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
+- `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
+  normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
+  `PendingKagentHTTPClient` holds a request open until it is cancelled or times out. `KagentRepositoryStreamTests`
+  use `MockKagentStreamHTTPClient`, which answers the first stream frame with scripted gRPC-Web frames, including a
+  frame cut short.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
