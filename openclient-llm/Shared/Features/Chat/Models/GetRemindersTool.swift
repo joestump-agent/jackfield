@@ -133,7 +133,7 @@ struct GetRemindersTool: ChatToolProtocol {
         guard let list = arguments.list?.trimmingCharacters(in: .whitespacesAndNewlines), !list.isEmpty else {
             return nil
         }
-        return UserQuestion.displayText(list)
+        return singleLine(list)
     }
 
     static func resultText(
@@ -159,9 +159,9 @@ struct GetRemindersTool: ChatToolProtocol {
                 ?? String(localized: "Incomplete reminders (\(reminders.count)):")
         }
         for (index, reminder) in reminders.enumerated() {
-            text += "\n\(index + 1). \(UserQuestion.displayText(reminder.title))"
+            text += "\n\(index + 1). \(singleLine(reminder.title))"
             if !reminder.listName.isEmpty {
-                text += " (\(String(localized: "List")): \(UserQuestion.displayText(reminder.listName)))"
+                text += " (\(String(localized: "List")): \(singleLine(reminder.listName)))"
             }
             if let dueDateComponents = reminder.dueDateComponents,
                let dueDate = calendar.date(from: dueDateComponents) {
@@ -170,7 +170,7 @@ struct GetRemindersTool: ChatToolProtocol {
                 text += ", \(String(localized: "due")) \(due)"
             }
             if let notes = reminder.notes, !notes.isEmpty {
-                let display = UserQuestion.displayText(notes)
+                let display = singleLine(notes)
                 let bounded = display.count > maximumNotesLength
                     ? String(display.prefix(maximumNotesLength)) + "…"
                     : display
@@ -181,6 +181,14 @@ struct GetRemindersTool: ChatToolProtocol {
             text += "\n… \(String(localized: "and \(hiddenCount) more"))"
         }
         return text
+    }
+
+    /// Strips control characters and folds line breaks into single spaces. Reminder fields are user data that a
+    /// shared list lets other people write, so one reminder must stay on one numbered line and cannot forge others.
+    static func singleLine(_ value: String) -> String {
+        UserQuestion.displayText(value)
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
     }
 }
 
@@ -197,9 +205,10 @@ struct AppleRemindersProvider: RemindersProviding {
 
     func authorizationStatus() async -> ReminderAuthorization {
         switch EKEventStore.authorizationStatus(for: .reminder) {
-        case .fullAccess, .writeOnly:
+        case .fullAccess:
             return .granted
-        case .denied, .restricted:
+        case .denied, .restricted, .writeOnly:
+            // Write-only access cannot read reminders, so it is treated like a denial, matching advertisement.
             return .denied
         case .notDetermined:
             return .undecided
