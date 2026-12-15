@@ -66,7 +66,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
   It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
-  credential records or the `jackfield://oauth-callback` flow state.
+  credential records or the `wtf.stump.jackfield:/oauth-callback` flow state.
 - `KagentRepository` adapts generated message types to feature models. Outside `Generated/`, only `ConnectKagentRepository`,
   `KagentAPIClient`, and `KagentPrincipalResolver` name a generated type. Expose it through a protocol so UseCases and
   ViewModels can be tested with doubles, with one exception until #86: `KagentTurnStream` in `KagentRepository.swift`
@@ -93,8 +93,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - The issuer is a Settings field with no default. When it is empty the server's origin is the issuer, which is where
   Pocket ID serves its metadata when it fronts the kagent host itself. A browser redirect to a sign-in page is therefore
   never parsed; the app always starts from the issuer's discovery document.
-- The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback. Both apps already register the
-  `jackfield` scheme, so no entitlement or URL-type change is needed: `URLSchemeParser` turns the host into
+- The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback
+  `wtf.stump.jackfield:/oauth-callback`. Both apps already register the `jackfield` scheme, so no entitlement or
+  URL-type change is needed: `URLSchemeParser` turns the host into
   `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
   `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
   screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
