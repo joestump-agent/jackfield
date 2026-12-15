@@ -79,6 +79,9 @@ final class KagentAuthTestFixture {
         authorize: @escaping KagentAuthManager.Authorizer = { _ in throw KagentAuthError.signInFailed },
         performRevoke: @escaping KagentAuthManager.Revoker = { _, _, _ in },
         discovery: (any KagentOIDCDiscovering)? = nil,
+        fetchPrincipal: @escaping KagentAuthManager.PrincipalFetcher = { _ in
+            KagentPrincipal(id: "user-1", label: "joe")
+        },
         now: Date? = nil
     ) -> KagentAuthManager {
         let keychain = keychain
@@ -90,7 +93,7 @@ final class KagentAuthTestFixture {
             performRefresh: performRefresh,
             authorize: authorize,
             performRevoke: performRevoke,
-            fetchPrincipal: { _ in KagentPrincipal(id: "user-1", label: "joe") },
+            fetchPrincipal: fetchPrincipal,
             now: { now }
         )
     }
