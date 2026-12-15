@@ -48,19 +48,22 @@ One-time setup:
 brew install protobuf swift-protobuf connect
 ```
 
-Then, from a scratch directory, with `REPO` pointing at this checkout:
+Then, from a scratch directory that ends up with `kagent/`, `googleapis/` and `protovalidate/` side by side,
+with `REPO` pointing at this checkout:
 
 ```sh
 git clone --depth 1 --branch v1.0.2 https://github.com/kagent-dev/kagent.git
-git clone --depth 1 https://github.com/googleapis/googleapis.git
-git clone --depth 1 https://github.com/bufbuild/protovalidate.git
+git clone https://github.com/googleapis/googleapis.git
+git clone https://github.com/bufbuild/protovalidate.git
+git -C googleapis checkout 44ad918362bdde7f074bad6f530febda91ae6150
+git -C protovalidate checkout e2ee03ed5d6c691984e0518eb4cbe711341e7a2d
 
 OUT="$REPO/openclient-llm/Shared/Features/Kagent/Generated"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
 cd kagent/proto
-P="-I . -I ../googleapis -I ../protovalidate/proto/protovalidate"
+P="-I . -I ../../googleapis -I ../../protovalidate/proto/protovalidate"
 FILES="kagent/api/v1/common.proto kagent/api/v1/runtime.proto kagent/api/v1/system.proto \
   kagent/api/v1/agents.proto kagent/api/v1/agent_templates.proto kagent/api/v1/harnesses.proto \
   kagent/api/v1/sessions.proto kagent/api/v1/models.proto a2a.proto"
