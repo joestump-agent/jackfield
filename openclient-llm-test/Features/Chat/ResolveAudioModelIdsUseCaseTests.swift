@@ -117,4 +117,50 @@ final class ResolveAudioModelIdsUseCaseTests: XCTestCase {
         // Then
         XCTAssertEqual(result.transcriptionModelId, LLMModel.appleSpeechRecognition.id)
     }
+
+    // MARK: - Tests — Speech server
+
+    func test_execute_speechServerConfigured_returnsSpeechServerModelsInsteadOfCatalog() {
+        // Given
+        let catalogTTSModel = LLMModel(id: "catalog-tts", mode: .audioSpeech)
+        let catalogSTTModel = LLMModel(id: "catalog-stt", mode: .audioTranscription)
+        mockSettingsManager.selectedTTSModelId = "catalog-tts"
+        mockSettingsManager.selectedSTTModelId = "catalog-stt"
+        mockSettingsManager.speechServerConfiguration = SpeechServerConfiguration(
+            serverBaseURL: "https://speech.invalid/v1",
+            apiKey: "",
+            transcriptionModelId: "whisper",
+            speechModelId: "kokoro",
+            voice: ""
+        )
+
+        // When
+        let result = sut.execute(from: [catalogTTSModel, catalogSTTModel])
+
+        // Then
+        XCTAssertEqual(result.ttsModelId, "kokoro")
+        XCTAssertEqual(result.transcriptionModelId, "whisper")
+    }
+
+    func test_execute_speechServerWithoutModels_keepsCatalogResolution() {
+        // Given
+        let catalogTTSModel = LLMModel(id: "catalog-tts", mode: .audioSpeech)
+        let catalogSTTModel = LLMModel(id: "catalog-stt", mode: .audioTranscription)
+        mockSettingsManager.selectedTTSModelId = "catalog-tts"
+        mockSettingsManager.selectedSTTModelId = "catalog-stt"
+        mockSettingsManager.speechServerConfiguration = SpeechServerConfiguration(
+            serverBaseURL: "https://speech.invalid/v1",
+            apiKey: "",
+            transcriptionModelId: "",
+            speechModelId: "",
+            voice: ""
+        )
+
+        // When
+        let result = sut.execute(from: [catalogTTSModel, catalogSTTModel])
+
+        // Then
+        XCTAssertEqual(result.ttsModelId, "catalog-tts")
+        XCTAssertEqual(result.transcriptionModelId, "catalog-stt")
+    }
 }

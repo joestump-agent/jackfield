@@ -168,7 +168,7 @@ private extension AgentStreamUseCase {
             let guided = MCPToolSearchTool.guidedMessages(requestMessages, tools: tools)
             let round = try await request(context: context, messages: guided, tools: tools)
             let response = round.response
-            aggregateUsage = emitUsage(response.usage, aggregate: aggregateUsage, continuation: context.continuation)
+            emitUsage(round, aggregate: &aggregateUsage, continuation: context.continuation)
             yieldSkillGeneratedFiles(response.litellmGeneratedFiles, continuation: context.continuation)
             guard let choice = response.choices.first else { throw AgentStreamError.invalidResponse }
             let toolCalls = choice.message.toolCalls ?? []
@@ -431,22 +431,24 @@ private extension AgentStreamUseCase {
     }
 
     func emitUsage(
-        _ usage: ChatCompletionResponse.Usage?,
-        aggregate: TokenUsage,
+        _ round: AgentRoundResult,
+        aggregate: inout TokenUsage,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
-    ) -> TokenUsage {
-        guard let usage else {
+    ) {
+        guard let usage = round.response.usage else {
             continuation.yield(.promptUsage(nil))
-            return aggregate
+            return
         }
+        let generationSeconds = round.generationSeconds
         let updated = TokenUsage(
             promptTokens: aggregate.promptTokens + (usage.promptTokens ?? 0),
             completionTokens: aggregate.completionTokens + (usage.completionTokens ?? 0),
-            totalTokens: aggregate.totalTokens + (usage.totalTokens ?? 0)
+            totalTokens: aggregate.totalTokens + (usage.totalTokens ?? 0),
+            generationSeconds: aggregate.generationSeconds.map { $0 + (generationSeconds ?? 0) } ?? generationSeconds
         )
+        aggregate = updated
         continuation.yield(.usage(updated))
         continuation.yield(.promptUsage(usage.promptTokens.flatMap { $0 > 0 ? $0 : nil }))
-        return updated
     }
 
     func yieldSkillGeneratedFiles(

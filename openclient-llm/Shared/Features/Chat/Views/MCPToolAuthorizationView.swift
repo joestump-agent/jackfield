@@ -158,9 +158,7 @@ private extension MCPToolAuthorizationView {
             Text(String(localized: "Arguments"))
                 .font(.subheadline.weight(.semibold))
             ScrollView([.horizontal, .vertical]) {
-                Text(request.formattedArguments)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
+                SyntaxHighlightedCode(code: request.formattedArguments)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
             }

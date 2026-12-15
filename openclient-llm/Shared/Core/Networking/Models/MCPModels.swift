@@ -79,6 +79,8 @@ nonisolated struct MCPToolsResponse: Decodable, Sendable {
 nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
     let name: String
     let description: String?
+    /// The optional human-readable title a server publishes for the tool.
+    let title: String?
     let serverId: String
     let serverName: String
     let inputSchema: MCPJSONSchema?
@@ -103,6 +105,20 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         description.map {
             MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 500)
         }
+    }
+    var displayTitle: String? {
+        title.map {
+            MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 160)
+        }
+    }
+    /// Whether the server publishes a title that differs from the tool name.
+    var hasDisplayTitle: Bool {
+        guard let displayTitle else { return false }
+        return displayTitle != displayName
+    }
+    /// The title a server publishes for the tool, or its name when it has none.
+    var chatDisplayName: String {
+        displayTitle ?? displayName
     }
 
     static func identifier(serverId: String, name: String) -> String {
@@ -141,6 +157,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         MCPToolInfo(
             name: name,
             description: description,
+            title: title,
             serverId: server.serverId,
             serverName: server.serverName,
             inputSchema: inputSchema,
@@ -152,6 +169,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case name
         case description
+        case title
         case inputSchema
     }
 
@@ -159,6 +177,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         description = try container.decodeIfPresent(String.self, forKey: .description)
+        title = try container.decodeIfPresent(String.self, forKey: .title)
         let hasInputSchema = container.contains(.inputSchema)
             && (try? container.decodeNil(forKey: .inputSchema)) == false
         if hasInputSchema {
@@ -179,6 +198,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
     init(
         name: String,
         description: String?,
+        title: String? = nil,
         serverId: String,
         serverName: String,
         inputSchema: MCPJSONSchema?,
@@ -187,6 +207,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
     ) {
         self.name = name
         self.description = description
+        self.title = title
         self.serverId = serverId
         self.serverName = serverName
         self.inputSchema = inputSchema

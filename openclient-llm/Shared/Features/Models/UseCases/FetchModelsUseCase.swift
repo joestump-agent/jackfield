@@ -38,7 +38,7 @@ struct FetchModelsUseCase: FetchModelsUseCaseProtocol {
 
     func execute() async throws -> [LLMModel] {
         let serverBaseURL = settingsManager.getServerBaseURL()
-        var models = try await repository.fetchModels().filter { !$0.isOnDevice }
+        var models = try await repository.fetchModels()
 
         if let modelInfoList = try? await repository.fetchModelInfo(), !modelInfoList.isEmpty {
             let infoByName = Dictionary(

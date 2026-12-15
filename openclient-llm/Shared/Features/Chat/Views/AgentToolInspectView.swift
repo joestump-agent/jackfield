@@ -55,7 +55,7 @@ struct AgentToolInspectView: View {
                     )
                     AgentToolInspectField(
                         title: String(localized: "Result"),
-                        value: call.displayResult ?? String(localized: "Waiting for the result..."),
+                        value: call.formattedResult ?? String(localized: "Waiting for the result..."),
                         monospaced: true
                     )
                 }
@@ -133,14 +133,23 @@ private struct AgentToolInspectField: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             ScrollView([.horizontal, .vertical]) {
-                Text(verbatim: value)
-                    .font(monospaced ? .system(.caption, design: .monospaced) : .caption)
+                fieldText
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }
             .frame(maxHeight: monospaced ? 220 : nil)
             .payloadFieldStyle()
+        }
+    }
+
+    @ViewBuilder
+    var fieldText: some View {
+        if monospaced {
+            SyntaxHighlightedCode(code: value)
+        } else {
+            Text(verbatim: value)
+                .font(.caption)
         }
     }
 }

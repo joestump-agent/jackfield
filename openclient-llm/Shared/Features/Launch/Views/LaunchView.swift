@@ -48,6 +48,10 @@ struct LaunchView: View {
             guard canSynchronizeMemory else { return }
             await MemoryCloudSyncScheduler.shared.run()
         }
+        .task(id: canRunScheduledTasks) {
+            guard canRunScheduledTasks else { return }
+            await ScheduledTaskScheduler.shared.run()
+        }
         .onDisappear { viewModel.send(.viewDisappeared) }
     }
 
@@ -98,6 +102,11 @@ struct LaunchView: View {
 private extension LaunchView {
     /// Includes `.inactive`, so an unfocused Mac window or Control Center does not restart the schedule.
     var canSynchronizeMemory: Bool {
+        viewModel.state == .home && scenePhase != .background
+    }
+
+    /// Scheduled tasks run only while the app is on screen, on the same gate as memory sync.
+    var canRunScheduledTasks: Bool {
         viewModel.state == .home && scenePhase != .background
     }
 
