@@ -107,11 +107,39 @@ final class ScheduledTaskTests: XCTestCase {
         )
         let now = date(2026, 12, 14, 11, 20)
 
-        XCTAssertEqual(task.nextRunDate(at: now, calendar: calendar), date(2026, 12, 14, 12))
+        XCTAssertEqual(task.nextRunDate(at: now, calendar: calendar), now)
+        XCTAssertTrue(task.isDue(at: now, calendar: calendar))
         let afterRun = ScheduledTask(
             id: task.id, prompt: "Hi", schedule: task.schedule, createdAt: task.createdAt, lastRunDate: now
         )
-        XCTAssertEqual(afterRun.nextRunDate(at: now.addingTimeInterval(60), calendar: calendar), date(2026, 12, 14, 12))
+        let nextTick = now.addingTimeInterval(15)
+        XCTAssertEqual(afterRun.nextRunDate(at: nextTick, calendar: calendar), date(2026, 12, 14, 12))
+        XCTAssertFalse(afterRun.isDue(at: nextTick, calendar: calendar))
+        XCTAssertTrue(afterRun.isDue(at: date(2026, 12, 14, 12), calendar: calendar))
+    }
+
+    func test_nextRunDate_recurring_neverRun_waitsForFirstSlotAfterCreation() {
+        let task = ScheduledTask(
+            prompt: "Hi", schedule: .cron(expression: "0 9 * * *"), createdAt: date(2026, 12, 14, 10)
+        )
+        let now = date(2026, 12, 14, 10, 1)
+
+        XCTAssertEqual(task.nextRunDate(at: now, calendar: calendar), date(2026, 12, 15, 9))
+        XCTAssertFalse(task.isDue(at: now, calendar: calendar))
+    }
+
+    // MARK: - ScheduledTask.isDue
+
+    func test_isDue_oneShot_onlyFromFireAtUntilItRuns() {
+        let fireAt = date(2026, 12, 25, 9)
+        let task = ScheduledTask(prompt: "Hi", schedule: .oneShot(fireAt: fireAt))
+        var ran = task
+        ran.lastRunDate = fireAt
+
+        XCTAssertFalse(task.isDue(at: fireAt.addingTimeInterval(-1), calendar: calendar))
+        XCTAssertTrue(task.isDue(at: fireAt, calendar: calendar))
+        XCTAssertTrue(task.isDue(at: fireAt.addingTimeInterval(86_400), calendar: calendar))
+        XCTAssertFalse(ran.isDue(at: fireAt.addingTimeInterval(86_400), calendar: calendar))
     }
 
     func test_nextRunDate_invalidCronExpression_returnsNil() {

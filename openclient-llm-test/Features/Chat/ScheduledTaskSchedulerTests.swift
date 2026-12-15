@@ -99,13 +99,49 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
 
     // MARK: - Due tasks
 
+    /// A recurring task created a while before the test clock, so its first slot has passed.
+    private func everyMinuteTask() -> ScheduledTask {
+        ScheduledTask(
+            prompt: "Hourly", schedule: .cron(expression: "* * * * *"), createdAt: clock.now.addingTimeInterval(-120)
+        )
+    }
+
     func test_startDueTasks_futureTask_doesNotRun() async throws {
         try await store.save(ScheduledTask(prompt: "Later", schedule: .oneShot(fireAt: clock.now.addingTimeInterval(3_600))))
 
         await scheduler.startDueTasks()
 
-        XCTAssertEqual(agent.executeCallCount, 0)
-        XCTAssertTrue(saves.isEmpty)
+        // Checked synchronously: a started run is registered before startDueTasks returns.
+        XCTAssertEqual(scheduler.runningTaskIDSet, [])
+        XCTAssertTrue(viewModels.isEmpty)
+    }
+
+    func test_startDueTasks_recurringTaskNotYetDue_doesNotRun() async throws {
+        try await store.save(ScheduledTask(
+            prompt: "Daily", schedule: .cron(expression: "0 9 * * *"), createdAt: clock.now.addingTimeInterval(-60)
+        ))
+
+        await scheduler.startDueTasks()
+
+        XCTAssertEqual(scheduler.runningTaskIDSet, [])
+        XCTAssertTrue(viewModels.isEmpty)
+    }
+
+    func test_startDueTasks_recurringTaskAfterItsRun_waitsForTheNextSlot() async throws {
+        let task = everyMinuteTask()
+        try await store.save(task)
+        await scheduler.startDueTasks()
+        await finishRun()
+        await waitUntil { (try? await self.store.task(id: task.id))?.lastRunDate != nil }
+        await waitUntil { self.scheduler.runningTaskIDSet.isEmpty }
+
+        await scheduler.startDueTasks()
+
+        XCTAssertEqual(scheduler.runningTaskIDSet, [])
+        XCTAssertEqual(viewModels.count, 1)
+        clock.now = clock.now.addingTimeInterval(60)
+        await scheduler.startDueTasks()
+        XCTAssertEqual(scheduler.runningTaskIDSet, [task.id])
     }
 
     func test_startDueTasks_dueTask_sendsPromptAndPersistsTheChat() async throws {
@@ -152,7 +188,7 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
 
     func test_startDueTasks_taskAlreadyRunning_isNotStartedTwice() async throws {
         agent.waitsForCancellation = true
-        try await store.save(ScheduledTask(prompt: "Hourly", schedule: .cron(expression: "* * * * *")))
+        try await store.save(everyMinuteTask())
 
         await scheduler.startDueTasks()
         await scheduler.startDueTasks()
@@ -208,7 +244,7 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
     func test_cancelRun_stopsTheActiveTurn() async throws {
         agent.waitsForCancellation = true
         agent.events = [.token("Partial")]
-        let task = ScheduledTask(prompt: "Hourly", schedule: .cron(expression: "* * * * *"))
+        let task = everyMinuteTask()
         try await store.save(task)
         await scheduler.startDueTasks()
         await waitUntil { self.agent.executeCallCount == 1 }
@@ -224,17 +260,18 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
     func test_run_taskDeletedWhileRunning_doesNotResurrectIt() async throws {
         agent.waitsForCancellation = true
         agent.events = [.token("Partial")]
-        let task = ScheduledTask(prompt: "Hourly", schedule: .cron(expression: "* * * * *"))
+        let task = everyMinuteTask()
         try await store.save(task)
         await scheduler.startDueTasks()
         await waitUntil { self.agent.executeCallCount == 1 }
+        _ = try await store.delete(id: task.id)
         scheduler.cancelRun(taskID: task.id)
         await viewModels.first?.streamTask?.value
-
-        _ = try await store.delete(id: task.id)
+        await viewModels.first?.persistenceTask?.value
 
         let remaining = try await store.tasks()
         XCTAssertEqual(remaining, [])
+        XCTAssertTrue(notifications.scheduledTaskNotifications.isEmpty)
     }
 
     // MARK: - Visibility

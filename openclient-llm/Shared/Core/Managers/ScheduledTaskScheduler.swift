@@ -110,7 +110,7 @@ final class ScheduledTaskScheduler: ScheduledTaskCancelling {
     func startDueTasks() async {
         guard let tasks = try? await store.tasks() else { return }
         let date = now()
-        for task in tasks where task.nextRunDate(at: date) != nil {
+        for task in tasks where task.isDue(at: date) {
             guard !runningTaskIDs.contains(task.id) else { continue }
             runningTaskIDs.insert(task.id)
             Task { await self.run(task, fireDate: date) }
@@ -147,10 +147,17 @@ final class ScheduledTaskScheduler: ScheduledTaskCancelling {
         if let streamTask = viewModel.streamTask {
             await streamTask.value
         }
-        guard case .loaded(let finalState) = viewModel.state else { return }
+        // Record the run whatever its outcome, or a recurring task stays due and reruns every tick.
+        guard case .loaded(let finalState) = viewModel.state else {
+            await recordRun(of: task, conversationID: nil)
+            return
+        }
         let result = Self.result(from: finalState)
         await recordRun(of: task, conversationID: finalState.conversation?.id)
-        guard let conversationID = finalState.conversation?.id, !visibilityTracker.isVisible(conversationID) else {
+        // A run cancelled by cron_delete ends quietly: the user removed the task.
+        guard runningTaskIDs.contains(task.id),
+              let conversationID = finalState.conversation?.id,
+              !visibilityTracker.isVisible(conversationID) else {
             return
         }
         notificationManager.sendScheduledTaskNotification(
@@ -164,7 +171,7 @@ final class ScheduledTaskScheduler: ScheduledTaskCancelling {
         // The task may have been deleted, or its prompt edited, while it ran.
         guard var current = try? await store.task(id: task.id) else { return }
         current.lastRunDate = now()
-        if let conversationID, task.conversationID == nil || task.conversationID != conversationID {
+        if let conversationID, task.conversationID != conversationID {
             current.conversationID = conversationID
         }
         try? await store.save(current)

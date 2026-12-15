@@ -48,23 +48,31 @@ nonisolated struct ScheduledTask: Identifiable, Equatable, Sendable, Codable {
         self.lastRunDate = lastRunDate
     }
 
-    /// The next deadline on or after `now`, or nil when the task will not fire again.
+    /// The next deadline, or nil when the task will not fire again. A deadline that has already
+    /// passed is reported as `now`, so the task is due.
     ///
-    /// A recurring task that missed deadlines while the app was not running fires once and then
-    /// resumes on its grid, so missed occurrences are never replayed one by one.
+    /// A recurring task's deadline is the first cron slot after its last run (or its creation).
+    /// When the app was not running for several slots that deadline is long past, so the task
+    /// fires once now; recording that run moves the deadline to the next slot after it, so the
+    /// task resumes on its grid and missed occurrences are never replayed one by one.
     func nextRunDate(at now: Date, calendar: Calendar = .current) -> Date? {
+        let fire: Date
         switch schedule {
         case .oneShot(let fireAt):
             guard lastRunDate == nil else { return nil }
-            return fireAt <= now ? now : fireAt
+            fire = fireAt
         case .cron(let expression):
-            guard let cron = try? CronExpression(expression) else { return nil }
-            guard var fire = cron.nextFireDate(after: lastRunDate ?? createdAt, calendar: calendar) else { return nil }
-            while fire < now, let next = cron.nextFireDate(after: fire, calendar: calendar) {
-                fire = next
-            }
-            return fire
+            guard let cron = try? CronExpression(expression),
+                  let next = cron.nextFireDate(after: lastRunDate ?? createdAt, calendar: calendar) else { return nil }
+            fire = next
         }
+        return fire <= now ? now : fire
+    }
+
+    /// Whether the task should run at `now`: its deadline has arrived and it will fire.
+    func isDue(at now: Date, calendar: Calendar = .current) -> Bool {
+        guard let next = nextRunDate(at: now, calendar: calendar) else { return false }
+        return next <= now
     }
 }
 
