@@ -56,6 +56,8 @@ extension ChatView {
                         showsMessageActionsTip: message.id == tipMessageId && !state.isStreaming,
                         onSpeakTapped: { viewModel.send(.speakMessageTapped(message)) },
                         onStopSpeakingTapped: { viewModel.send(.stopSpeakingTapped(message.id)) },
+                        onPauseSpeakingTapped: { viewModel.send(.pauseSpeakingTapped(message.id)) },
+                        onResumeSpeakingTapped: { viewModel.send(.resumeSpeakingTapped(message.id)) },
                         onEditTapped: message.role == .user && state.selectedModel != nil ? { edit(message) } : nil,
                         onRegenerateTapped: (message.role == .assistant && isLast && state.selectedModel != nil) ? {
                             regenerateResponse(for: message)

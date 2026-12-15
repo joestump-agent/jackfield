@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 30/03/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Modifications copyright © 2026 Joe Stump.
 //
 
 import SwiftUI
@@ -17,6 +18,9 @@ import AppKit
 struct MessageBubbleView: View {
     // MARK: - Properties
 
+    // Footer controls sit close to the timestamp they describe; their frames, not this gap, carry the hit target.
+    static let footerSpacing: CGFloat = 2
+
     let message: ChatMessage
     var blocksRemoteImages = false
     var isStreaming: Bool = false
@@ -29,6 +33,8 @@ struct MessageBubbleView: View {
     var showsMessageActionsTip: Bool = false
     var onSpeakTapped: (() -> Void)?
     var onStopSpeakingTapped: (() -> Void)?
+    var onPauseSpeakingTapped: (() -> Void)?
+    var onResumeSpeakingTapped: (() -> Void)?
     var onEditTapped: (() -> Void)?
     var onRegenerateTapped: (() -> Void)?
     var onForkTapped: (() -> Void)?
@@ -79,7 +85,7 @@ private extension MessageBubbleView {
                             in: .rect(cornerRadius: 18)
                         )
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: Self.footerSpacing) {
                     timestampLabel
                     messageActionsMenu
                 }
@@ -238,7 +244,7 @@ private extension MessageBubbleView {
 
     var assistantMessageFooter: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: Self.footerSpacing) {
                 assistantTokenUsage
                 Spacer(minLength: 0)
                 assistantInlineActions
@@ -247,7 +253,7 @@ private extension MessageBubbleView {
             }
             VStack(alignment: .leading, spacing: 0) {
                 assistantTokenUsage
-                HStack(spacing: 8) {
+                HStack(spacing: Self.footerSpacing) {
                     assistantInlineActions
                     Spacer(minLength: 0)
                     timestampLabel
@@ -276,11 +282,7 @@ private extension MessageBubbleView {
                         .labelStyle(.iconOnly)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-#if os(iOS)
-                        .frame(width: 44, height: 44)
-#else
-                        .frame(width: 28, height: 28)
-#endif
+                        .messageFooterControlFrame()
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -297,11 +299,7 @@ private extension MessageBubbleView {
             Image(systemName: "ellipsis")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-#if os(iOS)
-                .frame(width: 44, height: 44)
-#else
-                .frame(width: 28, height: 28)
-#endif
+                .messageFooterControlFrame()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -480,5 +478,16 @@ private extension MessageBubbleView {
     @ViewBuilder
     func imageSaveContextMenu(_ attachment: ChatMessage.Attachment) -> some View {
         EmptyView() // Context menu is handled inside AttachmentImageView
+    }
+}
+
+extension View {
+    // Footer icons keep a full-height touch target on iOS but a narrow width, so the row reads as one cluster.
+    func messageFooterControlFrame() -> some View {
+#if os(iOS)
+        frame(width: 32, height: 44)
+#else
+        frame(width: 22, height: 22)
+#endif
     }
 }
