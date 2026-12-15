@@ -37,7 +37,7 @@
     <div class="legal-content">
       <h2>Summary</h2>
       <p>Jackfield runs mainly on your device. Depending on the configuration, it may contact your server and its
-        providers, Apple Speech, iCloud, and MCP servers you add. It does not contact any service operated by
+        providers, Apple Speech, Apple Maps, iCloud, and MCP servers you add. It does not contact any service operated by
         the developer.</p>
 
       <h2>Developer Services</h2>
@@ -84,9 +84,22 @@
           server-side (e.g., Brave, Tavily, DuckDuckGo). The app never contacts search providers directly.</li>
         <li>Tool call inputs and outputs when agent mode is active</li>
         <li>Skills you upload to your LiteLLM server, and which skills are turned on for your chats</li>
+        <li>Your device's location, when the model uses the <code>get_location</code> tool. See <em>Device Location</em> below</li>
       </ul>
       <p>The developer does not receive this communication unless the server or provider you configure is operated by
         the developer.</p>
+
+      <h2>Device Location</h2>
+      <p>Jackfield has a <code>get_location</code> tool for models. When the model calls it, the app reads your device's
+        precise location once and asks Apple's Maps service to turn the coordinates into a place name, so Apple receives the
+        coordinates. The result (coordinates, accuracy and place name) goes into the chat as a tool result. It reaches your
+        server and any provider behind it, and the model's answer may repeat it.</p>
+      <p>The tool is offered to the model only while Jackfield has location access, and it reads the location only when the
+        model calls it. Jackfield asks for access when you open the Tools screen or when the model first calls the tool, and
+        never reads the location in the background. It does not keep the result: the saved chat and iCloud sync hold a
+        placeholder instead of the coordinates. To turn it off, open Settings &rarr; Tools and switch off
+        <code>get_location</code> (shown as "Current Location"), or withdraw Jackfield's location access in your device's
+        settings.</p>
 
       <h2>Personal MCP Servers</h2>
       <p>If you add a personal MCP server, the app connects directly to the address you enter. When a chat uses
@@ -135,7 +148,7 @@
         so do not post credentials, identifiers, or personal data there.</p>
     </div>
 
-    <p class="legal-updated">Last updated: December 13, 2026</p>
+    <p class="legal-updated">Last updated: December 14, 2026</p>
 
     <div class="legal-nav">
       <a href="terms.html">Terms of Service</a>

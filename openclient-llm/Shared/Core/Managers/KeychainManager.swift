@@ -343,10 +343,18 @@ private extension KeychainManager {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 
         guard status == errSecSuccess, let data = result as? Data else {
+            if status != errSecItemNotFound { logFailure("read", status: status) }
             return nil
         }
 
         return data
+    }
+
+    /// Logs the operation and its status code only, never the account or the value.
+    /// errSecMissingEntitlement (-34018) means the build cannot use the data protection keychain.
+    func logFailure(_ operation: String, status: OSStatus) {
+        let description = SecCopyErrorMessageString(status, nil) as String? ?? "unknown"
+        LogManager.error("Keychain \(operation) failed: OSStatus \(status) (\(description))")
     }
 
     func setString(_ value: String, forKey key: String) -> Bool {
@@ -368,11 +376,19 @@ private extension KeychainManager {
             [kSecValueData as String: data] as CFDictionary
         )
         if updateStatus == errSecSuccess { return true }
-        guard updateStatus == errSecItemNotFound else { return false }
+        guard updateStatus == errSecItemNotFound else {
+            logFailure("update", status: updateStatus)
+            return false
+        }
         var addQuery = baseQuery
         addQuery[kSecValueData as String] = data
         addQuery[kSecAttrAccessible as String] = accessibility
-        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            logFailure("add", status: addStatus)
+            return false
+        }
+        return true
     }
 
     func deleteItem(forKey key: String) {

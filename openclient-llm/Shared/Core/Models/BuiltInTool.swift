@@ -8,7 +8,7 @@
 
 import Foundation
 
-enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
+nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case currentDatetime = "get_current_datetime"
     case location = "get_location"
     case lookupContact = "lookup_contact"

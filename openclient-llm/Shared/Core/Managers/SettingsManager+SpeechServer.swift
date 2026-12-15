@@ -11,7 +11,7 @@ import Foundation
 // MARK: - SpeechServerConfiguration
 
 /// A speech server configured separately from the chat server. An empty server URL means it is not configured.
-struct SpeechServerConfiguration: Equatable, Sendable {
+nonisolated struct SpeechServerConfiguration: Equatable, Sendable {
     static let empty = SpeechServerConfiguration(
         serverBaseURL: "", apiKey: "", transcriptionModelId: "", speechModelId: "", voice: ""
     )
