@@ -24,6 +24,13 @@ nonisolated extension KagentTurnEventMapper {
     /// The tokens of one model call, on the artifact the call produced.
     nonisolated static let artifactUsageKey = "kagent.dev/a2a/usage"
 
+    /// kagent's human-in-the-loop extension: the URI a client activates, and the metadata key
+    /// a pause's request and its answer are carried under.
+    nonisolated static let humanInputExtensionURI = "https://kagent.dev/extensions/hitl/v1"
+
+    /// The metadata key of a text part that is the model's reasoning rather than its answer.
+    nonisolated static let thoughtKey = "kagent.dev/a2a/thought"
+
     /// The most tokens one count is believed to hold. A larger number is not a count.
     private nonisolated static let maximumTokenCount = 1_000_000_000_000.0
 
@@ -47,6 +54,25 @@ nonisolated extension KagentTurnEventMapper {
     /// A timestamp's date, unless it is the unset one.
     static func date(_ timestamp: Google_Protobuf_Timestamp) -> Date? {
         timestamp.seconds > 0 ? timestamp.date : nil
+    }
+
+    // MARK: - Thinking
+
+    static func isThought(_ part: Lf_A2a_V1_Part) -> Bool {
+        if case .boolValue(true)? = part.metadata.fields[thoughtKey]?.kind { return true }
+        return false
+    }
+
+    /// What the agent thought in a message or an artifact: its thought parts joined.
+    static func thoughtText(of parts: [Lf_A2a_V1_Part]) -> String {
+        parts.reduce(into: "") { text, part in
+            if case .text(let value)? = part.content, isThought(part) { text += value }
+        }
+    }
+
+    /// The id an artifact's thinking is shown under, beside the artifact's own text and tools.
+    static func thoughtID(forArtifact artifactID: String) -> String {
+        "\(artifactID)/thought"
     }
 
     // MARK: - Token usage

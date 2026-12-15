@@ -181,7 +181,7 @@ nonisolated enum KagentTurnFixtures {
         type: String, name: String, callID: String = "call-1", payload: String
     ) -> Lf_A2a_V1_Part {
         var part = Lf_A2a_V1_Part()
-        var fields: [String: Google_Protobuf_Value] = [
+        let fields: [String: Google_Protobuf_Value] = [
             "name": KagentTransportFixtures.text(name),
             "id": KagentTransportFixtures.text(callID),
             // The payload is JSON text, as the agent sent it.
@@ -195,7 +195,7 @@ nonisolated enum KagentTurnFixtures {
     }
 
     /// A JSON value from text, or the text itself when it is not JSON.
-    private static func jsonValue(_ text: String) -> Google_Protobuf_Value {
+    static func jsonValue(_ text: String) -> Google_Protobuf_Value {
         (try? Google_Protobuf_Value(jsonString: text)) ?? KagentTransportFixtures.text(text)
     }
 
@@ -316,18 +316,13 @@ nonisolated enum KagentTurnFixtures {
             response = artifactUpdate([textPart(text)], artifactID: id)
         case .textAppended(let id, let text):
             response = artifactUpdate([textPart(text)], artifactID: id, append: true)
-        case .toolCall(let activity):
+        case .toolCall(let activity), .toolResult(let activity):
+            // A result is told from its call by what the event carries.
+            let isResult = activity.response != nil
             response = artifactUpdate(
                 [toolPart(
-                    type: "function_call", name: activity.name, callID: activity.callID, payload: activity.arguments
-                )],
-                artifactID: artifactID(activity.id)
-            )
-        case .toolResult(let activity):
-            response = artifactUpdate(
-                [toolPart(
-                    type: "function_response", name: activity.name, callID: activity.callID,
-                    payload: activity.response ?? ""
+                    type: isResult ? "function_response" : "function_call", name: activity.name,
+                    callID: activity.callID, payload: activity.response ?? activity.arguments
                 )],
                 artifactID: artifactID(activity.id)
             )
@@ -338,6 +333,8 @@ nonisolated enum KagentTurnFixtures {
                     total: Double(usage.totalTokens)
                 )
             ]))
+        case .thoughtReplaced, .thoughtAppended, .questionAsked:
+            response = humanInputResponse(for: event)
         case .finished(let state):
             response = state == .interrupted ? nil : statusUpdate(a2aState(state))
         case .failed(let error):

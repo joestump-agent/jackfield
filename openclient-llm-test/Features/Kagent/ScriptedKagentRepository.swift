@@ -25,6 +25,13 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let text: String
     }
 
+    struct AnsweredQuestion: Equatable {
+        let sessionID: String
+        let agentID: String
+        let request: KagentQuestionRequest
+        let answers: [KagentQuestionAnswer]
+    }
+
     struct CancelledRun: Equatable {
         let sessionID: String
         let agentID: String
@@ -43,6 +50,7 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var createdNames: [String] = []
     private var streamedTurns: [SentTurn] = []
     private var cancelledRuns: [CancelledRun] = []
+    private var answeredQuestions: [AnsweredQuestion] = []
     private var listedAgentIDs: [String?] = []
     private var isStreamCancelled = false
     private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
@@ -66,6 +74,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     var recordedTurns: [SentTurn] {
         lock.withLock { streamedTurns }
+    }
+
+    var recordedAnswers: [AnsweredQuestion] {
+        lock.withLock { answeredQuestions }
     }
 
     var recordedCancelledRuns: [CancelledRun] {
@@ -179,6 +191,23 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
             streamedTurns.append(SentTurn(sessionID: sessionID, agentID: agentID, text: text))
             return nextTurn
         }
+        return stream(script)
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        let script = lock.withLock {
+            calls.append("answerQuestion")
+            answeredQuestions.append(
+                AnsweredQuestion(sessionID: sessionID, agentID: agentID, request: request, answers: answers)
+            )
+            return nextTurn
+        }
+        return stream(script)
+    }
+
+    private func stream(_ script: TurnScript) -> KagentTurnStream {
         let repository = self
         return KagentTurnStream(
             responses: AsyncStream { continuation in

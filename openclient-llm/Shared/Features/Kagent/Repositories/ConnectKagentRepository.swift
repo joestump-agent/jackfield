@@ -97,6 +97,27 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     }
 
     func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+        try await stream(Self.userMessage(sessionID: sessionID, text: text), agentID: agentID)
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        // kagent pairs answers with questions by position: a short list would answer the wrong ones.
+        guard !request.taskID.isEmpty, answers.count == request.questions.count else {
+            throw KagentError.unknown(code: .invalidArgument)
+        }
+        var message = Self.userMessage(sessionID: sessionID, text: KagentQuestionAnswer.text(answers))
+        // The task that waits takes the answer; without it the message would open a new turn.
+        message.taskID = request.taskID
+        message.extensions = [KagentTurnEventMapper.humanInputExtensionURI]
+        message.metadata = KagentTurnEventMapper.answerMetadata(
+            requestID: request.id, answers: answers.map(\.values)
+        )
+        return try await stream(message, agentID: agentID)
+    }
+
+    private static func userMessage(sessionID: String, text: String) -> Lf_A2a_V1_Message {
         var message = Lf_A2a_V1_Message()
         message.messageID = UUID().uuidString
         message.contextID = sessionID
@@ -104,6 +125,10 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         var part = Lf_A2a_V1_Part()
         part.text = text
         message.parts = [part]
+        return message
+    }
+
+    private func stream(_ message: Lf_A2a_V1_Message, agentID: String) async throws -> KagentTurnStream {
         var request = Lf_A2a_V1_SendMessageRequest()
         request.tenant = agentID
         request.message = message

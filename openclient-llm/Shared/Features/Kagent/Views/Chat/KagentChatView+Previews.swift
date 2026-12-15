@@ -23,6 +23,7 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
     )
     viewModel.load([
         .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
+        .thought(id: "c/thought", text: "The user wants current weather. I should look it up."),
         .tool(KagentToolActivity(
             id: "c/0", callID: "call-1", name: "get_weather", arguments: #"{"city":"Oslo"}"#, response: nil
         )),
@@ -44,6 +45,29 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
     return viewModel
 }
 
+/// A session read back while its agent waits for an answer.
+@MainActor
+private func previewQuestionViewModel() -> KagentChatViewModel {
+    let viewModel = KagentChatViewModel(
+        agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+        repository: PreviewKagentRepository(),
+        isSignedIn: { true }
+    )
+    viewModel.load([
+        .message(id: "u-1", role: .user, text: "Order me a pizza."),
+        .tool(KagentToolActivity(
+            id: "c/0", callID: "call-1", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
+        )),
+        .questionAsked(KagentQuestionRequest(id: "request-1", taskID: "task-1", questions: [
+            KagentQuestion(prompt: "Which size?", choices: ["Small", "Large"], allowsMultiple: false),
+            KagentQuestion(
+                prompt: "Which toppings?", choices: ["Cheese", "Olives", "Basil"], allowsMultiple: true
+            )
+        ]))
+    ])
+    return viewModel
+}
+
 #Preview("Kagent chat") {
     NavigationStack {
         KagentChatView(viewModel: previewViewModel())
@@ -55,6 +79,12 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         KagentChatView(viewModel: previewViewModel())
     }
     .frame(width: 900, height: 700)
+}
+
+#Preview("Kagent chat, question waiting") {
+    NavigationStack {
+        KagentChatView(viewModel: previewQuestionViewModel())
+    }
 }
 
 #Preview("Kagent chat, new") {
