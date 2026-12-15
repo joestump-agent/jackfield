@@ -235,6 +235,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
   message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
   are.
+- The transcript opens at its end and stays there as it grows, until the reader scrolls away; the scroll-to-bottom
+  button shows only then. The end is the content's height plus the scroll view's bottom inset, compared with the end
+  of the visible rect, because the composer and the bars sit over the scroll view. Scrolling to the end targets an
+  anchor below the transcript's padding, as the LiteLLM chat does, never the last row: stopping short of the end
+  releases the bottom anchor, and later growth then hides the last lines behind the composer.
 - The session is created on the first message and titled with its first line. The History sheet lists the signed-in
   user's sessions with the open agent, the one updated last first and those the server did not date after them in
   its order; a row reads its title and its time. Choosing one replaces the transcript with `loadTranscript`, which
