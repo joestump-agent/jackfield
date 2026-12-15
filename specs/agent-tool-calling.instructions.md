@@ -101,6 +101,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
   returns a declined result so the model answers with its best guess. Only one question is presented per response; further calls
   receive an already-asked result, and a run without a question presenter receives an unavailable result. Cancellation abandons
   a pending question like a pending approval.
+- `UserQuestionView` is shared with the kagent chat, which asks an agent's questions with it; see `kagent.instructions.md`.
+  `UserQuestionContent.allowsMultipleChoices` is false for the `ask_user` tool, which takes one answer. When it is true
+  the view toggles choices and sends the picked ones, followed by any typed text, through `onSubmitSelection`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
