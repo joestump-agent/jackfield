@@ -25,9 +25,24 @@ final class KagentServerAddressTests: XCTestCase {
         XCTAssertEqual(withPort.absoluteString, "http://localhost:8080/prefix")
     }
 
+    func test_normalizedBaseURL_escapedPath_keepsItsEscapes() throws {
+        // When
+        let space = try KagentServerAddress.normalizedBaseURL(from: "https://kagent.test/a%20b/api/")
+        let percent = try KagentServerAddress.normalizedBaseURL(from: "https://kagent.test/100%25")
+        let accent = try KagentServerAddress.normalizedBaseURL(from: "https://kagent.test/caf\u{E9}")
+
+        // Then
+        XCTAssertEqual(space.absoluteString, "https://kagent.test/a%20b")
+        XCTAssertEqual(percent.absoluteString, "https://kagent.test/100%25")
+        XCTAssertEqual(accent.absoluteString, "https://kagent.test/caf%C3%A9")
+    }
+
     func test_normalizedBaseURL_invalidValues_throwsInvalidServerURL() {
         // Given
-        let values = ["", "kagent.test", "ftp://kagent.test", "https://", "https://kag ent.test"]
+        let values = [
+            "", "kagent.test", "ftp://kagent.test", "https://", "https://kag ent.test",
+            "https://user@kagent.test", "https://user:secret@kagent.test"
+        ]
 
         // Then
         for value in values {
