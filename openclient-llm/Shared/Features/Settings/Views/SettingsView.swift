@@ -9,6 +9,9 @@
 import SwiftUI
 import TipKit
 
+/// The Settings hub: a root list of destinations, each pushing a page that holds that topic's
+/// sections. Sheets, alerts and lifecycle observers hang off the navigation stack, so they apply
+/// from every page and run once per visit to Settings.
 struct SettingsView: View {
     // MARK: - Properties
 
@@ -18,13 +21,13 @@ struct SettingsView: View {
     @State var isAPIKeyVisible = false
     @State var isSpeechServerAPIKeyVisible = false
     @State var isShowingAdvancedServerSettings = false
-    @State private var isShowingUserProfile = false
-    @State private var isShowingMemory = false
-    @State private var isShowingTools = false
-    @State private var isShowingModelParameters = false
+    @State var isShowingUserProfile = false
+    @State var isShowingMemory = false
+    @State var isShowingTools = false
+    @State var isShowingModelParameters = false
     @State var isShowingCloudData = false
     @State var isShowingHelp = false
-    @State private var showResetAlert = false
+    @State var showResetAlert = false
     @State var mcpServerSheet: MCPServerInfo?
     @State var isPersonalBearerTokenVisible = false
     @State var isShowingSkills = false
@@ -32,8 +35,13 @@ struct SettingsView: View {
     @State var skillPendingDeletion: SkillInfo?
     @State var isShowingSkillHub = false
     @State var presentedWebURL: WebDestination?
-    @State private var canShowMemoryTip = false
+    @State var canShowMemoryTip = false
     @State private var shouldRequestReviewAfterSync = false
+    /// The pushed pages, root excluded. The root list and pages append to it.
+    @State var path: [SettingsDestination] = []
+    /// Read for the Agents row status, which needs no request.
+    @State var kagentAuthManager = KagentAuthManager.shared
+    @Binding private var requestedDestination: SettingsDestination?
     @FocusState var focusedField: Field?
     @Environment(\.scenePhase) private var scenePhase
     let liteLLMHintText = String(localized: "Optimised for LiteLLM. Any OpenAI-compatible server also works.")
@@ -50,16 +58,25 @@ struct SettingsView: View {
         case speechServerVoice
     }
 
+    // MARK: - Init
+
+    /// The caller sets `requestedDestination` to open a page, as the Agents tab does for
+    /// Settings > Agents. It is cleared once the page is requested.
+    init(requestedDestination: Binding<SettingsDestination?> = .constant(nil)) {
+        _requestedDestination = requestedDestination
+    }
+
     // MARK: - View
 
     var body: some View {
-#if os(iOS)
-        NavigationStack {
+        let stack = NavigationStack(path: $path) {
             settingsContent
+                .navigationDestination(for: SettingsDestination.self) { destination in
+                    destinationPage(destination)
+                }
         }
-#else
-        settingsContent
-#endif
+        // Sheets and alerts first, then the lifecycle observers, so an alert presents from any page.
+        return settingsLifecycle(settingsAlerts(settingsSheets(stack)))
     }
 
     func synchronizeAppData() {
@@ -79,131 +96,27 @@ private extension SettingsView {
                     .accessibilityLabel(String(localized: "Loading settings..."))
                     .tint(.secondary)
             case .loaded(let loadedState):
-                loadedView(loadedState)
+                settingsRootList(loadedState)
             }
         }
         .navigationTitle(String(localized: "Settings"))
-        .sheet(item: $presentedWebURL) { destination in
-            if let url = destination.url {
-                WebContentView(title: destination.title, url: url)
-            }
-        }
-        .sheet(isPresented: $isShowingUserProfile) {
-            UserProfileView()
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-        }
-        .sheet(isPresented: $isShowingMemory) {
-            MemoryView()
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-        }
-        .sheet(isPresented: $isShowingCloudData) {
-            cloudDataSheet
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-        }
-        .sheet(isPresented: $isShowingTools) {
-            ToolsView()
-#if os(macOS)
-                .frame(width: 700, height: 600)
-#endif
-        }
-        .sheet(isPresented: $isShowingModelParameters) {
-            if let loadedState = currentLoadedState {
-                ChatModelParametersView(
-                    configuration: loadedState.modelConfiguration,
-                    isGlobal: true,
-                    onSave: { viewModel.send(.modelConfigurationChanged($0)) },
-                    isPresented: $isShowingModelParameters
-                )
-            }
-        }
-        .sheet(isPresented: $isShowingAdvancedServerSettings, onDismiss: {
-            viewModel.send(.advancedServerSettingsCancelled)
-        }, content: {
-            if let headers = currentLoadedState?.customHeaderDraft {
-                ServerAdvancedSettingsView(
-                    headers: headers,
-                    chatIDHeaderName: currentLoadedState?.chatIDHeaderNameDraft,
-                    onEvent: { viewModel.send($0) },
-                    isPresented: $isShowingAdvancedServerSettings
-                )
-            }
-        })
-        .sheet(isPresented: $isShowingHelp) {
-            HelpView()
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-        }
-        .alert(
-            String(localized: "Review iCloud Account"),
-            isPresented: cloudAccountReviewBinding,
-            actions: {
-                Button(String(localized: "Merge and Enable Sync")) {
-                    viewModel.send(.cloudAccountReviewConfirmed)
-                }
-                Button(String(localized: "Cancel"), role: .cancel) {
-                    viewModel.send(.cloudAccountReviewCancelled)
-                }
-            },
-            message: {
-                Text(String(
-                    localized: """
-                    Your local data will be merged into the current iCloud account. \
-                    Cancel to keep iCloud Sync disabled.
-                    """
-                ))
-            }
-        )
-        .alert(
-            String(localized: "Profile Sync Conflict"),
-            isPresented: cloudSyncConflictBinding,
-            actions: {
-                Button(String(localized: "Use Local Data")) {
-                    viewModel.send(.cloudSyncConflictResolved(keepLocal: true))
-                }
-                Button(String(localized: "Use iCloud Data")) {
-                    viewModel.send(.cloudSyncConflictResolved(keepLocal: false))
-                }
-                Button(String(localized: "Cancel"), role: .cancel) {
-                    viewModel.send(.cloudSyncConflictCancelled)
-                }
-            },
-            message: {
-                Text(String(
-                    localized: """
-                    Your local profile and iCloud profile have different content with the same revision. \
-                    Which profile would you like to keep?
-                    """
-                ))
-            }
-        )
-        .alert(
-            String(localized: "Reset App Data"),
-            isPresented: $showResetAlert
-        ) {
-            Button(String(localized: "Reset"), role: .destructive) {
-                canShowMemoryTip = false
-                viewModel.send(.resetConfirmed)
-            }
-            Button(String(localized: "Cancel"), role: .cancel) {}
-        } message: {
-            Text(String(
-                localized: "All local settings and credentials will be deleted. iCloud data will not be affected."
-            ))
-        }
-        .task {
+    }
+
+    /// The observers that run once per visit to Settings. They sit on the navigation stack, not on
+    /// the root list, which disappears whenever a page is pushed.
+    func settingsLifecycle<Content: View>(_ content: Content) -> some View {
+        content.task {
             viewModel.send(.viewAppeared)
             if case .loaded(let initialState) = viewModel.state {
                 serverURL = initialState.serverURL
                 apiKey = initialState.apiKey
             }
             canShowMemoryTip = settingsManager.getHasEnoughConversationsForMemoryTip()
+        }
+        .onChange(of: requestedDestination, initial: true) { _, destination in
+            guard let destination else { return }
+            path = [destination]
+            requestedDestination = nil
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
@@ -225,240 +138,10 @@ private extension SettingsView {
         .onDisappear(perform: requestReviewAfterSuccessfulSyncIfNeeded)
     }
 
-    var cloudSyncConflictBinding: Binding<Bool> {
-        Binding(
-            get: {
-                guard case .loaded(let loadedState) = viewModel.state else { return false }
-                return loadedState.showCloudSyncConflictAlert
-            },
-            set: { newValue in
-                if !newValue {
-                    viewModel.send(.cloudSyncConflictCancelled)
-                }
-            }
-        )
-    }
-
-    var cloudAccountReviewBinding: Binding<Bool> {
-        Binding(
-            get: {
-                guard case .loaded(let loadedState) = viewModel.state else { return false }
-                return loadedState.showCloudAccountReviewAlert
-            },
-            set: { newValue in
-                if !newValue {
-                    viewModel.send(.cloudAccountReviewDismissed)
-                }
-            }
-        )
-    }
-
-    func loadedView(_ loadedState: SettingsViewModel.LoadedState) -> some View {
-        settingsSheets(settingsForm(loadedState), loadedState)
-    }
-
-    func settingsForm(_ loadedState: SettingsViewModel.LoadedState) -> some View {
-        VStack(spacing: 0) {
-            Form {
-                appIconSection(loadedState)
-                serverSection(loadedState)
-                memoryCloudSection(loadedState)
-                speechServerSection(loadedState)
-                cloudSyncSection(loadedState)
-                personalizationSection()
-                chatSection(loadedState)
-                toolsSection
-                webSearchSection(loadedState)
-                mcpSection(loadedState)
-                personalMCPServersSection(loadedState)
-                kagentSection()
-                skillsSection(loadedState)
-                supportSection
-                legalSection()
-                dangerSection()
-            }
-#if os(iOS)
-            .scrollDismissesKeyboard(.immediately)
-#elseif os(macOS)
-            .formStyle(.grouped)
-#endif
-        }
-    }
-
-    func settingsSheets<Content: View>(_ content: Content, _ loadedState: SettingsViewModel.LoadedState) -> some View {
-        content
-            .sheet(item: $mcpServerSheet) { server in
-                mcpToolSheet(server: server, loadedState: loadedState)
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-            }
-            .sheet(isPresented: Binding(
-                get: {
-                    guard case .loaded(let loadedState) = viewModel.state else { return false }
-                    return loadedState.personalMCPServerDraft != nil
-                },
-                set: { newValue in
-                    if !newValue {
-                        viewModel.send(.personalMCPServerEditorCancelled)
-                    }
-                }
-            )) {
-                personalMCPServerEditorContent
-            }
-            .sheet(isPresented: $isShowingSkills) {
-                skillsSheet(loadedState)
-#if os(macOS)
-                .frame(width: 700, height: 500)
-#endif
-            }
-            .sheet(isPresented: $isShowingSkillHub, onDismiss: { viewModel.send(.skillHubDetailDismissed) }, content: {
-                skillHubSheet(loadedState)
-#if os(macOS)
-                .frame(width: 700, height: 600)
-#endif
-            })
-    }
-
-    func chatSection(_ loadedState: SettingsViewModel.LoadedState) -> some View {
-        Section {
-            Button {
-                isShowingModelParameters = true
-            } label: {
-                settingsDestinationLabel("Model Parameters", systemImage: "slider.horizontal.3")
-            }
-            .buttonStyle(.plain)
-
-            Toggle(isOn: Binding(
-                get: { loadedState.showTokenUsage },
-                set: { viewModel.send(.showTokenUsageToggled($0)) }
-            )) {
-                Label(String(localized: "Show Token Usage"), systemImage: "number")
-            }
-            agentDebugDetailsToggle(loadedState)
-#if os(iOS)
-            Toggle(isOn: Binding(
-                get: { loadedState.isPrivacyScreenEnabled },
-                set: { viewModel.send(.privacyScreenToggled($0)) }
-            )) {
-                Label(String(localized: "Hide Content in App Switcher"), systemImage: "lock.shield")
-            }
-#endif
-            switch loadedState.notificationPermissionStatus {
-            case .authorized:
-                Label(String(localized: "Notifications enabled"), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            case .denied:
-                Label(String(localized: "Notifications disabled"), systemImage: "bell.slash")
-                    .foregroundStyle(.secondary)
-#if os(iOS)
-                Button {
-                    guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
-                    UIApplication.shared.open(url)
-                } label: {
-                    settingsDestinationLabel("Open Settings", systemImage: "gearshape", isExternal: true)
-                }
-                .buttonStyle(.plain)
-#endif
-            case .notDetermined:
-                Label(String(localized: "Notifications not authorized"), systemImage: "bell.badge.slash")
-                    .foregroundStyle(.secondary)
-                enableNotificationsButton()
-            }
-        } header: {
-            Text(String(localized: "Chat"))
-        } footer: {
-            Text(String(localized: "Sent when a response finishes while the app is in the background."))
-        }
-    }
-
-    func personalizationSection() -> some View {
-        Section {
-            Button {
-                isShowingUserProfile = true
-            } label: {
-                settingsDestinationLabel("Personal Context", systemImage: "person.text.rectangle")
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                AppTips.memory.invalidate(reason: .actionPerformed)
-                isShowingMemory = true
-            } label: {
-                settingsDestinationLabel("Memory", systemImage: "brain.head.profile")
-            }
-            .buttonStyle(.plain)
-            .popoverTip(canShowMemoryTip ? AppTips.memory : nil)
-        } header: {
-            Text(String(localized: "Personalization"))
-        } footer: {
-            Text(String(localized: "Configure your personal context and memory items to personalise model responses."))
-        }
-    }
-
-    var toolsSection: some View {
-        Section {
-            Button {
-                isShowingTools = true
-            } label: {
-                settingsDestinationLabel("Tools", systemImage: "wrench.and.screwdriver")
-            }
-            .buttonStyle(.plain)
-        } header: {
-            Text(String(localized: "Integrations"))
-        } footer: {
-            Text(String(localized: "Manage the built-in tools Jackfield makes available to the assistant."))
-        }
-    }
-
     func requestReviewAfterSuccessfulSyncIfNeeded() {
         guard shouldRequestReviewAfterSync else { return }
         shouldRequestReviewAfterSync = false
         appReviewManager.requestReview()
-    }
-
-    func enableNotificationsButton() -> some View {
-        Button {
-            viewModel.send(.requestNotificationPermissionTapped)
-        } label: {
-            Label(String(localized: "Enable Notifications"), systemImage: "bell")
-        }
-#if os(macOS)
-        .buttonStyle(.bordered)
-#else
-        .buttonStyle(.automatic)
-        .tint(.primary)
-#endif
-    }
-
-    func dangerSection() -> some View {
-        Section {
-            Button {
-                showResetAlert = true
-            } label: {
-                Label(String(localized: "Reset App Data"), systemImage: "trash")
-                    .foregroundStyle(.red)
-            }
-#if os(macOS)
-            .buttonStyle(.bordered)
-#else
-            .buttonStyle(.plain)
-#endif
-            if let resetErrorMessage = currentLoadedState?.resetErrorMessage {
-                Label(resetErrorMessage, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-        } header: {
-            Text(String(localized: "App Data"))
-        } footer: {
-            Text(String(localized: "Deletes all local settings and credentials. iCloud data will not be affected."))
-        }
-    }
-
-    var currentLoadedState: SettingsViewModel.LoadedState? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState
     }
 }
 

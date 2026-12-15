@@ -295,7 +295,7 @@ struct KagentChatContent: View {
 
     private var signedOutNotice: some View {
         Label(
-            String(localized: "Sign in to the kagent server in Settings to chat with agents."),
+            String(localized: "Sign in to the kagent server in Settings > Agents to chat with agents."),
             systemImage: "person.crop.circle.badge.exclamationmark"
         )
             .font(.caption)

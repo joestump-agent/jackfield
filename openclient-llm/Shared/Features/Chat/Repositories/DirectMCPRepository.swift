@@ -52,9 +52,14 @@ nonisolated enum DirectMCPError: LocalizedError, Sendable, Equatable {
     var errorDescription: String? {
         switch self {
         case .serverNotFound:
-            String(localized: "The personal MCP server could not be found. Add it in Settings and try again.")
+            String(localized: """
+            The personal MCP server could not be found. Add it in Settings > Tools > MCP Servers and try again.
+            """)
         case .credentialsMissing:
-            String(localized: "The MCP server credentials are missing. Update them in Settings before using its tools.")
+            String(localized: """
+            The MCP server credentials are missing. Update them in Settings > Tools > MCP Servers before using \
+            its tools.
+            """)
         case .streamEndedWithoutResponse:
             String(localized: "The MCP server closed the connection before responding.")
         case .untrustedEndpoint:

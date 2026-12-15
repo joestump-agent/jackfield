@@ -79,6 +79,27 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   banners, or release notes.
 - Omit automatic App Store review requests in `MACOS_DMG` builds.
 
+## Settings
+
+- Settings is a hub. The root is a grouped list of destination rows on iOS, iPadOS and macOS, and each row pushes a page
+  that holds that topic's sections. No segmented controls and no nested tab bars.
+- The root, in order: App Icon (iOS and iPadOS only, a section and not a destination); Server and iCloud Sync; Agents,
+  Personalization, Tools and Skills; General and Support & About.
+- The pages: Server (the server and speech server sections), iCloud Sync, Agents (the kagent server and sign-in),
+  Personalization (Personal Context, Memory and Memory Cloud), Tools (three rows: Built-In, Web Search, MCP Servers),
+  Skills, General (Model Parameters, Show Token Usage, Show Agent Debug Details, Hide Content in App Switcher and
+  Notifications) and Support & About (Help, About, App Data). Tools > Built-In opens the built-in tools sheet; Tools >
+  Web Search and Tools > MCP Servers push their own page.
+- A root row shows a one-line current value only from state that is already loaded, and never starts a request to get
+  it: the Server row shows the server host or Not Configured, the iCloud Sync row shows On or Off, and the Agents row
+  shows the signed-in user or Not Signed In.
+- Lists you browse or manage are pushed pages; editors with Save and Cancel are sheets.
+- Alerts, sheets and the lifecycle observers hang off the Settings navigation stack, so a state-driven alert presents
+  from any page and the observers run once per visit to Settings. On macOS the detail column holds that stack, so pages
+  push and the back button works.
+- The Agents tab's shortcut into Settings opens Settings > Agents. The Agents tab itself stays in the tab bar and the
+  Mac sidebar, shown only when signed in to kagent.
+
 ## Settings Support
 
 - Show Help. Do not add tips, subscriptions, or third-party feedback SDKs. Add a rating row only once Jackfield has its own
@@ -90,10 +111,10 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 
 ## Model Parameter Editor
 
-- Settings > Chat and each chat's Model Parameters action share the same modal editor and controls. The global editor saves
-  installation defaults; the chat editor saves only conversation overrides. Save the four options together on Done; Reset
-  clears the draft and takes effect on Done. Dismissing without Done discards edits. Explain whole-block precedence in the
-  editor, and show conversation cost only when opened from a chat with available pricing and usage.
+- Settings > General and each chat's Model Parameters action share the same modal editor and controls. The global
+  editor saves installation defaults; the chat editor saves only conversation overrides. Save the four options
+  together on Done; Reset clears the draft and takes effect on Done. Dismissing without Done discards edits. Explain whole-block
+  precedence in the editor, and show conversation cost only when opened from a chat with available pricing and usage.
 
 ## Models Catalog
 
@@ -139,8 +160,8 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 
 ## Skills
 
-- The Settings Skills section stays compact: a status row, a refresh action, and one destination row that opens the
-  management sheet, matching the MCP servers and Tools patterns instead of listing every discovered skill inline.
+- The Settings > Skills page stays compact: a status row, a refresh action, and one destination row that opens the
+  management sheet, instead of listing every discovered skill inline.
 - The sheet is a native shared NavigationStack with the skill list, an upload action, and Refresh/Done toolbar items.
   Each row shows the skill name and description with an enable toggle and a delete action.
 - Deleting a skill removes it from the server for every user. Confirm it with a destructive alert that names the skill.

@@ -33,7 +33,7 @@ nonisolated enum KagentAuthError: LocalizedError, Sendable, Equatable {
         case .signInFailed:
             String(localized: "The sign-in provider could not complete sign-in.")
         case .signInRequired:
-            String(localized: "Sign in to the kagent server from Settings.")
+            String(localized: "Sign in to the kagent server from Settings > Agents.")
         case .presentationUnavailable:
             String(localized: "The sign-in window could not be presented. Try again.")
         case .principalUnavailable:
