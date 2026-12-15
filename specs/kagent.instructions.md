@@ -53,7 +53,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 
 - `KagentAPIClient` owns the Connect configuration: the base URL, the gRPC-Web protocol for each service, call metadata,
   timeouts, cancellation, and the mapping of transport failures to one typed kagent error. It sends no request without
-  a valid access token, which it obtains from `KagentAuthManager`.
+  a valid access token, which it obtains from `KagentAuthManager`. Unary calls time out after 30 seconds, on the
+  client and in `grpc-timeout`. The A2A stream has no timeout, because Connect would cancel an open stream when it
+  elapsed. `KagentWholeBodyHTTPClient` sits under the Connect client and fails a unary answer whose body was cut
+  short: Connect 1.2.3 trusts a frame's announced length without checking the body holds it and would trap.
+- `ConnectKagentRepository` is the live `KagentRepository`. It follows `page.next_page_token` until it is empty,
+  reads 100 sessions per page (kagent defaults to 50 and caps at 100), and asks for every agent in one call.
 - `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
@@ -126,10 +131,37 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   that a form needs, such as a model picker, are in scope only when the form cannot work without them.
 - Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop approvals, scheduled runs,
   session shares, sandboxes, and checkpoints.
+- The RPCs in use, from the protos of the compatibility target:
+
+| Repository call | RPC | Request |
+|---|---|---|
+| `currentUser()` | `kagent.api.v1.SystemService/GetCurrentUser` | Empty; the answer carries the token's claims. |
+| `listAgents(namespace:)` | `kagent.api.v1.AgentService/ListAgents` | `namespace`, optional; no limit asks for every agent. |
+| `getAgent(id:)` | `kagent.api.v1.AgentService/GetAgent` | `ref` with the agent's namespace and name. |
+| `listSessions(agentID:)` | `kagent.api.v1.SessionService/ListSessions` | Optional `agent` reference; the caller's sessions only. |
+| `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
+| `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
+| `streamTurn(sessionID:agentID:text:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID. |
+
+- An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
+  `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
+  when the template is inline. `KagentAgentSummary` therefore reports them as absent for an agent that references a
+  shared template.
+- A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
+  session are read with A2A `ListTasks` for its context, which agent chat (#86) adds.
+- `streamTurn` returns the raw `StreamResponse` sequence for now. Mapping it to feature events, cancelling the
+  server-side run, and resuming belong to agent chat. `KagentTurnStream.cancel()` only closes the client stream.
 - An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
   exceeded are retryable. User-facing messages are localized and never include server payloads.
+- `KagentError` is that mapping. A status kagent sends in trailers maps by its meaning: unauthenticated, permission
+  denied, not found, failed precondition, unavailable, and deadline exceeded keep their case, canceled becomes
+  `cancelled`, and every other code is `unknown(code:)`. An HTTP status from a proxy follows Connect's own mapping,
+  so an HTTP 404 is `unimplemented`, not a missing item. A refused interceptor is `invalidConfiguration(.signedOut)`,
+  an answer Connect cannot read is `invalidResponse`, and an empty or malformed server URL is
+  `invalidConfiguration(.missingServerURL)` or `.invalidServerURL`. Only `unavailable` and `deadlineExceeded` are
+  retryable.
 
 ## Streaming Turns
 
@@ -173,6 +205,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentAuthManagerTests` and `KagentAuthManagerSessionTests` cover the refresh race, rejection versus offline, origin
   binding, sign-in, cold-start restore, sign-out, and the reset notification. `KagentAuthInterceptorTests` run the real
   `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
+- `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
+  normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
+  `PendingKagentHTTPClient` holds a request open until it is cancelled or times out. `KagentRepositoryStreamTests`
+  use `MockKagentStreamHTTPClient`, which answers the first stream frame with scripted gRPC-Web frames, including a
+  frame cut short.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
 
@@ -181,8 +218,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 Constraints to confirm against the compatibility target while implementing #82 to #87. Record the confirmed answer
 here in the same change.
 
-- The exact RPC names and message fields of `SystemService`, `AgentService`, and `SessionService` in use, and the
-  request that creates a declarative agent. Read them from the protos; the table above lists services, not methods.
+- Confirmed for #84: the RPC names and request fields of `SystemService`, `AgentService`, and `SessionService` in use
+  are recorded under Wire Contract. The request that creates a declarative agent, `AgentService/CreateAgent` with the
+  whole custom resource, belongs to #87.
+- Confirmed for #84: list calls are paginated through `PageRequest` and `PageResponse.next_page_token`. An agent list
+  with no limit returns every agent; a session list returns 50 per page unless it is asked for up to 100. A session
+  transcript is not part of `SessionService`; it is read with A2A `ListTasks`.
+- Unverified against the deployment: whether kagent's gRPC A2A handler requires the `a2a-version: 1.0` header that
+  its console sends and its JSON-RPC mux demands, and whether it accepts a gzip-compressed request body. The client
+  sends the header and does not compress requests; it accepts gzip answers, as Connect does by default.
 - The exact A2A cancel and resume calls. Confirmed for the pinned protos: `SendStreamingMessage` and `SubscribeToTask` are
   server-streaming RPCs, which Connect-Swift's generator covers with `ServerOnlyAsyncStreamInterface` over gRPC-Web, so
   no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
