@@ -35,13 +35,21 @@ struct ResolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol {
     // MARK: - Execute
 
     func execute(from models: [LLMModel]) -> AudioModelIds {
-        let savedTTSModelId = settingsManager.getSelectedTTSModelId()
-        let ttsModelId = models.first(where: { $0.id == savedTTSModelId && $0.mode == .audioSpeech })?.id
-            ?? models.first(where: { $0.mode == .audioSpeech })?.id
+        let speechServer = settingsManager.getSpeechServerConfiguration()
+        let ttsModelId: String?
+        if speechServer.usesServerSpeech {
+            ttsModelId = speechServer.speechModelId
+        } else {
+            let savedTTSModelId = settingsManager.getSelectedTTSModelId()
+            ttsModelId = models.first(where: { $0.id == savedTTSModelId && $0.mode == .audioSpeech })?.id
+                ?? models.first(where: { $0.mode == .audioSpeech })?.id
+        }
 
-        let savedSTTModelId = settingsManager.getSelectedSTTModelId()
         let transcriptionModelId: String
-        if let savedId = savedSTTModelId, savedId != LLMModel.appleSpeechRecognition.id {
+        if speechServer.usesServerTranscription {
+            transcriptionModelId = speechServer.transcriptionModelId
+        } else if let savedId = settingsManager.getSelectedSTTModelId(),
+                  savedId != LLMModel.appleSpeechRecognition.id {
             transcriptionModelId = models.first(where: {
                 $0.id == savedId && $0.mode == .audioTranscription
             })?.id ?? LLMModel.appleSpeechRecognition.id

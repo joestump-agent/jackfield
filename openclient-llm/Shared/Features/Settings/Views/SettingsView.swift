@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State var serverURL: String = ""
     @State var apiKey: String = ""
     @State var isAPIKeyVisible = false
+    @State var isSpeechServerAPIKeyVisible = false
     @State var isShowingAdvancedServerSettings = false
     @State private var isShowingUserProfile = false
     @State private var isShowingMemory = false
@@ -42,6 +43,11 @@ struct SettingsView: View {
     enum Field {
         case serverURL
         case apiKey
+        case speechServerURL
+        case speechServerAPIKey
+        case speechServerTranscriptionModel
+        case speechServerSpeechModel
+        case speechServerVoice
     }
 
     // MARK: - View
@@ -257,6 +263,7 @@ private extension SettingsView {
                 appIconSection(loadedState)
                 serverSection(loadedState)
                 memoryCloudSection(loadedState)
+                speechServerSection(loadedState)
                 cloudSyncSection(loadedState)
                 personalizationSection()
                 chatSection(loadedState)

@@ -244,7 +244,7 @@ extension ChatViewModel {
             stopStreaming()
         case .imagesSelected(let images):
             prepareImages(images)
-        case .itemsDropped(let inputs):
+        case .itemsDropped(let inputs), .itemsPasted(let inputs):
             prepareAttachments(inputs)
         case .imageReattached(let messageId, let attachmentId):
             reattachImage(messageId: messageId, attachmentId: attachmentId)
@@ -281,7 +281,7 @@ extension ChatViewModel {
         case .userQuestionSubmitted, .userQuestionDismissed:
             handleUserQuestionEvent(event)
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
-             .imagesSelected, .itemsDropped, .imageReattached:
+             .imagesSelected, .itemsDropped, .itemsPasted, .imageReattached:
             return
         }
     }

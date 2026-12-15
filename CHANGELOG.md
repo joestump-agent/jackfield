@@ -10,6 +10,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [1.8.0-build-153] - Unreleased
 
 ### Added
+- A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.
 - Tool call arguments and results and Markdown code blocks are now syntax highlighted with a light and dark theme; a JSON tool result is pretty-printed when expanded.
@@ -26,6 +27,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
+- Command-V in the macOS chat composer attaches a copied image or PDF, or image and PDF files copied in Finder; text pastes as before.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 - Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
 - The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.
@@ -36,6 +38,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
 - iCloud synchronization now includes personal MCP server configurations and their per-server deletion tombstones, alongside conversations, memory, and prompt templates.
 - When Jackfield detects a LiteLLM server, the Send Chat ID header is now enabled automatically with x-litellm-session-id, the only header name LiteLLM respects for per-conversation identity.
+
+- The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
 
@@ -61,6 +65,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - On-device models are gone: Models has no On Device section, models are no longer downloaded, and text chat runs on the server you pick. Models downloaded by earlier builds are removed from disk.
 
 ### Fixed
+- Requests to a server address that ends in `/v1` no longer repeat `/v1` in paths such as the audio, memory and skills endpoints.
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
 - Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.

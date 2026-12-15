@@ -374,6 +374,10 @@ private extension ChatView {
                     viewModel.send(.mcpButtonTapped)
                     showActions = false
                 },
+                onItemsPasted: {
+                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
+                    viewModel.send(.itemsPasted($0))
+                },
                 showActions: $showActions,
                 showImageFilePicker: $showImageFilePicker
             )

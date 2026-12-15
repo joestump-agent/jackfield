@@ -71,6 +71,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+- On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
+  supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
+  Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
+  capability, and every paste the composer does not attach falls through to the text field unchanged.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image
