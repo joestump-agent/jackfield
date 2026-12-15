@@ -49,8 +49,7 @@ private struct MainWindowContent: View {
                 }
             }
             .onOpenURL { url in
-                guard let action = URLSchemeParser.parse(url) else { return }
-                URLSchemeManager.shared.pendingAction = action
+                URLSchemeManager.shared.receive(url)
             }
     }
 }

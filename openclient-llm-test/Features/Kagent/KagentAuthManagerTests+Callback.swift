@@ -1,0 +1,241 @@
+//
+//  KagentAuthManagerTests+Callback.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 14/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import AppAuth
+import XCTest
+@testable import openclient_llm
+
+@MainActor
+final class KagentAuthManagerCallbackTests: XCTestCase {
+    // MARK: - Properties
+
+    private var fixture: KagentAuthTestFixture!
+
+    // MARK: - Setup
+
+    override func setUp() async throws {
+        try await super.setUp()
+        fixture = KagentAuthTestFixture()
+        KagentPendingAuthorizationFlows.current.removeAll()
+    }
+
+    // MARK: - Tests
+
+    func test_handleCallbackURL_matchingState_resumesOnlyThatFlow() async throws {
+        // Given
+        let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=state-1"))
+        let matching = SpyExternalUserAgentSession()
+        let other = SpyExternalUserAgentSession()
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: matching)
+        await register(state: "state-2", session: other)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then
+        XCTAssertEqual(matching.resumedURLs, [callback])
+        XCTAssertEqual(other.resumedURLs, [])
+        XCTAssertEqual(other.failedErrors.count, 0)
+    }
+
+    func test_handleCallbackURL_unknownState_consumesNothing() async throws {
+        // Given
+        let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=unknown"))
+        let pending = SpyExternalUserAgentSession()
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then: the flow stays pending for the real callback.
+        XCTAssertEqual(pending.resumedURLs, [])
+        XCTAssertEqual(pending.failedErrors.count, 0)
+        XCTAssertEqual(Set(KagentPendingAuthorizationFlows.current.keys), ["state-1"])
+    }
+
+    func test_handleCallbackURL_withoutState_consumesNothing() async throws {
+        // Given
+        let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc"))
+        let pending = SpyExternalUserAgentSession()
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then
+        XCTAssertEqual(pending.resumedURLs, [])
+        XCTAssertEqual(Set(KagentPendingAuthorizationFlows.current.keys), ["state-1"])
+    }
+
+    func test_handleCallbackURL_callbackCarryingProviderError_resumesTheFlowWithIt() async throws {
+        // Given: AppAuth decides whether an `error` response ends the flow as a failure.
+        let callback = try XCTUnwrap(
+            URL(string: "jackfield://kagent-oauth-callback?error=access_denied&state=state-1")
+        )
+        let pending = SpyExternalUserAgentSession()
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then
+        XCTAssertEqual(pending.resumedURLs, [callback])
+        XCTAssertEqual(pending.failedErrors.count, 0)
+    }
+
+    func test_handleCallbackURL_afterTheFlowCompleted_resumesNothing() async throws {
+        // Given: AppAuth removes the flow when its callback runs, as the URL entry point and
+        // `HomeViewModel` can both deliver the same callback.
+        let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=state-1"))
+        let pending = SpyExternalUserAgentSession()
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+        let flow = KagentPendingAuthorizationFlows.current.removeValue(forKey: "state-1")
+        flow?.continuation.resume(throwing: KagentAuthError.signInCancelled)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then
+        XCTAssertEqual(pending.resumedURLs, [])
+        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+    }
+
+    func test_handleCallbackURL_appAuthRefusesTheCallback_failsTheFlow() async throws {
+        // Given: the state matches, but AppAuth rejects the URL as a response to its request
+        let callback = try XCTUnwrap(
+            URL(string: "jackfield://kagent-oauth-callback/extra?code=abc&state=state-1")
+        )
+        let pending = SpyExternalUserAgentSession(resumeError: NSError(
+            domain: OIDGeneralErrorDomain, code: OIDErrorCode.programCanceledAuthorizationFlow.rawValue
+        ))
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+
+        // When
+        sut.handleCallbackURL(callback)
+
+        // Then: the sign-in waiting on the flow fails instead of staying pending forever.
+        XCTAssertEqual(pending.resumedURLs, [])
+        XCTAssertEqual(pending.failedErrors.count, 1)
+        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+    }
+
+    func test_parser_kagentCallbackCannotBeReadAsMCPCallback() throws {
+        // Given
+        let kagentCallback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=state-1"))
+        let mcpCallback = try XCTUnwrap(URL(string: "jackfield://oauth-callback?code=abc&state=state-1"))
+
+        // Then: the two flows are told apart by host before either manager sees the URL.
+        XCTAssertEqual(
+            URLSchemeParser.parse(kagentCallback),
+            .kagentOAuthCallback(url: kagentCallback.absoluteString)
+        )
+        XCTAssertEqual(
+            URLSchemeParser.parse(mcpCallback),
+            .oauthCallback(url: mcpCallback.absoluteString)
+        )
+    }
+
+    // MARK: - Private
+
+    override func tearDown() async throws {
+        for flow in KagentPendingAuthorizationFlows.current.values {
+            flow.continuation.resume(throwing: KagentAuthError.signInCancelled)
+        }
+        KagentPendingAuthorizationFlows.current.removeAll()
+        fixture = nil
+        try await super.tearDown()
+    }
+
+    /// Registers a pending sign-in the way `presentAppAuthAuthorization` does, without opening a browser.
+    private func register(state: String, session: SpyExternalUserAgentSession) async {
+        let registered = expectation(description: "flow \(state) registered")
+        Task { @MainActor in
+            do {
+                _ = try await withCheckedThrowingContinuation { (continuation: TokenContinuation) in
+                    KagentPendingAuthorizationFlows.current[state] = .init(
+                        session: session,
+                        continuation: continuation
+                    )
+                    registered.fulfill()
+                }
+            } catch {
+                // `tearDown` ends the flow; nothing else is expected of it.
+            }
+        }
+        await fulfillment(of: [registered])
+    }
+}
+
+private typealias TokenContinuation = CheckedContinuation<KagentTokenSet, Error>
+
+// MARK: - SpyExternalUserAgentSession
+
+/// Records what the manager asks AppAuth to do with a callback; it never opens a browser.
+nonisolated final class SpyExternalUserAgentSession: NSObject, OIDExternalUserAgentSession, @unchecked Sendable {
+    // Safety: `resumedURLs` and `failedErrors` are only read or written while holding `lock`;
+    // `resumeError` is immutable.
+    private let resumeError: Error?
+    private let lock = NSLock()
+    private var resumed: [URL] = []
+    private var failed: [Error] = []
+
+    init(resumeError: Error? = nil) {
+        self.resumeError = resumeError
+        super.init()
+    }
+
+    var resumedURLs: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return resumed
+    }
+
+    var failedErrors: [Error] {
+        lock.lock()
+        defer { lock.unlock() }
+        return failed
+    }
+
+    func resumeExternalUserAgentFlow(_ redirectURL: URL) throws {
+        if let resumeError { throw resumeError }
+        record(redirectURL)
+    }
+
+    @available(iOS, deprecated: 16.0)
+    @available(macOS, deprecated: 10.15)
+    func resumeExternalUserAgentFlow(with redirectURL: URL) -> Bool {
+        record(redirectURL)
+        return true
+    }
+
+    private func record(_ redirectURL: URL) {
+        lock.lock()
+        resumed.append(redirectURL)
+        lock.unlock()
+    }
+
+    func failExternalUserAgentFlowWithError(_ error: Error) {
+        lock.lock()
+        failed.append(error)
+        lock.unlock()
+    }
+
+    func cancel() {
+        cancel(completion: nil)
+    }
+
+    func cancel(completion: (@Sendable () -> Void)?) {
+        completion?()
+    }
+}
