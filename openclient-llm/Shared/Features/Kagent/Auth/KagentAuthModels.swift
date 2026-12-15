@@ -80,12 +80,19 @@ nonisolated struct KagentPrincipal: Equatable, Sendable {
 
 /// Supplies access tokens to the kagent transport. Tokens are only returned for the server origin
 /// they were issued for.
+///
+/// The caller names the origin it is about to send the token to, in the form
+/// `KagentServerAddress.origin(of:)` returns. A client outlives a change of the configured server,
+/// so the origin a request goes to is not always the configured one: without it, a client built
+/// for the previous server would be handed the token of the new one.
 protocol KagentAccessTokenProvider: Sendable {
-    /// Returns an access token valid for the configured server, refreshing it when it has expired.
-    func validAccessToken() async throws -> String
+    /// Returns an access token issued for `origin`, refreshing it when it has expired.
+    /// - throws: `KagentAuthError.signInRequired` when there is no session for `origin`.
+    func validAccessToken(for origin: String) async throws -> String
 
-    /// Returns a replacement after the server rejected `accessToken`, refreshing once.
-    func accessToken(replacing accessToken: String) async throws -> String
+    /// Returns a replacement after the server at `origin` rejected `accessToken`, refreshing once.
+    /// - throws: `KagentAuthError.signInRequired` when there is no session for `origin`.
+    func accessToken(replacing accessToken: String, for origin: String) async throws -> String
 }
 
 // MARK: - KagentClientRegistration
@@ -111,18 +118,22 @@ struct KagentStaticClientRegistration: KagentClientRegistration {
 // MARK: - KagentServerAddress
 
 nonisolated enum KagentServerAddress {
-    /// Trims whitespace, requires an `http` or `https` URL with a host, and drops a trailing slash
-    /// or a pasted `/api` suffix.
+    /// Trims whitespace, requires an `http` or `https` URL with a host and no credentials, and
+    /// drops a trailing slash or a pasted `/api` suffix.
     static func normalizedBaseURL(from value: String) throws -> URL {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme),
               url.host?.isEmpty == false,
+              // The server URL is a plain preference: a password in it would be stored and sent as one.
+              url.user(percentEncoded: true) == nil,
+              url.password(percentEncoded: true) == nil,
               !trimmed.contains(where: { $0.isWhitespace }) else {
             throw KagentAuthError.invalidServerURL
         }
-        var path = url.path
+        // The path stays percent-encoded: `URLComponents` traps when handed a decoded one.
+        var path = url.path(percentEncoded: true)
         while path.hasSuffix("/") { path.removeLast() }
         if path.hasSuffix("/api") { path.removeLast(4) }
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {

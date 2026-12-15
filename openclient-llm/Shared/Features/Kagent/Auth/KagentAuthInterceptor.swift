@@ -13,8 +13,10 @@ import Foundation
 /// call the server answers as unauthenticated is refreshed once and sent again; the second answer is
 /// final.
 ///
-/// A request for any other origin is refused without a token, so the bearer token is never sent to
-/// a server it was not issued for even if a client is built with the wrong base URL.
+/// A request for any other origin is refused without a token, and the token provider is asked for
+/// a token for `allowedOrigin` by name, so the bearer token is never sent to a server it was not
+/// issued for: neither by a client built with the wrong base URL, nor by one built for a server the
+/// user has since replaced in Settings.
 ///
 /// Connect 1.2.3 has no retry facility. The retry relies on three of its documented behaviours,
 /// which `KagentAuthInterceptorTests` pin against the real `ProtocolClient`: Connect creates one
@@ -71,7 +73,7 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
         }
         Task { @MainActor in
             do {
-                let token = try await tokenProvider.validAccessToken()
+                let token = try await tokenProvider.validAccessToken(for: allowedOrigin)
                 state.setToken(token)
                 proceed(.success(request.withAuthorization(token)))
             } catch {
@@ -90,7 +92,7 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
         }
         Task { @MainActor in
             do {
-                let token = try await tokenProvider.accessToken(replacing: attempt.token)
+                let token = try await tokenProvider.accessToken(replacing: attempt.token, for: allowedOrigin)
                 attempt.resend(attempt.headers.withAuthorization(token))
             } catch {
                 proceed(response)
@@ -112,7 +114,7 @@ nonisolated final class KagentAuthInterceptor: UnaryInterceptor, StreamIntercept
         }
         Task { @MainActor in
             do {
-                let token = try await tokenProvider.validAccessToken()
+                let token = try await tokenProvider.validAccessToken(for: allowedOrigin)
                 proceed(.success(HTTPRequest(
                     url: request.url,
                     headers: request.headers.withAuthorization(token),

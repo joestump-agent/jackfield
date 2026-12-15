@@ -39,6 +39,20 @@ final class KagentHTTPClientTests: XCTestCase {
 
     // MARK: - Tests
 
+    func test_streamConfiguration_outlastsASilentTurnAndLeavesTheCallersAlone() {
+        // Given
+        let unaryTimeout = configuration.timeoutIntervalForRequest
+
+        // When
+        let stream = KagentHTTPClient.streamConfiguration(from: configuration)
+
+        // Then
+        XCTAssertEqual(stream.timeoutIntervalForRequest, KagentHTTPClient.streamIdleTimeout)
+        XCTAssertGreaterThan(KagentHTTPClient.streamIdleTimeout, 600, "A slow tool call must not end the turn.")
+        XCTAssertEqual(configuration.timeoutIntervalForRequest, unaryTimeout)
+        XCTAssertTrue(stream.protocolClasses?.first == StubKagentURLProtocol.self, "It stays the caller's otherwise.")
+    }
+
     func test_unary_sendsMethodHeadersAndBody() async throws {
         // Given
         StubKagentURLProtocol.answer(Self.rpcURL, with: .init(status: 200))

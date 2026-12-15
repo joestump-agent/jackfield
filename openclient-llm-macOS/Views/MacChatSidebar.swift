@@ -12,12 +12,15 @@ struct MacChatSidebar: View {
     enum Destination: Hashable {
         case history(ConversationFolderScope)
         case models
+        case agents
         case settings
     }
 
     @Binding var selection: Destination
     let history: ConversationListViewModel
     let showsFolderIssues: Bool
+    /// Whether the Agents row is offered; it is shown only for a signed-in kagent session.
+    var showsAgents = false
 
     @State private var isExpanded = true
     @State private var isNamingFolder = false
@@ -37,6 +40,10 @@ struct MacChatSidebar: View {
                 Label("Chats", systemImage: "bubble.left.and.bubble.right")
                     .tag(Destination.history(.all))
                 Label("Models", systemImage: "brain.head.profile").tag(Destination.models)
+                if showsAgents {
+                    Label(KagentAgentsTabVisibility.title, systemImage: KagentAgentsTabVisibility.symbol)
+                        .tag(Destination.agents)
+                }
                 Label("Settings", systemImage: "gearshape").tag(Destination.settings)
             }
             Section(isExpanded: $isExpanded) {

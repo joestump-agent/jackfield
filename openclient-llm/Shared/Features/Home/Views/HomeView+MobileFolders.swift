@@ -11,15 +11,15 @@ import SwiftUI
 
 extension HomeView {
     var canOpenFolderDrawer: Bool {
-        selectedTab == .chats && !isSidebarSearchVisible && !isSidebarSearchActive
+        selectedTab == .chats && !isSidebarSearchVisible && !isSearchActive
             && selectedConversation == nil && !isPrivateChatActive
     }
 
     var iPadFolderSidebar: some View {
         IPadFolderSidebar(
             history: mobileHistory,
-            active: selectedTab == .chats && !isSidebarSearchActive,
-            showsIssues: selectedTab != .chats || isSidebarSearchActive || selectedConversation != nil
+            active: selectedTab == .chats && !isSearchActive,
+            showsIssues: selectedTab != .chats || isSearchActive || selectedConversation != nil
                 || isPrivateChatActive,
             onSelect: selectMobileFolder,
             onCreateSubmitted: {
@@ -32,7 +32,7 @@ extension HomeView {
 
     func selectMobileFolder(_ scope: ConversationFolderScope) {
         showsFolderDrawer = false
-        dismissSidebarSearch()
+        dismissSearch()
         isPrivateChatActive = false
         openConversation(nil)
         mobileHistory.setFolderScope(scope)
