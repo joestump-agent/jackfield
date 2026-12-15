@@ -7,7 +7,8 @@ applyTo: "openclient-llm/Shared/Features/Kagent/**, openclient-llm/Shared/Core/M
 
 Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server. This spec
 is the contract for that integration. Read it with `architecture.instructions.md`, `security.instructions.md`,
-`concurrency.instructions.md`, and `testing.instructions.md`.
+`concurrency.instructions.md`, and `testing.instructions.md`. Decisions that the MVP issues (#82 to #87) have not settled
+yet stay in those issues; record each one here, not in the issue, in the change that settles it.
 
 ## Compatibility Target
 
@@ -73,6 +74,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Store the access token, the refresh token, and the client registration in the Keychain under the kagent namespace, with
   the accessibility `KeychainManager` applies to every record (`AfterFirstUnlock`), as it does for MCP credentials.
   `deleteAll()` and Reset App Data must remove them.
+- Use a redirect URI for kagent sign-in that is distinct from the MCP callback `jackfield://oauth-callback`, so that an
+  authorization response cannot complete the wrong flow. Route it through the `jackfield://` URL-scheme handling in both
+  apps.
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
 - Bind credentials to the origin they were issued for. Changing the kagent server URL signs the user out, and an access
@@ -145,20 +149,3 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `openclient-llm-test/Features/Kagent/`. Never contact the real deployment from tests.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
-
-## Open Questions
-
-Constraints to confirm against the compatibility target while implementing #82 to #87. Record the confirmed answer
-here in the same change.
-
-- The exact RPC names and message fields of `SystemService`, `AgentService`, and `SessionService` in use, and the
-  request that creates a declarative agent. Read them from the protos; the table above lists services, not methods.
-- How A2A streaming is carried: a server-streaming gRPC-Web RPC, and whether Connect-Swift can consume it or the stream
-  needs a dedicated `URLSession` client at the `KagentAPIClient` boundary. Also the exact cancel and resume calls.
-- Whether Pocket ID on the reference deployment supports dynamic client registration, as `MCPOAuthManager` requires,
-  or the app ships with a static public client ID and secret-free client. Also the scopes to request.
-- The redirect URI for kagent sign-in, which must be distinct from the MCP callback so that a response cannot complete
-  the wrong flow, and the URL-scheme routing change it needs in both apps.
-- Whether the reference deployment accepts the client's bearer token on every service, including the resource-writing
-  ones, so that the app can warn rather than fail opaquely.
-- Whether any read-only `Model` or `Tool` calls are needed for the create-an-agent form.
