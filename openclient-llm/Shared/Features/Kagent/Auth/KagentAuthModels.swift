@@ -118,18 +118,22 @@ struct KagentStaticClientRegistration: KagentClientRegistration {
 // MARK: - KagentServerAddress
 
 nonisolated enum KagentServerAddress {
-    /// Trims whitespace, requires an `http` or `https` URL with a host, and drops a trailing slash
-    /// or a pasted `/api` suffix.
+    /// Trims whitespace, requires an `http` or `https` URL with a host and no credentials, and
+    /// drops a trailing slash or a pasted `/api` suffix.
     static func normalizedBaseURL(from value: String) throws -> URL {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme),
               url.host?.isEmpty == false,
+              // The server URL is a plain preference: a password in it would be stored and sent as one.
+              url.user(percentEncoded: true) == nil,
+              url.password(percentEncoded: true) == nil,
               !trimmed.contains(where: { $0.isWhitespace }) else {
             throw KagentAuthError.invalidServerURL
         }
-        var path = url.path
+        // The path stays percent-encoded: `URLComponents` traps when handed a decoded one.
+        var path = url.path(percentEncoded: true)
         while path.hasSuffix("/") { path.removeLast() }
         if path.hasSuffix("/api") { path.removeLast(4) }
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {

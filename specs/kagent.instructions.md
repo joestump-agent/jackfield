@@ -134,7 +134,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   <token>` call metadata. The token travels as metadata, never as a query parameter or a header added outside
   `KagentAPIClient`.
 - Normalize the configured base URL once: trim whitespace, require an `http` or `https` scheme and a host, and remove a
-  trailing slash or a pasted `/api` suffix before appending `/api/`.
+  trailing slash or a pasted `/api` suffix before appending `/api/`. Reject a URL that carries a user name or password,
+  and keep the path percent-encoded while rebuilding it.
 - Services in scope for the MVP, with the purpose of each:
 
 | Service | Used for |
