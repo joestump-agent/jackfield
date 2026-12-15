@@ -144,6 +144,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
 | `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
 | `streamTurn(sessionID:agentID:text:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID. |
+| `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
+| `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
 
 - An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
   `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
@@ -151,8 +153,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   shared template.
 - A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
   session are read with A2A `ListTasks` for its context, which agent chat (#86) adds.
-- `streamTurn` returns the raw `StreamResponse` sequence for now. Mapping it to feature events, cancelling the
-  server-side run, and resuming belong to agent chat. `KagentTurnStream.cancel()` only closes the client stream.
+- `streamTurn` returns a `KagentTurnStream` whose `events` are `KagentTurnEvent`s, mapped frame by frame by
+  `KagentTurnEventMapper` inside the repository so no generated type leaves it. `KagentTurnStream.cancel()` only closes
+  the client stream; `cancelTurn` is what stops the run.
 - An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
@@ -168,9 +171,35 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 ## Streaming Turns
 
 - A turn is one A2A request for a session that returns incremental updates. Cancel stops the stream and the server-side
-  run through the cancellation call that A2A defines for it; closing the socket alone is not a cancel.
+  run through the cancellation call that A2A defines for it; closing the socket alone is not a cancel, because the
+  gateway keeps a disconnected run going. Stop therefore closes the stream at once, tells the server through
+  `CancelTask` with the task id a frame named, and reports when that call failed because the run may still be going.
+  A turn stopped before any frame named its task can only close the stream.
 - Surface token deltas as they arrive, keep partial output when a stream fails, and make resume reload the session's
   events instead of replaying the user's last message.
+- A `StreamResponse` maps as follows. A status update or task frame yields the task id once, then its state; a terminal
+  or waiting state ends the turn once, and later frames of the same stream only complete content. A stream that ends
+  cleanly before such a state ends the turn as interrupted, keeping what arrived. A frame the stream fails with maps
+  to `KagentError` through `KagentError(streamCode:error:)`.
+- Text arrives per artifact. The first text of an artifact, and any frame that does not set `append`, replaces the block
+  under the artifact's id; a frame with `append` appends to it, which is how the runtime streams tokens. A status
+  message's agent text is a block under its message id, and an artifact whose whole text repeats it takes over that
+  block so the reply is shown once. The user message a status echoes is not shown.
+- A data part whose `kagent.dev/a2a/part-type` metadata is `function_call` or `function_response` is a
+  `KagentToolActivity`, bounded to 32 KiB of JSON per argument or response. The chat pairs a result with the call that
+  shares its call id, or its name when the agent gave none. Raw, URL, structured-output, and other data parts are not
+  shown.
+- The session is created on the first message and titled with its first line. The History sheet lists the signed-in
+  user's sessions with the open agent; choosing one replaces the transcript with `loadTranscript`, which sends nothing.
+  A stored task yields its user messages, its artifacts, and how it ended when it did not complete. The task's other
+  history is not shown.
+- A turn that ends `input-required` or `auth-required` is reported as unsupported: the chat cannot answer or approve,
+  and such a task holds the session's active-task slot, so the user is told to start a new chat. Approval requests are
+  not otherwise detected.
+- `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and an
+  optional `KagentSessionSummary` to reopen. Its text rows reuse `MessageBubbleView` and its tool rows
+  `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. Retrying, reattaching with
+  `SubscribeToTask`, and background continuation are not implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are
   untrusted and cannot change app permissions.
 
@@ -184,7 +213,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `CloudSyncManager` does not sync kagent sessions through iCloud. A later issue decides on a local-history model with
   its own sync design; until then, changing the sync setting has no effect on kagent.
 - Keep the visible transcript in memory in the ViewModel. Reopening a session reloads it from the server, and sign-out or
-  a server change discards it. Do not add a cache without updating this spec.
+  a server change discards it, as does a turn or a reload the server answers as unauthenticated. Do not add a cache
+  without updating this spec.
 
 ## Security Model
 
@@ -214,6 +244,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   frame cut short.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
+- `KagentRepositoryTurnTests` run the real `ProtocolClient` over `KagentTurnTransportHTTPClient`, which answers the
+  turn's stream and the unary calls around it, to cover the event mapping of recorded frames, `CancelTask`, and
+  `ListTasks` paging. `KagentChatViewModelTests` script `KagentRepository` to cover create-then-send order, stopping a
+  turn, partial output on failure, reload without resend, sign-out, and the empty local store.
 
 ## Open Questions
 
@@ -238,8 +272,12 @@ here in the same change.
   `jackfield` scheme, `URLSchemeParser` and `URLSchemeManager.receive` in both apps. Still to confirm against the
   deployment: that its Pocket ID client accepts that exact URI, and which host serves the issuer when the issuer field
   is left empty.
-- Streams do not yet refuse cross-origin redirects. #86 must give the stream client the same rule as unary calls before
-  streams carry the token.
+- Streams do not yet refuse cross-origin redirects, and a stream answered as unauthenticated is not refreshed and
+  retried. #83 recorded both in `IMPROVEMENTS.md`; agent chat (#86) did not close them, so a turn's stream is the one
+  kagent request that may follow a redirect and whose sign-in expiry ends the turn.
+- Confirmed for #86 against the pinned protos and the kagent 1.0 gateway: the cancel is `CancelTask{tenant, id}` with the
+  task id a stream frame names, resume is `ListTasks{context_id}`, a stream dropped without `CancelTask` leaves the run
+  going, and `SubscribeToTask` reattachment is not used by this client.
 - Whether the reference deployment accepts the client's bearer token on every service, including the resource-writing
   ones, so that the app can warn rather than fail opaquely.
 - Whether any read-only `Model` or `Tool` calls are needed for the create-an-agent form.
