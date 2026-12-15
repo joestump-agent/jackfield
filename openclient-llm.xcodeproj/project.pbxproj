@@ -13,6 +13,8 @@
 		8090B5C82F9365D7006E9DAE /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		80A17E0430CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0230CD42F10085D142 /* AppAuth */; };
 		80A17E0530CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0330CD42F10085D142 /* AppAuth */; };
+		A1B2C3D4E5F6071800010204 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071800010202 /* Highlightr */; };
+		A1B2C3D4E5F6071800010205 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071800010203 /* Highlightr */; };
 		80E687802F9A24A000AC491E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
 		80E687822F9A24A000AC491E /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E687812F9A24A000AC491E /* SwiftUI.framework */; };
 		80E687912F9A24A200AC491E /* WidgetsExtension-iOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 80E6877D2F9A24A000AC491E /* WidgetsExtension-iOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -297,6 +299,7 @@
 			files = (
 				80FEAFD82F9D11C300ED2905 /* StoreKit.framework in Frameworks */,
 				80A17E0430CD42F10085D142 /* AppAuth in Frameworks */,
+				A1B2C3D4E5F6071800010204 /* Highlightr in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -306,6 +309,7 @@
 			files = (
 				80FEAFDA2F9D11D300ED2905 /* StoreKit.framework in Frameworks */,
 				80A17E0530CD42F10085D142 /* AppAuth in Frameworks */,
+				A1B2C3D4E5F6071800010205 /* Highlightr in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -422,6 +426,7 @@
 			name = "openclient-llm";
 			packageProductDependencies = (
 				80A17E0230CD42F10085D142 /* AppAuth */,
+				A1B2C3D4E5F6071800010202 /* Highlightr */,
 			);
 			productName = "openclient-llm";
 			productReference = 805E798B2F79AC9B0070CBB3 /* openclient-llm.app */;
@@ -449,6 +454,7 @@
 			name = "openclient-llm-macOS";
 			packageProductDependencies = (
 				80A17E0330CD42F10085D142 /* AppAuth */,
+				A1B2C3D4E5F6071800010203 /* Highlightr */,
 			);
 			productName = "openclient-llm-macOS";
 			productReference = 8080773A2F7A66EF009BC8C4 /* Jackfield.app */;
@@ -579,6 +585,7 @@
 			packageReferences = (
 				808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
 				80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
+				A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 805E798C2F79AC9B0070CBB3 /* Products */;
@@ -1444,6 +1451,14 @@
 				minimumVersion = 3.1.0;
 			};
 		};
+		A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/raspu/Highlightr";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.3.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1456,6 +1471,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
 			productName = AppAuth;
+		};
+		A1B2C3D4E5F6071800010202 /* Highlightr */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */;
+			productName = Highlightr;
+		};
+		A1B2C3D4E5F6071800010203 /* Highlightr */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */;
+			productName = Highlightr;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
