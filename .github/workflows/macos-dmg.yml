@@ -68,13 +68,25 @@ jobs:
     needs: toolchain
     runs-on: ${{ needs.toolchain.outputs.runner }}
     env:
-      DEVELOPER_DIR: ${{ needs.toolchain.outputs.developer_dir }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
     permissions:
       contents: write
 
     steps:
       - uses: actions/checkout@v5
+
+      - name: Resolve Xcode developer directory
+        run: |
+          CANDIDATE="${{ needs.toolchain.outputs.developer_dir }}"
+          if [ -d "$CANDIDATE" ]; then
+            DEVELOPER_DIR="$CANDIDATE"
+          elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+            DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+          else
+            DEVELOPER_DIR="$(xcode-select -p)"
+          fi
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          echo "Using DEVELOPER_DIR=$DEVELOPER_DIR"
 
       - name: Show Xcode version
         run: xcodebuild -version

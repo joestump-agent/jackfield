@@ -41,7 +41,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Settings links to the privacy policy, the terms of use, the source code, the license, and the original OpenClient project.
 - Personal MCPs connect the app directly to MCP servers without a LiteLLM intermediary, using MCP JSON-RPC 2.0 over Streamable HTTP or legacy HTTP + SSE with lazy per-round connections that re-initialize automatically after suspension or session loss.
 - The new Settings section "Personal MCPs" manages direct servers with a display name, URL, transport, and authentication (none, bearer token, or OAuth), offers a per-server Test Connection, and reuses the MCP tool sheet for per-server tool enablement and execution permissions.
-- OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
+- OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE and the reverse-domain redirect `wtf.stump.jackfield:/oauth-callback`, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
 - iCloud synchronization now includes personal MCP server configurations and their per-server deletion tombstones, alongside conversations, memory, and prompt templates.
 - When Jackfield detects a LiteLLM server, the Send Chat ID header is now enabled automatically with x-litellm-session-id, the only header name LiteLLM respects for per-conversation identity.
 

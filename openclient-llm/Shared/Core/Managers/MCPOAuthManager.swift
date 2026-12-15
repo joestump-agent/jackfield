@@ -392,9 +392,15 @@ private extension MCPOAuthManager {
         )
         return registeredClient
     }
+}
 
+// MARK: - Redirect
+
+extension MCPOAuthManager {
+    /// RFC 8252 private-use redirect in reverse-domain form. Authorization servers such as Cairn accept only this
+    /// form of custom scheme, so it must not change back to the single-label `jackfield:` scheme.
     static func oauthRedirectURL() -> URL {
-        guard let url = URL(string: "jackfield://oauth-callback") else {
+        guard let url = URL(string: "\(URLSchemeParser.oauthRedirectScheme):/oauth-callback") else {
             return URL(fileURLWithPath: "/")
         }
         return url
