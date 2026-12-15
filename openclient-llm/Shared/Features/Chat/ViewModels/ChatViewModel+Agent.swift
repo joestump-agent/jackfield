@@ -283,7 +283,8 @@ private extension ChatViewModel {
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
-            GetCurrentDatetimeTool(), GetLocationTool(), SetReminderTool(), GetRemindersTool(), AskUserTool()
+            GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
+            AskUserTool()
         ]
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))

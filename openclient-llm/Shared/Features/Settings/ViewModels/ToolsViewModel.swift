@@ -6,6 +6,7 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
+import Contacts
 import CoreLocation
 import Foundation
 
@@ -31,6 +32,7 @@ final class ToolsViewModel {
     private(set) var state: State = .loading
     private let settingsManager: SettingsManagerProtocol
     private let locationManager = CLLocationManager()
+    private let contactStore = CNContactStore()
     private let reminderScheduler: any ReminderScheduling
     private let remindersProvider: any RemindersProviding
     private(set) var notificationPermissionTask: Task<Void, Never>?
@@ -71,6 +73,7 @@ final class ToolsViewModel {
             ($0, settingsManager.getBuiltInToolPermission(for: $0))
         })))
         requestLocationPermissionIfNeeded()
+        requestContactsPermissionIfNeeded()
         requestNotificationPermissionIfNeeded()
         requestRemindersPermissionIfNeeded()
     }
@@ -81,6 +84,17 @@ final class ToolsViewModel {
         guard settingsManager.getIsBuiltInToolEnabled(.location) else { return }
         guard locationManager.authorizationStatus == .notDetermined else { return }
         locationManager.requestWhenInUseAuthorization()
+    }
+
+    /// Surfaces the system Contacts prompt where the tool is managed, so an undecided permission can be
+    /// granted before the assistant first needs it.
+    private func requestContactsPermissionIfNeeded() {
+        guard settingsManager.getIsBuiltInToolEnabled(.lookupContact) else { return }
+        guard CNContactStore.authorizationStatus(for: .contacts) == .notDetermined else { return }
+        // Fire-and-forget: the answer only changes whether the tool is advertised next time settings load.
+        Task {
+            _ = try? await contactStore.requestAccess(for: .contacts)
+        }
     }
 
     /// Surfaces the system notification prompt where the reminder tool is managed, so an undecided

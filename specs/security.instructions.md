@@ -27,6 +27,12 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Notification scheduling requires explicit system authorization. The reminder tool requests it only while undecided,
   hides itself when access is denied, bounds the reminder text length, strips control characters from titles and bodies,
   and never logs reminder text.
+- Reading Contacts requires explicit system authorization and a contacts usage description on both app targets; the
+  sandboxed macOS app enables Contacts resource access. The contact lookup tool searches only by a validated name through
+  the Contacts predicate API, bounds the number of matches and details it returns, hides itself when access is denied or
+  restricted, marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of phone
+  numbers and email addresses, and never logs contact data. Contact names, phone numbers, and email addresses are
+  folded onto one line each, so a contact card cannot add lines to the result.
 - Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
   hides itself when access is denied or restricted, strips control characters and folds line breaks in list names,
   titles, and notes so each reminder stays on one line, and marks its result ephemeral so persisted and synced

@@ -226,4 +226,35 @@ private extension ToolsViewModelTests {
     var defaultPermissions: [BuiltInTool: MCPToolPermission] {
         Dictionary(uniqueKeysWithValues: BuiltInTool.allCases.map { ($0, $0.defaultPermission) })
     }
+    func test_send_viewAppeared_lookupContactWithoutChanges_isEnabledAndAlwaysAllowed() {
+        // Given
+        let settings = MockSettingsManager()
+        let sut = ToolsViewModel(settingsManager: settings)
+        sut.send(.viewAppeared)
+
+        // Then
+        guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded settings") }
+        XCTAssertTrue(state.enabledTools.contains(.lookupContact))
+        XCTAssertEqual(state.toolPermissions[.lookupContact], .alwaysAllow)
+        XCTAssertEqual(settings.getBuiltInToolPermission(for: .lookupContact), .alwaysAllow)
+    }
+
+    func test_send_toolToggledDisablingLookupContact_persistsDisabledState() {
+        // Given
+        let settings = MockSettingsManager()
+        let sut = ToolsViewModel(settingsManager: settings)
+        sut.send(.viewAppeared)
+
+        // When
+        sut.send(.toolToggled(.lookupContact, enabled: false))
+        let reopened = ToolsViewModel(settingsManager: settings)
+        reopened.send(.viewAppeared)
+
+        // Then
+        XCTAssertEqual(settings.disabledBuiltInTools, [.lookupContact])
+        XCTAssertEqual(reopened.state, .loaded(.init(
+            enabledTools: Set(BuiltInTool.allCases).subtracting([.lookupContact]),
+            toolPermissions: defaultPermissions
+        )))
+    }
 }
