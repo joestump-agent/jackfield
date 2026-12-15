@@ -240,10 +240,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   of the visible rect, because the composer and the bars sit over the scroll view. Scrolling to the end targets an
   anchor below the transcript's padding, as the LiteLLM chat does, never the last row: stopping short of the end
   releases the bottom anchor, and later growth then hides the last lines behind the composer.
-- The session is created on the first message and titled with its first line. The History sheet lists the signed-in
-  user's sessions with the open agent, the one updated last first and those the server did not date after them in
-  its order; a row reads its title and its time. Choosing one replaces the transcript with `loadTranscript`, which
-  sends nothing.
+- The session is created on the first message and titled with its first line, cut to 60 characters. kagent refuses
+  a name that starts or ends with a separator or holds a control character, so control characters become spaces and
+  the name is trimmed again after the cut, which can end on the space between two words.
+- The History sheet lists the signed-in user's sessions with the open agent, the one updated last first and those
+  the server did not date after them in its order; a row reads its title and its time. Choosing one replaces the
+  transcript with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
   A stored task yields its user messages, its artifacts, and how it ended when it did not complete, with the turn's

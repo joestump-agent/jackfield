@@ -61,6 +61,26 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertNil(sut.streamingBlockID)
     }
 
+    func test_sessionName_cutOnTheSpaceBetweenTwoWords_endsOnTheWord() {
+        // Given: a first line whose 60th character is a space, which kagent refuses at the end of a name.
+        let text = "Use your ask_user tool once with two questions: which color I prefer"
+        XCTAssertEqual(Array(text)[59], " ")
+
+        // When
+        let name = KagentChatViewModel.sessionName(for: text)
+
+        // Then
+        XCTAssertEqual(name, "Use your ask_user tool once with two questions: which color")
+    }
+
+    func test_sessionName_isTheFirstLineWithoutControlCharactersOrOuterSpace() {
+        // When / Then: kagent refuses a control character anywhere and a separator at either end.
+        let text = "\n\n  Plan the\ttrip\u{00A0}\r\nSecond line"
+        XCTAssertEqual(KagentChatViewModel.sessionName(for: text), "Plan the trip")
+        XCTAssertEqual(KagentChatViewModel.sessionName(for: " \u{2028} "), "")
+        XCTAssertEqual(KagentChatViewModel.sessionName(for: String(repeating: "a", count: 80)).count, 60)
+    }
+
     func test_send_toAnOpenSession_streamsWithoutCreatingAnother() async throws {
         // Given
         repository.willStream(events: [.finished(.completed)])

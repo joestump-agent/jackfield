@@ -16,6 +16,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A kagent chat shows the tokens each reply used, under the Show Token Usage setting, and dates the messages of a reopened conversation with the server's times.
 - The `KagentRepository` protocol gains `cancelTurn(sessionID:agentID:taskID:)`, which returns the state the server left the task in, and `loadTranscript(sessionID:agentID:)`, with defaults that fail as unimplemented, and `streamTurn` now returns mapped `KagentTurnEvent`s instead of raw `StreamResponse`s.
 - Stopping a kagent reply that the server had already finished shows the whole reply rather than a cut-off one marked as stopped.
+- A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
