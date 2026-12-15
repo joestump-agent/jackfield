@@ -64,8 +64,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
   It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
   credential records or the `jackfield://oauth-callback` flow state.
-- `KagentRepository` adapts generated message types to feature models and is the only type that imports them outside
-  `Generated/`. Expose it through a protocol so UseCases and ViewModels can be tested with doubles.
+- `KagentRepository` adapts generated message types to feature models. Outside `Generated/`, only `ConnectKagentRepository`,
+  `KagentAPIClient`, and `KagentPrincipalResolver` name a generated type. Expose it through a protocol so UseCases and
+  ViewModels can be tested with doubles, with one exception until #86: `KagentTurnStream` in `KagentRepository.swift`
+  names `Lf_A2a_V1_StreamResponse`, so nothing above the repository handles that raw type and agent chat maps it to
+  feature events.
 - `SettingsManager` has a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive `KagentServerConfiguration`
   (server URL, issuer URL, public client ID) and the discovered `KagentOAuthMetadata` endpoints, alongside the existing
   `SettingsManager+PersonalMCP.swift`. The access and refresh tokens, their expiry, and the origin they belong to form one
