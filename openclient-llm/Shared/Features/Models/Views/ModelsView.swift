@@ -101,7 +101,7 @@ private extension ModelsView {
                 }
             } else if !loaded.isServerConfigured {
                 Section("Server") {
-                    Text("Add a server in Settings to use server models.").foregroundStyle(.secondary)
+                    Text("Add a server in Settings > Server to use server models.").foregroundStyle(.secondary)
                 }
             } else if !loaded.isRefreshing && !loaded.models.contains(where: { !$0.isAppleNative }) {
                 Section("Server") {
