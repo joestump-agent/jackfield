@@ -1,0 +1,196 @@
+//
+//  ScriptedKagentRepository.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Connect
+import Foundation
+import SwiftProtobuf
+@testable import openclient_llm
+
+/// `KagentRepository` double that records calls and answers from a script. Streams are built
+/// from `KagentTurnEvent`s; one left open keeps the turn running until the view model stops it.
+///
+/// Safety: every stored property is only read or written inside `lock.withLock`, from the test's
+/// main actor and from the view model's tasks alike.
+final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
+    // MARK: - Types
+
+    struct SentTurn: Equatable {
+        let sessionID: String
+        let agentID: String
+        let text: String
+    }
+
+    struct CancelledRun: Equatable {
+        let sessionID: String
+        let agentID: String
+        let taskID: String
+    }
+
+    private struct TurnScript {
+        var events: [KagentTurnEvent] = []
+        var keepsStreamOpen = false
+    }
+
+    // MARK: - Properties
+
+    private let lock = NSLock()
+    private var calls: [String] = []
+    private var createdNames: [String] = []
+    private var streamedTurns: [SentTurn] = []
+    private var cancelledRuns: [CancelledRun] = []
+    private var listedAgentIDs: [String?] = []
+    private var isStreamCancelled = false
+    private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
+    private var sessionToCreate: KagentSessionSummary?
+    private var sessions: [KagentSessionSummary] = []
+    private var transcripts: [String: [KagentTranscriptEntry]] = [:]
+    private var transcriptError: KagentError?
+    private var cancelError: KagentError?
+    private var nextTurn = TurnScript()
+
+    var recordedCalls: [String] {
+        lock.withLock { calls }
+    }
+
+    var recordedSessionNames: [String] {
+        lock.withLock { createdNames }
+    }
+
+    var recordedTurns: [SentTurn] {
+        lock.withLock { streamedTurns }
+    }
+
+    var recordedCancelledRuns: [CancelledRun] {
+        lock.withLock { cancelledRuns }
+    }
+
+    var recordedListedAgentIDs: [String?] {
+        lock.withLock { listedAgentIDs }
+    }
+
+    var isClientStreamCancelled: Bool {
+        lock.withLock { isStreamCancelled }
+    }
+
+    // MARK: - Script
+
+    /// The session `createSession` returns; `nil` makes it fail.
+    func willCreate(session: KagentSessionSummary?) {
+        lock.withLock { sessionToCreate = session }
+    }
+
+    func willList(sessions: [KagentSessionSummary]) {
+        lock.withLock { self.sessions = sessions }
+    }
+
+    func willLoad(transcript: [KagentTranscriptEntry], for sessionID: String) {
+        lock.withLock { transcripts[sessionID] = transcript }
+    }
+
+    func willFailTranscript(with error: KagentError) {
+        lock.withLock { transcriptError = error }
+    }
+
+    func willFailCancel(with error: KagentError) {
+        lock.withLock { cancelError = error }
+    }
+
+    /// The events the next `streamTurn` delivers, and whether its stream then stays open.
+    func willStream(events: [KagentTurnEvent], keepingStreamOpen: Bool = false) {
+        lock.withLock { nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen) }
+    }
+
+    // MARK: - KagentRepository
+
+    func currentUser() async throws -> KagentUser {
+        record("currentUser")
+        return KagentUser(id: "user-1", label: "joe")
+    }
+
+    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { [] }
+
+    func getAgent(id: String) async throws -> KagentAgentDetail {
+        throw KagentError.notFound
+    }
+
+    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+        lock.withLock {
+            calls.append("listSessions")
+            listedAgentIDs.append(agentID)
+            return sessions
+        }
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary {
+        throw KagentError.notFound
+    }
+
+    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+        let session = lock.withLock {
+            calls.append("createSession")
+            createdNames.append(name)
+            return sessionToCreate
+        }
+        guard let session else { throw KagentError.unavailable }
+        return session
+    }
+
+    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+        let script = lock.withLock {
+            calls.append("streamTurn")
+            streamedTurns.append(SentTurn(sessionID: sessionID, agentID: agentID, text: text))
+            return nextTurn
+        }
+        let repository = self
+        return KagentTurnStream(
+            responses: AsyncStream { continuation in
+                for event in script.events {
+                    if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
+                }
+                if script.keepsStreamOpen {
+                    repository.holdOpen(continuation)
+                } else {
+                    continuation.finish()
+                }
+            },
+            cancel: { repository.noteStreamCancelled() }
+        )
+    }
+
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
+        let error = lock.withLock {
+            calls.append("cancelTurn")
+            cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
+            return cancelError
+        }
+        if let error { throw error }
+    }
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+        let script = lock.withLock {
+            calls.append("loadTranscript")
+            return (error: transcriptError, entries: transcripts[sessionID] ?? [])
+        }
+        if let error = script.error { throw error }
+        return script.entries
+    }
+
+    // MARK: - Private
+
+    private func record(_ call: String) {
+        lock.withLock { calls.append(call) }
+    }
+
+    private func holdOpen(_ continuation: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation) {
+        lock.withLock { heldContinuations.append(continuation) }
+    }
+
+    private func noteStreamCancelled() {
+        lock.withLock { isStreamCancelled = true }
+    }
+}

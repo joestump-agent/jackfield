@@ -1,0 +1,102 @@
+//
+//  KagentChatViewModel+Transcript.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Foundation
+
+extension KagentChatViewModel {
+    // MARK: - Stream events
+
+    /// Adds what one event of the current turn brought to the transcript.
+    func apply(_ event: KagentTurnEvent) {
+        switch event {
+        case .taskStarted(let id):
+            taskID = id
+        case .stateChanged:
+            break
+        case .textAppended(let id, let text):
+            let current = blocks.last { $0.id == id }
+            if case .agentText(_, let existing, _) = current {
+                setAgentText(id: id, text: existing + text)
+            } else {
+                setAgentText(id: id, text: text)
+            }
+        case .textReplaced(let id, let text):
+            setAgentText(id: id, text: text)
+        case .toolCall(let activity), .toolResult(let activity):
+            mergeTool(activity)
+        case .finished(let state):
+            turnOutcome = state
+        case .failed(let error):
+            turnFailure = error
+        }
+    }
+
+    // MARK: - Stored transcripts
+
+    /// Replaces the transcript with what the server stored for the session.
+    func load(_ entries: [KagentTranscriptEntry]) {
+        blocks = []
+        for entry in entries {
+            switch entry {
+            case .message(let id, let role, let text):
+                switch role {
+                case .user:
+                    blocks.append(.userMessage(id: id, text: text, sentAt: Date()))
+                case .agent:
+                    blocks.append(.agentText(id: id, text: text, isStreaming: false))
+                }
+            case .tool(let activity):
+                mergeTool(activity)
+            case .turnEnded(_, let state):
+                appendTurnEnded(state)
+            }
+        }
+    }
+
+    // MARK: - Private
+
+    private func setAgentText(id: String, text: String) {
+        let block = KagentChatBlock.agentText(id: id, text: text, isStreaming: true)
+        if let index = blocks.lastIndex(where: { $0.id == id }) {
+            blocks[index] = block
+        } else {
+            blocks.append(block)
+        }
+        streamingBlockID = id
+    }
+
+    /// Places a tool call or its result. A result joins the call it answers when the agent
+    /// correlated them; an uncorrelated result is a row of its own.
+    private func mergeTool(_ activity: KagentToolActivity) {
+        let key = activity.pairingKey
+        let rowIndices = blocks.indices.filter { index in
+            if case .tool(let row) = blocks[index] { return row.activity.pairingKey == key }
+            return false
+        }
+        let waitingRow = rowIndices.last { index in
+            if case .tool(let row) = blocks[index] { return row.activity.response == nil }
+            return false
+        }
+        if activity.response != nil {
+            guard let index = waitingRow, case .tool(var row) = blocks[index] else {
+                blocks.append(.tool(KagentChatToolRow(id: activity.id, activity: activity)))
+                return
+            }
+            row.activity.response = activity.response
+            blocks[index] = .tool(row)
+            return
+        }
+        // A call for a row still waiting for its result is the same call delivered again.
+        if let index = waitingRow, case .tool(var row) = blocks[index] {
+            row.activity.arguments = activity.arguments
+            blocks[index] = .tool(row)
+            return
+        }
+        blocks.append(.tool(KagentChatToolRow(id: activity.id, activity: activity)))
+    }
+}
