@@ -1014,7 +1014,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Jackfield uses the camera to capture photos for sending to the AI model.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
@@ -1065,7 +1065,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Jackfield uses the camera to capture photos for sending to the AI model.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
@@ -1132,7 +1132,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
@@ -1190,7 +1190,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
 				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
