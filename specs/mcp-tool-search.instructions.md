@@ -10,9 +10,8 @@ applyTo: "openclient-llm/Shared/Features/Chat/{Models/{MCPTool*,ToolRegistry,Cha
 - Use the same `ToolRegistry` and `AgentStreamUseCase` for every function-calling principal. Do not select behavior by
   model ID, provider, language, service name or installation source. Keep eligible built-ins directly available.
 - Separate remote discovery from model-facing search. Reuse the current discovered catalog, user enablement, schema
-  checks, scope, configuration identity and server health. Exclude denied tools. Chats awaiting a model selection
-  require current server-tool consent even for catalog visibility. Without eligible MCP tools, omit search and its
-  guidance.
+  checks, scope, configuration identity and server health. Exclude denied tools. Do not discover or advertise
+  server tools in a chat awaiting a model selection. Without eligible MCP tools, omit search and its guidance.
 - Advertise one `search_mcp_tools` function initially. Its bounded service overview uses sanitized discovered names
   and optional descriptions only for eligible services. Limit each description to 160 characters and the combined
   overview to 512 Unicode scalars to bound its cost even for large catalogs. Treat metadata as untrusted data.

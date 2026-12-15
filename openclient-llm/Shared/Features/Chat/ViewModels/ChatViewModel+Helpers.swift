@@ -108,7 +108,6 @@ extension ChatViewModel {
     }
 
     func refreshContextUsage(in loadedState: inout LoadedState, calibratedPromptTokens: Int? = nil) {
-        loadedState.deviceImageInputAllowed = canUseDeviceImages(in: loadedState)
         let tools = contextTools(for: loadedState)
         loadedState.isBuiltInWebSearchEnabled = settingsManager.getIsBuiltInToolEnabled(.webSearch)
         let profileContext = isPrivateChat ? "" : getUserProfileContextUseCase?.execute() ?? ""

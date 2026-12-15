@@ -33,12 +33,11 @@ extension ChatViewModel {
         let text: String
     }
 
-    func speakMessage(_ message: ChatMessage, consent: VoiceConsent? = nil) {
-        guard !isPreparingAppHandoff, allowsVoice(.speak, consent: consent),
-              case .loaded(var current) = state, let model = current.ttsModelId,
+    func speakMessage(_ message: ChatMessage) {
+        guard !isPreparingAppHandoff, case .loaded(var current) = state,
+              !current.awaitingModelSelection, let model = current.ttsModelId,
               let source = current.messages.first(where: { $0.id == message.id }),
               source.role == .assistant, !source.content.isEmpty,
-              consent == nil || source.content == message.content,
               current.generatingMessageID(activeID: activeAssistantMessageId) != source.id else { return }
 
         cancelSpeech(in: &current)
@@ -47,7 +46,7 @@ extension ChatViewModel {
         current.speechPlayback = .preparing(source.id)
         state = .loaded(current)
 
-        let synthesis = speechSynthesis(chatID: current.chatID, consent: consent)
+        let synthesis = speechSynthesis(chatID: current.chatID)
         let voice = getChatPreferencesUseCase.getSelectedTTSVoice(forModelId: model)
         let reading = ReadAloudUseCase(synthesis: synthesis, player: playAudioUseCase, model: model, voice: voice)
         speechTask = Task { [weak self, messageID = source.id] in
@@ -68,14 +67,10 @@ extension ChatViewModel {
         }
     }
 
-    private func speechSynthesis(chatID: UUID, consent: VoiceConsent?) -> any SynthesizeSpeechUseCaseProtocol {
-        let synthesis = synthesizeSpeechUseCase ?? SynthesizeSpeechUseCase(repository: TextToSpeechRepository(
+    private func speechSynthesis(chatID: UUID) -> any SynthesizeSpeechUseCaseProtocol {
+        synthesizeSpeechUseCase ?? SynthesizeSpeechUseCase(repository: TextToSpeechRepository(
             apiClient: makeChatAPIClient(chatID: chatID)
         ))
-        guard let consent else { return synthesis }
-        return AuthorizedSpeechSynthesis(synthesis: synthesis) { [weak self] in
-            self?.allowsVoice(.speak, consent: consent) == true
-        }
     }
 
     func stopSpeaking(messageID: UUID? = nil) {
@@ -114,19 +109,5 @@ extension ChatViewModel {
         } else {
             state = .loaded(current)
         }
-    }
-}
-
-// Read Aloud can request further clips after playback starts. Revalidate each one against the original consent.
-@MainActor
-private struct AuthorizedSpeechSynthesis: SynthesizeSpeechUseCaseProtocol {
-    let synthesis: any SynthesizeSpeechUseCaseProtocol
-    let isAuthorized: @MainActor @Sendable () -> Bool
-
-    func execute(text: String, model: String, voice: String) async throws -> Data {
-        guard isAuthorized() else { throw CancellationError() }
-        let data = try await synthesis.execute(text: text, model: model, voice: voice)
-        guard isAuthorized() else { throw CancellationError() }
-        return data
     }
 }

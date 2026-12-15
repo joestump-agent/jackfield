@@ -107,8 +107,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   when location services are enabled and access is not denied or restricted; an undecided prompt stays advertised so the
   first call can present it. Opening the Tools screen requests when-in-use authorization while the tool is enabled and the
   status is undecided. Its result is ephemeral.
-- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for server chats,
-  including Private Chat, and on-device chats. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
+- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for every chat,
+  including Private Chat. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
   of at most 180 characters, an optional `title` of at most 64 characters (defaulting to "Reminder"), and exactly one of
   `delay_seconds` (1 to 31,536,000) or `fire_at`. A `fire_at` with a UTC offset or `Z` is that instant; without one it is a
   wall-clock time in the device's current time zone, resolved by the device calendar. Empty or control-character-only text,

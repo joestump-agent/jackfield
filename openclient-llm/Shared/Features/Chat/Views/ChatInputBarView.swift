@@ -388,7 +388,7 @@ private extension ChatInputBarView {
                 .frame(minWidth: 44, minHeight: 44)
                 .accessibilityLabel(String(localized: "Preparing image"))
         } else if state.isStreaming {
-            if (hasText || hasAttachments) && hasModel && state.selectedModel?.isOnDevice != true {
+            if (hasText || hasAttachments) && hasModel {
                 sendButton
             } else {
                 stopStreamingButton
