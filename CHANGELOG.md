@@ -27,6 +27,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Debug logs report model catalog and chat inference failures.
 - Shift-Return now inserts a line break in the macOS chat composer, just like Option-Return.
+- Command-V in the macOS chat composer attaches a copied image or PDF, or image and PDF files copied in Finder; text pastes as before.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 - Memory Cloud mirrors your memories to your LiteLLM server under a namespace you choose, so they follow you across devices and can be shared between teams. Enable "Sync memory to LiteLLM" in Settings once your server is detected as LiteLLM.
 - The Settings screen now includes a Skills section for loading, uploading, enabling, and deleting skills from a LiteLLM server.

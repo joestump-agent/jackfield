@@ -23,6 +23,7 @@ extension ChatViewModel {
         case attachmentRemoved(UUID)
         case imagesSelected([ImageInput])
         case itemsDropped([AttachmentInput])
+        case itemsPasted([AttachmentInput])
         case imageReattached(messageId: UUID, attachmentId: UUID)
         case modelParametersChanged(ModelParameters)
         case contextWindowChanged(Int?)
