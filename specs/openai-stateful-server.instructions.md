@@ -274,4 +274,5 @@ Each issue settles its own points and records them here in the same change.
 
 - Chat models from the additional server (#124), prompts stored on the server (#125), server-based sync (#126), and the
   Responses API as a chat transport (#127).
+- Sign-in with OpenID Connect for the additional server (#132). It authenticates with its API key and nothing else.
 - Uploading from the chat composer, and custom headers for the additional server.
