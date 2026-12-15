@@ -27,6 +27,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   the manual sync and history reload finish. Automatic sync and background retries do not activate the button spinner.
 - In All Chats, show the folder icon and name after the date as secondary row metadata. Also identify filed chats in
   global search results. Omit this metadata for unfiled chats and when browsing a single folder.
+- Search has no tab of its own on iPhone or iPad: the Search screen shows in the Chats tab, in place of the history.
+  With the iPad tab sidebar visible, the sidebar's search field opens it. Without the sidebar, the history's trailing
+  toolbar Search button opens it and the Search screen presents its own field. Cancelling that field, opening a result,
+  or choosing a tab or a folder returns to Chats; an open search keeps its query across placement changes.
 - The dedicated Search screen shows no results for a blank or whitespace-only query. Results use the same date and
   folder presentation as Chats, without model or tag badges.
 - Folders have one level and one optional membership per saved chat. Scope the existing tag filter, pinned group and
@@ -166,6 +170,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.
+- Thinking chips and tool rows share one row presentation: a uniform solid rounded fill (not glass) and the same
+  height, padding, and chevron. While a row is active (a call running, or the final message still reasoning) its symbol
+  is fully opaque in the accent color, its title in the primary color, and the symbol pulses gently (not under Reduce
+  Motion). When it finishes, the symbol and title fade to a lighter accent; status symbols keep full strength.
+- Adjacent activity rows keep the in-card row spacing, including across consecutive round cards and into the final
+  message's Thinking chip. Other list items keep the regular message spacing.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.

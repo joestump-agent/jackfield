@@ -17,6 +17,8 @@ final class KagentAuthTestFixture {
     // MARK: - Properties
 
     static let now = Date(timeIntervalSince1970: 1_700_000_000)
+    /// The origin of the fixture's server, which the stored session is bound to.
+    static let origin = "https://kagent.test"
     static let configuration = KagentServerConfiguration(
         serverURL: "https://kagent.test",
         issuerURL: "",
@@ -79,6 +81,9 @@ final class KagentAuthTestFixture {
         authorize: @escaping KagentAuthManager.Authorizer = { _ in throw KagentAuthError.signInFailed },
         performRevoke: @escaping KagentAuthManager.Revoker = { _, _, _ in },
         discovery: (any KagentOIDCDiscovering)? = nil,
+        fetchPrincipal: @escaping KagentAuthManager.PrincipalFetcher = { _ in
+            KagentPrincipal(id: "user-1", label: "joe")
+        },
         now: Date? = nil
     ) -> KagentAuthManager {
         let keychain = keychain
@@ -90,7 +95,7 @@ final class KagentAuthTestFixture {
             performRefresh: performRefresh,
             authorize: authorize,
             performRevoke: performRevoke,
-            fetchPrincipal: { _ in KagentPrincipal(id: "user-1", label: "joe") },
+            fetchPrincipal: fetchPrincipal,
             now: { now }
         )
     }
@@ -111,6 +116,20 @@ final class KagentAuthTestFixture {
         } catch {
             XCTFail("Unexpected error \(error)", file: file, line: line)
         }
+    }
+}
+
+// MARK: - Tokens for the fixture's server
+
+extension KagentAuthManager {
+    /// A token for the fixture's server, as a client built for it asks.
+    func validAccessToken() async throws -> String {
+        try await validAccessToken(for: KagentAuthTestFixture.origin)
+    }
+
+    /// A replacement token for the fixture's server, as a client built for it asks.
+    func accessToken(replacing rejectedAccessToken: String) async throws -> String {
+        try await accessToken(replacing: rejectedAccessToken, for: KagentAuthTestFixture.origin)
     }
 }
 

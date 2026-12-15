@@ -65,8 +65,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
   It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
   credential records or the `jackfield://oauth-callback` flow state.
-- `KagentRepository` adapts generated message types to feature models and is the only type that imports them outside
-  `Generated/`. Expose it through a protocol so UseCases and ViewModels can be tested with doubles.
+- `KagentRepository` adapts generated message types to feature models. Outside `Generated/`, only `ConnectKagentRepository`,
+  `KagentAPIClient`, and `KagentPrincipalResolver` name a generated type. Expose it through a protocol so UseCases and
+  ViewModels can be tested with doubles, with one exception until #86: `KagentTurnStream` in `KagentRepository.swift`
+  names `Lf_A2a_V1_StreamResponse`, so nothing above the repository handles that raw type and agent chat maps it to
+  feature events.
 - `SettingsManager` has a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive `KagentServerConfiguration`
   (server URL, issuer URL, public client ID) and the discovered `KagentOAuthMetadata` endpoints, alongside the existing
   `SettingsManager+PersonalMCP.swift`. The access and refresh tokens, their expiry, and the origin they belong to form one
@@ -93,6 +96,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
   `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
   screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
+  A matching callback that AppAuth refuses ends that flow as a failed sign-in instead of leaving it pending, so
+  Settings never waits on a sign-in that can no longer complete.
   AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
   next attempt; only a completed session is restored on a cold start.
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
@@ -101,16 +106,25 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
 - Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
-  signs the user out, and `validAccessToken()` refuses and discards a token whose origin differs from the configured
+  signs the user out, and `validAccessToken(for:)` refuses and discards a token whose origin differs from the configured
   server. A change that keeps the origin, such as a path change, keeps the session.
+- A token is requested for a named origin. A client outlives a change of the configured server, so
+  `validAccessToken(for:)` and `accessToken(replacing:for:)` also refuse a caller whose origin is not the session's,
+  without refreshing and without ending the session: a client built for the previous server never receives the token
+  of the new one.
 - Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
-  Streams use the session's default redirect behaviour until a stream client can apply the same rule; until then a
-  stream is the only kagent request that may follow a redirect.
+  Streams use the session's default redirect behaviour, so a stream is the only kagent request that may follow a
+  redirect.
 - `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
-  origin of the configured server, and refuses any other request without a token. A unary call answered as unauthenticated
-  is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and streams are not
-  retried. When the interceptor refuses a call, for example because the user is signed out, Connect
-  completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers must inspect `result`.
+  origin its client was built for, asks for the token by that origin, and refuses any other request without a token. A
+  unary call answered as unauthenticated is refreshed once, through `accessToken(replacing:for:)`, and sent again; the
+  second answer is final and streams are not retried. When the interceptor refuses a call, for example because the user
+  is signed out, Connect completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers
+  must inspect `result`.
+  That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
+  is `unavailable`, because the stored session is still valid.
+- Sign-in stores the session before it resolves the principal, and keeps it when the server cannot confirm the user
+  yet. When the server answers the newly issued token as unauthenticated, sign-in signs the session out again.
 - Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
   then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
 

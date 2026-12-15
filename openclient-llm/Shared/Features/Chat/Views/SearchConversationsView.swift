@@ -24,6 +24,9 @@ struct SearchConversationsView: View {
     private let isSearchActive: Bool
     private let sidebarFolderHistory: ConversationListViewModel?
     private let onConversationSelected: ((Conversation) -> Void)?
+    /// Called when the user cancels the search field this screen presents, so its host can
+    /// return to what it showed before. Unused when the host supplies the search field.
+    private let onDismiss: (() -> Void)?
 
     // MARK: - Init
 
@@ -32,13 +35,15 @@ struct SearchConversationsView: View {
         showsSearchField: Bool = true,
         isSearchActive: Bool = true,
         sidebarFolderHistory: ConversationListViewModel? = nil,
-        onConversationSelected: ((Conversation) -> Void)? = nil
+        onConversationSelected: ((Conversation) -> Void)? = nil,
+        onDismiss: (() -> Void)? = nil
     ) {
         externalSearchText = searchText
         self.showsSearchField = showsSearchField
         self.isSearchActive = isSearchActive
         self.sidebarFolderHistory = sidebarFolderHistory
         self.onConversationSelected = onConversationSelected
+        self.onDismiss = onDismiss
     }
 
     // MARK: - View
@@ -94,6 +99,10 @@ private extension SearchConversationsView {
                             isSearchPresented = true
                         }
                         isSearchFocused = active
+                    }
+                    .onChange(of: isSearchPresented) { _, presented in
+                        // Cancel ends the search this screen presented; its host takes over.
+                        if !presented { onDismiss?() }
                     }
                     .onDisappear {
                         isSearchFocused = false

@@ -80,12 +80,19 @@ nonisolated struct KagentPrincipal: Equatable, Sendable {
 
 /// Supplies access tokens to the kagent transport. Tokens are only returned for the server origin
 /// they were issued for.
+///
+/// The caller names the origin it is about to send the token to, in the form
+/// `KagentServerAddress.origin(of:)` returns. A client outlives a change of the configured server,
+/// so the origin a request goes to is not always the configured one: without it, a client built
+/// for the previous server would be handed the token of the new one.
 protocol KagentAccessTokenProvider: Sendable {
-    /// Returns an access token valid for the configured server, refreshing it when it has expired.
-    func validAccessToken() async throws -> String
+    /// Returns an access token issued for `origin`, refreshing it when it has expired.
+    /// - throws: `KagentAuthError.signInRequired` when there is no session for `origin`.
+    func validAccessToken(for origin: String) async throws -> String
 
-    /// Returns a replacement after the server rejected `accessToken`, refreshing once.
-    func accessToken(replacing accessToken: String) async throws -> String
+    /// Returns a replacement after the server at `origin` rejected `accessToken`, refreshing once.
+    /// - throws: `KagentAuthError.signInRequired` when there is no session for `origin`.
+    func accessToken(replacing accessToken: String, for origin: String) async throws -> String
 }
 
 // MARK: - KagentClientRegistration

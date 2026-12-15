@@ -73,7 +73,7 @@ struct OnboardingWelcomeView: View {
 
     private var benefits: some View {
         VStack(alignment: .leading, spacing: 14) {
-            benefit("Models on your device or your server", icon: "square.stack.3d.up")
+            benefit("Models on your own server", icon: "square.stack.3d.up")
             benefit("No Jackfield account or analytics", icon: "lock.shield")
             benefit("Free and open source", icon: "chevron.left.forwardslash.chevron.right")
         }

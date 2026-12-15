@@ -81,12 +81,18 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
     ///   an HTTP answer: Connect reports it with `.ok`. A refused stream reports the refusal's
     ///   own code and its cause as the exception, as a server rejection does without one.
     init(connectError: ConnectError, responseCode: Connect.Code) {
-        if connectError.exception is KagentAuthError {
-            self = .invalidConfiguration(.signedOut)
+        if let authError = connectError.exception as? KagentAuthError {
+            self = Self.refused(authError)
         } else if responseCode == .canceled {
             self = .cancelled
         } else if responseCode == .ok {
-            self = connectError.code == .unauthenticated ? .invalidConfiguration(.signedOut) : .invalidResponse
+            if connectError.code == .unauthenticated {
+                self = .invalidConfiguration(.signedOut)
+            } else if connectError.code == .unavailable {
+                self = .unavailable
+            } else {
+                self = .invalidResponse
+            }
         } else {
             self = Self.typedByStatus[connectError.code] ?? .unknown(code: connectError.code)
         }
@@ -101,6 +107,12 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
         .unavailable: .unavailable,
         .deadlineExceeded: .deadlineExceeded
     ]
+
+    /// A refusal by the sign-in layer means signed out only when the session is gone; a token that could not be
+    /// obtained for any other reason, such as an offline refresh, is transient.
+    private static func refused(_ error: KagentAuthError) -> KagentError {
+        error == .signInRequired ? .invalidConfiguration(.signedOut) : .unavailable
+    }
 
     /// The error for a stream that ended with a failure status, or `nil` when it ended cleanly.
     init?(streamCode: Connect.Code, error: (any Error)?) {

@@ -87,6 +87,22 @@ final class KagentAuthInterceptorTests: XCTestCase {
         XCTAssertEqual(http.recordedRequests.count, 1)
     }
 
+    func test_unaryCall_refreshFailsOffline_refusesAsTransientWithoutSending() async {
+        // Given: the session is kept but no valid token can be produced right now
+        let provider = MockKagentTokenProvider()
+        provider.error = URLError(.notConnectedToInternet)
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then: the refusal is retryable, not a request to sign in again
+        XCTAssertEqual(response.code, .ok)
+        XCTAssertEqual(response.error?.code, .unavailable)
+        XCTAssertTrue(http.recordedRequests.isEmpty)
+    }
+
     func test_unaryCall_signedOut_sendsNothing() async {
         // Given
         let provider = MockKagentTokenProvider()
@@ -157,6 +173,40 @@ final class KagentAuthInterceptorTests: XCTestCase {
         XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
     }
 
+    func test_unaryCall_rejectedOnce_asksForBothTokensByItsOwnOrigin() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "stale", replacementToken: "fresh")
+        let http = MockKagentHTTPClient([
+            { _ in MockKagentHTTPClient.response(status: 401) },
+            { _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }
+        ])
+        let client = makeClient(http: http, provider: provider)
+
+        // When
+        _ = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then
+        XCTAssertEqual(provider.requestedOrigins, ["https://kagent.test", "https://kagent.test"])
+    }
+
+    func test_unaryCall_clientBuiltForThePreviousServer_getsNoTokenFromTheSession() async {
+        // Given: a session for kagent.test, and a client built while the server was previous.test
+        let fixture = KagentAuthTestFixture()
+        let manager = fixture.makeSUT()
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(Self.principalResponse()) }])
+        let client = makeClient(
+            http: http, provider: manager, host: "https://previous.test/api", allowedOrigin: "https://previous.test"
+        )
+
+        // When
+        let response = await client.getCurrentUser(request: Kagent_Api_V1_GetCurrentUserRequest())
+
+        // Then: nothing is sent, and the session for the configured server is untouched
+        XCTAssertEqual(response.error?.code, .unauthenticated)
+        XCTAssertTrue(http.recordedRequests.isEmpty)
+        XCTAssertTrue(manager.isSignedIn)
+    }
+
     // MARK: - Tests - Connect behaviour the retry relies on
 
     func test_unaryCall_unauthenticatedInGRPCTrailers_refreshesAndResends() async throws {
@@ -197,12 +247,64 @@ final class KagentAuthInterceptorTests: XCTestCase {
         XCTAssertEqual(http.recordedRequests.count, 2)
     }
 
+    // MARK: - Tests - stream
+
+    func test_handleStreamStart_boundOrigin_addsBearerMetadata() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "access-1")
+        let interceptor = KagentAuthInterceptor(tokenProvider: provider, allowedOrigin: "https://kagent.test")
+        let proceeded = expectation(description: "stream request proceeds")
+
+        // When
+        interceptor.handleStreamStart(Self.streamRequest()) { result in
+            // Then
+            guard case .success(let intercepted) = result else { return XCTFail("Expected the stream to proceed") }
+            XCTAssertEqual(intercepted.headers["authorization"], ["Bearer access-1"])
+            proceeded.fulfill()
+        }
+
+        await fulfillment(of: [proceeded], timeout: 5)
+        XCTAssertEqual(provider.requestedOrigins, ["https://kagent.test"])
+    }
+
+    func test_handleStreamStart_anotherOrigin_refusesWithoutAskingForAToken() async {
+        // Given
+        let provider = MockKagentTokenProvider(validToken: "access-1")
+        let interceptor = KagentAuthInterceptor(tokenProvider: provider, allowedOrigin: "https://kagent.test")
+        let proceeded = expectation(description: "stream request is refused")
+
+        // When
+        interceptor.handleStreamStart(Self.streamRequest("https://other.test/api/a2a/SendStreamingMessage")) { result in
+            // Then
+            guard case .failure(let error) = result else { return XCTFail("Expected the stream to be refused") }
+            XCTAssertEqual(error.code, .unauthenticated)
+            proceeded.fulfill()
+        }
+
+        await fulfillment(of: [proceeded], timeout: 5)
+        XCTAssertEqual(provider.validAccessTokenCallCount, 0)
+    }
+
     // MARK: - Private
+
+    private static func streamRequest(
+        _ url: String = "https://kagent.test/api/a2a/SendStreamingMessage"
+    ) -> HTTPRequest<Void> {
+        HTTPRequest<Void>(
+            url: KagentAuthTestFixture.url(url),
+            headers: [:],
+            message: (),
+            method: .post,
+            trailers: [:],
+            idempotencyLevel: .unknown
+        )
+    }
 
     private func makeClient(
         http: some HTTPClientInterface,
         provider: some KagentAccessTokenProvider,
-        host: String = "https://kagent.test/api"
+        host: String = "https://kagent.test/api",
+        allowedOrigin: String = "https://kagent.test"
     ) -> Kagent_Api_V1_SystemServiceClient {
         Kagent_Api_V1_SystemServiceClient(client: ProtocolClient(
             httpClient: http,
@@ -211,7 +313,7 @@ final class KagentAuthInterceptorTests: XCTestCase {
                 networkProtocol: .grpcWeb,
                 codec: ProtoCodec(),
                 interceptors: [KagentAuthInterceptor.factory(
-                    tokenProvider: provider, allowedOrigin: "https://kagent.test"
+                    tokenProvider: provider, allowedOrigin: allowedOrigin
                 )]
             )
         ))
