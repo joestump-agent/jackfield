@@ -14,6 +14,8 @@ struct HomeView: View {
     @Binding private var pendingSpotlightConversationID: UUID?
 
     @State private var viewModel = HomeViewModel()
+    /// Read for the Agents tab, which is offered only for a signed-in kagent session.
+    @State private var kagentAuthManager = KagentAuthManager.shared
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
@@ -134,6 +136,12 @@ private extension HomeView {
                 mobileHistory.onNewConversation = nil
                 mobileHistory.onPrivateChatSelected = nil
             }
+            .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
+                // The tab leaves the bar on sign-out; its selection cannot stay on it.
+                selectedTab = KagentAgentsTabVisibility.selection(
+                    selected: selectedTab, agents: .agents, fallback: .chats, isSignedIn: isSignedIn
+                )
+            }
             .onChange(of: selectedTab) { _, tab in
                 if tab != .chats {
                     showsFolderDrawer = false
@@ -189,6 +197,18 @@ private extension HomeView {
                         .symbolEffect(.rotate, value: selectedTab)
                 }
             }
+            Tab(value: AppTab.agents) {
+                KagentAgentsTabView { selectedTab = .settings }
+                    .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
+            } label: {
+                Label {
+                    Text(KagentAgentsTabVisibility.title)
+                } icon: {
+                    Image(systemName: KagentAgentsTabVisibility.symbol)
+                        .symbolEffect(.bounce, value: selectedTab)
+                }
+            }
+            .hidden(!showsKagentAgentsTab)
             Tab(value: AppTab.search, role: .search) {
                 searchTab
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
@@ -241,6 +261,11 @@ private extension HomeView {
 
 #endif
 
+    /// Whether the Agents tab is offered; it needs a signed-in kagent session.
+    var showsKagentAgentsTab: Bool {
+        KagentAgentsTabVisibility.isShown(isSignedIn: kagentAuthManager.isSignedIn)
+    }
+
     func handleShortcutAction(_ action: ShortcutAction) {
         switch action {
         case .newChat:
@@ -273,7 +298,8 @@ private extension HomeView {
                     set: { destination in selectMacDestination(destination) }
                 ),
                 history: macHistory,
-                showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory
+                showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory,
+                showsAgents: showsKagentAgentsTab
             )
         } detail: {
             detailContent
@@ -281,6 +307,14 @@ private extension HomeView {
         }
         .task {
             macHistory.send(.viewAppeared)
+        }
+        .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
+            // The row leaves the sidebar on sign-out; its selection cannot stay on it.
+            if KagentAgentsTabVisibility.selection(
+                selected: sidebarDestination, agents: .agents, fallback: .history(.all), isSignedIn: isSignedIn
+            ) != sidebarDestination {
+                showMacHistoryForExternalEntry()
+            }
         }
         .onChange(of: macHistory.requestedScope) { _, scope in
             if isShowingMacHistory, folderScope != scope {
@@ -339,6 +373,8 @@ private extension HomeView {
             ModelsView()
         case .settings:
             SettingsView()
+        case .agents:
+            KagentAgentsTabView { selectMacDestination(.settings) }
         }
     }
 #endif

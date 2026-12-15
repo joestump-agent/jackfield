@@ -10,6 +10,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [1.8.0-build-153] - Unreleased
 
 ### Added
+- A new Agents tab in the iPhone and iPad tab bar and in the Mac sidebar lists the agents of the kagent server you are signed in to, with pull to refresh and empty, error and signed-out states; it appears only after kagent sign-in.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, with status while the model works and arguments and results on expand.

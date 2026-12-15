@@ -14,6 +14,7 @@ extension HomeView {
         case chats
         case models
         case settings
+        case agents
         case search
     }
 
