@@ -16,6 +16,8 @@ struct HomeView: View {
     @State private var viewModel = HomeViewModel()
     /// Read for the Agents tab, which is offered only for a signed-in kagent session.
     @State private var kagentAuthManager = KagentAuthManager.shared
+    /// The Settings page to open when Settings is next shown, set by the Agents tab's shortcut.
+    @State private var requestedSettingsDestination: SettingsDestination?
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
@@ -50,6 +52,16 @@ struct HomeView: View {
     }
 
     // MARK: - View
+
+    /// Opens Settings on its Agents page, where the kagent server is set up.
+    func openSettingsAgentsPage() {
+        requestedSettingsDestination = .agents
+#if os(macOS)
+        selectMacDestination(.settings)
+#else
+        selectedTab = .settings
+#endif
+    }
 
     var body: some View {
         Group {
@@ -188,7 +200,7 @@ private extension HomeView {
                 }
             }
             Tab(value: AppTab.settings) {
-                SettingsView()
+                SettingsView(requestedDestination: $requestedSettingsDestination)
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
             } label: {
                 Label {
@@ -199,7 +211,7 @@ private extension HomeView {
                 }
             }
             Tab(value: AppTab.agents) {
-                KagentAgentsTabView { selectedTab = .settings }
+                KagentAgentsTabView { openSettingsAgentsPage() }
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
             } label: {
                 Label {
@@ -394,9 +406,9 @@ private extension HomeView {
         case .models:
             ModelsView()
         case .settings:
-            SettingsView()
+            SettingsView(requestedDestination: $requestedSettingsDestination)
         case .agents:
-            KagentAgentsTabView { selectMacDestination(.settings) }
+            KagentAgentsTabView { openSettingsAgentsPage() }
         }
     }
 #endif

@@ -33,7 +33,7 @@ nonisolated enum MCPOAuthError: LocalizedError, Sendable, Equatable {
         case .tokenExchangeFailed:
             String(localized: "The authorization server could not exchange or refresh tokens.")
         case .signInRequired:
-            String(localized: "Sign in to this MCP server from Settings before using its tools.")
+            String(localized: "Sign in to this MCP server from Settings > Tools > MCP Servers before using its tools.")
         case .presentationUnavailable:
             String(localized: "The sign-in window could not be presented. Try again.")
         }

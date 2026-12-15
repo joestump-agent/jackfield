@@ -459,7 +459,9 @@ private extension ChatInputBarView {
     }
 
     var webSearchAvailabilityDescription: String {
-        if !state.isBuiltInWebSearchEnabled { return String(localized: "Web search is disabled in Settings > Tools") }
+        if !state.isBuiltInWebSearchEnabled {
+            return String(localized: "Web search is disabled in Settings > Tools > Built-In")
+        }
         if !state.isWebSearchToolConfigured { return String(localized: "Web search is not configured") }
         if state.selectedModel?.capabilities.contains(.functionCalling) != true {
             return String(localized: "Not supported by this model")
