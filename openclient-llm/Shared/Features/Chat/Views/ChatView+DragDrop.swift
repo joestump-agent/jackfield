@@ -41,6 +41,27 @@ struct ChatDropModifier: ViewModifier {
             ChatViewModel.AttachmentInput { await load(provider) }
         }
     }
+
+    /// The attachment type a file URL is accepted as, decided by extension; `nil` for unsupported files.
+    static func attachmentType(forFileURL url: URL) -> ChatMessage.AttachmentType? {
+        switch url.pathExtension.lowercased() {
+        case "jpg", "jpeg", "png", "heic", "heif", "gif", "webp":
+            .image
+        case "pdf":
+            .pdf
+        default:
+            nil
+        }
+    }
+
+    /// Reads a supported file into an attachment value, honoring security-scoped access.
+    static func fileValue(at url: URL) -> ChatViewModel.AttachmentInputValue? {
+        guard let type = attachmentType(forFileURL: url) else { return nil }
+        _ = url.startAccessingSecurityScopedResource()
+        defer { url.stopAccessingSecurityScopedResource() }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return .file(data, url.lastPathComponent, type)
+    }
 }
 
 // MARK: - Private
@@ -107,18 +128,7 @@ private extension ChatDropModifier {
     static func loadFile(from provider: NSItemProvider) async -> ChatViewModel.AttachmentInputValue? {
         guard let url = await loadFileURL(from: provider) else { return nil }
         guard !Task.isCancelled else { return nil }
-        _ = url.startAccessingSecurityScopedResource()
-        defer { url.stopAccessingSecurityScopedResource() }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let ext = url.pathExtension.lowercased()
-        switch ext {
-        case "jpg", "jpeg", "png", "heic", "heif", "gif", "webp":
-            return .file(data, url.lastPathComponent, .image)
-        case "pdf":
-            return .file(data, url.lastPathComponent, .pdf)
-        default:
-            return nil
-        }
+        return fileValue(at: url)
     }
 
     // MARK: NSItemProvider helpers
