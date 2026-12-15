@@ -13,6 +13,10 @@
 		8090B5C82F9365D7006E9DAE /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		80A17E0430CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0230CD42F10085D142 /* AppAuth */; };
 		80A17E0530CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0330CD42F10085D142 /* AppAuth */; };
+		82A6E082000000000000001 /* Connect in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000011 /* Connect */; };
+		82A6E082000000000000002 /* Connect in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000012 /* Connect */; };
+		82A6E082000000000000003 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000013 /* SwiftProtobuf */; };
+		82A6E082000000000000004 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000014 /* SwiftProtobuf */; };
 		A1B2C3D4E5F6071800010204 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071800010202 /* Highlightr */; };
 		A1B2C3D4E5F6071800010205 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071800010203 /* Highlightr */; };
 		80E687802F9A24A000AC491E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
@@ -100,6 +104,7 @@
 				App/JackfieldApp.swift,
 				App/SceneDelegate.swift,
 				Resources/Info.plist,
+				Shared/Features/Kagent/README.md,
 			);
 			target = 808077392F7A66EF009BC8C4 /* openclient-llm-macOS */;
 		};
@@ -190,6 +195,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resources/Info.plist,
+				Shared/Features/Kagent/README.md,
 			);
 			target = 805E798A2F79AC9B0070CBB3 /* openclient-llm */;
 		};
@@ -299,6 +305,8 @@
 			files = (
 				80FEAFD82F9D11C300ED2905 /* StoreKit.framework in Frameworks */,
 				80A17E0430CD42F10085D142 /* AppAuth in Frameworks */,
+				82A6E082000000000000001 /* Connect in Frameworks */,
+				82A6E082000000000000003 /* SwiftProtobuf in Frameworks */,
 				A1B2C3D4E5F6071800010204 /* Highlightr in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -309,6 +317,8 @@
 			files = (
 				80FEAFDA2F9D11D300ED2905 /* StoreKit.framework in Frameworks */,
 				80A17E0530CD42F10085D142 /* AppAuth in Frameworks */,
+				82A6E082000000000000002 /* Connect in Frameworks */,
+				82A6E082000000000000004 /* SwiftProtobuf in Frameworks */,
 				A1B2C3D4E5F6071800010205 /* Highlightr in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -426,6 +436,8 @@
 			name = "openclient-llm";
 			packageProductDependencies = (
 				80A17E0230CD42F10085D142 /* AppAuth */,
+				82A6E082000000000000011 /* Connect */,
+				82A6E082000000000000013 /* SwiftProtobuf */,
 				A1B2C3D4E5F6071800010202 /* Highlightr */,
 			);
 			productName = "openclient-llm";
@@ -454,6 +466,8 @@
 			name = "openclient-llm-macOS";
 			packageProductDependencies = (
 				80A17E0330CD42F10085D142 /* AppAuth */,
+				82A6E082000000000000012 /* Connect */,
+				82A6E082000000000000014 /* SwiftProtobuf */,
 				A1B2C3D4E5F6071800010203 /* Highlightr */,
 			);
 			productName = "openclient-llm-macOS";
@@ -585,6 +599,8 @@
 			packageReferences = (
 				808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
 				80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
+				82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */,
+				82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */,
 				A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -1457,6 +1473,22 @@
 				minimumVersion = 3.1.0;
 			};
 		};
+		82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/connectrpc/connect-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.2.3;
+			};
+		};
+		82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-protobuf";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.43.0;
+			};
+		};
 		A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/raspu/Highlightr";
@@ -1477,6 +1509,26 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
 			productName = AppAuth;
+		};
+		82A6E082000000000000011 /* Connect */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */;
+			productName = Connect;
+		};
+		82A6E082000000000000012 /* Connect */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */;
+			productName = Connect;
+		};
+		82A6E082000000000000013 /* SwiftProtobuf */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */;
+			productName = SwiftProtobuf;
+		};
+		82A6E082000000000000014 /* SwiftProtobuf */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */;
+			productName = SwiftProtobuf;
 		};
 		A1B2C3D4E5F6071800010202 /* Highlightr */ = {
 			isa = XCSwiftPackageProductDependency;
