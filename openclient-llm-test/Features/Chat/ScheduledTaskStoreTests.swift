@@ -2,8 +2,8 @@
 //  ScheduledTaskStoreTests.swift
 //  openclient-llm-test
 //
-//  Created by Arturo Carretero Calvo on 14/12/2026.
-//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Created by Joe Stump on 14/12/2026.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
