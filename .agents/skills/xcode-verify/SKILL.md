@@ -23,7 +23,8 @@ stated in `AGENTS.md`.
 - **Build iOS:** use `build_sim`.
 - **Run iOS:** use `build_run_sim`; it boots, installs, and launches the app without separate simulator setup.
 - **Build macOS:** use `build_macos`.
-- **Run macOS:** use `build_run_macos`.
+- **Run macOS:** use `build_run_macos`. A build with signing disabled launches, but it cannot write the data protection
+  keychain, so onboarding cannot save server settings. Exercising that flow needs a team-signed build.
 - **Focused tests:** use `test_sim` with `-only-testing` for the smallest relevant test class or target.
 - **Full tests:** use `test_sim` for the complete iOS suite. Shared-code changes require the full suite.
 - **SwiftLint:** inspect build output because SwiftLint runs as part of the app builds.

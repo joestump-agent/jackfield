@@ -8,7 +8,7 @@
 
 import Foundation
 
-struct TTSVoice: RawRepresentable, Equatable, Hashable, Sendable {
+nonisolated struct TTSVoice: RawRepresentable, Equatable, Hashable, Sendable {
     // MARK: - Properties
 
     let rawValue: String
