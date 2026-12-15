@@ -124,8 +124,7 @@ final class ChatViewModelNativeImageTransportTests: XCTestCase {
             if usesAgent {
                 XCTAssertEqual(
                     Set(request.body.tools?.map(\.function.name) ?? []),
-                    ["ask_user", "cron_create", "cron_delete", "cron_list", "get_current_datetime", "get_location",
-                     "lookup_contact", "set_reminder", "get_reminders"]
+                    ["ask_user", "get_current_datetime", "get_location", "lookup_contact", "set_reminder", "get_reminders"]
                 )
             } else {
                 XCTAssertNil(request.body.tools)
