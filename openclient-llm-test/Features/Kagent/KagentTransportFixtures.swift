@@ -33,6 +33,29 @@ nonisolated enum KagentTransportFixtures {
         return MockKagentHTTPClient.response(status: 200, message: body.prefix(body.count - 3))
     }
 
+    // MARK: - Clients
+
+    /// A Connect client over a double, configured the way `KagentConnectClientFactory` configures the
+    /// client kagent calls go through.
+    static func makeClient(
+        httpClient: any HTTPClientInterface,
+        tokenProvider: any KagentAccessTokenProvider,
+        timeout: TimeInterval? = KagentConnectClientFactory.timeout
+    ) -> ProtocolClient {
+        ProtocolClient(
+            httpClient: KagentWholeBodyHTTPClient(underlying: httpClient),
+            config: ProtocolClientConfig(
+                host: "https://kagent.test/api",
+                networkProtocol: .grpcWeb,
+                codec: ProtoCodec(),
+                timeout: timeout,
+                interceptors: [KagentAuthInterceptor.factory(
+                    tokenProvider: tokenProvider, allowedOrigin: "https://kagent.test"
+                )]
+            )
+        )
+    }
+
     // MARK: - Messages
 
     static func text(_ value: String) -> Google_Protobuf_Value {

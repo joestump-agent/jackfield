@@ -263,15 +263,7 @@ final class KagentRepositoryTests: XCTestCase {
     ) throws -> ConnectKagentRepository {
         ConnectKagentRepository(apiClient: KagentAPIClient(
             baseURL: KagentAuthTestFixture.url(KagentTransportFixtures.serverURL),
-            client: ProtocolClient(
-                httpClient: KagentWholeBodyHTTPClient(underlying: http),
-                config: ProtocolClientConfig(
-                    host: "https://kagent.test/api",
-                    networkProtocol: .grpcWeb,
-                    codec: ProtoCodec(),
-                    interceptors: [KagentAuthInterceptor.factory(tokenProvider: tokenProvider ?? provider)]
-                )
-            )
+            client: KagentTransportFixtures.makeClient(httpClient: http, tokenProvider: tokenProvider ?? provider)
         ))
     }
 

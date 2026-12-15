@@ -122,21 +122,15 @@ final class KagentRepositoryStreamTests: XCTestCase {
 
     // MARK: - Private
 
+    /// Builds the client the way the app does, so the stream carries the factory's own settings.
     private func makeRepository(
         http: any HTTPClientInterface,
         tokenProvider: (any KagentAccessTokenProvider)? = nil
     ) throws -> ConnectKagentRepository {
-        ConnectKagentRepository(apiClient: KagentAPIClient(
-            baseURL: KagentAuthTestFixture.url(KagentTransportFixtures.serverURL),
-            client: ProtocolClient(
-                httpClient: KagentWholeBodyHTTPClient(underlying: http),
-                config: ProtocolClientConfig(
-                    host: "https://kagent.test/api",
-                    networkProtocol: .grpcWeb,
-                    codec: ProtoCodec(),
-                    interceptors: [KagentAuthInterceptor.factory(tokenProvider: tokenProvider ?? provider)]
-                )
-            )
+        ConnectKagentRepository(apiClient: try KagentAPIClient(
+            serverURL: KagentTransportFixtures.serverURL,
+            tokenProvider: tokenProvider ?? provider,
+            httpClient: http
         ))
     }
 

@@ -322,15 +322,10 @@ final class KagentAPIClientTests: XCTestCase {
     ) throws -> KagentAPIClient {
         KagentAPIClient(
             baseURL: KagentAuthTestFixture.url(KagentTransportFixtures.serverURL),
-            client: ProtocolClient(
-                httpClient: KagentWholeBodyHTTPClient(underlying: http ?? MockKagentHTTPClient(responses)),
-                config: ProtocolClientConfig(
-                    host: "https://kagent.test/api",
-                    networkProtocol: .grpcWeb,
-                    codec: ProtoCodec(),
-                    timeout: timeout,
-                    interceptors: [KagentAuthInterceptor.factory(tokenProvider: tokenProvider ?? provider)]
-                )
+            client: KagentTransportFixtures.makeClient(
+                httpClient: http ?? MockKagentHTTPClient(responses),
+                tokenProvider: tokenProvider ?? provider,
+                timeout: timeout
             )
         )
     }
