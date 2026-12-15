@@ -101,8 +101,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   signs the user out, and `validAccessToken()` refuses and discards a token whose origin differs from the configured
   server. A change that keeps the origin, such as a path change, keeps the session.
 - Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
-  Streams use the session's default redirect behaviour until a stream client can apply the same rule; until then a
-  stream is the only kagent request that may follow a redirect.
+  Streams use the session's default redirect behaviour, so a stream is the only kagent request that may follow a
+  redirect.
 - `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
   origin of the configured server, and refuses any other request without a token. A unary call answered as unauthenticated
   is refreshed once, through `accessToken(replacing:)`, and sent again; the second answer is final and streams are not
@@ -188,25 +188,3 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
-
-## Open Questions
-
-Constraints to confirm against the compatibility target while implementing #82 to #87. Record the confirmed answer
-here in the same change.
-
-- The exact RPC names and message fields of `SystemService`, `AgentService`, and `SessionService` in use, and the
-  request that creates a declarative agent. Read them from the protos; the table above lists services, not methods.
-- The exact A2A cancel and resume calls. Confirmed for the pinned protos: `SendStreamingMessage` and `SubscribeToTask` are
-  server-streaming RPCs, which Connect-Swift's generator covers with `ServerOnlyAsyncStreamInterface` over gRPC-Web, so
-  no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
-- Confirmed for #83: Pocket ID has no dynamic client registration, so the app is a static public client whose ID the
-  user configures, and the scopes are `openid profile email offline_access`.
-- Confirmed for #83: the redirect URI is `jackfield://kagent-oauth-callback`, routed through the existing
-  `jackfield` scheme, `URLSchemeParser` and `URLSchemeManager.receive` in both apps. Still to confirm against the
-  deployment: that its Pocket ID client accepts that exact URI, and which host serves the issuer when the issuer field
-  is left empty.
-- Streams do not yet refuse cross-origin redirects. #86 must give the stream client the same rule as unary calls before
-  streams carry the token.
-- Whether the reference deployment accepts the client's bearer token on every service, including the resource-writing
-  ones, so that the app can warn rather than fail opaquely.
-- Whether any read-only `Model` or `Tool` calls are needed for the create-an-agent form.
