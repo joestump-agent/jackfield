@@ -6,10 +6,14 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 
 ## Configuration And Layering
 
-- Build API URLs by appending each repository's endpoint path to the user-configured server base URL. The current endpoint
-  set mixes OpenAI-compatible paths such as `models` with LiteLLM paths such as `v1/search/tools`; preserve those spellings
-  and test base-path behavior when changing URL construction. Add `Authorization: Bearer <key>` only when the Keychain
-  value is nonempty; never hardcode credentials.
+- Build API URLs in one place, `APIClient.endpointURL(baseURL:endpoint:)`, by appending each repository's endpoint path to
+  the user-configured server base URL. The current endpoint set mixes OpenAI-compatible paths such as `models` with LiteLLM
+  paths such as `v1/search/tools`; preserve those spellings and test base-path behavior when changing URL construction.
+  When the trimmed base URL, without trailing slashes, ends in `/v1` (case-insensitive) and the endpoint begins with `v1/`,
+  the final URL contains exactly one `/v1/`: append the rest of the endpoint to the base URL. This covers `v1/audio/*`,
+  `v1/memory`, `v1/skills`, `v1/search/*`, and `v1/mcp/server`. Every other base URL keeps plain path appending byte for
+  byte, including JSON and multipart requests and requests with query items. Add `Authorization: Bearer <key>` only when the
+  Keychain value is nonempty; never hardcode credentials.
 - `APIClient` owns HTTP construction, decoding, SSE transport, multipart uploads, downloads, and typed `APIError` mapping.
   Repositories map endpoint DTOs, UseCases apply business rules, and ViewModels coordinate them.
 - Use `.convertFromSnakeCase` for API response decoding. Keep request models `Encodable` and transport values `Sendable`.
@@ -77,6 +81,13 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   Do not expose raw payloads in errors or automatically resend a failed streaming completion.
 - Notify the agent when the selected choice first contains decoded tool-call deltas, before validating those calls. Stop
   publishing text and reasoning for that round, while still accumulating and validating its full response.
+- Token usage carries an optional client-measured `generationSeconds`, and the token count label under an assistant
+  response appends the completion tokens per second (for example `110 tok/s`) when it is available. Streaming
+  completions time from the first content or reasoning delta to the usage chunk; buffered completions and agent rounds
+  without visible deltas time the whole request. Agent turns sum generation time across rounds and attribute each round
+  its delta. Omit the rate when there is no usage, no measured time, or no completion tokens; never derive it from
+  server timings. The field is omitted from persisted and exported usage when unmeasured, and older data decodes without
+  it. It is display-only and never affects cost or context calculations.
 - Multimodal input uses `image_url` content parts with base64 data URLs after the attachment preparation and size checks.
   PDFs remain text extraction inputs.
 - Historical assistant images must not become `image_url` parts in assistant content: the base Chat Completions contract
@@ -252,8 +263,34 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   from the public response, so when it is missing, `GET /health/liveliness` must return the JSON string `"I'm alive!"`.
   Both probes send custom server headers but never the API key.
 - Audio transcription uses `POST /v1/audio/transcriptions`; speech synthesis uses `POST /v1/audio/speech`.
+- Without a speech server, chat finds speech models in the catalog by LiteLLM `mode`: `ResolveAudioModelIdsUseCase` returns the
+  saved or first `audio_speech` model for Read Aloud and the saved `audio_transcription` model for dictation, falling back to
+  Apple speech recognition.
 - Read Aloud uses the selected `audio_speech` model and its stored voice (default `alloy`). Trim surrounding whitespace
   from custom voice IDs and retain the previous voice on empty input. Resetting app data clears all per-model voices.
+
+## Speech Server
+
+- Settings > Speech configures a speech server separately from the chat server: server URL, optional API key, speech-to-text
+  model, text-to-speech model and voice. It lets speech run on a server such as Speaches, vLLM or Ollama without LiteLLM.
+  The server URL may end in `/v1`; the base-URL rule above applies.
+- `SettingsManager` stores the URL, both models and the voice in `UserDefaults` and the optional key in `KeychainManager`
+  under its own account (`speechServerAPIKey`). Absent values mean not configured. `deleteAll` removes all of them. They are
+  installation-wide: not in conversation backups, iCloud data or server headers, and speech requests carry no custom headers
+  or automatic chat-ID header.
+- A direction uses the speech server only when the server URL and that direction's model are nonempty after trimming:
+  `SpeechServerConfiguration.usesServerTranscription` and `usesServerSpeech`. Otherwise the direction keeps the chat-server
+  behavior above, so a speech server configured for text to speech alone leaves dictation unchanged.
+- `AudioTranscriptionRepository` and `TextToSpeechRepository` read the configuration per request. When a direction uses the
+  speech server, they build an `APIClient(session:serverBaseURL:apiKey:)` for it and send the configured model, and the
+  configured voice for speech, ignoring the model and voice passed by the caller. Otherwise they use their injected chat
+  client, the passed model and voice.
+- `ResolveAudioModelIdsUseCase` returns the speech server's model IDs for the directions that use it, so chat offers the
+  record and read-aloud actions without a catalog speech model. On-device chats that ask before sending audio name the speech
+  server as the destination in that case.
+- Validate the server URL at the editing and persistence boundary: empty or an http(s) URL with a host, like the main server
+  URL; `setSpeechServerConfiguration` stores nothing and returns false otherwise, and Settings shows a localized error
+  without echoing the entered value. Never log the key or request bodies.
 - Synthesize short replies in one request. For longer, completed replies, group whole sentences and split only after
   sentence-ending periods (including their CJK equivalents). Keep long sentences intact and include any unpunctuated
   tail. Reuse the reading's captured chat client, model and voice for every request. Start at most one request ahead,

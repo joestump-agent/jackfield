@@ -94,6 +94,8 @@ struct ChatRepository: ChatRepositoryProtocol {
             container: skillContainer
         )
 
+        var generationTimer = GenerationTimer()
+        generationTimer.start()
         let response: ChatCompletionResponse = try await apiClient.request(
             endpoint: "chat/completions",
             method: .post,
@@ -105,13 +107,8 @@ struct ChatRepository: ChatRepositoryProtocol {
             throw APIError.invalidResponse
         }
 
-        let tokenUsage = response.usage.map {
-            TokenUsage(
-                promptTokens: $0.promptTokens ?? 0,
-                completionTokens: $0.completionTokens ?? 0,
-                totalTokens: $0.totalTokens ?? 0
-            )
-        }
+        let generationSeconds = generationTimer.elapsedSeconds()
+        let tokenUsage = response.usage.map { makeTokenUsage($0, generationSeconds: generationSeconds) }
         LogManager.success("sendMessage done \(content.count) chars tokens=\(tokenUsage?.totalTokens ?? 0)")
         return (content, tokenUsage)
     }
@@ -195,6 +192,38 @@ extension ChatRepository {
         enabledSkillIds.isEmpty ? nil : SkillContainer(skillIds: enabledSkillIds)
     }
 
+    func makeTokenUsage(_ usage: ChatCompletionResponse.Usage, generationSeconds: Double?) -> TokenUsage {
+        makeTokenUsage(
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            totalTokens: usage.totalTokens,
+            generationSeconds: generationSeconds
+        )
+    }
+
+    func makeTokenUsage(_ usage: ChatCompletionStreamResponse.Usage, generationSeconds: Double?) -> TokenUsage {
+        makeTokenUsage(
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            totalTokens: usage.totalTokens,
+            generationSeconds: generationSeconds
+        )
+    }
+
+    private func makeTokenUsage(
+        promptTokens: Int?,
+        completionTokens: Int?,
+        totalTokens: Int?,
+        generationSeconds: Double?
+    ) -> TokenUsage {
+        TokenUsage(
+            promptTokens: promptTokens ?? 0,
+            completionTokens: completionTokens ?? 0,
+            totalTokens: totalTokens ?? 0,
+            generationSeconds: generationSeconds
+        )
+    }
+
     private func bufferedStreamMessage(
         messages: [ChatMessage],
         model: String,
@@ -204,6 +233,8 @@ extension ChatRepository {
             let task = Task {
                 do {
                     try Task.checkCancellation()
+                    var generationTimer = GenerationTimer()
+                    generationTimer.start()
                     let request = ChatCompletionRequest(
                         model: LLMModel.serverWireID(for: model),
                         messages: buildCompletionMessages(messages),
@@ -224,7 +255,11 @@ extension ChatRepository {
                         timeoutInterval: requestTimeoutInterval
                     )
                     try Task.checkCancellation()
-                    await yieldBufferedStreamChunks(response, continuation: continuation)
+                    await yieldBufferedStreamChunks(
+                        response,
+                        generationSeconds: generationTimer.elapsedSeconds(),
+                        continuation: continuation
+                    )
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -238,6 +273,7 @@ extension ChatRepository {
 
     private func yieldBufferedStreamChunks(
         _ response: ChatCompletionResponse,
+        generationSeconds: Double?,
         continuation: AsyncThrowingStream<StreamChunk, Error>.Continuation
     ) async {
         let choice = response.choices.first
@@ -252,11 +288,7 @@ extension ChatRepository {
             continuation.yield(.image(image.data))
         }
         if let usage = response.usage {
-            continuation.yield(.usage(TokenUsage(
-                promptTokens: usage.promptTokens ?? 0,
-                completionTokens: usage.completionTokens ?? 0,
-                totalTokens: usage.totalTokens ?? 0
-            )))
+            continuation.yield(.usage(makeTokenUsage(usage, generationSeconds: generationSeconds)))
         }
         if let files = response.litellmGeneratedFiles, !files.isEmpty {
             continuation.yield(.generatedFiles(files))
@@ -271,6 +303,7 @@ extension ChatRepository {
         do {
             var totalChars = 0
             var imageChunks = 0
+            var generationTimer = GenerationTimer()
             for try await data in dataStream {
                 guard !Task.isCancelled else { break }
                 let chunk: ChatCompletionStreamResponse
@@ -283,9 +316,11 @@ extension ChatRepository {
                 }
                 if let content = chunk.choices.first?.delta.content {
                     totalChars += content.count
+                    generationTimer.start()
                     continuation.yield(.token(content))
                 }
                 if let reasoning = chunk.choices.first?.delta.reasoningContent {
+                    generationTimer.start()
                     continuation.yield(.reasoning(reasoning))
                 }
                 if let images = chunk.choices.first?.delta.images {
@@ -297,11 +332,7 @@ extension ChatRepository {
                     }
                 }
                 if let usage = chunk.usage {
-                    let tokenUsage = TokenUsage(
-                        promptTokens: usage.promptTokens ?? 0,
-                        completionTokens: usage.completionTokens ?? 0,
-                        totalTokens: usage.totalTokens ?? 0
-                    )
+                    let tokenUsage = makeTokenUsage(usage, generationSeconds: generationTimer.elapsedSeconds())
                     let usageLog = "prompt=\(tokenUsage.promptTokens) completion=\(tokenUsage.completionTokens)"
                     LogManager.debug("streamMessage usage \(usageLog) total=\(tokenUsage.totalTokens)")
                     continuation.yield(.usage(tokenUsage))

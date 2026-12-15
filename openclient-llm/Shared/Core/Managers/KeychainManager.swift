@@ -15,6 +15,8 @@ protocol KeychainManagerProtocol: Sendable {
     func setAPIKey(_ value: String)
     func getCustomHeaders() -> [ServerHTTPHeader]
     func getChatIDHeaderName() -> String?
+    func getSpeechServerAPIKey() -> String
+    @discardableResult func setSpeechServerAPIKey(_ value: String) -> Bool
     @discardableResult func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool
@@ -74,6 +76,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         static let apiKey = "wtf.stump.jackfield.apiKey"
         static let serverConfiguration = "wtf.stump.jackfield.serverConfiguration"
         static let mcpAuthorizationScope = "wtf.stump.jackfield.mcpAuthorizationScope"
+        static let speechServerAPIKey = "wtf.stump.jackfield.speechServerAPIKey"
         static let mcpServerPrefix = "wtf.stump.jackfield.mcpServer."
         static let kagentCredentials = "wtf.stump.jackfield.kagent.credentials"
 
@@ -144,6 +147,19 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     func getIsMemoryCloudSyncEnabled() -> Bool {
         getServerConfiguration().memoryCloudSyncEnabled ?? false
+    }
+
+    func getSpeechServerAPIKey() -> String {
+        getString(forKey: Keys.speechServerAPIKey) ?? ""
+    }
+
+    @discardableResult
+    func setSpeechServerAPIKey(_ value: String) -> Bool {
+        if value.isEmpty {
+            deleteItem(forKey: Keys.speechServerAPIKey)
+            return true
+        }
+        return setString(value, forKey: Keys.speechServerAPIKey)
     }
 
     func setIsMemoryCloudSyncEnabled(_ value: Bool) {
@@ -263,6 +279,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.serverConfiguration)
         deleteItem(forKey: Keys.mcpAuthorizationScope)
         deleteItem(forKey: Keys.kagentCredentials)
+        deleteItem(forKey: Keys.speechServerAPIKey)
         deleteItems(accountPrefix: Keys.mcpServerPrefix)
     }
 }

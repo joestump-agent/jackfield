@@ -20,6 +20,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var chatIDHeaderName: String?
     var memoryCloudSyncEnabled: Bool = false
     var memoryCloudNamespace: String = ""
+    var speechServerConfiguration = SpeechServerConfiguration.empty
     var mcpAuthorizationScope: String = "test-scope"
     var selectedModelId: String?
     private(set) var requiresModelSelection = false
@@ -109,6 +110,16 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func getMCPAuthorizationScope() -> String {
         mcpAuthorizationScope
+    }
+
+    func getSpeechServerConfiguration() -> SpeechServerConfiguration {
+        speechServerConfiguration
+    }
+
+    @discardableResult
+    func setSpeechServerConfiguration(_ configuration: SpeechServerConfiguration) -> Bool {
+        speechServerConfiguration = configuration.normalized()
+        return true
     }
 
     func getSelectedModelId() -> String? {
@@ -272,6 +283,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         lastSuccessfulCloudSyncDate = nil
         acceptedCloudAccountFingerprint = nil
         ttsVoices = [:]
+        speechServerConfiguration = .empty
         enabledMCPToolIds = []
         enabledSkillIds = []
         mcpToolPermissions = [:]
@@ -290,6 +302,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         memoryCloudNamespace = ""
         kagentServerConfiguration = .empty
         kagentOAuthMetadata = nil
+        speechServerConfiguration = .empty
     }
 }
 

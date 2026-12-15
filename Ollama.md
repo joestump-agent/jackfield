@@ -126,8 +126,13 @@ Chat works, and so do images and tools when the model supports them. Jackfield a
 
 Personal MCP servers work too, because Jackfield connects to them itself.
 
-Web search, Skills, Memory Cloud, speech models and cost estimates go through LiteLLM. When you want those, put
+Web search, Skills, Memory Cloud and cost estimates go through LiteLLM. When you want those, put
 [LiteLLM](https://github.com/joestump-agent/jackfield/blob/develop/LiteLLM.md) in front of Ollama. That guide also sets up SearXNG, so
 you can search without an API key.
+
+Speech also works without LiteLLM. Run a speech server with an OpenAI-compatible API, such as
+[Speaches](https://speaches.ai), which serves Whisper and Kokoro. In Jackfield, open **Settings** and fill in **Speech** with
+the server address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield sends your recordings
+and the text it reads aloud to that server. Without it, dictation uses Apple's speech recognition.
 
 Ollama has no sign-in of its own. Anyone who can reach port 11434 can use it, so keep it on your own network or a VPN.

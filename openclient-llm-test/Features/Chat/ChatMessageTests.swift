@@ -44,6 +44,69 @@ final class ChatMessageTests: XCTestCase {
         XCTAssertNil(message.imageGenerationAttempted)
     }
 
+    func test_tokenUsage_decodesLegacyValueWithoutGenerationTime() throws {
+        // Given
+        let json = """
+        {"promptTokens":12,"completionTokens":34,"totalTokens":46}
+        """
+
+        // When
+        let usage = try JSONDecoder().decode(TokenUsage.self, from: Data(json.utf8))
+
+        // Then
+        XCTAssertEqual(usage, TokenUsage(promptTokens: 12, completionTokens: 34, totalTokens: 46))
+        XCTAssertNil(usage.generationSeconds)
+        XCTAssertNil(usage.tokensPerSecond)
+    }
+
+    func test_tokenUsage_encodesGenerationTimeOnlyWhenMeasured() throws {
+        // Given
+        let usage = TokenUsage(completionTokens: 40, totalTokens: 40, generationSeconds: 2)
+
+        // When
+        let data = try JSONEncoder().encode(usage)
+        let restored = try JSONDecoder().decode(TokenUsage.self, from: data)
+        let unmeasured = try JSONEncoder().encode(TokenUsage(totalTokens: 1))
+
+        // Then
+        XCTAssertEqual(restored, usage)
+        XCTAssertEqual(restored.tokensPerSecond ?? 0, 20, accuracy: 0.001)
+        XCTAssertNotNil(String(data: data, encoding: .utf8)?.range(of: "generationSeconds"))
+        XCTAssertNil(String(data: unmeasured, encoding: .utf8)?.range(of: "generationSeconds"))
+    }
+
+    func test_tokensPerSecond_requiresCompletionTokensAndMeasuredTime() {
+        // Given
+        let cases: [(TokenUsage, Double?)] = [
+            (TokenUsage(), nil),
+            (TokenUsage(completionTokens: 10), nil),
+            (TokenUsage(completionTokens: 10, generationSeconds: 0), nil),
+            (TokenUsage(completionTokens: 0, generationSeconds: 1), nil),
+            (TokenUsage(completionTokens: 110, generationSeconds: 1), 110)
+        ]
+
+        // Then
+        for (usage, expected) in cases {
+            XCTAssertEqual(usage.tokensPerSecond, expected)
+        }
+    }
+
+    func test_generationTimer_measuresFromFirstStartOnly() throws {
+        // Given
+        var timer = GenerationTimer()
+        XCTAssertNil(timer.elapsedSeconds())
+
+        // When
+        timer.start()
+        let startedAt = try XCTUnwrap(timer.startedAt)
+        timer.start()
+
+        // Then
+        XCTAssertEqual(timer.startedAt, startedAt)
+        let elapsed = try XCTUnwrap(timer.elapsedSeconds())
+        XCTAssertGreaterThanOrEqual(elapsed, 0)
+    }
+
     func test_hasSameRequestContent_onlyImageGenerationAttemptChanges_returnsTrue() {
         // Given
         let original = ChatMessage(role: .user, content: "Draw a cat")
