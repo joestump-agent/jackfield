@@ -320,27 +320,6 @@ extension ChatViewModelTests {
 
         XCTAssertEqual(state.ttsModelId, "tts-2")
     }
-
-    func test_speakMessage_deviceChatScopeChangesBeforeConfirmation_rejectsOldConsent() throws {
-        let message = ChatMessage(role: .assistant, content: "Private answer")
-        let settings = MockSettingsManager()
-        settings.setServerBaseURL("https://example.test")
-        let synthesis = configureSpeech(messages: [message], settings: settings)
-        var current = try audioState()
-        current.selectedModel = .appleDeviceModel(contextSize: 4_096)
-        current.modelCatalogScope = settings.getMCPAuthorizationScope()
-        sut.state = .loaded(current)
-        let consent = try XCTUnwrap(sut.voiceOffer(for: .speak, in: current))
-
-        settings.mcpAuthorizationScope = "replacement-scope"
-        current.modelCatalogScope = settings.getMCPAuthorizationScope()
-        sut.state = .loaded(current)
-        sut.speakMessage(message, consent: consent)
-
-        XCTAssertNil(sut.speechTask)
-        XCTAssertTrue(synthesis.texts.isEmpty)
-        assertSpeechIdle()
-    }
 }
 
 // MARK: - Helpers

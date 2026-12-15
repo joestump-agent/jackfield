@@ -12,7 +12,7 @@ struct ChatMessageListState: Equatable {
     let messages: [ChatMessage]
     let selectedModel: LLMModel?
     let canAttachImages: Bool
-    let deviceChatID: UUID?
+    let blocksRemoteImages: Bool
     let conversationStarters: [ConversationStarter]
     let isStreaming: Bool
     var speechPlayback: ChatSpeechPlayback
@@ -59,7 +59,7 @@ struct ChatMessageListState: Equatable {
         }
         selectedModel = loadedState.selectedModel
         canAttachImages = loadedState.canAttachImages
-        deviceChatID = loadedState.isDeviceChat ? loadedState.chatID : nil
+        blocksRemoteImages = loadedState.awaitingModelSelection
         conversationStarters = loadedState.conversationStarters
         isStreaming = loadedState.isStreaming
         speechPlayback = loadedState.speechPlayback

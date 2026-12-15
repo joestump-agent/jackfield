@@ -186,7 +186,7 @@ private extension ChatViewModel {
             fileRelativePath: "",
             transientData: data
         )
-        if !validateDeviceImages([attachment], in: loadedState) {
+        if !validateImageSelection(attachment, in: loadedState) {
             // A consumed share cannot be picked again. Keep it in the draft; send rechecks eligibility.
             guard fromShare, case .loaded(let warned) = state else { return }
             loadedState = warned

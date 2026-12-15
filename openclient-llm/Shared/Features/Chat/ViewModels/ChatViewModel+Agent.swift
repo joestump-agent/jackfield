@@ -14,7 +14,7 @@ extension ChatViewModel {
     func agentToolDefinitions(for loadedState: LoadedState) -> [ToolDefinition] {
         guard loadedState.selectedModel?.capabilities.contains(.functionCalling) == true else { return [] }
         return makeToolRegistry(
-            webSearchEnabled: loadedState.effectiveSearch,
+            webSearchEnabled: loadedState.isWebSearchEnabled,
             loadedState: loadedState
         ).definitions
     }
@@ -33,7 +33,7 @@ extension ChatViewModel {
         let registry = makeToolRegistry(
             webSearchEnabled: context.webSearchEnabled, loadedState: loadedState, messages: context.messages
         )
-        let toolContext = agentToolContext(for: context, registry: registry, state: loadedState)
+        let toolContext = agentToolContext(for: context, registry: registry)
         updateImageToolModelNames(registry: registry)
         streamingBackgroundUseCase.update(.thinking)
 
@@ -51,9 +51,6 @@ extension ChatViewModel {
             var reportedPromptTokens: Int?
             var needsFreshContextEstimate = false
             for try await event in stream {
-                if context.selectedModel.isOnDevice && !toolContext.isConfigurationCurrent() {
-                    throw CancellationError()
-                }
                 if case .promptUsage(let promptTokens) = event { reportedPromptTokens = promptTokens }
                 if case .toolCallStarted(let toolCall) = event,
                    toolCall.function.name == MCPToolSearchTool.name
@@ -75,15 +72,8 @@ extension ChatViewModel {
         }
     }
 
-    private func agentToolContext(
-        for context: SendMessageContext, registry: ToolRegistry, state: LoadedState
-    ) -> AgentToolContext {
-        let local = context.selectedModel.isOnDevice
-        let consent = state.deviceToolConsent
-        let scope = local ? consent?.scope : settingsManager.getMCPAuthorizationScope()
-        let assistantID = context.assistantId
-        let chatID = context.chatID
-        let modelID = context.modelId
+    private func agentToolContext(for context: SendMessageContext, registry: ToolRegistry) -> AgentToolContext {
+        let scope = settingsManager.getMCPAuthorizationScope()
         let generatesImages = context.selectedModel.supportsNativeImageGeneration
             || registry.definitions.contains {
                 BuiltInTool(rawValue: $0.function.name)?.isImageGenerationTool == true
@@ -94,13 +84,7 @@ extension ChatViewModel {
         return AgentToolContext(
             toolRegistry: registry,
             additionalExecutionTime: (generatesImages || hasSkills) ? .seconds(600) : .zero,
-            isConfigurationCurrent: { [weak self, settingsManager] in
-                guard local else { return settingsManager.getMCPAuthorizationScope() == scope }
-                guard let self, self.isActiveStream(assistantID), case .loaded(let current) = self.state,
-                      current.chatID == chatID, current.selectedModel?.id == modelID,
-                      current.deviceToolConsent == consent else { return false }
-                return consent == nil || self.allowsServerTools(in: current)
-            },
+            isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
             userQuestionResponder: userQuestionCoordinator
         )
     }
@@ -220,7 +204,7 @@ private extension ChatViewModel {
         state = .loaded(currentState)
         scheduleErrorDismiss()
         streamingBackgroundUseCase.update(.saving)
-        if currentState.hasTurnToPersist { await persistConversation() }
+        await persistConversation()
         guard !Task.isCancelled, isActiveStream(assistantMessageId) else { return }
         streamingBackgroundUseCase.end(success: false)
         completeActiveStream(assistantMessageId)
@@ -298,7 +282,7 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), SetReminderTool(), AskUserTool()]
+        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), AskUserTool()]
         if isPrivateChat == false {
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
@@ -308,14 +292,14 @@ private extension ChatViewModel {
             tools.append(GetConversationTool(conversationHistoryUseCase: historyUseCase))
         }
         let state = resolvedLoadedState(providedState)
-        if let loadedState = state, allowsServerTools(in: loadedState) {
-            if webSearchEnabled && (!loadedState.isDeviceChat || loadedState.isWebSearchToolConfigured) {
+        if let loadedState = state, !loadedState.awaitingModelSelection {
+            if webSearchEnabled {
                 tools.append(makeSearchTool(for: loadedState))
             }
             appendImageTools(from: loadedState, messages: messages, to: &tools)
         }
         tools = tools.map { ConfiguredBuiltInTool(tool: $0, settingsManager: settingsManager) }
-        if let loadedState = state, allowsServerTools(in: loadedState) {
+        if let loadedState = state, !loadedState.awaitingModelSelection {
             appendMCPTools(from: loadedState, to: &tools)
         }
         return ToolRegistry(

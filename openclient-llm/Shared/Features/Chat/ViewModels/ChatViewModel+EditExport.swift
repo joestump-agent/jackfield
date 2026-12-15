@@ -49,7 +49,7 @@ extension ChatViewModel {
                     model: model
                   ) else { return }
         }
-        guard loadedState.messages.count > 1, reserveModel(model, in: loadedState) else { return }
+        guard loadedState.messages.count > 1 else { return }
         let previousAssistant = loadedState.messages.removeLast()
         let configuration = captureModelConfiguration(for: loadedState)
         let retainedImages = regenerationAttachments(
@@ -71,7 +71,7 @@ extension ChatViewModel {
                 assistantId: assistantMessageId,
                 systemPrompt: loadedState.systemPrompt,
                 parameters: configuration.parameters,
-                webSearchEnabled: loadedState.effectiveSearch,
+                webSearchEnabled: loadedState.isWebSearchEnabled,
                 modelCapabilities: model.capabilities,
                 selectedModel: model,
                 contextWindowTokens: configuration.contextWindowTokens,
@@ -99,8 +99,6 @@ extension ChatViewModel {
             model: model
         ) else { return }
 
-        guard validateDeviceImages(loadedState.messages[messageIndex].attachments, in: loadedState),
-              reserveModel(model, in: loadedState) else { return }
         // Update content and remove all messages after it (including previous assistant response)
         loadedState.messages[messageIndex].content = trimmed
         loadedState.messages[messageIndex].imageGenerationAttempted = nil
@@ -112,7 +110,7 @@ extension ChatViewModel {
 
         let assistantMessageId = appendReplacementResponse(in: &loadedState)
         let currentMessages = loadedState.messages.filter { $0.id != assistantMessageId }
-        let webSearchEnabled = loadedState.effectiveSearch
+        let webSearchEnabled = loadedState.isWebSearchEnabled
         let modelCapabilities = model.capabilities
 
         LogManager.info("editAndResend id=\(id) model=\(model.id)")
@@ -231,10 +229,7 @@ private extension ChatViewModel {
         in loadedState: inout LoadedState, attachments: [ChatMessage.Attachment] = []
     ) -> UUID {
         cancelSpeechIfSourceChanged(in: &loadedState)
-        let message = ChatMessage(
-            role: .assistant, content: "", attachments: attachments,
-            generatedOnDevice: loadedState.isDeviceChat ? true : nil
-        )
+        let message = ChatMessage(role: .assistant, content: "", attachments: attachments)
         loadedState.messages.append(message)
         loadedState.agentRoundUsages = [:]
         loadedState.pendingAgentRoundUsage = nil

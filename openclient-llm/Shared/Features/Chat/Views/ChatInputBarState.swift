@@ -40,7 +40,7 @@ struct ChatInputBarState: Equatable {
     init(loadedState: ChatViewModel.LoadedState) {
         selectedModel = loadedState.selectedModel
         canAttachImages = loadedState.canAttachImages
-        showsServerTools = !loadedState.isDeviceChat || loadedState.deviceToolConsent != nil
+        showsServerTools = !loadedState.awaitingModelSelection
         contextUsage = loadedState.contextUsage
         isStreaming = loadedState.isStreaming
         isRecording = loadedState.isRecording
@@ -55,7 +55,8 @@ struct ChatInputBarState: Equatable {
                 LLMModel.serverWireID(for: $0), fallback: String(localized: "Image model"), maximumLength: 160
             )
         }
-        isWebSearchEnabled = loadedState.effectiveSearch && loadedState.isBuiltInWebSearchEnabled
+        isWebSearchEnabled = loadedState.isWebSearchEnabled && loadedState.isBuiltInWebSearchEnabled
+            && !loadedState.awaitingModelSelection
         isWebSearchToolConfigured = loadedState.isWebSearchToolConfigured
         isBuiltInWebSearchEnabled = loadedState.isBuiltInWebSearchEnabled
         isPreparingAttachment = loadedState.isPreparingAttachment

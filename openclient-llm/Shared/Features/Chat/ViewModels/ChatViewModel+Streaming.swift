@@ -103,7 +103,7 @@ private extension ChatViewModel {
         state = .loaded(currentState)
         scheduleErrorDismiss()
         streamingBackgroundUseCase.update(.saving)
-        if currentState.hasTurnToPersist { await persistConversation() }
+        await persistConversation()
         guard !Task.isCancelled, isActiveStream(assistantMessageId) else { return }
         streamingBackgroundUseCase.end(success: false)
         completeActiveStream(assistantMessageId)

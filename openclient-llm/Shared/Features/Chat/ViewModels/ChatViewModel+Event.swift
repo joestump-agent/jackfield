@@ -18,7 +18,6 @@ extension ChatViewModel {
         case stopStreamingTapped
         case suggestionTapped(String)
         case modelSelected(LLMModel)
-        case serverToolsChanged(DeviceToolConsent?)
         case systemPromptChanged(String)
         case attachmentAdded(data: Data, fileName: String, type: ChatMessage.AttachmentType)
         case attachmentRemoved(UUID)

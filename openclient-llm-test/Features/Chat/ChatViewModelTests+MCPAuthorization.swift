@@ -235,59 +235,6 @@ extension ChatViewModelTests {
         XCTAssertFalse(try XCTUnwrap(String(data: encoded, encoding: .utf8)).contains("maximum"))
     }
 
-    func test_agentToolDefinitions_deviceCatalog_requiresLiveConsentForSearch() throws {
-        let settings = MockSettingsManager()
-        settings.serverBaseURL = "https://example.test"
-        let tool = MCPToolInfo(name: "fetch", description: nil, serverId: "s", serverName: "Data", inputSchema: nil)
-        settings.enabledMCPToolIds = [tool.id]
-        settings.mcpToolConfigurationKeys[tool.id] = tool.permissionKey(
-            serverBaseURL: settings.serverBaseURL, authorizationScope: settings.mcpAuthorizationScope
-        )
-        var state = ChatViewModel.LoadedState(
-            selectedModel: .appleDeviceModel(contextSize: 4_096), modelCatalogScope: settings.mcpAuthorizationScope,
-            availableMCPTools: [tool], enabledMCPToolIds: [tool.id], mcpDiscoveryScope: settings.mcpAuthorizationScope
-        )
-        let viewModel = ChatViewModel(state: .loaded(state), settingsManager: settings)
-        XCTAssertFalse(viewModel.agentToolDefinitions(for: state).contains { $0.function.name == "search_mcp_tools" })
-        state.deviceToolConsent = try XCTUnwrap(viewModel.serverToolOffer(for: state))
-        viewModel.state = .loaded(state)
-        let tools = viewModel.agentToolDefinitions(for: state)
-        XCTAssertTrue(tools.contains { $0.function.name == "search_mcp_tools" })
-        XCTAssertFalse(tools.contains { $0.function.name == tool.prefixedName })
-        settings.mcpAuthorizationScope = "changed"
-        XCTAssertFalse(viewModel.agentToolDefinitions(for: state).contains { $0.function.name == "search_mcp_tools" })
-    }
-
-    func test_send_deviceScopeChangesBeforeDiscovery_skipsFetchAndStopsLoading() async throws {
-        let discovery = try startDeviceMCPDiscovery()
-
-        // Change scope before yielding the main actor to the queued discovery.
-        sut.settingsManager.setServerBaseURL("https://second.test")
-        await discovery.value
-
-        XCTAssertEqual(mockFetchMCPTools.executeCallCount, 0)
-        XCTAssertNil(sut.mcpDiscoveryTask)
-        guard case .loaded(let result) = sut.state else { return XCTFail("Expected loaded state") }
-        XCTAssertFalse(result.isLoadingMCPTools)
-    }
-
-    func test_send_deviceScopeChangesDuringDiscovery_discardsResultAndStopsLoading() async throws {
-        let settings = sut.settingsManager
-        mockFetchMCPTools.executeHandler = {
-            await MainActor.run { settings.setServerBaseURL("https://second.test") }
-            return MCPDiscoveryResult(servers: [], tools: [])
-        }
-
-        let discovery = try startDeviceMCPDiscovery()
-        await discovery.value
-
-        XCTAssertEqual(mockFetchMCPTools.executeCallCount, 1)
-        XCTAssertEqual(settings.getPublishedMCPToolDiscoveryRevision(), 0)
-        XCTAssertNil(sut.mcpDiscoveryTask)
-        guard case .loaded(let result) = sut.state else { return XCTFail("Expected loaded state") }
-        XCTAssertFalse(result.isLoadingMCPTools)
-    }
-
     func test_observeMCPToolSettingsChanges_serverScopeChanges_cancelsActiveStream() async {
         // Given
         let settings = MockSettingsManager()
@@ -325,17 +272,5 @@ extension ChatViewModelTests {
         }
         XCTAssertFalse(loadedState.isStreaming)
         XCTAssertTrue(agentStream.didTerminate)
-    }
-
-    private func startDeviceMCPDiscovery() throws -> Task<Void, Never> {
-        sut.settingsManager.setServerBaseURL("https://first.test")
-        let current = ChatViewModel.LoadedState(
-            selectedModel: .appleDeviceModel(contextSize: 4_096),
-            modelCatalogScope: sut.settingsManager.getMCPAuthorizationScope()
-        )
-        sut.state = .loaded(current)
-        let consent = try XCTUnwrap(sut.serverToolOffer(for: current))
-        sut.send(.serverToolsChanged(consent))
-        return try XCTUnwrap(sut.mcpDiscoveryTask)
     }
 }
