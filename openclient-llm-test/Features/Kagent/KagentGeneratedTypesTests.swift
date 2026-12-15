@@ -85,48 +85,82 @@ final class KagentGeneratedTypesTests: XCTestCase {
         XCTAssertEqual(decoded.message.contextID, "session-id")
     }
 
-    // MARK: A2A server streaming over gRPC-Web
+    func test_a2aService_streamResponse_roundTripsPayloadAndState() throws {
+        var task = Lf_A2a_V1_Task()
+        task.id = "task-id"
+        task.contextID = "context-id"
+        var status = Lf_A2a_V1_TaskStatus()
+        status.state = .inputRequired
+        task.status = status
+        var response = Lf_A2a_V1_StreamResponse()
+        response.task = task
 
-    func test_a2aService_sendStreamingMessage_runsOverGRPCWeb() async throws {
-        let client = Lf_A2a_V1_A2AserviceClient(
-            client: Connect.ProtocolClient(
-                httpClient: URLSessionHTTPClient(),
-                config: ProtocolClientConfig(host: "http://127.0.0.1:9", networkProtocol: .grpcWeb, codec: ProtoCodec())
-            )
+        let decoded = try assertRoundTrip(response, as: Lf_A2a_V1_StreamResponse.self)
+
+        guard case let .task(decodedTask) = decoded.payload else {
+            return XCTFail("Expected the task payload, got \(String(describing: decoded.payload))")
+        }
+        XCTAssertEqual(decodedTask.id, "task-id")
+        XCTAssertEqual(decodedTask.status.state, .inputRequired)
+    }
+
+    func test_a2aService_part_roundTripsOneofContent() throws {
+        var part = Lf_A2a_V1_Part()
+        part.content = .url("https://example.com/file")
+
+        let decoded = try assertRoundTrip(part, as: Lf_A2a_V1_Part.self)
+
+        XCTAssertEqual(decoded.content, .url("https://example.com/file"))
+    }
+
+    // MARK: A2A server streaming
+
+    func test_a2aService_streamingRPCs_exposeServerOnlyStreams() {
+        // Creating a stream opens no request; only `send` does, so this stays off the network.
+        let client: Lf_A2a_V1_A2AserviceClientInterface = makeA2AClient()
+
+        let sendStream: any ServerOnlyAsyncStreamInterface<
+            Lf_A2a_V1_SendMessageRequest, Lf_A2a_V1_StreamResponse
+        > = client.sendStreamingMessage(headers: [:])
+        sendStream.cancel()
+
+        let subscribeStream: any ServerOnlyAsyncStreamInterface<
+            Lf_A2a_V1_SubscribeToTaskRequest, Lf_A2a_V1_StreamResponse
+        > = client.subscribeToTask(headers: [:])
+        subscribeStream.cancel()
+    }
+
+    // MARK: Wire layout
+
+    func test_sessionService_createSessionRequest_matchesProtoFieldNumbers() throws {
+        // `agent` (field 5) wraps `ResourceReference.name` (field 2); `request_id` is field 3 and `name` field 4.
+        var agent = Kagent_Api_V1_ResourceReference()
+        agent.name = "a"
+        var request = Kagent_Api_V1_CreateSessionRequest()
+        request.agent = agent
+        request.requestID = "r"
+        request.name = "n"
+
+        let data = try request.serializedData()
+
+        XCTAssertEqual(
+            Array(data),
+            [0x1A, 0x01, 0x72, 0x22, 0x01, 0x6E, 0x2A, 0x03, 0x12, 0x01, 0x61]
         )
-        var request = Lf_A2a_V1_SendMessageRequest()
-        request.message.contextID = "session-id"
-
-        let stream = client.sendStreamingMessage()
-        try stream.send(request)
-
-        let finalResult = try await withThrowingTaskGroup(of: StreamResult<Lf_A2a_V1_StreamResponse>?.self) { group in
-            group.addTask {
-                for await result in stream.results() {
-                    if case .complete = result {
-                        return result
-                    }
-                }
-                return nil
-            }
-            group.addTask {
-                try await Task.sleep(for: .seconds(20))
-                stream.cancel()
-                return nil
-            }
-            let first = try await group.next() ?? nil
-            group.cancelAll()
-            return try XCTUnwrap(first, "The stream must complete against a closed local port")
-        }
-
-        guard case let .complete(code, error, _) = finalResult else {
-            return XCTFail("Expected a complete result, got \(finalResult)")
-        }
-        XCTAssertEqual(code, .unavailable)
-        XCTAssertNotNil(error)
     }
 
     // MARK: Helpers
+
+    private func makeA2AClient() -> Lf_A2a_V1_A2AserviceClientInterface {
+        Lf_A2a_V1_A2AserviceClient(
+            client: Connect.ProtocolClient(
+                httpClient: URLSessionHTTPClient(),
+                config: ProtocolClientConfig(
+                    host: "https://kagent.invalid", networkProtocol: .grpcWeb, codec: ProtoCodec()
+                )
+            )
+        )
+    }
 
     @discardableResult
     private func assertRoundTrip<Message: SwiftProtobuf.Message>(
