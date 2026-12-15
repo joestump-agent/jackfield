@@ -118,7 +118,7 @@ final class KagentAPIClientTests: XCTestCase {
         XCTAssertTrue(http.recordedRequests.isEmpty)
     }
 
-    func test_currentUser_tokenUnavailableForAnotherReason_throwsSignedOutAndSendsNothing() async throws {
+    func test_currentUser_tokenUnavailableForAnotherReason_throwsUnavailableAndSendsNothing() async throws {
         // Given
         let tokenProvider = MockKagentTokenProvider()
         tokenProvider.error = URLError(.cannotLoadFromNetwork)
@@ -126,8 +126,32 @@ final class KagentAPIClientTests: XCTestCase {
         let client = try makeClient(http: http, tokenProvider: tokenProvider)
 
         // When / Then
-        await assertThrows(.invalidConfiguration(.signedOut)) { _ = try await client.currentUser() }
+        await assertThrows(.unavailable) { _ = try await client.currentUser() }
         XCTAssertTrue(http.recordedRequests.isEmpty)
+    }
+
+    func test_init_refusedTokenFailure_isUnavailableUnlessSignedOut() {
+        XCTAssertEqual(
+            KagentError(
+                connectError: ConnectError(code: .unavailable, message: nil, exception: URLError(.notConnectedToInternet)),
+                responseCode: .ok
+            ),
+            .unavailable
+        )
+        XCTAssertEqual(
+            KagentError(
+                connectError: ConnectError(code: .ok, message: nil, exception: KagentAuthError.clientNotConfigured),
+                responseCode: .ok
+            ),
+            .unavailable
+        )
+        XCTAssertEqual(
+            KagentError(
+                connectError: ConnectError(code: .unauthenticated, message: nil, exception: KagentAuthError.signInRequired),
+                responseCode: .ok
+            ),
+            .invalidConfiguration(.signedOut)
+        )
     }
 
     // MARK: - Error mapping
