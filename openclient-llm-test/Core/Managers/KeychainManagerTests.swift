@@ -165,4 +165,35 @@ final class KeychainManagerTests: XCTestCase {
 
         otherService.deleteAll()
     }
+
+    // MARK: - Tests — Speech server API key
+
+    func test_setSpeechServerAPIKey_storesAndReadsKey() {
+        // When
+        XCTAssertTrue(sut.setSpeechServerAPIKey("speech-key"))
+
+        // Then
+        XCTAssertEqual(sut.getSpeechServerAPIKey(), "speech-key")
+    }
+
+    func test_setSpeechServerAPIKey_emptyValue_removesKey() {
+        // Given
+        sut.setSpeechServerAPIKey("speech-key")
+
+        // When
+        XCTAssertTrue(sut.setSpeechServerAPIKey(""))
+
+        // Then
+        XCTAssertEqual(sut.getSpeechServerAPIKey(), "")
+    }
+
+    func test_setSpeechServerAPIKey_keepsChatServerKeySeparate() {
+        // When
+        sut.setAPIKey("chat-key")
+        sut.setSpeechServerAPIKey("speech-key")
+
+        // Then
+        XCTAssertEqual(sut.getAPIKey(), "chat-key")
+        XCTAssertEqual(sut.getSpeechServerAPIKey(), "speech-key")
+    }
 }

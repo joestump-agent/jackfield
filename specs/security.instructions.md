@@ -33,6 +33,12 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   restricted, marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of phone
   numbers and email addresses, and never logs contact data. Contact names, phone numbers, and email addresses are
   folded onto one line each, so a contact card cannot add lines to the result.
+- Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
+  hides itself when access is denied or restricted, strips control characters and folds line breaks in list names,
+  titles, and notes so each reminder stays on one line, and marks its result ephemeral so persisted and synced
+  transcripts store a masked placeholder instead of reminder content.
+  The macOS app enables Calendar resource access in both Debug and Release and carries the personal-information calendars
+  entitlement.
 
 ## Logging And Diagnostics
 

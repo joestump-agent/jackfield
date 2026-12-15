@@ -177,7 +177,7 @@ extension ChatViewModelImageToolsTests {
 
     func test_send_320UncompactedImageTurns_compactsWithToolsAndKeepsHistoricalInventoryReachable() async throws {
         // Given
-        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 5_000)
+        let model = LLMModel(id: principal.id, capabilities: [.functionCalling], maxInputTokens: 6_000)
         let conversation = try inventoryConversation(imageCount: 320, compacted: false)
         let compaction = MockCompactConversationUseCase()
         let cursor = try XCTUnwrap(conversation.messages.last?.id)
@@ -202,7 +202,7 @@ extension ChatViewModelImageToolsTests {
         let configuration = try XCTUnwrap(compaction.receivedConfigurations.first)
         XCTAssertNil(configuration.existingSummary)
         XCTAssertNil(configuration.summaryCursorMessageId)
-        XCTAssertEqual(configuration.contextWindowTokens, 5_000)
+        XCTAssertEqual(configuration.contextWindowTokens, 6_000)
         XCTAssertTrue(configuration.tools.contains { $0.function.name == "analyze_images" })
         XCTAssertTrue(configuration.tools.contains { $0.function.name == "list_image_attachments" })
         let registry = try capturedRegistry()

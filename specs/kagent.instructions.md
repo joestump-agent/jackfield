@@ -35,7 +35,8 @@ yet stay in those issues; record each one here, not in the issue, in the change 
   `openclient-llm-macOS` app targets only. `ShareExtension`, the widget extensions, and `WidgetsShared/` never compile
   them.
 - Do not hand-edit generated files and do not add the repository header to them. Keep the generator's output as
-  produced so that the folder can be regenerated deterministically.
+  produced so that the folder can be regenerated deterministically. The pinned kagent commit, the generator versions, and
+  the regeneration command are in `openclient-llm/Shared/Features/Kagent/README.md`.
 - The approved dependencies are Connect-Swift and SwiftProtobuf. Do not add another gRPC, protobuf, or OpenID Connect
   library.
 
@@ -114,6 +115,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A turn is one `SendStreamingMessage`, a server-streaming call that returns incremental updates. Cancel through
   `CancelTask`, which stops the server-side run; closing the socket alone is not a cancel. Reattach to a session with
   `SubscribeToTask` while its task is still running and `GetTask` for its latest state.
+- These server-streaming RPCs are covered by Connect-Swift's generator with `ServerOnlyAsyncStreamInterface` over
+  gRPC-Web, so no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
 - Surface token deltas as they arrive, keep partial output when a stream fails, and make resume reload the session's
   events instead of replaying the user's last message.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are

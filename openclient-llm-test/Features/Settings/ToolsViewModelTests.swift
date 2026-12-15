@@ -15,7 +15,9 @@ final class ToolsViewModelTests: XCTestCase {
         // Given
         let settings = MockSettingsManager()
         settings.disabledBuiltInTools = [.saveMemory, .generateImage]
-        let sut = ToolsViewModel(settingsManager: settings, reminderScheduler: makeScheduler())
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
 
         // When
         sut.send(.viewAppeared)
@@ -30,7 +32,9 @@ final class ToolsViewModelTests: XCTestCase {
     func test_send_toolToggled_persistsOnlySelectedToolAndUpdatesState() {
         // Given
         let settings = MockSettingsManager()
-        let sut = ToolsViewModel(settingsManager: settings, reminderScheduler: makeScheduler())
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
         sut.send(.viewAppeared)
 
         // When
@@ -48,12 +52,16 @@ final class ToolsViewModelTests: XCTestCase {
         // Given
         let settings = MockSettingsManager()
         settings.disabledBuiltInTools = [.currentDatetime]
-        let sut = ToolsViewModel(settingsManager: settings, reminderScheduler: makeScheduler())
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
         sut.send(.viewAppeared)
 
         // When
         sut.send(.toolToggled(.currentDatetime, enabled: true))
-        let reopened = ToolsViewModel(settingsManager: settings, reminderScheduler: makeScheduler())
+        let reopened = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
         reopened.send(.viewAppeared)
 
         // Then
@@ -67,13 +75,19 @@ final class ToolsViewModelTests: XCTestCase {
     func test_send_toolPermissionChanged_persistsPermissionAndUpdatesState() {
         // Given
         let settings = MockSettingsManager()
-        let sut = ToolsViewModel(settingsManager: settings, reminderScheduler: makeScheduler())
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
         sut.send(.viewAppeared)
-        XCTAssertEqual(sut.state, .loaded(.init(enabledTools: Set(BuiltInTool.allCases), toolPermissions: defaultPermissions)))
+        XCTAssertEqual(sut.state, .loaded(.init(
+            enabledTools: Set(BuiltInTool.allCases), toolPermissions: defaultPermissions
+        )))
 
         // When
         sut.send(.toolPermissionChanged(.webSearch, permission: .ask))
-        let reopened = ToolsViewModel(settingsManager: settings, reminderScheduler: makeScheduler())
+        let reopened = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
         reopened.send(.viewAppeared)
 
         // Then
@@ -89,7 +103,10 @@ final class ToolsViewModelTests: XCTestCase {
         let scheduler = makeScheduler(.undecided)
         let requested = expectation(description: "Notification permission requested")
         scheduler.onRequestAuthorization = { requested.fulfill() }
-        let sut = ToolsViewModel(settingsManager: MockSettingsManager(), reminderScheduler: scheduler)
+        let sut = ToolsViewModel(
+            settingsManager: MockSettingsManager(), reminderScheduler: scheduler,
+            remindersProvider: makeRemindersProvider()
+        )
 
         // When
         sut.send(.viewAppeared)
@@ -107,7 +124,9 @@ final class ToolsViewModelTests: XCTestCase {
         let settings = MockSettingsManager()
         settings.setIsBuiltInToolEnabled(false, for: .setReminder)
         let scheduler = makeScheduler(.undecided)
-        let sut = ToolsViewModel(settingsManager: settings, reminderScheduler: scheduler)
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: scheduler, remindersProvider: makeRemindersProvider()
+        )
 
         // When
         sut.send(.viewAppeared)
@@ -122,7 +141,10 @@ final class ToolsViewModelTests: XCTestCase {
         let scheduler = makeScheduler(.denied)
         let checked = expectation(description: "Notification permission read")
         scheduler.onAuthorizationStatus = { checked.fulfill() }
-        let sut = ToolsViewModel(settingsManager: MockSettingsManager(), reminderScheduler: scheduler)
+        let sut = ToolsViewModel(
+            settingsManager: MockSettingsManager(), reminderScheduler: scheduler,
+            remindersProvider: makeRemindersProvider()
+        )
 
         // When
         sut.send(.viewAppeared)
@@ -134,6 +156,58 @@ final class ToolsViewModelTests: XCTestCase {
         XCTAssertEqual(ReminderAuthorizationCache.latest, .denied)
         ReminderAuthorizationCache.update(.undecided)
     }
+
+    func test_send_viewAppeared_withEnabledGetRemindersAndUndecidedPermission_requestsAuthorization() async {
+        // Given
+        let provider = makeRemindersProvider(.undecided)
+        let requested = expectation(description: "Reminders permission requested")
+        provider.onRequestAuthorization = { requested.fulfill() }
+        let sut = ToolsViewModel(
+            settingsManager: MockSettingsManager(), reminderScheduler: makeScheduler(), remindersProvider: provider
+        )
+
+        // When
+        sut.send(.viewAppeared)
+
+        // Then
+        await fulfillment(of: [requested], timeout: 5)
+        XCTAssertEqual(provider.requestAuthorizationCallCount, 1)
+    }
+
+    func test_send_viewAppeared_withGetRemindersDisabled_doesNotRequestAuthorization() {
+        // Given
+        let settings = MockSettingsManager()
+        settings.setIsBuiltInToolEnabled(false, for: .getReminders)
+        let provider = makeRemindersProvider(.undecided)
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: provider
+        )
+
+        // When
+        sut.send(.viewAppeared)
+
+        // Then
+        XCTAssertNil(sut.remindersPermissionTask)
+        XCTAssertEqual(provider.requestAuthorizationCallCount, 0)
+    }
+
+    func test_send_viewAppeared_withDecidedRemindersPermission_doesNotRequestAuthorization() async {
+        // Given
+        let provider = makeRemindersProvider(.denied)
+        let checked = expectation(description: "Reminders permission read")
+        provider.onAuthorizationStatus = { checked.fulfill() }
+        let sut = ToolsViewModel(
+            settingsManager: MockSettingsManager(), reminderScheduler: makeScheduler(), remindersProvider: provider
+        )
+
+        // When
+        sut.send(.viewAppeared)
+        await fulfillment(of: [checked], timeout: 5)
+        await sut.remindersPermissionTask?.value
+
+        // Then
+        XCTAssertEqual(provider.requestAuthorizationCallCount, 0)
+    }
 }
 
 private extension ToolsViewModelTests {
@@ -141,6 +215,12 @@ private extension ToolsViewModelTests {
         let scheduler = MockReminderScheduler()
         scheduler.authorization = authorization
         return scheduler
+    }
+
+    func makeRemindersProvider(_ authorization: ReminderAuthorization = .granted) -> MockRemindersProvider {
+        let provider = MockRemindersProvider()
+        provider.authorization = authorization
+        return provider
     }
 
     var defaultPermissions: [BuiltInTool: MCPToolPermission] {

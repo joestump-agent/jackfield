@@ -208,6 +208,7 @@ private extension ChatView {
                 viewModel.send(.conversationLoaded(conversation))
             }
         }
+        .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
     }
 #endif
@@ -301,6 +302,7 @@ private extension ChatView {
                 viewModel.send(.conversationLoaded(conversation))
             }
         }
+        .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
         .imagePicker(isPresented: $showImagePicker) { images in
             viewModel.send(.imagesSelected(images))
@@ -374,6 +376,10 @@ private extension ChatView {
                     viewModel.send(.mcpButtonTapped)
                     showActions = false
                 },
+                onItemsPasted: {
+                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
+                    viewModel.send(.itemsPasted($0))
+                },
                 showActions: $showActions,
                 showImageFilePicker: $showImageFilePicker
             )
@@ -382,7 +388,15 @@ private extension ChatView {
         .frame(maxWidth: .infinity)
     }
 
+    func markConversationVisible() {
+        guard let conversationID = conversationInput?.conversation.id else { return }
+        ConversationVisibilityTracker.shared.markVisible(conversationID)
+    }
+
     func handleViewDisappeared() {
+        if let conversationID = conversationInput?.conversation.id {
+            ConversationVisibilityTracker.shared.markHidden(conversationID)
+        }
         viewModel.send(.viewDisappeared)
     }
 

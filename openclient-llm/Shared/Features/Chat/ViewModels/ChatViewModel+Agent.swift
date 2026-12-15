@@ -158,13 +158,19 @@ extension ChatViewModel {
         }
     }
 
+    func generationSecondsDelta(_ current: Double?, since previous: Double?) -> Double? {
+        guard let current else { return nil }
+        return max(0, current - (previous ?? 0))
+    }
+
     func agentRoundUsage(_ usage: TokenUsage, since previous: TokenUsage?) -> TokenUsage {
         let promptTokens = max(0, usage.promptTokens - (previous?.promptTokens ?? 0))
         let completionTokens = max(0, usage.completionTokens - (previous?.completionTokens ?? 0))
         return TokenUsage(
             promptTokens: promptTokens,
             completionTokens: completionTokens,
-            totalTokens: promptTokens + completionTokens
+            totalTokens: promptTokens + completionTokens,
+            generationSeconds: generationSecondsDelta(usage.generationSeconds, since: previous?.generationSeconds)
         )
     }
 }
@@ -282,8 +288,18 @@ private extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), AskUserTool()]
+        var tools: [any ChatToolProtocol] = [
+            GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
+            AskUserTool()
+        ]
         if isPrivateChat == false {
+            // Scheduled tasks persist their prompt and write their runs to a saved chat, so they
+            // stay out of Private Chat, which keeps nothing.
+            tools.append(CronCreateTool(
+                store: ScheduledTaskStore.shared, defaultConversationID: resolvedLoadedState(providedState)?.chatID
+            ))
+            tools.append(CronListTool(store: ScheduledTaskStore.shared))
+            tools.append(CronDeleteTool(store: ScheduledTaskStore.shared))
             tools.append(SaveMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             tools.append(DeleteMemoryTool(memoryManager: memoryManager ?? MemoryManager()))
             let historyUseCase = conversationHistoryUseCase ?? ConversationHistoryUseCase()
