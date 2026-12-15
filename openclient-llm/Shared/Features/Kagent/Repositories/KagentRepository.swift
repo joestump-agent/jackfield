@@ -41,8 +41,12 @@ nonisolated struct KagentTurnStream: Sendable {
                     continuation.yield(event)
                 }
             }
-            // A stream can also simply end, without a completion result.
-            guard !Task.isCancelled else { return }
+            // A stream can also simply end, without a completion result. A cancelled one ends
+            // without a word more, but it does end: whoever is reading `events` must be let go.
+            guard !Task.isCancelled else {
+                continuation.finish()
+                return
+            }
             for event in mapper.streamEnded() {
                 continuation.yield(event)
             }

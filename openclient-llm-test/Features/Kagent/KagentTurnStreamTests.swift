@@ -10,13 +10,14 @@ import Connect
 import XCTest
 @testable import openclient_llm
 
-/// `KagentTurnEventMapper.Turn` over frames built with the generated types.
+/// `KagentTurnEventMapper.Turn` and `KagentTurnStream` over frames built with the generated types.
 @MainActor
 final class KagentTurnStreamTests: XCTestCase {
     // MARK: - Properties
 
     private let call = KagentTurnFixtures.toolPart(type: "function_call", name: "search", payload: "{}")
     private let result = KagentTurnFixtures.toolPart(type: "function_response", name: "search", payload: "4.0")
+    private var didReaderFinish = false
 
     // MARK: - Tests — snapshots
 
@@ -44,6 +45,31 @@ final class KagentTurnStreamTests: XCTestCase {
         // Then
         XCTAssertEqual(events.filter(Self.isTool).count, 2)
         XCTAssertTrue(events.contains(.finished(.completed)))
+    }
+
+    // MARK: - Tests — cancellation
+
+    func test_cancel_midStream_endsTheEventsForAReaderNobodyCancelled() async {
+        // Given: a stream that stays open, and a reader of its events.
+        let (responses, continuation) = AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.makeStream()
+        let turn = KagentTurnStream(responses: responses, cancel: {})
+        continuation.yield(.message(KagentTurnFixtures.statusUpdate(.working)))
+        let reader = Task {
+            for await _ in turn.events {}
+            didReaderFinish = true
+        }
+
+        // When
+        turn.cancel()
+
+        // Then
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while !didReaderFinish, clock.now < deadline {
+            await Task.yield()
+        }
+        XCTAssertTrue(didReaderFinish, "A cancelled turn must end its events.")
+        reader.cancel()
     }
 
     // MARK: - Private
