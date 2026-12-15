@@ -35,9 +35,10 @@ struct HomeView: View {
     @State var showsFolderDrawer = false
     private var folderScope: ConversationFolderScope { mobileHistory.requestedScope }
     @State var selectedTab: AppTab = .chats
-    @State var iPadSearchText = ""
+    @State var searchText = ""
+    /// Search is showing in place of the Chats history.
+    @State var isSearchActive = false
     @State var isSidebarSearchVisible = false
-    @State var isSidebarSearchActive = false
     @State var isSidebarSearchFocusRequested = false
     @State var isSidebarSearchFocused = false
 #endif
@@ -75,7 +76,7 @@ struct HomeView: View {
             guard viewModel.isPrivateChatRequested else { return }
 #if os(iOS)
             showsFolderDrawer = false
-            dismissSidebarSearch()
+            dismissSearch()
             openConversation(nil)
             selectedTab = .chats
 #elseif os(macOS)
@@ -89,7 +90,7 @@ struct HomeView: View {
             guard let conversation = viewModel.pendingConversation else { return }
 #if os(iOS)
             showsFolderDrawer = false
-            dismissSidebarSearch()
+            dismissSearch()
             isPrivateChatActive = false
             selectedTab = .chats
 #elseif os(macOS)
@@ -145,19 +146,19 @@ private extension HomeView {
             .onChange(of: selectedTab) { _, tab in
                 if tab != .chats {
                     showsFolderDrawer = false
-                    dismissSidebarSearch()
+                    dismissSearch()
                 }
             }
             .onChange(of: selectedConversation) { _, conversation in
                 if conversation != nil {
                     showsFolderDrawer = false
-                    dismissSidebarSearch()
+                    dismissSearch()
                 }
             }
             .onChange(of: isPrivateChatActive) { _, active in
                 if active {
                     showsFolderDrawer = false
-                    dismissSidebarSearch()
+                    dismissSearch()
                 }
             }
     }
@@ -209,24 +210,21 @@ private extension HomeView {
                 }
             }
             .hidden(!showsKagentAgentsTab)
-            Tab(value: AppTab.search, role: .search) {
-                searchTab
-                    .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
-            } label: {
-                Label(String(localized: "Search"), systemImage: "magnifyingglass")
-            }
-            .hidden(isSidebarSearchVisible)
         }
     }
 
+    /// Chats shows its history, or the Search screen in its place. Search has no tab of its own:
+    /// the iPad sidebar's field opens it when the sidebar is visible, and the history's toolbar
+    /// button does otherwise, in which case the Search screen brings its own field.
     @ViewBuilder
     var chatsTab: some View {
-        if isSidebarSearchActive {
+        if isSearchActive {
             SearchConversationsView(
-                searchText: $iPadSearchText,
-                showsSearchField: false,
-                sidebarFolderHistory: mobileHistory,
-                onConversationSelected: openSearchResult
+                searchText: $searchText,
+                showsSearchField: !isSidebarSearchVisible,
+                sidebarFolderHistory: isSidebarSearchVisible ? mobileHistory : nil,
+                onConversationSelected: openSearchResult,
+                onDismiss: dismissSearch
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -236,6 +234,13 @@ private extension HomeView {
                     isSidebarSearchFocused = false
                 }
             )
+            .task(id: isSidebarSearchFocusRequested) {
+                // Without the sidebar no field takes the request, so it ends once the screen is up.
+                guard isSidebarSearchFocusRequested, !isSidebarSearchVisible else { return }
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                isSidebarSearchFocusRequested = false
+            }
         } else {
             iPhoneChatsLayout
         }
@@ -252,6 +257,18 @@ private extension HomeView {
                 onConversationSelected: openConversation,
                 onPrivateChatSelected: { isPrivateChatActive = true }
             )
+            .toolbar {
+                // The iPad sidebar has its own search field; the history offers search without it.
+                if !isSidebarSearchVisible {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(
+                            String(localized: "Search conversations"),
+                            systemImage: "magnifyingglass",
+                            action: activateSearch
+                        )
+                    }
+                }
+            }
             .navigationDestination(item: $selectedConversation, destination: chatDestination)
             .navigationDestination(isPresented: $isPrivateChatActive) {
                 ChatView(isPrivateChat: true)
@@ -275,11 +292,7 @@ private extension HomeView {
         case .search:
 #if os(iOS)
             showsFolderDrawer = false
-            if isSidebarSearchVisible {
-                activateSidebarSearch()
-            } else {
-                selectedTab = .search
-            }
+            activateSearch()
 #else
             selectedConversation = nil
             isPrivateChatActive = false
@@ -400,7 +413,7 @@ private extension HomeView {
             onForkCreated: { fork in
                 guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
 #if os(iOS)
-                guard selectedTab == .chats, !isSidebarSearchActive else { return }
+                guard selectedTab == .chats, !isSearchActive else { return }
 #endif
                 openConversation(fork)
             },
