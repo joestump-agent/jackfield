@@ -19,6 +19,8 @@ nonisolated enum KagentAuthError: LocalizedError, Sendable, Equatable {
     case signInRequired
     case presentationUnavailable
     case principalUnavailable
+    /// No answer came back from the kagent server: the request failed before any HTTP status.
+    case serverUnreachable
 
     var errorDescription: String? {
         switch self {
@@ -38,6 +40,8 @@ nonisolated enum KagentAuthError: LocalizedError, Sendable, Equatable {
             String(localized: "The sign-in window could not be presented. Try again.")
         case .principalUnavailable:
             String(localized: "The kagent server could not confirm the signed-in user.")
+        case .serverUnreachable:
+            String(localized: "The kagent server could not be reached. Check the server URL and your connection.")
         }
     }
 }

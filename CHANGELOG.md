@@ -76,6 +76,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Fixed
 - The welcome screen, the local network prompt and the MCP empty state describe the server you host, not models on the device, in all ten languages.
 - Requests to a server address that ends in `/v1` no longer repeat `/v1` in paths such as the audio, memory and skills endpoints.
+- Signing in to a kagent server that cannot be reached, such as one with a mistyped server URL, now says the server could not be reached and leaves you signed out, instead of showing you as signed in as an unknown user.
 
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
 - Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.

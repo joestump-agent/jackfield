@@ -67,6 +67,9 @@ nonisolated final class KagentHTTPClient: HTTPClientInterface {
                     tracingInfo: .init(httpStatus: http.statusCode)
                 ))
             } else {
+                // No HTTP answer came back. Connect keeps a `ConnectError` it is handed and replaces
+                // any other error, so the loading failure travels as the cause of one: a caller can
+                // then tell a server that was never reached from one that answered with a failure.
                 let urlError = error as? URLError
                 let code: Code = switch urlError?.code {
                 case .cancelled?: .canceled
@@ -78,7 +81,11 @@ nonisolated final class KagentHTTPClient: HTTPClientInterface {
                     headers: [:],
                     message: data,
                     trailers: [:],
-                    error: error ?? ConnectError(code: .unknown, message: "unexpected response"),
+                    error: ConnectError(
+                        code: code,
+                        message: error == nil ? "unexpected response" : nil,
+                        exception: error
+                    ),
                     tracingInfo: nil
                 ))
             }
