@@ -39,6 +39,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSContactsUsageDescription</key>
+	<string>Jackfield uses your contacts to find phone numbers and email addresses when you ask.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Jackfield uses your location to answer questions that depend on where you are.</string>
 	<key>NSMicrophoneUsageDescription</key>

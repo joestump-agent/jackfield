@@ -73,7 +73,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - `ToolRegistry` contains eligible built-ins and enabled, currently discovered MCP tools. Advertise the local
   `search_mcp_tools` function instead of the full MCP catalog. Follow `mcp-tool-search.instructions.md` for deferred
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
-- Built-ins are `get_current_datetime`, `get_location`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
+- Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
   `get_conversation`, `ask_user`, and `set_reminder`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
@@ -120,6 +120,12 @@ description: "Use when changing automatic agent routing, tool registration, tool
   Opening the Tools screen requests authorization while the tool is enabled and the status is undecided. Before scheduling,
   the tool reads the pending notification count and fails with a clear message at 64 pending notifications on iOS, iPadOS,
   and macOS. Its result is not ephemeral and states the fire time with its time zone and the notification identifier.
+- `lookup_contact` takes a nonblank name of at most 100 characters, with control characters removed, and searches
+  Contacts for it. It returns at most 5 matches, each with a name and up to 3 phone numbers and 3 email addresses, tells the
+  model when the page is full, and returns a clear no-match result instead of an error. It is advertised only when Contacts
+  access is not denied or restricted; an undecided prompt stays advertised so the first call can present it, and opening the
+  Tools screen requests access while the tool is enabled and the status is undecided. Its result is ephemeral, and contact
+  data is never logged.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
 
 ## MCP Tools
