@@ -227,6 +227,13 @@ function Screens(): ReactNode {
           height={1434}
           loading="lazy"
         />
+        <img
+          src={useBaseUrl('/img/tools.webp')}
+          alt="A chat in which a local model searches earlier chats, reads the time and sets a reminder, with each tool call shown in the transcript."
+          width={660}
+          height={1434}
+          loading="lazy"
+        />
       </div>
     </section>
   );
