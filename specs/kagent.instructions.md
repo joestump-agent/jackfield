@@ -151,8 +151,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `AgentTemplateService`, `HarnessService`, `ModelService`, `ToolService`, and `EgressPolicyService` are not written by the
   MVP. Read-only calls that a form needs, such as `ModelService` for the model picker, are in scope only when the form
   cannot work without them.
-- Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop approvals, scheduled runs,
-  session shares, sandboxes, and checkpoints.
+- Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop tool approvals and URL
+  elicitation, scheduled runs, session shares, sandboxes, and checkpoints. Answering an agent's `ask_user` questions
+  is in scope; see Streaming Turns.
 - The RPCs in use, from the protos of the compatibility target:
 
 | Repository call | RPC | Request |
@@ -164,6 +165,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
 | `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
 | `streamTurn(sessionID:agentID:text:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID. |
+| `answerQuestion(sessionID:agentID:request:answers:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | As `streamTurn`, with the message's `task_id` the task that waits and the answer in its metadata. |
 | `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
@@ -174,9 +176,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   shared template.
 - A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
   session are read with A2A `ListTasks` for its context, which agent chat (#86) adds.
-- `streamTurn` and `subscribeToTurn` return a `KagentTurnStream` whose `events` are `KagentTurnEvent`s, mapped frame by
-  frame by `KagentTurnEventMapper` inside the repository so no generated type leaves it. `KagentTurnStream.cancel()`
-  only closes the client stream; `cancelTurn` is what stops the run.
+- `streamTurn`, `answerQuestion`, and `subscribeToTurn` return a `KagentTurnStream` whose `events` are
+  `KagentTurnEvent`s, mapped frame by frame by `KagentTurnEventMapper` inside the repository so no generated type
+  leaves it. `KagentTurnStream.cancel()` only closes the client stream; `cancelTurn` is what stops the run.
+- Every A2A call sends `a2a-version: 1.0` and `a2a-extensions`, which names the extensions the client reads, joined
+  with `, `: `https://kagent.dev/extensions/hitl/v1` and `https://kagent.dev/extensions/usage/v1`. A turn sent
+  without the first parks on a question with no request the client can answer. `SubscribeToTask` sends
+  `a2a-version` alone.
 - An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
@@ -249,7 +255,24 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A data part whose `kagent.dev/a2a/part-type` metadata is `function_call` or `function_response` is a
   `KagentToolActivity`, bounded to 32 KiB of JSON per argument or response. The chat pairs a result with the call that
   shares its call id, or its name when the agent gave none. A task snapshot delivers a tool part only when the stream
-  has not already delivered it. Raw, URL, structured-output, and other data parts are not shown.
+  has not already delivered it, and the chat takes a call or a result it already shows as that row again, because
+  the snapshot of a resumed turn repeats the calls made before it parked. A call carries the
+  `kagent.dev/a2a/usage` of its artifact, which is the model response that made it; a result carries none. Raw, URL,
+  structured-output, and other data parts are not shown.
+- A call whose turn ended before a result arrived is not running. The chat marks such calls when a turn ends, unless
+  it parked on a question the chat can answer, and when it reads a transcript, except in the turn that still waits
+  for an answer. The row then reads as skipped, with a fixed English result in the regular chat's skipped form, and
+  no later call or result is paired with it.
+- A text part whose `kagent.dev/a2a/thought` metadata is true is the model's thinking, not its reply. The mapper
+  leaves it out of the artifact's text and emits it as `thoughtReplaced` and `thoughtAppended` under the id
+  `<artifact id>/thought`, replaced and appended as the artifact's text is.
+- The chat shows a turn as the regular chat shows an agent run, with the same views. The tool calls of one artifact
+  are one `AgentRoundCardView`, numbered from one within the turn a user message starts, with the thinking that came
+  before them and the usage of their model response; thinking before a reply is that message's thinking row, and
+  thinking nothing followed yet is a row of its own. Activity rows sit `AgentActivityLayout.rowSpacing` apart, and
+  the Show Agent Debug Details setting applies as it does there. `KagentChatFeed` does this grouping from the
+  transcript's rows, as a pure function. A kagent tool has no title or description to show: its name is shown
+  verbatim in the monospaced style, except `ask_user`, which reads as the regular chat's Ask User tool.
 - kagent reports token usage in A2A metadata, and the mapper emits `usageReported` when a frame carries a count. The
   `https://kagent.dev/extensions/usage/v1` entry (`inputTokens`, `outputTokens`, `totalTokens`) counts the whole task:
   kagent puts it on the status update that ends an execution and on the task, and the latest one replaces any
@@ -277,16 +300,46 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
   A stored task yields its user messages, its artifacts, and how it ended when it did not complete, or `turnRunning`
   when it is still submitted or working, with the turn's usage on the last text of its reply. The task's other
-  history is not shown.
-- A turn that ends `input-required` or `auth-required` is reported as unsupported: the chat cannot answer or approve,
-  and such a task holds the session's active-task slot, so the user is told to start a new chat. Approval requests are
-  not otherwise detected.
-- `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and an
-  optional `KagentSessionSummary` to reopen. Its text rows reuse `MessageBubbleView` and its tool rows
-  `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. The Agents tab passes the
-  chat it keeps through `KagentChatView(viewModel:)`. Retrying a failed turn and `GetTask` are not implemented.
-- Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are
-  untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
+  history is not shown: an agent message there is a question the `ask_user` call already shows. kagent returns the
+  user's messages and the artifacts as two lists, so when every one of them has a timeline position they are shown
+  in that order, which puts an answer between the call that asked and the reply that followed; otherwise the user's
+  messages come first.
+- An agent asks the user with kagent's `ask_user` tool, under the human-in-the-loop extension
+  `https://kagent.dev/extensions/hitl/v1`. The turn then ends `input-required`, and its status message lists the
+  extension and carries, under the extension's URI in its metadata, `type` `ask_user_request`, an `id`, and
+  `questions`, each with a `question`, optional `choices`, and `multiple`. `KagentTurnEventMapper.questionRequest`
+  reads it into a `KagentQuestionRequest` and the mapper emits `questionAsked` before the turn ends. The status
+  message's text only repeats the questions and is not shown, and the pending result `ask_user` reports while it
+  waits is not a result, so the call's row stays active.
+- A request is read only when the state is `input-required`, the message lists the extension, the type is
+  `ask_user_request`, the id is not empty and at most 256 bytes, and it holds one to ten questions that each have
+  text. A question shows at most 2,000 characters and 20 text choices of 200 characters. Any other request, a tool
+  approval or a URL elicitation among them, is not a question.
+- The questions of one request are asked one at a time in `UserQuestionView`, the sheet the regular chat asks with,
+  and answered together, because kagent pairs answers with questions by position. A question with `multiple` lets
+  several choices be picked, and every question takes a typed answer, as kagent accepts any text. A skipped question
+  still takes its place, with a fixed English sentence that tells the agent to use its best guess.
+- `answerQuestion` sends a user message to the task that waits: its `task_id`, the extension in `extensions`, and
+  under the extension's URI in its metadata `type` `ask_user_response`, the request's `id`, and `answers` with one
+  `answer` list per question. Its text is the answers, one line per question, which the transcript shows as the
+  user's message. It refuses an answer that does not cover every question. The stream it returns is the resumed
+  turn, handled as any turn.
+- A live turn that asks presents the question once its stream has ended. A session read back that ends on a
+  question shows that the agent is waiting and an Answer button, and asks nothing unprompted; a question the
+  conversation went past is a notice and cannot be answered. While a question waits the composer sends nothing,
+  since a new message would leave the task parked, and shows Stop, which cancels the parked task with `CancelTask`.
+  New Chat and opening another session leave the task parked on the server.
+- A turn that ends `input-required` without a question the client reads, or `auth-required`, is reported as
+  unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
+  is told to start a new chat. Approval requests are not otherwise detected.
+- `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and
+  an optional `KagentSessionSummary` to reopen; the Agents tab passes the chat it keeps through
+  `KagentChatView(viewModel:)`. Its rows reuse the regular chat's views, `MessageBubbleView`,
+  `AgentRoundCardView`, `AgentThinkingRowView`, and `UserQuestionView`, with their own models; nothing goes through
+  `AgentStreamUseCase`. A shell call reads as the command it ran and its output, as the regular chat's do.
+  Retrying a failed turn and `GetTask` are not implemented.
+- Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
+  the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.
 
 ## Relationship To Local Conversations

@@ -155,10 +155,10 @@ extension KagentChatViewModel {
     /// What a turn's event tells the system the app is still doing in the background.
     static func backgroundPhase(for event: KagentTurnEvent) -> StreamingBackgroundPhase? {
         switch event {
-        case .taskStarted, .stateChanged: .thinking
+        case .taskStarted, .stateChanged, .thoughtAppended, .thoughtReplaced: .thinking
         case .textAppended, .textReplaced: .responding
         case .toolCall, .toolResult: .usingTools
-        case .usageReported, .finished, .failed: nil
+        case .questionAsked, .usageReported, .finished, .failed: nil
         }
     }
 }

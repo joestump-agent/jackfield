@@ -14,6 +14,8 @@ struct AgentToolPayloadView: View {
 
     let title: String
     let text: String
+    /// The language to highlight the text as. Without one, only JSON is highlighted.
+    var language: String?
 
     // MARK: - View
 
@@ -23,7 +25,7 @@ struct AgentToolPayloadView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
             ScrollView([.horizontal, .vertical]) {
-                SyntaxHighlightedCode(code: text)
+                SyntaxHighlightedCode(code: text, language: language)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }
