@@ -283,7 +283,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   before them and the usage of their model response; thinking before a reply is that message's thinking row, and
   thinking nothing followed yet is a row of its own. Activity rows sit `AgentActivityLayout.rowSpacing` apart, and
   the Show Agent Debug Details setting applies as it does there. `KagentChatFeed` does this grouping from the
-  transcript's rows, as a pure function. A kagent tool has no title or description to show: its name is shown
+  transcript's rows, as a pure function, and `KagentChatFeed.transcriptItems` adapts the result onto the shared
+  `ChatTranscriptItem`s, so the layout and the spacing are the chat's (`chat-visual-style.instructions.md`). A kagent tool has no title or description to show: its name is shown
   verbatim in the monospaced style, except `ask_user`, which reads as the regular chat's Ask User tool.
 - A harness writes some tag-shaped blocks into a reply for the model rather than the reader. The chat recognizes only
   the tags it names, through `KagentHarnessMarker`: a complete `<tag …>…</tag>` block whose opening tag starts a line
@@ -306,11 +307,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
   message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
   are.
-- The transcript opens at its end and stays there as it grows, until the reader scrolls away; the scroll-to-bottom
-  button shows only then. The end is the content's height plus the scroll view's bottom inset, compared with the end
-  of the visible rect, because the composer and the bars sit over the scroll view. Scrolling to the end targets an
-  anchor below the transcript's padding, as the LiteLLM chat does, never the last row: stopping short of the end
-  releases the bottom anchor, and later growth then hides the last lines behind the composer.
+- The transcript sits in the shared `ChatTranscriptScrollView` and follows the chat's Scroll Follow rules, with its
+  buttons back to either end and the date of what is in view while the reader scrolls.
+  `KagentChatViewModel.scrollSnapshot` drives it: the session names the transcript, so New Chat and a reopened session
+  start at the transcript's end; each user message starts a response; and every change to the rows is streamed
+  content. A turn caught up after its stream dropped starts no response, so it leaves a reader who scrolled away where
+  they are.
 - The session is created on the first message and titled with its first line, cut to 60 characters. kagent refuses
   a name that starts or ends with a separator or holds a control character, so control characters become spaces and
   the name is trimmed again after the cut, which can end on the space between two words.
@@ -362,10 +364,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   is told to start a new chat. Approval requests are not otherwise detected.
 - `KagentChatView(agent:session:)` is the entry point the agent's chat list opens, with `agent` a `KagentAgentSummary`
   and an optional `KagentSessionSummary` to reopen. Its toolbar's New Chat empties it in place; it has no session list
-  of its own. Its rows reuse the regular chat's views, `MessageBubbleView`, `AgentRoundCardView`,
-  `AgentThinkingRowView`, and `UserQuestionView`, with their own models; nothing goes through `AgentStreamUseCase`.
-  A shell call reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn and
-  `GetTask` are not implemented.
+  of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
+  `ChatTranscriptList`, `MessageBubbleView` for its messages, `ChatComposerField` with Send and Stop, and
+  `UserQuestionView` for questions, with their own models; nothing goes through `AgentStreamUseCase`. A shell call
+  reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn and `GetTask` are not
+  implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
   the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.
