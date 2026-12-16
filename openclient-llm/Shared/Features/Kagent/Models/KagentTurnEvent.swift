@@ -78,6 +78,9 @@ nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
     case tool(KagentToolActivity)
     /// A turn of the session ended in this state. `completed` turns are not reported.
     case turnEnded(id: String, state: KagentTurnState)
+    /// The turn's task is still running on the server, so its reply so far is not the whole of
+    /// it. It follows the entries of that task.
+    case turnRunning(taskID: String)
 
     nonisolated enum Role: Equatable, Sendable {
         case user

@@ -215,6 +215,89 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         XCTAssertEqual(builds, 1)
     }
 
+    // MARK: - Open chats
+
+    func test_chat_sameAgentTwice_isTheSameChat_andAnotherAgentHasItsOwn() {
+        // Given
+        let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
+
+        // When
+        let first = sut.chat(for: Self.agents[0])
+        let again = sut.chat(for: Self.agents[0])
+        let other = sut.chat(for: Self.agents[1])
+
+        // Then: leaving a chat and coming back finds the turn it left.
+        XCTAssertTrue(first === again)
+        XCTAssertFalse(first === other)
+        XCTAssertEqual(other.agent, Self.agents[1])
+    }
+
+    func test_send_sessionChanged_dropsTheOpenChatsAndTheOpenAgent() async {
+        // Given
+        let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
+        sut.openAgent = Self.agents[0]
+        let before = sut.chat(for: Self.agents[0])
+
+        // When
+        sut.send(.sessionChanged)
+
+        // Then: the chats of the session that ended are gone, with what they showed.
+        XCTAssertNil(sut.openAgent)
+        XCTAssertFalse(sut.chat(for: Self.agents[0]) === before)
+    }
+
+    func test_send_sessionChanged_closesTheStreamOfAChatStillStreaming() async {
+        // Given
+        let chatRepository = ScriptedKagentRepository()
+        chatRepository.willStream(
+            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let session = KagentSessionSummary(
+            id: KagentTurnFixtures.sessionID, agentID: Self.agents[0].id, name: "Drafting", state: .ready,
+            updatedAt: nil, failureMessage: nil
+        )
+        let sut = KagentAgentsTabViewModel(
+            makeRepository: { StubKagentRepository(result: .success(Self.agents)) },
+            makeChat: { agent in
+                KagentChatViewModel(
+                    agent: agent, session: session, repository: chatRepository, settingsManager: MockSettingsManager(),
+                    backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+                )
+            },
+            isSignedIn: { true }
+        )
+        let chat = sut.chat(for: Self.agents[0])
+        chat.send(.draftChanged("Hello"))
+        chat.send(.sendTapped)
+        await waitUntil { chat.streamingBlockID == "a" }
+
+        // When
+        sut.send(.sessionChanged)
+
+        // Then: the stream closes, and the run is left to the server.
+        XCTAssertTrue(chatRepository.isClientStreamCancelled)
+        XCTAssertEqual(chatRepository.recordedCancelledRuns, [])
+        XCTAssertEqual(chat.blocks, [])
+    }
+
+    func test_send_sceneEvents_reachEveryOpenChat() {
+        // Given
+        let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
+        let chats = Self.agents.map { sut.chat(for: $0) }
+
+        // When
+        sut.send(.sceneEnteredBackground)
+
+        // Then
+        XCTAssertEqual(chats.map(\.isInForeground), [false, false])
+
+        // When
+        sut.send(.sceneBecameActive)
+
+        // Then
+        XCTAssertEqual(chats.map(\.isInForeground), [true, true])
+    }
+
     // MARK: - Private
 
     private static let agents = [
@@ -226,7 +309,15 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         repository: any KagentRepository,
         isSignedIn: Bool = true
     ) -> KagentAgentsTabViewModel {
-        KagentAgentsTabViewModel(makeRepository: { repository }, isSignedIn: { isSignedIn })
+        KagentAgentsTabViewModel(makeRepository: { repository }, makeChat: Self.makeChat, isSignedIn: { isSignedIn })
+    }
+
+    /// A chat over a scripted repository, so no test builds a client for a real server.
+    private static func makeChat(_ agent: KagentAgentSummary) -> KagentChatViewModel {
+        KagentChatViewModel(
+            agent: agent, repository: ScriptedKagentRepository(), settingsManager: MockSettingsManager(),
+            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+        )
     }
 
     private func makeSUT(
