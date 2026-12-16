@@ -25,6 +25,23 @@ protocol FetchSkillsUseCaseProtocol: Sendable {
     func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
     func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill
     func fetchSkillHubSkillContent(name: String) async throws -> String
+    /// Copies a Skill Hub skill into the server's skills store, where chats can use it.
+    func installSkillHubSkill(name: String) async throws -> SkillInfo
+}
+
+/// Why a Skill Hub skill could not be installed, in words for the person installing it.
+nonisolated enum SkillHubInstallError: LocalizedError, Equatable {
+    case noStoredArchive
+    case unreadableArchive
+
+    var errorDescription: String? {
+        switch self {
+        case .noStoredArchive:
+            String(localized: "The server has no stored files for this skill, so it cannot be installed.")
+        case .unreadableArchive:
+            String(localized: "The files for this skill could not be read, so it was not installed.")
+        }
+    }
 }
 
 struct FetchSkillsUseCase: FetchSkillsUseCaseProtocol {
@@ -105,6 +122,32 @@ struct FetchSkillsUseCase: FetchSkillsUseCaseProtocol {
 
     func fetchSkillHubSkillContent(name: String) async throws -> String {
         try await resolveRepository().fetchSkillHubSkillContent(name: name)
+    }
+
+    func installSkillHubSkill(name: String) async throws -> SkillInfo {
+        // One repository for both calls, so the archive goes back to the server it came from.
+        let repository = resolveRepository()
+        let archive: Data
+        do {
+            archive = try await repository.fetchSkillHubSkillArchive(name: name)
+        } catch APIError.httpError(statusCode: 404) {
+            throw SkillHubInstallError.noStoredArchive
+        }
+        let folderName = SkillArchive.safeFolderName(name)
+        let wrapped: Data
+        do {
+            wrapped = try SkillArchive.wrappedInFolder(archive, named: folderName)
+        } catch is SkillArchive.ArchiveError {
+            throw SkillHubInstallError.unreadableArchive
+        }
+        try Task.checkCancellation()
+        let file = MultipartFileData(
+            field: "files[]",
+            data: wrapped,
+            fileName: "\(folderName).zip",
+            mimeType: "application/zip"
+        )
+        return try await repository.createSkill(displayTitle: name, file: file)
     }
 }
 

@@ -260,6 +260,7 @@ extension SettingsView {
     @ViewBuilder
     func skillHubDetailView(_ skill: SkillHubSkill, loadedState: SettingsViewModel.LoadedState) -> some View {
         List {
+            skillHubInstallSection(skill, loadedState: loadedState)
             Section {
                 if let description = skill.displayDescription {
                     Text(description)
@@ -291,9 +292,13 @@ extension SettingsView {
                 } else if let content = loadedState.hubSkillContent, !content.isEmpty {
                     SkillHubMarkdownContentView(content: content)
                 } else {
-                    Text(String(localized: "No SKILL.md content available."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        skill.hasStoredArchive
+                            ? String(localized: "No SKILL.md content available.")
+                            : String(localized: "This entry has no SKILL.md of its own.")
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
             } header: {
                 Text(String(localized: "SKILL.md"))

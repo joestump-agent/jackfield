@@ -18,6 +18,20 @@ nonisolated struct KagentAPIClient: Sendable {
     /// The A2A protocol version kagent speaks; sent on every A2A call as the kagent console does.
     nonisolated static let a2aVersion = "1.0"
 
+    /// The kagent A2A extensions this client reads, activated on every A2A call. A turn sent
+    /// without the human-in-the-loop extension parks with its question as bare prose and no
+    /// request to answer, and reading it again later does not bring the request back.
+    nonisolated static let a2aExtensions = [
+        KagentTurnEventMapper.humanInputExtensionURI,
+        KagentTurnEventMapper.taskUsageKey
+    ]
+
+    /// The headers of every A2A call.
+    nonisolated static let a2aHeaders: Headers = [
+        "a2a-version": [a2aVersion],
+        "a2a-extensions": [a2aExtensions.joined(separator: ", ")]
+    ]
+
     /// The server-streamed turn as Connect exposes it.
     typealias A2ATurnStream = any ServerOnlyAsyncStreamInterface<
         Lf_A2a_V1_SendMessageRequest, Lf_A2a_V1_StreamResponse
@@ -154,7 +168,7 @@ nonisolated struct KagentAPIClient: Sendable {
         request: Lf_A2a_V1_SendMessageRequest
     ) async throws -> A2ATurnStream {
         let stream = await Lf_A2a_V1_A2AserviceClient(client: streamClient).sendStreamingMessage(
-            headers: ["a2a-version": [Self.a2aVersion]]
+            headers: Self.a2aHeaders
         )
         try stream.send(request)
         return stream
@@ -175,7 +189,7 @@ nonisolated struct KagentAPIClient: Sendable {
     func cancelTask(request: Lf_A2a_V1_CancelTaskRequest) async throws -> Lf_A2a_V1_Task {
         try await unwrap(
             from: await Lf_A2a_V1_A2AserviceClient(client: client).cancelTask(
-                request: request, headers: ["a2a-version": [Self.a2aVersion]]
+                request: request, headers: Self.a2aHeaders
             )
         )
     }
@@ -184,7 +198,7 @@ nonisolated struct KagentAPIClient: Sendable {
     func listTasks(request: Lf_A2a_V1_ListTasksRequest) async throws -> Lf_A2a_V1_ListTasksResponse {
         try await unwrap(
             from: await Lf_A2a_V1_A2AserviceClient(client: client).listTasks(
-                request: request, headers: ["a2a-version": [Self.a2aVersion]]
+                request: request, headers: Self.a2aHeaders
             )
         )
     }

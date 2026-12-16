@@ -307,6 +307,8 @@ private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked S
     private(set) var hubRequestedSortOrder: [SkillHubSortOrder?] = []
     private(set) var hubDetailNames: [String] = []
     private(set) var hubContentNames: [String] = []
+    var hubArchiveResult: Result<Data, Error> = .failure(APIError.httpError(statusCode: 404))
+    private(set) var hubArchiveNames: [String] = []
 
     func fetchSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse {
         fetchCallCount += 1
@@ -354,6 +356,11 @@ private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked S
     func fetchSkillHubSkillContent(name: String) async throws -> String {
         hubContentNames.append(name)
         return try hubContentResult.get()
+    }
+
+    func fetchSkillHubSkillArchive(name: String) async throws -> Data {
+        hubArchiveNames.append(name)
+        return try hubArchiveResult.get()
     }
 }
 
@@ -411,5 +418,9 @@ private struct GatedSkillsRepository: SkillsRepositoryProtocol {
 
     func fetchSkillHubSkillContent(name: String) async throws -> String {
         "# Gated Hub Skill"
+    }
+
+    func fetchSkillHubSkillArchive(name: String) async throws -> Data {
+        throw APIError.httpError(statusCode: 404)
     }
 }

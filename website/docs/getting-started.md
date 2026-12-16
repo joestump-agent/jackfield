@@ -13,7 +13,7 @@ Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack y
 
 ## Connect your server
 
-1. On the welcome screen, choose **Set Up Your Server**. You can also choose **Set Up Later** and add the server in **Settings** whenever you are ready.
+1. On the welcome screen, choose **Set Up Your Server**. You can also choose **Set Up Later** and add the server in **Settings → Server** whenever you are ready.
 2. Enter the server URL. These are the default ports:
 
    | Server | URL |
@@ -46,9 +46,11 @@ If the test fails, check that the server listens on your network and not only on
 | Skills and Memory Cloud | No | Yes |
 | Speech models on your server | Yes, with a speech server in Settings | Yes |
 
-To use a speech server without LiteLLM, such as [Speaches](https://speaches.ai), open **Settings** in Jackfield and fill in **Speech** with the server address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield sends your recordings and the text it reads aloud to that server.
+To use a speech server without LiteLLM, such as [Speaches](https://speaches.ai), open **Settings → Server** in Jackfield and fill in **Speech** with the server address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield sends your recordings and the text it reads aloud to that server.
 
 Dictation also works without a speech model on your server, with Apple's speech recognition.
+
+**Agents.** To chat with agents that run on [kagent](./kagent.md), sign in to it as well. It is separate from your chat server and works with either layout.
 
 ## Tell Jackfield what a model can do
 
@@ -68,4 +70,6 @@ Chats go straight to the server you set. If that server has cloud providers behi
 
 - [Set up LiteLLM with SearXNG](./litellm.mdx) for web search and more than one model server.
 - [Add MCP servers](./mcp-servers.md) so models can use your tools.
+- [Choose what the built-in tools may do](./built-in-tools.mdx), such as reading your location or setting a reminder.
 - [Turn on Skills](./skills.md) from your LiteLLM server.
+- [Sign in to kagent](./kagent.md) to chat with its agents.

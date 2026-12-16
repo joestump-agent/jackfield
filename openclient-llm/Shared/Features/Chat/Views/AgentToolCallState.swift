@@ -31,6 +31,8 @@ struct AgentToolCallState: Equatable, Identifiable {
     let arguments: String
     /// The bounded result stored in the transcript, or `nil` while the call is running.
     let result: String?
+    /// The command a call to a shell tool ran, or `nil` for any other call.
+    let shellCommand: AgentShellCommand?
 
     init(
         id: String,
@@ -48,10 +50,21 @@ struct AgentToolCallState: Equatable, Identifiable {
         self.displayDescription = displayDescription
         self.arguments = arguments
         self.result = result
+        shellCommand = AgentShellCommand(toolName: name, arguments: arguments)
     }
 
     var outcome: Outcome {
         Self.outcome(forResult: result)
+    }
+
+    /// The collapsed row's title: what a shell call ran, otherwise the tool's display name.
+    var title: String {
+        shellCommand?.title ?? displayName
+    }
+
+    /// Whether `title` is a raw identifier or a command line, which is shown in a monospaced font.
+    var showsMonospacedTitle: Bool {
+        shellCommand.map(\.titleIsCommand) ?? showsMonospacedName
     }
 
     /// Pretty-printed, sorted argument JSON for display.
@@ -79,6 +92,20 @@ struct AgentToolCallState: Equatable, Identifiable {
         displayResult.map { MCPDisplayText.prettyPrintedJSON($0) ?? $0 }
     }
 
+    /// A shell call's command with control characters escaped.
+    var displayCommand: String? {
+        shellCommand.map { MCPDisplayText.escapedForCodeDisplay($0.command) }
+    }
+
+    /// What a shell call printed, unwrapped from the JSON its result came in, without terminal
+    /// escape sequences, pretty-printed when it is a JSON object or array, and with control
+    /// characters escaped. `nil` for any other call, or while the call is running.
+    var displayOutput: String? {
+        guard shellCommand != nil, let result else { return nil }
+        let output = AgentShellCommand.output(fromResult: Self.unwrappedResult(result))
+        return MCPDisplayText.escapedForCodeDisplay(MCPDisplayText.prettyPrintedJSON(output) ?? output)
+    }
+
     /// The model-supplied tool name with control characters escaped.
     var displayToolName: String { MCPDisplayText.escapedForCodeDisplay(name) }
 
@@ -86,6 +113,9 @@ struct AgentToolCallState: Equatable, Identifiable {
     var displayToolCallId: String { MCPDisplayText.escapedForCodeDisplay(id) }
 
     var symbolName: String {
+        if shellCommand != nil {
+            return "terminal"
+        }
         if let builtIn = BuiltInTool(rawValue: name) {
             return builtIn.symbolName
         }

@@ -230,7 +230,9 @@ final class KagentChatViewModelTests: XCTestCase {
                 id: "c/0",
                 activity: KagentToolActivity(
                     id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
-                )
+                ),
+                // The row remembers the result it took, so the same result is never a second row.
+                resultID: "r/0"
             )),
             .agentText(id: "a", text: "Done", isStreaming: false)
         ])

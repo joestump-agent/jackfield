@@ -23,6 +23,7 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
     )
     viewModel.load([
         .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
+        .thought(id: "c/thought", text: "The user wants current weather. I should look it up."),
         .tool(KagentToolActivity(
             id: "c/0", callID: "call-1", name: "get_weather", arguments: #"{"city":"Oslo"}"#, response: nil
         )),
@@ -32,7 +33,19 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         )),
         .message(id: "a-1", role: .agent, text: "It is **4°C** and snowing.\n\n- Bring a coat\n- Leave early"),
         .message(id: "u-2", role: .user, text: "Write a script for that."),
-        .message(id: "a-2", role: .agent, text: "```swift\nlet temp = 4\nprint(\"It is \\(temp)°C\")\n```")
+        .message(id: "a-2", role: .agent, text: "```swift\nlet temp = 4\nprint(\"It is \\(temp)°C\")\n```"),
+        .message(id: "u-3", role: .user, text: "Is the repository clean?"),
+        .tool(KagentToolActivity(
+            id: "b/0", callID: "bash-1", name: "Bash",
+            arguments: #"{"command":"git status -sb","description":"Show working tree status"}"#,
+            response: #"{"result":"On branch main\n M README.md"}"#
+        )),
+        .tool(KagentToolActivity(
+            id: "b/1", callID: "bash-2", name: "Bash",
+            arguments: #"{"command":"git diff --stat"}"#,
+            response: #"{"result":" README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)"}"#
+        )),
+        .message(id: "a-3", role: .agent, text: "One file changed: `README.md`.")
     ])
     if isStreaming {
         repository.nextTurnEvents = nil
@@ -41,6 +54,29 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         viewModel.send(.sendTapped)
     }
     viewModel.send(.draftChanged("Draft text"))
+    return viewModel
+}
+
+/// A session read back while its agent waits for an answer.
+@MainActor
+private func previewQuestionViewModel() -> KagentChatViewModel {
+    let viewModel = KagentChatViewModel(
+        agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+        repository: PreviewKagentRepository(),
+        isSignedIn: { true }
+    )
+    viewModel.load([
+        .message(id: "u-1", role: .user, text: "Order me a pizza."),
+        .tool(KagentToolActivity(
+            id: "c/0", callID: "call-1", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
+        )),
+        .questionAsked(KagentQuestionRequest(id: "request-1", taskID: "task-1", questions: [
+            KagentQuestion(prompt: "Which size?", choices: ["Small", "Large"], allowsMultiple: false),
+            KagentQuestion(
+                prompt: "Which toppings?", choices: ["Cheese", "Olives", "Basil"], allowsMultiple: true
+            )
+        ]))
+    ])
     return viewModel
 }
 
@@ -55,6 +91,12 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         KagentChatView(viewModel: previewViewModel())
     }
     .frame(width: 900, height: 700)
+}
+
+#Preview("Kagent chat, question waiting") {
+    NavigationStack {
+        KagentChatView(viewModel: previewQuestionViewModel())
+    }
 }
 
 #Preview("Kagent chat, new") {
