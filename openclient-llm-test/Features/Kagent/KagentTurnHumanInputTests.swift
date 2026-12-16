@@ -296,6 +296,7 @@ final class KagentTurnHumanInputTests: XCTestCase {
         case .tool(let activity): "\(activity.response == nil ? "call" : "result"):\(activity.name)"
         case .turnEnded(_, let state): "ended:\(state)"
         case .questionAsked(let request): "question:\(request.id)"
+        case .turnRunning(let taskID): "running:\(taskID)"
         }
     }
 }
