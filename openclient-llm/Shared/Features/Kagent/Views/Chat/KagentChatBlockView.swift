@@ -58,38 +58,58 @@ struct KagentChatBlockView: View {
         }
     }
 
-    // MARK: - Private
-
     /// Aligned with the assistant text, which starts after its avatar.
-    private let contentInset: CGFloat = 38
+    static let contentInset: CGFloat = 38
+
+    // MARK: - Private
 
     private func toolRow(_ row: KagentChatToolRow) -> some View {
         AgentToolCallRowView(
-            call: AgentToolCallState(
-                id: row.id,
-                name: row.activity.name,
-                displayName: MCPDisplayText.sanitize(
-                    row.activity.name,
-                    fallback: String(localized: "External tool"),
-                    maximumLength: 160
-                ),
-                arguments: row.activity.arguments,
-                result: row.activity.response,
-                showsMonospacedName: true
-            ),
+            call: row.callState,
             roundIndex: 1,
             roundUsage: nil,
             showsDebugDetails: false
         )
-        .padding(.leading, contentInset)
+        .padding(.leading, Self.contentInset)
     }
 
     private func noticeRow(_ notice: KagentChatNotice) -> some View {
         Label(notice.text, systemImage: notice.symbolName)
             .font(.caption)
             .foregroundStyle(.secondary)
-            .padding(.leading, contentInset)
+            .padding(.leading, Self.contentInset)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Tool groups
+
+/// Consecutive tool rows of a kagent transcript, folded into one group row.
+struct KagentChatToolGroupView: View {
+    let rows: [KagentChatToolRow]
+
+    var body: some View {
+        AgentToolGroupView(calls: rows.map(\.callState), roundIndex: 1, showsDebugDetails: false)
+            .padding(.leading, KagentChatBlockView.contentInset)
+    }
+}
+
+extension KagentChatToolRow {
+    /// The row as the chat's tool call row shows it. kagent publishes no titles, so the raw tool
+    /// name is the title, in a monospaced font.
+    var callState: AgentToolCallState {
+        AgentToolCallState(
+            id: id,
+            name: activity.name,
+            displayName: MCPDisplayText.sanitize(
+                activity.name,
+                fallback: String(localized: "External tool"),
+                maximumLength: 160
+            ),
+            arguments: activity.arguments,
+            result: activity.response,
+            showsMonospacedName: true
+        )
     }
 }
 
