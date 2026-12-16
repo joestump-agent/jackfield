@@ -86,14 +86,14 @@ you pick.
 - **Scheduled prompts:** a model can schedule a prompt to run once or on a cron schedule. It runs in its chat while the app
   is open, and a notification brings you the answer.
 - **Activity feed:** each round of a tool run shows the model's thinking, then a row per tool call that opens to show its
-  arguments and result.
+  arguments and result. A shell call shows the command it ran.
 
 ### Chat with kagent agents
 
 - Sign in to a kagent 1.0 server in **Settings → Agents**. Jackfield uses OpenID Connect with a public client that you
   register once with your sign-in provider.
-- Once you are signed in, the **Agents** tab lists the server's agents. Pick one to chat: its reply streams in, with tool
-  calls and results shown as in any other chat.
+- Once you are signed in, the **Agents** tab lists the server's agents. Pick one to chat: its reply streams in with the
+  same activity feed as any other chat, and it can ask you questions in the same question sheet.
 - **Stop** also cancels the run on the server. Leave a chat without stopping it and the agent keeps working: come back
   and the chat follows the run. **History** reopens an earlier session.
 - Sessions stay on the kagent server. Jackfield does not save them on the device or sync them through iCloud.
