@@ -20,8 +20,8 @@ nonisolated enum KagentTurnState: Equatable, Sendable {
     case failed
     case cancelled
     case rejected
-    /// The agent stopped and waits for the user to answer or approve something. Jackfield
-    /// cannot answer yet, so a turn ends here.
+    /// The agent stopped and waits for the user to answer or approve something. The stream ends
+    /// here; the chat can answer the questions of `ask_user`, and nothing else yet.
     case inputRequired
     /// The agent stopped and waits for the user to sign in to something it uses.
     case authRequired
@@ -58,6 +58,8 @@ nonisolated struct KagentToolActivity: Equatable, Sendable {
     var arguments: String
     /// The response as JSON text once it arrived.
     var response: String?
+    /// The tokens of the model response that made the call, when kagent said.
+    var usage: TokenUsage?
 
     /// The key a call and its result share.
     var pairingKey: String {
@@ -75,9 +77,13 @@ nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
     case message(
         id: String, role: KagentTranscriptEntry.Role, text: String, sentAt: Date? = nil, usage: TokenUsage? = nil
     )
+    /// What the agent thought before a reply or a tool call, which is not part of its answer.
+    case thought(id: String, text: String)
     case tool(KagentToolActivity)
     /// A turn of the session ended in this state. `completed` turns are not reported.
     case turnEnded(id: String, state: KagentTurnState)
+    /// A turn of the session is parked on these questions.
+    case questionAsked(KagentQuestionRequest)
     /// The turn's task is still running on the server, so its reply so far is not the whole of
     /// it. It follows the entries of that task.
     case turnRunning(taskID: String)
@@ -101,8 +107,14 @@ nonisolated enum KagentTurnEvent: Equatable, Sendable {
     case textAppended(id: String, text: String)
     /// The whole text of the block with this id, replacing what it held.
     case textReplaced(id: String, text: String)
+    /// The agent's thinking to append to the thought with this id.
+    case thoughtAppended(id: String, text: String)
+    /// The whole thinking of the thought with this id.
+    case thoughtReplaced(id: String, text: String)
     case toolCall(KagentToolActivity)
     case toolResult(KagentToolActivity)
+    /// The agent asked the user something and the turn waits for the answer. `finished` follows.
+    case questionAsked(KagentQuestionRequest)
     /// The tokens the turn has used so far, as the latest frame that said so counted them.
     case usageReported(TokenUsage)
     /// The turn ended in this state. Later frames of the same stream only complete content.

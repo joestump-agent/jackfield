@@ -12,11 +12,17 @@ struct UserQuestionView: View {
     // MARK: - Properties
 
     let question: UserQuestion
+    var title = String(localized: "Question")
     let onSubmit: (String) -> Void
+    /// Takes the answer to a question that allows several choices: the choices picked, then what
+    /// was typed. Such a question is sent with Send, and never through `onSubmit`.
+    var onSubmitSelection: ([String]) -> Void = { _ in }
     let onDismiss: () -> Void
     let onStop: () -> Void
 
     @State private var answer = ""
+    /// The positions of the choices picked, when the question allows several.
+    @State private var selection: Set<Int> = []
     @FocusState private var isAnswerFocused: Bool
 
     // MARK: - View
@@ -40,7 +46,7 @@ struct UserQuestionView: View {
                 Divider()
                 footer
             }
-            .navigationTitle(String(localized: "Question"))
+            .navigationTitle(title)
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
 #endif
@@ -63,7 +69,7 @@ private extension UserQuestionView {
     }
 
     var canSubmit: Bool {
-        !trimmedAnswer.isEmpty
+        !trimmedAnswer.isEmpty || (question.allowsMultipleChoices && !selection.isEmpty)
     }
 
     var header: some View {
@@ -91,22 +97,52 @@ private extension UserQuestionView {
     }
 
     var choices: some View {
-        VStack(spacing: 8) {
-            ForEach(Array(question.displayChoices.enumerated()), id: \.offset) { _, choice in
-                Button {
-                    onSubmit(choice)
-                } label: {
-                    HStack {
-                        Text(choice)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .multilineTextAlignment(.leading)
-                        Image(systemName: "arrow.up.circle")
-                            .accessibilityHidden(true)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .accessibilityHint(String(localized: "Sends this answer"))
+        VStack(alignment: .leading, spacing: 8) {
+            if question.allowsMultipleChoices {
+                Text(String(localized: "Choose one or more."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            ForEach(Array(question.displayChoices.enumerated()), id: \.offset) { index, choice in
+                if question.allowsMultipleChoices {
+                    selectableChoice(choice, at: index)
+                } else {
+                    Button {
+                        onSubmit(choice)
+                    } label: {
+                        choiceLabel(choice, symbolName: "arrow.up.circle")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityHint(String(localized: "Sends this answer"))
+                }
+            }
+        }
+    }
+
+    /// A choice of a question that allows several: tapping picks it, and Send sends the picks.
+    func selectableChoice(_ choice: String, at index: Int) -> some View {
+        let isSelected = selection.contains(index)
+        return Button {
+            if isSelected {
+                selection.remove(index)
+            } else {
+                selection.insert(index)
+            }
+        } label: {
+            choiceLabel(choice, symbolName: isSelected ? "checkmark.circle.fill" : "circle")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(String(localized: "Adds this choice to your answer"))
+    }
+
+    func choiceLabel(_ choice: String, symbolName: String) -> some View {
+        HStack {
+            Text(choice)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
+            Image(systemName: symbolName)
+                .accessibilityHidden(true)
         }
     }
 
@@ -155,7 +191,12 @@ private extension UserQuestionView {
 
     func submit() {
         guard canSubmit else { return }
-        onSubmit(trimmedAnswer)
+        guard question.allowsMultipleChoices else {
+            onSubmit(trimmedAnswer)
+            return
+        }
+        let picked = question.displayChoices.enumerated().filter { selection.contains($0.offset) }.map(\.element)
+        onSubmitSelection(picked + (trimmedAnswer.isEmpty ? [] : [trimmedAnswer]))
     }
 }
 
@@ -173,6 +214,26 @@ private extension UserQuestionView {
                 allowsFreeText: true
             )
         ),
+        onSubmit: { _ in },
+        onDismiss: {},
+        onStop: {}
+    )
+}
+
+#Preview("Several choices") {
+    UserQuestionView(
+        question: UserQuestion(
+            id: UUID(),
+            toolCallId: "call-3",
+            toolName: AskUserTool.name,
+            content: UserQuestionContent(
+                prompt: "Which toppings would you like?",
+                choices: ["Cheese", "Olives", "Basil"],
+                allowsFreeText: true,
+                allowsMultipleChoices: true
+            )
+        ),
+        title: "Question 2 of 2",
         onSubmit: { _ in },
         onDismiss: {},
         onStop: {}

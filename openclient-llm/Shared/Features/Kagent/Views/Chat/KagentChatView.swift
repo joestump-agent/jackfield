@@ -61,10 +61,51 @@ struct KagentChatView: View {
                     isPresented: $isPresentingHistory
                 )
             }
+            .sheet(isPresented: isPresentingQuestion) {
+                if let question = viewModel.currentQuestion {
+                    questionView(question)
+                }
+            }
             .task { viewModel.send(.viewAppeared) }
             .onChange(of: viewModel.isSignedOut) { _, isSignedOut in
                 if isSignedOut { viewModel.send(.signedOut) }
             }
+    }
+}
+
+// MARK: - Questions
+
+private extension KagentChatView {
+    /// The regular chat's question sheet. It stays up until the user answers, skips, or stops.
+    var isPresentingQuestion: Binding<Bool> {
+        Binding(
+            get: { viewModel.isQuestionPresented && viewModel.currentQuestion != nil },
+            set: { _ in }
+        )
+    }
+
+    var questionTitle: String {
+        guard let progress = viewModel.questionProgress else { return String(localized: "Question") }
+        return String(localized: "Question \(progress.number) of \(progress.count)")
+    }
+
+    func questionView(_ question: UserQuestion) -> some View {
+        UserQuestionView(
+            question: question,
+            title: questionTitle,
+            onSubmit: { viewModel.send(.submitted([$0])) },
+            onSubmitSelection: { viewModel.send(.submitted($0)) },
+            onDismiss: { viewModel.send(.skipped) },
+            onStop: { viewModel.send(.stopTapped) }
+        )
+        // Each question of a request starts with an empty answer.
+        .id(question.id)
+        .interactiveDismissDisabled()
+#if os(macOS)
+        .frame(minWidth: 480, maxWidth: 480, minHeight: 360, maxHeight: 520)
+#else
+        .presentationDetents([.medium, .large])
+#endif
     }
 }
 
@@ -84,6 +125,10 @@ struct KagentChatContent: View {
         viewModel.isTurnActive && viewModel.streamingBlockID == nil
     }
 
+    private var feed: [KagentChatFeedItem] {
+        KagentChatFeed.items(for: viewModel.blocks)
+    }
+
     // MARK: - View
 
     var body: some View {
@@ -99,12 +144,9 @@ struct KagentChatContent: View {
                                     .frame(maxWidth: .infinity)
                                     .accessibilityLabel(String(localized: "Loading the conversation"))
                             }
-                            ForEach(KagentChatDisplayItem.items(for: viewModel.blocks)) { item in
-                                itemView(item)
-                                    .id(item.id)
-                            }
-                            if isWaitingForFirstText {
-                                waitingRow
+                            feedView(feed)
+                            if viewModel.isWaitingForAnswer {
+                                questionRow
                             }
                         }
                         .scrollTargetLayout()
@@ -151,7 +193,8 @@ struct KagentChatContent: View {
                         get: { viewModel.draft },
                         set: { viewModel.send(.draftChanged($0)) }
                     ),
-                    isStreaming: viewModel.isTurnActive,
+                    // A turn that waits for an answer is not over: Stop ends it.
+                    isStreaming: viewModel.isTurnActive || viewModel.isWaitingForAnswer,
                     isFocused: $isInputFocused,
                     onSend: { viewModel.send(.sendTapped) },
                     onStop: { viewModel.send(.stopTapped) }
@@ -165,14 +208,47 @@ struct KagentChatContent: View {
 
     private static let endID = "kagent.chat.end"
 
+    /// The feed's items, activity rows close together and everything else a message apart, then
+    /// the row that waits for the agent unless its thinking already says so.
     @ViewBuilder
-    private func itemView(_ item: KagentChatDisplayItem) -> some View {
-        switch item {
-        case .block(let block):
-            KagentChatBlockView(block: block, showsTokenUsage: viewModel.showsTokenUsage)
-        case .toolGroup(_, let rows):
-            KagentChatToolGroupView(rows: rows)
+    private func feedView(_ items: [KagentChatFeedItem]) -> some View {
+        let isThinking = viewModel.isTurnActive && items.last.map { item in
+            if case .thinking = item { return true }
+            return false
+        } == true
+        if !items.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    KagentChatFeedItemView(
+                        item: item,
+                        showsTokenUsage: viewModel.showsTokenUsage,
+                        showsDebugDetails: viewModel.showsDebugDetails,
+                        isThinking: isThinking && index == items.count - 1
+                    )
+                    .padding(.top, index == 0 ? 0 : KagentChatFeed.spacing(after: items[index - 1], before: item))
+                    .id(item.id)
+                }
+            }
         }
+        if isWaitingForFirstText, !isThinking {
+            waitingRow
+        }
+    }
+
+    /// A turn read back with its session still waits on a question: the way to answer it.
+    private var questionRow: some View {
+        HStack(spacing: 8) {
+            Label(String(localized: "The agent is waiting for your answer."), systemImage: "questionmark.bubble")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(String(localized: "Answer")) {
+                viewModel.send(.answerTapped)
+            }
+            .font(.caption)
+            .buttonStyle(.bordered)
+        }
+        .padding(.leading, 38)
     }
 
     private var waitingRow: some View {
@@ -193,6 +269,7 @@ struct KagentChatContent: View {
             }
         }
         .frame(minHeight: 28, alignment: .center)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(viewModel.phase == .cancelling
             ? String(localized: "Stopping the agent")

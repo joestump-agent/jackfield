@@ -32,6 +32,12 @@ supported behavior and invariants, not pending improvements.
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
 
+- Approve or reject the tool calls a kagent agent asks permission for, and open the URL a tool elicits, under the
+  human-in-the-loop extension the chat already activates for `ask_user`. The chat reports both as unsupported today.
+
+- Confirm against an agent whose model reports thinking that kagent marks those parts with `kagent.dev/a2a/thought`
+  on the stream and in stored tasks; the reference deployment's agents sent none.
+
 - Answer an agent that parks `input-required` or `auth-required` (questions and tool approvals) instead of telling the
   user to start a new chat.
 
