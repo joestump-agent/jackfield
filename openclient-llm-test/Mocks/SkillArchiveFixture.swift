@@ -5,53 +5,48 @@
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Compression
 import Foundation
 
-/// Builds and reads small `.zip` archives for skill tests.
+/// Builds and reads small uncompressed `.zip` archives for skill tests.
 enum SkillArchiveFixture {
     private static let localHeaderSignature: UInt32 = 0x0403_4B50
     private static let dataDescriptorFlag: UInt16 = 0x0008
 
     /// With `usesDataDescriptors`, sizes follow each entry instead of sitting in its local header,
-    /// as a streamed archive writes them. With `deflates`, entries are compressed as Git hosts serve them.
-    static func make(
-        _ entries: [(path: String, contents: String)],
-        usesDataDescriptors: Bool = false,
-        deflates: Bool = false
-    ) -> Data {
+    /// as a streamed archive writes them.
+    static func make(_ entries: [(path: String, contents: String)], usesDataDescriptors: Bool = false) -> Data {
         var output: [UInt8] = []
         var directory: [UInt8] = []
         let flags: UInt16 = usesDataDescriptors ? 0x0800 | dataDescriptorFlag : 0x0800
         for entry in entries {
             let name = Array(entry.path.utf8)
             let contents = Array(entry.contents.utf8)
-            let stored = deflates ? deflate(contents) : contents
-            let sizes = Sizes(
-                method: deflates ? 8 : 0,
-                checksum: crc32(contents),
-                compressed: UInt32(stored.count),
-                uncompressed: UInt32(contents.count)
-            )
+            let checksum = crc32(contents)
+            let size = UInt32(contents.count)
             let offset = UInt32(output.count)
             append(localHeaderSignature, to: &output)
             append(UInt16(20), to: &output)
-            appendSharedFields(flags: flags, sizes: usesDataDescriptors ? sizes.withoutValues : sizes, to: &output)
+            appendSharedFields(
+                flags: flags,
+                checksum: usesDataDescriptors ? 0 : checksum,
+                size: usesDataDescriptors ? 0 : size,
+                to: &output
+            )
             append(UInt16(name.count), to: &output)
             append(UInt16(0), to: &output)
             output += name
-            output += stored
+            output += contents
             if usesDataDescriptors {
                 append(UInt32(0x0807_4B50), to: &output)
-                append(sizes.checksum, to: &output)
-                append(sizes.compressed, to: &output)
-                append(sizes.uncompressed, to: &output)
+                append(checksum, to: &output)
+                append(size, to: &output)
+                append(size, to: &output)
             }
 
             append(UInt32(0x0201_4B50), to: &directory)
             append(UInt16(20), to: &directory)
             append(UInt16(20), to: &directory)
-            appendSharedFields(flags: flags, sizes: sizes, to: &directory)
+            appendSharedFields(flags: flags, checksum: checksum, size: size, to: &directory)
             appendDirectoryTail(name: name, offset: offset, to: &directory)
         }
         let directoryOffset = UInt32(output.count)
@@ -98,38 +93,15 @@ enum SkillArchiveFixture {
         directory += name
     }
 
-    private struct Sizes {
-        let method: UInt16
-        let checksum: UInt32
-        let compressed: UInt32
-        let uncompressed: UInt32
-
-        /// A streamed local header leaves the checksum and sizes at zero.
-        var withoutValues: Sizes {
-            Sizes(method: method, checksum: 0, compressed: 0, uncompressed: 0)
-        }
-    }
-
-    private static func appendSharedFields(flags: UInt16, sizes: Sizes, to output: inout [UInt8]) {
+    private static func appendSharedFields(flags: UInt16, checksum: UInt32, size: UInt32, to output: inout [UInt8]) {
         append(flags, to: &output)
-        append(sizes.method, to: &output)
-        // A modification date of 1 January 1980.
+        // Stored, with a modification date of 1 January 1980.
+        append(UInt16(0), to: &output)
         append(UInt16(0), to: &output)
         append(UInt16(33), to: &output)
-        append(sizes.checksum, to: &output)
-        append(sizes.compressed, to: &output)
-        append(sizes.uncompressed, to: &output)
-    }
-
-    /// Raw DEFLATE, the format of a compressed ZIP entry.
-    private static func deflate(_ bytes: [UInt8]) -> [UInt8] {
-        var output: [UInt8] = []
-        guard let filter = try? OutputFilter(.compress, using: .zlib, writingTo: { chunk in
-            if let chunk { output += chunk }
-        }) else { return bytes }
-        try? filter.write(Data(bytes))
-        try? filter.finalize()
-        return output
+        append(checksum, to: &output)
+        append(size, to: &output)
+        append(size, to: &output)
     }
 
     private static func crc32(_ bytes: [UInt8]) -> UInt32 {

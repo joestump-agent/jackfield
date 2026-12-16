@@ -362,10 +362,6 @@ private final class MockSkillsRepository: SkillsRepositoryProtocol, @unchecked S
         hubArchiveNames.append(name)
         return try hubArchiveResult.get()
     }
-
-    func publishSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult {
-        throw APIError.httpError(statusCode: 404)
-    }
 }
 
 private actor SkillFetchGate {
@@ -425,10 +421,6 @@ private struct GatedSkillsRepository: SkillsRepositoryProtocol {
     }
 
     func fetchSkillHubSkillArchive(name: String) async throws -> Data {
-        throw APIError.httpError(statusCode: 404)
-    }
-
-    func publishSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult {
         throw APIError.httpError(statusCode: 404)
     }
 }

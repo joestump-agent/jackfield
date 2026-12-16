@@ -134,12 +134,6 @@ nonisolated struct SkillHubSkill: Codable, Equatable, Hashable, Identifiable, Se
         return "\(location) (\(path))"
     }
 
-    /// The repository a pointer entry refers to, as an address the repository import screen can start from.
-    var sourceRepositoryAddress: String? {
-        guard !hasStoredArchive else { return nil }
-        return [source["url"], source["repo"]].compactMap(\.self).first { !$0.isEmpty }
-    }
-
     /// Drops the leading YAML block of a SKILL.md, which is metadata rather than readable content.
     static func removingFrontMatter(from markdown: String) -> String {
         let lines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
@@ -147,35 +141,6 @@ nonisolated struct SkillHubSkill: Codable, Equatable, Hashable, Identifiable, Se
         guard let first = lines.first, isDelimiter(first),
               let end = lines.dropFirst().firstIndex(where: isDelimiter) else { return markdown }
         return lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .newlines)
-    }
-}
-
-// MARK: - Skill Hub publish result
-
-/// LiteLLM `SkillHubMutationResponse`: the published skill, or a submission that waits for an admin's review.
-nonisolated enum SkillHubPublishResult: Decodable, Equatable, Sendable {
-    case published(SkillHubSkill)
-    case pendingReview(submissionId: String)
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if try container.decodeIfPresent(String.self, forKey: .status) == "pending_review" {
-            self = .pendingReview(submissionId: try container.decode(String.self, forKey: .submissionId))
-        } else {
-            self = .published(try SkillHubSkill(from: decoder))
-        }
-    }
-
-    var logDescription: String {
-        switch self {
-        case .published(let skill): "published name=\(skill.name)"
-        case .pendingReview(let submissionId): "pending review submission=\(submissionId)"
-        }
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case status
-        case submissionId
     }
 }
 

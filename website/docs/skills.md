@@ -28,30 +28,15 @@ If you change your server or API key, the app starts again with no Skills turned
 
 ## Install a Skill from the Skill Hub
 
-The Skill Hub is the catalog of Skills on a LiteLLM server. It needs LiteLLM 1.115.0 or later.
+The Skill Hub is the catalog of Skills on a LiteLLM server. It needs LiteLLM 1.110.0 or later.
 
 1. In **Settings**, under **Skills**, choose **Browse Skill Hub**.
 2. Open a Skill and choose **Install Skill**. The app copies the Skill to the Skills on your server.
 3. Choose **Manage Skills** and turn the Skill on.
 
 A Hub entry holds one Skill. An entry that points to a repository has no files to install, and the app shows where it
-points.
-
-## Import a repository with several Skills
-
-A repository can hold many Skills, one folder for each `SKILL.md`. The app can publish each of them to the Skill Hub as its
-own entry.
-
-1. In **Browse Skill Hub**, choose **Import from Repository**.
-2. Enter the repository's address, such as `https://github.com/owner/skills`. For a host other than github.com or
-   gitlab.com, choose what it runs: Gitea or Forgejo, GitLab, or GitHub Enterprise.
-3. For a private repository, enter a read-only access token. Leave the branch empty to use the default branch.
-4. Choose **Find Skills**, pick the Skills you want, and choose **Publish**.
-5. Open each published Skill in the Hub and choose **Install Skill**.
-
-The app downloads the repository from its host, not through your server, and sends the token only to that host. It does
-not save the token. A proxy admin key publishes right away; other keys send each Skill to an admin for review. The
-[LiteLLM guide](./litellm.mdx) shows the requests behind it.
+points. To use the Skills in that repository, your LiteLLM admin imports each Skill folder into the Hub as its own entry.
+The [LiteLLM guide](./litellm.mdx) shows the request.
 
 ## Delete a Skill
 

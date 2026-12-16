@@ -336,7 +336,7 @@ curl -X DELETE "http://localhost:4000/v1/skills/litellm_skill_abc123?beta=true" 
 
 ### Skill Hub
 
-The Skill Hub is a catalog of the Skills in your LiteLLM database. It needs LiteLLM 1.115.0 or later, and adds search, tags,
+The Skill Hub is a catalog of the Skills in your LiteLLM database. It needs LiteLLM 1.110.0 or later, and adds search, tags,
 sorting, download counts, and a choice between public and private Skills.
 
 To look through it in Jackfield, open **Settings → Skills → Browse Skill Hub**. You can search, filter by tag, sort the list
@@ -368,30 +368,8 @@ You can sort by `name`, `created_at`, `updated_at`, `download_count`, `created_b
 #### Repositories with several Skills
 
 A Hub entry holds one Skill. LiteLLM imports one Skill for each request, and answers with error 422 when a repository has
-more than one `SKILL.md` and the request does not say which one to take.
-
-Jackfield can publish all of them for you. In the Skill Hub, choose **Import from Repository**, enter the repository's
-address, and choose **Find Skills**. Jackfield downloads the repository straight from GitHub, GitLab, Gitea or Forgejo,
-not through LiteLLM, and lists every folder that holds a `SKILL.md`. Pick the Skills you want and choose **Publish**.
-Jackfield uploads each folder on its own:
-
-```bash
-# One Skill folder, zipped with SKILL.md at the root of the archive
-curl -X POST "http://localhost:4000/skill-hub/skills/upload" \
-  -H "Authorization: Bearer sk-your-master-key" \
-  -F "file=@pdf-summarizer.zip"
-```
-
-- For a private repository, enter a read-only access token. Jackfield sends it only to the Git host, for that one
-  download, and does not save it.
-- For a host other than github.com or gitlab.com, choose whether it runs Gitea or Forgejo, GitLab, or GitHub Enterprise.
-- A proxy admin key publishes right away. Other keys send each Skill to an admin for review.
-- If the Hub already has a Skill with the same name, LiteLLM keeps the existing entry and Jackfield says so.
-- Each `SKILL.md` needs a `name` of lowercase letters, digits and hyphens, and a `description` of up to 1,024 characters.
-  Jackfield marks a Skill that breaks these rules or LiteLLM's size limits before you publish.
-
-An uploaded entry does not record the repository it came from. To keep that link, so an admin can refresh the entry from
-the repository later, import each folder through LiteLLM instead, and name the folder in `path`:
+more than one `SKILL.md` and the request does not say which one to take. Import each Skill folder as its own entry, and name
+the folder in `path`:
 
 ```bash
 curl -X POST "http://localhost:4000/skill-hub/skills/import" \
@@ -400,8 +378,9 @@ curl -X POST "http://localhost:4000/skill-hub/skills/import" \
   -d '{"url": "https://github.com/your-name/your-skills", "path": "skills/pdf-summarizer"}'
 ```
 
-LiteLLM's import reads repositories on GitHub and GitLab. An entry that only points to a repository has no files of its
-own, so Jackfield shows where it points and offers **Import Skills from This Repository** instead of **Install Skill**.
+LiteLLM imports from GitHub, and from GitLab since 1.115.0. For a repository on another host, zip each Skill folder and
+send it to `/skill-hub/skills/upload` as the `file` field instead. An entry that only points to a repository has no files
+of its own, so Jackfield shows where it points and does not offer **Install Skill** for it.
 
 ### Optional settings
 
@@ -493,7 +472,7 @@ This helps when a proxy or firewall sits in front of your server.
 | Model details and prices | `/model/info`. Chat works without it, with less detail about each model. |
 | Chat, including models that answer with images | `/chat/completions` |
 | Models made only for images | `/images/generations` and `/images/edits` |
-| Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}`, `/skill-hub/skills/{name}/content`, `/skill-hub/skills/{name}/archive` and `/skill-hub/skills/upload` |
+| Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}`, `/skill-hub/skills/{name}/content` and `/skill-hub/skills/{name}/archive` |
 | Memory Cloud | `/v1/memory`, `/v1/memory/{key}` and, for your username, `/v2/user/info` |
 | Speech and web search | Paths under `/v1/` |
 

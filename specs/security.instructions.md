@@ -82,11 +82,6 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   its value comes only from explicitly captured chat context. Requests carrying static or automatic server headers refuse
   cross-origin redirects; requests without them retain the session's existing redirect behavior. External downloads and provider-enrichment
   requests do not inherit these headers.
-- Skill repository import downloads from the Git host the person names, over HTTPS only, with an ephemeral session
-  that keeps no cookies or cache. An optional access token must be one line of printable ASCII, is sent only to that
-  origin (redirects to another origin drop `Authorization` and `PRIVATE-TOKEN`), lives only in the import screen's
-  memory, and never reaches the LiteLLM server, logs, or storage. Downloads stop at 50 MiB, SKILL.md front matter is
-  inflated with a 1 MiB cap, and names and descriptions from the repository are displayed as sanitized verbatim text.
 
 ## Authorization And External Actions
 

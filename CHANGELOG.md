@@ -35,7 +35,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
 - Skill Hub skills can be installed from their detail screen, which copies the skill to the server's skills so it can be turned on in Manage Skills.
 - Skill Hub entries that point to a repository instead of holding a skill's files now show their source and explain why they cannot be installed.
-- Import from Repository in the Skill Hub downloads a GitHub, GitLab, Gitea, or Forgejo repository, lists every folder with a SKILL.md, and publishes the skills you pick to the Skill Hub, one entry each. A Skill Hub entry that points to a repository links straight to it.
 - Debug logs report model catalog and chat inference failures.
 - Debug logs report Keychain failures with their status code.
 - The new `cron_create`, `cron_list`, and `cron_delete` tools let the assistant schedule a prompt to run once or on a recurring schedule; while the app is open, due tasks run in their chat and post the result as a notification when you are not looking at it.

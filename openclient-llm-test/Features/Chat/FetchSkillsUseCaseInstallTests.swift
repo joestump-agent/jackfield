@@ -143,8 +143,4 @@ private final class InstallSkillsRepository: SkillsRepositoryProtocol, @unchecke
         archiveNames.append(name)
         return try archiveResult.get()
     }
-
-    func publishSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult {
-        throw APIError.httpError(statusCode: 404)
-    }
 }

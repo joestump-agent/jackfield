@@ -5,15 +5,13 @@
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Compression
 import Foundation
 
-/// Rewrites skill `.zip` archives into the layouts LiteLLM stores.
+/// Rewrites a skill `.zip` into the layout `POST /v1/skills` stores: one top-level folder holding SKILL.md.
 ///
 /// LiteLLM's Skill Hub serves archives with SKILL.md at the root. Its skills store drops the first path
 /// component of every nested file, so an unwrapped archive would lose its `scripts/` and `references/` folders.
-/// A repository archive can hold many skills, while a Skill Hub upload holds exactly one.
-/// Entries are copied as stored, without inflating them; only a SKILL.md is inflated, to read its front matter.
+/// Entries are copied as stored, without inflating them.
 nonisolated enum SkillArchive {
     nonisolated enum ArchiveError: Error, Equatable {
         case unreadable
@@ -33,11 +31,11 @@ nonisolated enum SkillArchive {
     static func wrappedInFolder(_ archive: Data, named folderName: String) throws -> Data {
         guard archive.count <= maximumBytes else { throw ArchiveError.tooLarge }
         let bytes = [UInt8](archive)
-        let entries = try readEntries(bytes, entryLimit: maximumEntries)
+        let entries = try readEntries(bytes)
         switch layout(of: entries.map(\.path)) {
         case .rootManifest:
             let prefix = Array("\(safeFolderName(folderName))/".utf8)
-            return try write(entries.map { ($0, prefix + $0.name) }, from: bytes)
+            return try write(entries, from: bytes, prefix: prefix)
         case .singleFolder:
             return archive
         case .unknown:
@@ -48,7 +46,7 @@ nonisolated enum SkillArchive {
     /// The paths of every entry, as the central directory lists them.
     static func entryPaths(in archive: Data) throws -> [String] {
         guard archive.count <= maximumBytes else { throw ArchiveError.tooLarge }
-        return try readEntries([UInt8](archive), entryLimit: maximumEntries).map(\.path)
+        return try readEntries([UInt8](archive)).map(\.path)
     }
 
     /// A folder name made only of letters, digits, hyphens and underscores.
@@ -60,59 +58,6 @@ nonisolated enum SkillArchive {
         }
         let trimmed = String(mapped).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         return trimmed.isEmpty ? "skill" : String(trimmed.prefix(64))
-    }
-}
-
-// MARK: - Repositories
-
-nonisolated extension SkillArchive {
-    /// The largest repository archive the app reads.
-    static let maximumRepositoryBytes = 50 * 1_024 * 1_024
-    static let maximumRepositoryEntries = 20_000
-    /// LiteLLM's caps for one Skill Hub upload, for each file in it, and for a SKILL.md it reads.
-    static let maximumUploadBytes = 10 * 1_024 * 1_024
-    static let maximumFileBytes = 10 * 1_024 * 1_024
-    static let maximumManifestBytes = 1_024 * 1_024
-
-    /// Every folder of a repository archive that holds a SKILL.md, sorted by path.
-    ///
-    /// Git hosts put the whole tree inside one folder named after the repository and commit, so paths are
-    /// reported relative to that folder.
-    static func repositorySkills(in archive: Data) throws -> [RepositorySkill] {
-        guard archive.count <= maximumRepositoryBytes else { throw ArchiveError.tooLarge }
-        let bytes = [UInt8](archive)
-        let files = try repositoryFiles(bytes)
-        return files.filter(\.isManifest).map { manifest in
-            let folder = String(manifest.relativePath.dropLast(manifestFileName.count + 1))
-            let members = members(of: folder, in: files).map(\.file.entry)
-            return RepositorySkill(
-                path: folder,
-                manifest: readManifest(manifest.entry, from: bytes),
-                fileCount: members.count,
-                unpackedBytes: members.reduce(0) { $0 + Int($1.uncompressedSize) },
-                largestFileBytes: members.map { Int($0.uncompressedSize) }.max() ?? 0,
-                packedBytes: members.reduce(Size.endOfCentralDirectory) { total, entry in
-                    total + Int(entry.compressedSize) + Size.localHeader + Size.centralDirectory + 2 * entry.name.count
-                }
-            )
-        }
-        .sorted { $0.path < $1.path }
-    }
-
-    /// The files of one repository folder as a Skill Hub upload: SKILL.md and its siblings at the archive root.
-    static func skillArchive(fromRepositoryArchive archive: Data, path: String) throws -> Data {
-        guard archive.count <= maximumRepositoryBytes else { throw ArchiveError.tooLarge }
-        let bytes = [UInt8](archive)
-        let members = members(of: path, in: try repositoryFiles(bytes))
-        guard members.contains(where: { $0.name == manifestFileName }) else { throw ArchiveError.missingManifest }
-        let unpackedBytes = members.reduce(0) { $0 + Int($1.file.entry.uncompressedSize) }
-        guard members.count <= maximumEntries, unpackedBytes <= maximumBytes,
-              members.allSatisfy({ Int($0.file.entry.uncompressedSize) <= maximumFileBytes }) else {
-            throw ArchiveError.tooLarge
-        }
-        let output = try write(members.map { ($0.file.entry, Array($0.name.utf8)) }, from: bytes)
-        guard output.count <= maximumUploadBytes else { throw ArchiveError.tooLarge }
-        return output
     }
 }
 
@@ -178,7 +123,7 @@ private nonisolated extension SkillArchive {
         static let dataDescriptor: UInt16 = 0x0008
     }
 
-    static func readEntries(_ bytes: [UInt8], entryLimit: Int) throws -> [Entry] {
+    static func readEntries(_ bytes: [UInt8]) throws -> [Entry] {
         guard let end = endOfCentralDirectoryOffset(in: bytes) else { throw ArchiveError.unreadable }
         let count = readUInt16(bytes, at: end + 10)
         let directorySize = readUInt32(bytes, at: end + 12)
@@ -189,7 +134,7 @@ private nonisolated extension SkillArchive {
               count != UInt16.max, directorySize != UInt32.max, directoryOffset != UInt32.max else {
             throw ArchiveError.unsupported
         }
-        guard count <= entryLimit else { throw ArchiveError.tooLarge }
+        guard count <= maximumEntries else { throw ArchiveError.tooLarge }
         guard count > 0, Int(directoryOffset) + Int(directorySize) <= end else { throw ArchiveError.unreadable }
         var entries: [Entry] = []
         var cursor = Int(directoryOffset)
@@ -259,11 +204,12 @@ private nonisolated extension SkillArchive {
 // MARK: - Writing
 
 private nonisolated extension SkillArchive {
-    /// Writes each entry under its new name, copying its stored bytes unchanged.
-    static func write(_ members: [(entry: Entry, name: [UInt8])], from bytes: [UInt8]) throws -> Data {
+    static func write(_ entries: [Entry], from bytes: [UInt8], prefix: [UInt8]) throws -> Data {
         var output: [UInt8] = []
+        output.reserveCapacity(bytes.count + entries.count * prefix.count * 2)
         var directory: [UInt8] = []
-        for (entry, name) in members {
+        for entry in entries {
+            let name = prefix + entry.name
             let contents = try contentsRange(of: entry, in: bytes)
             guard let nameLength = UInt16(exactly: name.count),
                   let offset = UInt32(exactly: output.count) else { throw ArchiveError.unsupported }
@@ -291,7 +237,7 @@ private nonisolated extension SkillArchive {
             append(offset, to: &directory)
             directory += name
         }
-        guard let count = UInt16(exactly: members.count),
+        guard let count = UInt16(exactly: entries.count),
               let directorySize = UInt32(exactly: directory.count),
               let directoryOffset = UInt32(exactly: output.count) else { throw ArchiveError.unsupported }
         output += directory
@@ -336,71 +282,5 @@ private nonisolated extension SkillArchive {
     static func append(_ value: UInt32, to output: inout [UInt8]) {
         append(UInt16(truncatingIfNeeded: value), to: &output)
         append(UInt16(truncatingIfNeeded: value >> 16), to: &output)
-    }
-}
-
-// MARK: - Repository Reading
-
-private nonisolated extension SkillArchive {
-    nonisolated struct RepositoryFile {
-        let entry: Entry
-        /// The path inside the repository, without the folder the host wraps the tree in.
-        let relativePath: String
-
-        var isManifest: Bool {
-            relativePath == manifestFileName || relativePath.hasSuffix("/\(manifestFileName)")
-        }
-    }
-
-    static func repositoryFiles(_ bytes: [UInt8]) throws -> [RepositoryFile] {
-        let files = try readEntries(bytes, entryLimit: maximumRepositoryEntries).filter { entry in
-            !entry.path.hasSuffix("/") && !isMacOSMetadata(entry.path)
-        }
-        let roots = Set(files.map { $0.path.prefix { $0 != "/" } })
-        let isWrapped = roots.count == 1 && files.allSatisfy { $0.path.contains("/") }
-        return files.map { entry in
-            let path = isWrapped ? String(entry.path.drop { $0 != "/" }.dropFirst()) : entry.path
-            return RepositoryFile(entry: entry, relativePath: path)
-        }
-    }
-
-    /// The files under `folder`, named relative to it. An empty folder is the repository root.
-    static func members(of folder: String, in files: [RepositoryFile]) -> [(file: RepositoryFile, name: String)] {
-        guard !folder.isEmpty else { return files.map { ($0, $0.relativePath) } }
-        let prefix = "\(folder)/"
-        return files.compactMap { file in
-            file.relativePath.hasPrefix(prefix) ? (file, String(file.relativePath.dropFirst(prefix.count))) : nil
-        }
-    }
-
-    /// Reads the front matter of a SKILL.md; an unreadable one gives an empty manifest.
-    static func readManifest(_ entry: Entry, from bytes: [UInt8]) -> SkillManifest {
-        guard entry.uncompressedSize <= maximumManifestBytes, entry.compressedSize <= maximumManifestBytes,
-              let range = try? contentsRange(of: entry, in: bytes) else { return SkillManifest() }
-        let contents: Data?
-        switch entry.method {
-        case 0:
-            contents = Data(bytes[range])
-        case 8:
-            contents = try? inflate(Data(bytes[range]), limit: maximumManifestBytes)
-        default:
-            contents = nil
-        }
-        guard let contents, let markdown = String(data: contents, encoding: .utf8) else { return SkillManifest() }
-        return SkillManifest(markdown: markdown)
-    }
-
-    /// Inflates raw DEFLATE data, stopping as soon as the output passes `limit`.
-    static func inflate(_ data: Data, limit: Int) throws -> Data {
-        var output = Data()
-        // Apple's zlib algorithm reads raw DEFLATE (RFC 1951), the format ZIP entries use.
-        let filter = try OutputFilter(.decompress, using: .zlib) { chunk in
-            guard let chunk else { return }
-            output.append(chunk)
-            if output.count > limit { throw ArchiveError.tooLarge }
-        }
-        try filter.write(data)
-        try filter.finalize()
-        return output
     }
 }

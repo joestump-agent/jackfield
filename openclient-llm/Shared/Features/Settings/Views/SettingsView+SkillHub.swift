@@ -58,18 +58,6 @@ extension SettingsView {
     func skillHubList(_ loadedState: SettingsViewModel.LoadedState) -> some View {
         List {
             Section {
-                NavigationLink {
-                    skillRepositoryImportView(repositoryURL: "")
-                } label: {
-                    Label(String(localized: "Import from Repository"), systemImage: "arrow.down.doc")
-                }
-            } footer: {
-                Text(String(localized: """
-                    Publish the skills of a GitHub, GitLab, Gitea, or Forgejo repository to the Skill Hub, \
-                    one entry for each SKILL.md.
-                    """))
-            }
-            Section {
                 skillHubSearchRow(loadedState)
                 if !loadedState.hubTags.isEmpty {
                     skillHubTagFilterRow(loadedState)

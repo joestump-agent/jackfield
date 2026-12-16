@@ -144,17 +144,4 @@ extension APIClient {
         }
         return data
     }
-
-    func uploadSkillHubSkill(file: MultipartFileData) async throws -> SkillHubPublishResult {
-        LogManager.network("→ MULTIPART POST /skill-hub/skills/upload file=\(file.fileName)")
-        let result: SkillHubPublishResult = try await multipartRequest(
-            endpoint: "skill-hub/skills/upload",
-            fields: [:],
-            files: [file],
-            queryItems: nil,
-            timeoutInterval: 125
-        )
-        LogManager.success("uploadSkillHubSkill \(result.logDescription)")
-        return result
-    }
 }

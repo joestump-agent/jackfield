@@ -204,25 +204,9 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   encrypted, split, or ZIP64 archive, an entry path that leaves the archive, and anything above LiteLLM's limits of
   50 MiB and 1,000 entries.
 - LiteLLM sets `download_url` only on entries with stored files. An entry without it points at a repository or plugin:
-  show its `source`, an explanation, and a link that opens repository import with its `url` or `repo` instead of the
-  Install action. `POST /skill-hub/skills/import` takes one skill per call and answers 422 for a repository with several
-  SKILL.md files unless `path` or `skill` selects one; the app does not call it.
-- Repository import publishes every skill of a Git repository the person picks. `GitRepositoryArchiveRepository`
-  downloads the repository's ZIP from its host, not through LiteLLM: GitHub and GitHub Enterprise
-  `/repos/{owner}/{repo}/zipball[/{ref}]` (`api.github.com` or `/api/v3`), GitLab
-  `/api/v4/projects/{path}/repository/archive.zip[?sha=]`, and Gitea or Forgejo
-  `/api/v1/repos/{owner}/{repo}/archive/{ref}.zip` after reading `default_branch` when no ref is given. github.com and
-  gitlab.com need no host kind; other hosts take the kind the person picks. `SkillArchive.repositorySkills` lists each
-  folder holding a SKILL.md, relative to the folder the host wraps the tree in, with the `name` and `description` read
-  from its front matter and its size against LiteLLM's limits (1,000 entries, 50 MiB unpacked, 10 MiB per file, 10 MiB
-  upload). `SkillManifest` must read front matter as LiteLLM's YAML loader does: a leading byte order mark is ignored,
-  `|` blocks keep line breaks, folded and multi-line values turn blank lines into line breaks, double-quoted escapes
-  apply, values are trimmed, and length is counted in Unicode scalars, as Python counts it. Picked skills upload one at
-  a time with `POST /skill-hub/skills/upload` as multipart field `file`, holding only that folder with SKILL.md at the
-  archive root. The answer is the published `SkillHubSkill` or `{status: "pending_review", submission_id}` for keys that
-  are not proxy admins; 409 means the name is taken, 403 no permission, 413 too large, and 422 an invalid name or
-  description. A published skill refreshes the Hub list. Changing the address, ref, host kind, or token clears found
-  skills and drops an unfinished search.
+  show its `source` and an explanation instead of the Install action. `POST /skill-hub/skills/import` takes one skill per
+  call and answers 422 for a repository with several SKILL.md files unless `path` or `skill` selects one; the app does
+  not call it, and publishing every skill of a repository is the server operator's job.
 - Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
   each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
   client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,

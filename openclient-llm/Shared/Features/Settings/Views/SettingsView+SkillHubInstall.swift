@@ -48,20 +48,6 @@ extension SettingsView {
                     .truncationMode(.middle)
             }
         }
-        if let address = skill.sourceRepositoryAddress {
-            NavigationLink {
-                skillRepositoryImportView(repositoryURL: address)
-            } label: {
-                Label(String(localized: "Import Skills from This Repository"), systemImage: "arrow.down.doc")
-            }
-        }
-    }
-
-    /// Publishing refreshes the catalog, so new entries show up when the person goes back.
-    func skillRepositoryImportView(repositoryURL: String) -> some View {
-        SkillRepositoryImportView(repositoryURL: repositoryURL) {
-            viewModel.send(.fetchSkillHubTapped)
-        }
     }
 
     @ViewBuilder
@@ -94,8 +80,8 @@ extension SettingsView {
     ) -> String {
         if !skill.hasStoredArchive {
             return String(localized: """
-                Your LiteLLM server keeps one skill in each Skill Hub entry. Importing the repository \
-                publishes each of its skill folders as its own entry, which you can then install.
+                Your LiteLLM server keeps one skill in each Skill Hub entry. To use a repository that has \
+                several skills, import each skill folder into the Skill Hub as its own entry.
                 """)
         }
         if loadedState.isHubSkillInstalled(skill) {
