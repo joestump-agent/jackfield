@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 05/04/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
@@ -29,46 +30,21 @@ extension ChatViewModelTests {
         ]
         let background = MockStreamingBackgroundUseCase()
         let notification = MockNotifyStreamingCompletedUseCase()
-        let modelWithFunctionCalling = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        mockFetchModels.result = .success([modelWithFunctionCalling])
-
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: background,
-            notifyStreamingCompletedUseCase: notification
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+        mockGetChatPreferences.webSearchToolName = "brave-search"
+        let sutWithAgent = try makeIsolatedAgentViewModel(
+            agent: mockAgent, background: background, notification: notification
         )
-
-        sutWithAgent.send(.viewAppeared)
-        await waitUntil {
-            if case .loaded = sutWithAgent.state { return true }
-            return false
-        }
-
-        // Enable web search
+        await loadChat(sutWithAgent)
         sutWithAgent.send(.webSearchToggled)
+        XCTAssertTrue(try requireLoadedState(of: sutWithAgent).isWebSearchEnabled)
         sutWithAgent.send(.inputChanged("search something"))
-        let completed = expectation(description: "Background task completed")
-        background.onEnd = { _ in completed.fulfill() }
 
         // When
-        sutWithAgent.send(.sendTapped)
-        await fulfillment(of: [completed], timeout: 1)
+        await sendAndWaitForStreamToEnd(sutWithAgent, background: background)
 
         // Then
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
-        let assistantMessages = loadedState.messages.filter { $0.role == .assistant }
+        let assistantMessages = try requireLoadedState(of: sutWithAgent).messages.filter { $0.role == .assistant }
         XCTAssertEqual(assistantMessages.last?.content, "Agent answer")
         XCTAssertTrue(background.phases.contains(.usingTools))
         XCTAssertEqual(background.completionResults, [true])
@@ -80,46 +56,18 @@ extension ChatViewModelTests {
         let mockAgent = MockAgentStreamUseCase()
         mockAgent.events = [.token("Agent answer")]
         mockStreamMessage.chunks = [.token("Should not appear")]
-        let modelWithFunctionCalling = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        mockFetchModels.result = .success([modelWithFunctionCalling])
-
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
-
-        sutWithAgent.send(.viewAppeared)
-        await waitUntil {
-            if case .loaded = sutWithAgent.state { return true }
-            return false
-        }
-
-        // Web search NOT enabled
+        let background = MockStreamingBackgroundUseCase()
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+        let sutWithAgent = try makeIsolatedAgentViewModel(agent: mockAgent, background: background)
+        await loadChat(sutWithAgent)
         sutWithAgent.send(.inputChanged("regular message"))
 
         // When
-        sutWithAgent.send(.sendTapped)
-        try await Task.sleep(for: .milliseconds(200))
+        await sendAndWaitForStreamToEnd(sutWithAgent, background: background)
 
         // Then — agent is used because model has functionCalling, even without web search
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
-        let assistantMessages = loadedState.messages.filter { $0.role == .assistant }
-        XCTAssertFalse(assistantMessages.isEmpty)
-        let lastAssistant = assistantMessages.last
-        XCTAssertEqual(lastAssistant?.content, "Agent answer")
+        let assistantMessages = try requireLoadedState(of: sutWithAgent).messages.filter { $0.role == .assistant }
+        XCTAssertEqual(assistantMessages.last?.content, "Agent answer")
     }
 
     func test_sendMessage_agentToken_publishesFirstTokenWhileResponseIsPending() async throws {
@@ -127,27 +75,9 @@ extension ChatViewModelTests {
         let mockAgent = MockAgentStreamUseCase()
         mockAgent.events = [.token("Agent")]
         mockAgent.waitsForCancellation = true
-        let modelWithFunctionCalling = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        mockFetchModels.result = .success([modelWithFunctionCalling])
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
-        sutWithAgent.send(.viewAppeared)
-        await waitUntil {
-            if case .loaded = sutWithAgent.state { return true }
-            return false
-        }
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+        let sutWithAgent = try makeIsolatedAgentViewModel(agent: mockAgent)
+        await loadChat(sutWithAgent)
 
         // When
         sutWithAgent.send(.inputChanged("Tell me a story"))
@@ -158,10 +88,7 @@ extension ChatViewModelTests {
         }
 
         // Then
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
+        let loadedState = try requireLoadedState(of: sutWithAgent)
         XCTAssertEqual(loadedState.streamingRevision, 1)
         XCTAssertTrue(sutWithAgent.streamingUpdateBuffer.updates.isEmpty)
         XCTAssertTrue(loadedState.isStreaming)
@@ -173,44 +100,19 @@ extension ChatViewModelTests {
         let mockAgent = MockAgentStreamUseCase()
         mockAgent.events = [.token("Should not appear")]
         mockStreamMessage.chunks = [.token("Regular response")]
-        let modelWithoutCapabilities = LLMModel(id: "llama3", capabilities: [])
-        mockFetchModels.result = .success([modelWithoutCapabilities])
-
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
-
-        sutWithAgent.send(.viewAppeared)
-        try await Task.sleep(for: .milliseconds(100))
-
-        // Enable web search
+        let background = MockStreamingBackgroundUseCase()
+        mockFetchModels.result = .success([LLMModel(id: "llama3", capabilities: [])])
+        let sutWithAgent = try makeIsolatedAgentViewModel(agent: mockAgent, background: background)
+        await loadChat(sutWithAgent)
         sutWithAgent.send(.webSearchToggled)
         sutWithAgent.send(.inputChanged("news about AI"))
 
         // When
-        sutWithAgent.send(.sendTapped)
-        try await Task.sleep(for: .milliseconds(200))
+        await sendAndWaitForStreamToEnd(sutWithAgent, background: background)
 
         // Then — falls through to regular streaming, does NOT call web search or agent
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
-        let assistantMessages = loadedState.messages.filter { $0.role == .assistant }
-        XCTAssertFalse(assistantMessages.isEmpty)
-        let lastAssistant = assistantMessages.last
-        XCTAssertEqual(lastAssistant?.content, "Regular response")
+        let assistantMessages = try requireLoadedState(of: sutWithAgent).messages.filter { $0.role == .assistant }
+        XCTAssertEqual(assistantMessages.last?.content, "Regular response")
         XCTAssertEqual(
             mockWebSearch.executeCallCount,
             0,
@@ -225,22 +127,8 @@ extension ChatViewModelTests {
         loadedState.messages = [ChatMessage(id: assistantId, role: .assistant, content: "")]
 
         // When
-        let viewModel = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: MockAgentStreamUseCase(),
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
-        viewModel.applyAgentEvent(.token("Hello "), to: &loadedState, assistantMessageId: assistantId)
-        viewModel.applyAgentEvent(.token("world"), to: &loadedState, assistantMessageId: assistantId)
+        sut.applyAgentEvent(.token("Hello "), to: &loadedState, assistantMessageId: assistantId)
+        sut.applyAgentEvent(.token("world"), to: &loadedState, assistantMessageId: assistantId)
 
         // Then
         XCTAssertEqual(loadedState.messages.first?.content, "Hello world")
@@ -255,23 +143,9 @@ extension ChatViewModelTests {
             type: "function",
             function: ToolCallFunction(name: "web_search", arguments: "{}")
         )
-        let viewModel = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: MockAgentStreamUseCase(),
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
 
         // When
-        viewModel.applyAgentEvent(.toolCallStarted(toolCall), to: &loadedState, assistantMessageId: UUID())
+        sut.applyAgentEvent(.toolCallStarted(toolCall), to: &loadedState, assistantMessageId: UUID())
 
         // Then
         XCTAssertTrue(loadedState.isSearchingWeb)
@@ -281,23 +155,9 @@ extension ChatViewModelTests {
         // Given
         var loadedState = ChatViewModel.LoadedState()
         loadedState.isSearchingWeb = true
-        let viewModel = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: MockAgentStreamUseCase(),
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
 
         // When
-        viewModel.applyAgentEvent(
+        sut.applyAgentEvent(
             .toolCallCompleted(toolCallId: "c1", result: "results", searchResults: nil),
             to: &loadedState,
             assistantMessageId: UUID()
@@ -332,40 +192,19 @@ extension ChatViewModelTests {
         mockAgent.error = APIError.networkError("Timeout")
         let background = MockStreamingBackgroundUseCase()
         let notification = MockNotifyStreamingCompletedUseCase()
-        let modelWithFC = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        mockFetchModels.result = .success([modelWithFC])
-
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            webSearchUseCase: mockWebSearch,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: background,
-            notifyStreamingCompletedUseCase: notification
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+        let sutWithAgent = try makeIsolatedAgentViewModel(
+            agent: mockAgent, background: background, notification: notification
         )
-
-        sutWithAgent.send(.viewAppeared)
-        try await Task.sleep(for: .milliseconds(100))
+        await loadChat(sutWithAgent)
         sutWithAgent.send(.webSearchToggled)
         sutWithAgent.send(.inputChanged("search something"))
-        let completed = expectation(description: "Background task completed")
-        background.onEnd = { _ in completed.fulfill() }
 
         // When
-        sutWithAgent.send(.sendTapped)
-        await fulfillment(of: [completed], timeout: 1)
+        await sendAndWaitForStreamToEnd(sutWithAgent, background: background)
 
         // Then
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
+        let loadedState = try requireLoadedState(of: sutWithAgent)
         XCTAssertNotNil(loadedState.errorMessage)
         XCTAssertFalse(loadedState.isStreaming)
         XCTAssertEqual(background.completionResults, [false])

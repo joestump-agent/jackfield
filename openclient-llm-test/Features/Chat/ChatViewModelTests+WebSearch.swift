@@ -147,7 +147,8 @@ extension ChatViewModelTests {
             getMemoryContextUseCase: mockGetMemoryContext,
             getConversationStartersUseCase: mockGetConversationStarters,
             streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
+            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase(),
+            reminderScheduler: MockReminderScheduler()
         )
 
         sutWithAgent.send(.viewAppeared)

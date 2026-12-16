@@ -182,7 +182,8 @@ final class AgentStreamUseCaseUserQuestionTests: XCTestCase {
 
         // When
         let consumer = Task { try await consume(repository: repository, context: context) }
-        for _ in 0..<100 where authorizer.pendingBatch == nil { await Task.yield() }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while authorizer.pendingBatch == nil, ContinuousClock.now < deadline { await Task.yield() }
         let batch = try XCTUnwrap(authorizer.pendingBatch)
         XCTAssertNil(coordinator.pendingQuestion)
         let request = try XCTUnwrap(batch.requests.first)
@@ -246,8 +247,11 @@ private extension AgentStreamUseCaseUserQuestionTests {
         ) {}
     }
 
+    /// The agent loop runs off the main actor, so a fixed number of main-actor yields says nothing about its
+    /// progress. Yield until the question appears or a wall-clock bound passes instead.
     func waitForPendingQuestion(in coordinator: UserQuestionCoordinator) async throws -> UserQuestion {
-        for _ in 0..<100 {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
             if let question = coordinator.pendingQuestion { return question }
             await Task.yield()
         }

@@ -58,7 +58,8 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
                     getMemoryContextUseCase: MockGetMemoryContextUseCase(),
                     streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
                     notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase(),
-                    compactConversationUseCase: MockCompactConversationUseCase()
+                    compactConversationUseCase: MockCompactConversationUseCase(),
+                    reminderScheduler: MockReminderScheduler()
                 )
                 self.viewModels.append(viewModel)
                 return viewModel
@@ -303,7 +304,8 @@ final class ScheduledTaskSchedulerTests: XCTestCase {
             getMemoryContextUseCase: MockGetMemoryContextUseCase(),
             streamingBackgroundUseCase: MockStreamingBackgroundUseCase(),
             notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase(),
-            compactConversationUseCase: MockCompactConversationUseCase()
+            compactConversationUseCase: MockCompactConversationUseCase(),
+            reminderScheduler: MockReminderScheduler()
         )
         viewModel.send(.viewAppeared)
         await viewModel.loadTask?.value

@@ -283,6 +283,7 @@ final class KagentChatViewModel {
         isCancelRequested = true
         // Close the stream now so the user is never left waiting on a run that keeps going.
         activeTurn?.cancel()
+        let endingTurn = turnTask
         turnTask?.cancel()
         turnTask = nil
         guard let taskID, let sessionID = session?.id else { return }
@@ -291,6 +292,10 @@ final class KagentChatViewModel {
         let generation = turnGeneration
         Task { [weak self] in
             do {
+                // The cancelled turn cleans itself up when it resumes, and on a busy main actor
+                // that resumption can land after a fast cancel answer. Waiting for it keeps the
+                // turn's Stopped notice in place before a completed run's transcript loads over it.
+                await endingTurn?.value
                 let state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
                 // The run finished before the stop reached it: the server holds the whole reply,
                 // and what the closed stream left here is only its beginning.
