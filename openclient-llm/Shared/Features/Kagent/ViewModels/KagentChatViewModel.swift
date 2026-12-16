@@ -367,99 +367,9 @@ final class KagentChatViewModel {
         rebuildsReplyOnFirstEvent = false
         backgroundUseCase.end(success: succeeded)
     }
-
-    func appendTurnEnded(_ state: KagentTurnState) {
-        blocks.append(.notice(.turnEnded(id: UUID().uuidString, state: state)))
-    }
-
-    func appendFailure(_ message: String) {
-        blocks.append(.notice(.failure(id: UUID().uuidString, message: message)))
-    }
-
-    private func open(_ summary: KagentSessionSummary) {
-        abandonTurn()
-        resetQuestion()
-        session = summary
-        blocks = []
-        transcript = .notLoaded
-        loadTranscript()
-    }
-
-    private func startNewChat() {
-        abandonTurn()
-        resetQuestion()
-        session = nil
-        blocks = []
-        transcript = .notLoaded
-    }
-
-    /// Signs the user out of this chat: the session and its transcript belong to a principal.
-    private func sessionInvalidated() {
-        abandonTurn()
-        discardTranscript()
-    }
-
-    func discardTranscript() {
-        resetQuestion()
-        session = nil
-        blocks = []
-        transcript = .notLoaded
-        historySessions = []
-        historyState = .idle
-    }
-
-    /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
-    /// on the server, where reopening the session finds it.
-    private func abandonTurn() {
-        closeTurnStream()
-        needsResume = false
-    }
-
-    /// Closes the stream of the turn in progress without stopping its run on the server.
-    func closeTurnStream() {
-        if isTurnActive {
-            activeTurn?.cancel()
-            turnTask?.cancel()
-            clearTurn(succeeded: false)
-        }
-        // Whatever the turn's tasks do from here on belongs to no transcript.
-        turnGeneration += 1
-        isCancelRequested = false
-    }
 }
 
-// MARK: - Stored transcripts
-
-extension KagentChatViewModel {
-    /// A stored session's transcript loads once, the first time its chat appears.
-    private func loadTranscriptIfNeverAsked() {
-        if session != nil, transcript == .notLoaded { loadTranscript() }
-    }
-
-    private func retryTranscript() {
-        if case .failed = transcript { loadTranscript() }
-    }
-
-    /// The title a new session gets from its first message: its first line, cut to 60 characters.
-    /// kagent refuses a name that starts or ends with a separator or holds a control character,
-    /// so the cut is trimmed again: it can end on the space between two words.
-    static func sessionName(for text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        var printable = String.UnicodeScalarView()
-        for scalar in line.unicodeScalars {
-            printable.append(CharacterSet.controlCharacters.contains(scalar) ? " " : scalar)
-        }
-        return String(String(printable).trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Whether a failure means the session is no longer the user's to read.
-    static func invalidatesSession(_ error: KagentError) -> Bool {
-        error == .unauthenticated || error == .invalidConfiguration(.signedOut)
-    }
-}
-
-// MARK: - Turns
+// MARK: - Turns and lifecycle
 
 extension KagentChatViewModel {
     /// Starts tracking a new turn, already running as `taskID` when it is one attached to again.
@@ -496,5 +406,95 @@ extension KagentChatViewModel {
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
         }
         turnDidEnd(for: generation)
+    }
+
+    func appendTurnEnded(_ state: KagentTurnState) {
+        blocks.append(.notice(.turnEnded(id: UUID().uuidString, state: state)))
+    }
+
+    func appendFailure(_ message: String) {
+        blocks.append(.notice(.failure(id: UUID().uuidString, message: message)))
+    }
+
+    /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
+    /// on the server, where reopening the session finds it.
+    private func abandonTurn() {
+        closeTurnStream()
+        needsResume = false
+    }
+
+    /// Closes the stream of the turn in progress without stopping its run on the server.
+    func closeTurnStream() {
+        if isTurnActive {
+            activeTurn?.cancel()
+            turnTask?.cancel()
+            clearTurn(succeeded: false)
+        }
+        // Whatever the turn's tasks do from here on belongs to no transcript.
+        turnGeneration += 1
+        isCancelRequested = false
+    }
+
+    private func open(_ summary: KagentSessionSummary) {
+        abandonTurn()
+        resetQuestion()
+        session = summary
+        blocks = []
+        transcript = .notLoaded
+        loadTranscript()
+    }
+
+    private func startNewChat() {
+        abandonTurn()
+        resetQuestion()
+        session = nil
+        blocks = []
+        transcript = .notLoaded
+    }
+
+    /// Signs the user out of this chat: the session and its transcript belong to a principal.
+    private func sessionInvalidated() {
+        abandonTurn()
+        discardTranscript()
+    }
+
+    func discardTranscript() {
+        resetQuestion()
+        session = nil
+        blocks = []
+        transcript = .notLoaded
+        historySessions = []
+        historyState = .idle
+    }
+}
+
+// MARK: - Stored transcripts
+
+extension KagentChatViewModel {
+    /// A stored session's transcript loads once, the first time its chat appears.
+    private func loadTranscriptIfNeverAsked() {
+        if session != nil, transcript == .notLoaded { loadTranscript() }
+    }
+
+    private func retryTranscript() {
+        if case .failed = transcript { loadTranscript() }
+    }
+
+    /// The title a new session gets from its first message: its first line, cut to 60 characters.
+    /// kagent refuses a name that starts or ends with a separator or holds a control character,
+    /// so the cut is trimmed again: it can end on the space between two words.
+    static func sessionName(for text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        var printable = String.UnicodeScalarView()
+        for scalar in line.unicodeScalars {
+            printable.append(CharacterSet.controlCharacters.contains(scalar) ? " " : scalar)
+        }
+        return String(String(printable).trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether a failure means the session is no longer the user's to read.
+    static func invalidatesSession(_ error: KagentError) -> Bool {
+        error == .unauthenticated || error == .invalidConfiguration(.signedOut)
     }
 }
