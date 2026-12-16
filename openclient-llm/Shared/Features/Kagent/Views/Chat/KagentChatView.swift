@@ -90,33 +90,43 @@ struct KagentChatContent: View {
         ScrollViewReader { proxy in
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
-                    VStack(spacing: 16) {
-                        transcriptFailureView
-                        if viewModel.transcript == .loading {
-                            ProgressView()
-                                .tint(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .accessibilityLabel(String(localized: "Loading the conversation"))
+                    VStack(spacing: 0) {
+                        VStack(spacing: 16) {
+                            transcriptFailureView
+                            if viewModel.transcript == .loading {
+                                ProgressView()
+                                    .tint(.secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .accessibilityLabel(String(localized: "Loading the conversation"))
+                            }
+                            ForEach(viewModel.blocks) { block in
+                                KagentChatBlockView(block: block, showsTokenUsage: viewModel.showsTokenUsage)
+                                    .id(block.id)
+                            }
+                            if isWaitingForFirstText {
+                                waitingRow
+                            }
                         }
-                        ForEach(viewModel.blocks) { block in
-                            KagentChatBlockView(block: block)
-                                .id(block.id)
-                        }
-                        if isWaitingForFirstText {
-                            waitingRow
-                                .id(Self.waitingRowID)
-                        }
+                        .scrollTargetLayout()
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 19)
+                        .frame(maxWidth: 800)
+                        .frame(maxWidth: .infinity)
+                        // The very end of the transcript, below its padding: scrolling to the last
+                        // row instead stops short of it, and the bottom anchor then lets go.
+                        Color.clear
+                            .frame(height: 1)
+                            .id(Self.endID)
                     }
-                    .scrollTargetLayout()
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 20)
-                    .frame(maxWidth: 800)
-                    .frame(maxWidth: .infinity)
                 }
                 .defaultScrollAnchor(.bottom)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 40
+                    Self.isAtBottom(
+                        visibleMaxY: geometry.visibleRect.maxY,
+                        contentHeight: geometry.contentSize.height,
+                        bottomInset: geometry.contentInsets.bottom
+                    )
                 } action: { _, atBottom in
                     isAtBottom = atBottom
                 }
@@ -128,7 +138,7 @@ struct KagentChatContent: View {
                 }
 
                 if !isAtBottom {
-                    scrollToBottomButton { followBottom(proxy, animated: true) }
+                    scrollToBottomButton { scrollToBottom(proxy, animated: true) }
                 }
             }
         }
@@ -153,7 +163,7 @@ struct KagentChatContent: View {
 
     // MARK: - Private
 
-    private static let waitingRowID = "kagent.chat.waiting"
+    private static let endID = "kagent.chat.end"
 
     private var waitingRow: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -198,7 +208,7 @@ struct KagentChatContent: View {
 
     private var signedOutNotice: some View {
         Label(
-            String(localized: "Sign in to the kagent server in Settings to chat with agents."),
+            String(localized: "Sign in to the kagent server in Settings > Agents to chat with agents."),
             systemImage: "person.crop.circle.badge.exclamationmark"
         )
             .font(.caption)
@@ -224,13 +234,26 @@ struct KagentChatContent: View {
         .padding(.bottom, 16)
     }
 
-    private func followBottom(_ proxy: ScrollViewProxy, animated: Bool = false) {
+    /// Whether the transcript is scrolled to its end, give or take most of a line. The visible
+    /// rect runs under the bars and the composer, so its end is compared with the furthest the
+    /// content scrolls: its height plus the bottom inset. The container size leaves the insets
+    /// out and the offset of a short transcript is pushed negative by its bottom anchor, so
+    /// neither says where the end is.
+    static func isAtBottom(visibleMaxY: CGFloat, contentHeight: CGFloat, bottomInset: CGFloat) -> Bool {
+        visibleMaxY >= contentHeight + bottomInset - 40
+    }
+
+    /// Keeps the end in view as the transcript grows, unless the reader scrolled away from it.
+    private func followBottom(_ proxy: ScrollViewProxy) {
         guard isAtBottom else { return }
-        let target = viewModel.blocks.last?.id ?? Self.waitingRowID
+        scrollToBottom(proxy)
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = false) {
         if animated {
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .bottom) }
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.endID, anchor: .bottom) }
         } else {
-            proxy.scrollTo(target, anchor: .bottom)
+            proxy.scrollTo(Self.endID, anchor: .bottom)
         }
     }
 }

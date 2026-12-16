@@ -197,6 +197,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   not-found and failed-precondition mean the run had already ended and are not reported. A turn stopped before any
   frame named its task can only close the stream. A turn the user stopped ends as stopped, whatever the call it
   cancelled threw, and a stop that loses the race with a session being created sends no message.
+- `cancelTurn` returns the state `CancelTask` left the task in. kagent answers a task that had already finished with
+  the state it finished in rather than an error, so `completed` means the stop came too late: the server holds the
+  whole reply and the closed stream left only its beginning. The chat then reloads the session's transcript in place
+  of the cut-off text and its stopped notice, unless the transcript has moved on from that turn. A task the server
+  did cancel is stored without its partial reply, so the chat keeps what arrived and reloads nothing.
 - A turn's tasks act only on the transcript that started them. New Chat, opening another session, and sign-out end the
   turn and advance a generation; the turn's late end, its late stop failure, and frames still buffered are checked
   against it and dropped. Only the text row being written streams: another row starting, and the turn ending, end it.
@@ -218,12 +223,33 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentToolActivity`, bounded to 32 KiB of JSON per argument or response. The chat pairs a result with the call that
   shares its call id, or its name when the agent gave none. A task snapshot delivers a tool part only when the stream
   has not already delivered it. Raw, URL, structured-output, and other data parts are not shown.
-- The session is created on the first message and titled with its first line. The History sheet lists the signed-in
-  user's sessions with the open agent; choosing one replaces the transcript with `loadTranscript`, which sends nothing.
+- kagent reports token usage in A2A metadata, and the mapper emits `usageReported` when a frame carries a count. The
+  `https://kagent.dev/extensions/usage/v1` entry (`inputTokens`, `outputTokens`, `totalTokens`) counts the whole task:
+  kagent puts it on the status update that ends an execution and on the task, and the latest one replaces any
+  earlier. The per-event `kagent.dev/a2a/usage` entry (`promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`)
+  on a status or artifact update, or on an artifact, counts one model response, and stands in until the task's count
+  arrives, never after. A count of nothing, a negative one, and a value that is not a number are absent. The chat
+  puts the turn's usage on the last text row of the turn, under the Show Token Usage setting, and shows no rate: it
+  measures no generation time for a kagent turn.
+- A stored message is dated by its `kagent.dev/a2a/timeline-position` metadata, an RFC 3339 time. Without one, a user
+  message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
+  message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
+  are.
+- The transcript opens at its end and stays there as it grows, until the reader scrolls away; the scroll-to-bottom
+  button shows only then. The end is the content's height plus the scroll view's bottom inset, compared with the end
+  of the visible rect, because the composer and the bars sit over the scroll view. Scrolling to the end targets an
+  anchor below the transcript's padding, as the LiteLLM chat does, never the last row: stopping short of the end
+  releases the bottom anchor, and later growth then hides the last lines behind the composer.
+- The session is created on the first message and titled with its first line, cut to 60 characters. kagent refuses
+  a name that starts or ends with a separator or holds a control character, so control characters become spaces and
+  the name is trimmed again after the cut, which can end on the space between two words.
+- The History sheet lists the signed-in user's sessions with the open agent, the one updated last first and those
+  the server did not date after them in its order; a row reads its title and its time. Choosing one replaces the
+  transcript with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
-  A stored task yields its user messages, its artifacts, and how it ended when it did not complete. The task's other
-  history is not shown.
+  A stored task yields its user messages, its artifacts, and how it ended when it did not complete, with the turn's
+  usage on the last text of its reply. The task's other history is not shown.
 - A turn that ends `input-required` or `auth-required` is reported as unsupported: the chat cannot answer or approve,
   and such a task holds the session's active-task slot, so the user is told to start a new chat. Approval requests are
   not otherwise detected.

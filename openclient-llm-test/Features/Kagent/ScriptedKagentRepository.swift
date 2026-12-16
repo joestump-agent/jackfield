@@ -52,6 +52,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var transcripts: [String: [KagentTranscriptEntry]] = [:]
     private var transcriptError: KagentError?
     private var cancelError: KagentError?
+    private var cancelState = KagentTurnState.cancelled
+    private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
     private var nextTurn = TurnScript()
 
     var recordedCalls: [String] {
@@ -108,6 +110,21 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     func willFailCancel(with error: KagentError) {
         lock.withLock { cancelError = error }
+    }
+
+    /// The state `cancelTurn` says the server left the task in.
+    func willAnswerCancel(with state: KagentTurnState) {
+        lock.withLock { cancelState = state }
+    }
+
+    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does.
+    func willHoldCancel() {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        lock.withLock { cancelGate = (stream, continuation) }
+    }
+
+    func releaseCancel() {
+        lock.withLock { cancelGate?.release.finish() }
     }
 
     /// The events the next `streamTurn` delivers, and whether its stream then stays open.
@@ -178,13 +195,17 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         )
     }
 
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
-        let error = lock.withLock {
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+        let script = lock.withLock {
             calls.append("cancelTurn")
             cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
-            return cancelError
+            return (error: cancelError, state: cancelState, gate: cancelGate?.stream)
         }
-        if let error { throw error }
+        if let gate = script.gate {
+            for await _ in gate {}
+        }
+        if let error = script.error { throw error }
+        return script.state
     }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {

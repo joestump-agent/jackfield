@@ -92,7 +92,10 @@ nonisolated protocol KagentRepository: Sendable {
 
     /// Stops the agent's run for a turn on the server: `lf.a2a.v1.A2AService/CancelTask`.
     /// Closing the stream alone leaves the run going.
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws
+    /// - returns: The state the server left the task in. A run that had already finished answers
+    ///   with the state it finished in, so `completed` means the stop came too late.
+    @discardableResult
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState
 
     /// The transcript of a session as the server stored it, oldest first:
     /// `lf.a2a.v1.A2AService/ListTasks` for the session's context. Reading it sends nothing.
@@ -104,7 +107,7 @@ nonisolated protocol KagentRepository: Sendable {
 extension KagentRepository {
     /// Doubles written before agent chat need not implement these: they fail as unimplemented
     /// rather than pretending a turn stopped or a transcript was read.
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
         throw KagentError.unknown(code: .unimplemented)
     }
 

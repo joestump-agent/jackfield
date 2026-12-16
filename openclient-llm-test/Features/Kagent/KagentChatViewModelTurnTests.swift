@@ -138,6 +138,49 @@ final class KagentChatViewModelTurnTests: XCTestCase {
         XCTAssertEqual(failureNotices(in: sut), ["The agent may still be running on the server."])
     }
 
+    func test_stop_runAlreadyCompleted_showsTheWholeReplyTheServerHolds() async throws {
+        // Given: the server finished the reply while the app was still showing its beginning.
+        repository.willAnswerCancel(with: .completed)
+        let stored: [KagentTranscriptEntry] = [
+            .message(id: "user-1", role: .user, text: "Hello"),
+            .message(id: "a", role: .agent, text: "Partial and the rest")
+        ]
+        repository.willLoad(transcript: stored, for: session.id)
+
+        // When
+        let sut = try await stoppedSUT()
+        await waitUntil { sut.transcript == .loaded && sut.blocks.count == 2 }
+
+        // Then: the cut-off text and its Stopped notice gave way to the stored turn.
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "cancelTurn", "loadTranscript"])
+        XCTAssertEqual(sut.blocks.last, .agentText(id: "a", text: "Partial and the rest", isStreaming: false))
+        XCTAssertFalse(sut.blocks.contains { if case .notice = $0 { true } else { false } })
+    }
+
+    func test_stop_runAlreadyCompleted_afterTheChatMovedOn_loadsNothingOverIt() async throws {
+        // Given: the answer to the stop is still on its way when the user starts a new chat.
+        repository.willAnswerCancel(with: .completed)
+        repository.willHoldCancel()
+        repository.willStream(
+            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let sut = makeSUT(session: session)
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.streamingBlockID == "a" }
+        sut.send(.stopTapped)
+        await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
+
+        // When
+        sut.send(.newChatTapped)
+        repository.releaseCancel()
+        await settle()
+
+        // Then
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "cancelTurn"])
+        XCTAssertTrue(sut.blocks.isEmpty)
+    }
+
     func test_stop_runAlreadyEnded_addsNoWarning() async throws {
         // Given: the server has nothing left to stop.
         repository.willFailCancel(with: .failedPrecondition)
@@ -222,7 +265,10 @@ final class KagentChatViewModelTurnTests: XCTestCase {
     // MARK: - Private
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(agent: agent, session: session, repository: repository, isSignedIn: { true })
+        KagentChatViewModel(
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            isSignedIn: { true }
+        )
     }
 
     /// A chat whose streaming turn the user just stopped, once the server was asked to stop it.

@@ -64,7 +64,7 @@ private extension MCPToolsSheet {
                 String(
                     localized: """
                     No MCP servers configured. Set them up on your LiteLLM server, or add a personal MCP \
-                    server in Settings.
+                    server in Settings > Tools > MCP Servers.
                     """
                 ),
                 systemImage: "server.rack"

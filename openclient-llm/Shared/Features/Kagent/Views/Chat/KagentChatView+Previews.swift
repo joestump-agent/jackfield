@@ -125,7 +125,9 @@ private final class PreviewKagentRepository: KagentRepository, @unchecked Sendab
         )
     }
 
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {}
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+        .cancelled
+    }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] { [] }
 }

@@ -98,8 +98,9 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 
 ## Chat Model Configuration
 
-- Settings > Chat stores an optional global block of temperature, max tokens, top P, and context window in local
-  `UserDefaults`. These defaults are installation-wide and are not part of conversation backups or iCloud synchronization.
+- Settings > General stores an optional global block of temperature, max tokens, top P, and context window in local
+  `UserDefaults`. These defaults are installation-wide and are not part of conversation backups or iCloud
+  synchronization.
 - A conversation with any custom model parameter or context window uses its entire own block. Otherwise it uses the global
   block. Never merge individual fields or copy global values into persisted conversation overrides. Resetting all chat
   options restores global inheritance; resetting global options restores the unconfigured defaults.
@@ -271,8 +272,8 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 
 ## Speech Server
 
-- Settings > Speech configures a speech server separately from the chat server: server URL, optional API key, speech-to-text
-  model, text-to-speech model and voice. It lets speech run on a server such as Speaches, vLLM or Ollama without LiteLLM.
+- Settings > Server configures a speech server separately from the chat server: server URL, optional API key,
+  speech-to-text model, text-to-speech model and voice. It lets speech run on a server such as Speaches, vLLM or Ollama without LiteLLM.
   The server URL may end in `/v1`; the base-URL rule above applies.
 - `SettingsManager` stores the URL, both models and the voice in `UserDefaults` and the optional key in `KeychainManager`
   under its own account (`speechServerAPIKey`). Absent values mean not configured. `deleteAll` removes all of them. They are

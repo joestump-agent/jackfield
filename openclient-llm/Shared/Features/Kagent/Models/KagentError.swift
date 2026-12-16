@@ -39,7 +39,7 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
     var errorDescription: String? {
         switch self {
         case .unauthenticated:
-            String(localized: "Your kagent sign-in is no longer valid. Sign in again from Settings.")
+            String(localized: "Your kagent sign-in is no longer valid. Sign in again from Settings > Agents.")
         case .permissionDenied:
             String(localized: "The kagent server did not allow this request.")
         case .notFound:
@@ -57,11 +57,11 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
         case .unknown:
             String(localized: "The kagent request failed.")
         case .invalidConfiguration(.missingServerURL):
-            String(localized: "Enter the kagent server URL in Settings.")
+            String(localized: "Enter the kagent server URL in Settings > Agents.")
         case .invalidConfiguration(.invalidServerURL):
             String(localized: "The kagent server URL is not valid.")
         case .invalidConfiguration(.signedOut):
-            String(localized: "Sign in to the kagent server from Settings.")
+            String(localized: "Sign in to the kagent server from Settings > Agents.")
         }
     }
 
