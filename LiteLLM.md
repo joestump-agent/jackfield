@@ -336,11 +336,15 @@ curl -X DELETE "http://localhost:4000/v1/skills/litellm_skill_abc123?beta=true" 
 
 ### Skill Hub
 
-The Skill Hub is a catalog of the Skills in your LiteLLM database. It needs LiteLLM 1.115.0 or later, and adds search, tags,
+The Skill Hub is a catalog of the Skills in your LiteLLM database. It needs LiteLLM 1.110.0 or later, and adds search, tags,
 sorting, download counts, and a choice between public and private Skills.
 
 To look through it in Jackfield, open **Settings → Skills → Browse Skill Hub**. You can search, filter by tag, sort the list
 and read a Skill's details and its `SKILL.md`. Browsing does not turn any Skill on or off in your chats.
+
+To use a Hub Skill in your chats, open it and choose **Install Skill**. Jackfield downloads the Skill's files from the Hub
+and adds them to the Skills on your server. Then turn the Skill on in **Manage Skills**. LiteLLM counts an install as a
+download.
 
 These are the calls behind it:
 
@@ -352,10 +356,31 @@ curl "http://localhost:4000/skill-hub/skills?query=pdf&tag=documents&sort_by=dow
 # Read one skill's SKILL.md
 curl "http://localhost:4000/skill-hub/skills/pdf-summarizer/content" \
   -H "Authorization: Bearer sk-your-master-key"
+
+# Download one skill's files as a .zip, which Install then uploads to /v1/skills
+curl -o pdf-summarizer.zip "http://localhost:4000/skill-hub/skills/pdf-summarizer/archive" \
+  -H "Authorization: Bearer sk-your-master-key"
 ```
 
 You can sort by `name`, `created_at`, `updated_at`, `download_count`, `created_by`, `published_by`, `approved_by` or
 `security_scan_passed`. The reply holds `skills`, `count`, `next_offset`, and `tags`, the full list of tags to filter by.
+
+#### Repositories with several Skills
+
+A Hub entry holds one Skill. LiteLLM imports one Skill for each request, and answers with error 422 when a repository has
+more than one `SKILL.md` and the request does not say which one to take. Import each Skill folder as its own entry, and name
+the folder in `path`:
+
+```bash
+curl -X POST "http://localhost:4000/skill-hub/skills/import" \
+  -H "Authorization: Bearer sk-your-master-key" \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://github.com/your-name/your-skills", "path": "skills/pdf-summarizer"}'
+```
+
+LiteLLM imports from GitHub, and from GitLab since 1.115.0. For a repository on another host, zip each Skill folder and
+send it to `/skill-hub/skills/upload` as the `file` field instead. An entry that only points to a repository has no files
+of its own, so Jackfield shows where it points and does not offer **Install Skill** for it.
 
 ### Optional settings
 
@@ -447,7 +472,7 @@ This helps when a proxy or firewall sits in front of your server.
 | Model details and prices | `/model/info`. Chat works without it, with less detail about each model. |
 | Chat, including models that answer with images | `/chat/completions` |
 | Models made only for images | `/images/generations` and `/images/edits` |
-| Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}` and `/skill-hub/skills/{name}/content` |
+| Skill Hub | `/skill-hub/skills`, `/skill-hub/skills/{name}`, `/skill-hub/skills/{name}/content` and `/skill-hub/skills/{name}/archive` |
 | Memory Cloud | `/v1/memory`, `/v1/memory/{key}` and, for your username, `/v2/user/info` |
 | Speech and web search | Paths under `/v1/` |
 

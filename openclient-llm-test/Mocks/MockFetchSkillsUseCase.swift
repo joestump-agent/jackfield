@@ -44,6 +44,8 @@ final class MockFetchSkillsUseCase: FetchSkillsUseCaseProtocol, @unchecked Senda
     private(set) var hubRequestedSortOrder: [SkillHubSortOrder?] = []
     private(set) var hubDetailNames: [String] = []
     private(set) var hubContentNames: [String] = []
+    var hubInstallHandler: (@Sendable (String) async throws -> SkillInfo)?
+    private(set) var hubInstalledNames: [String] = []
 
     func execute() async -> SkillDiscoveryResult {
         executeCallCount += 1
@@ -80,5 +82,11 @@ final class MockFetchSkillsUseCase: FetchSkillsUseCaseProtocol, @unchecked Senda
     func fetchSkillHubSkillContent(name: String) async throws -> String {
         hubContentNames.append(name)
         return try hubContentResult.get()
+    }
+
+    func installSkillHubSkill(name: String) async throws -> SkillInfo {
+        hubInstalledNames.append(name)
+        if let hubInstallHandler { return try await hubInstallHandler(name) }
+        return try uploadResult.get()
     }
 }

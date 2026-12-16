@@ -243,6 +243,7 @@ extension SettingsViewModel {
         loadedState.selectedHubSkill = loadedState.hubSkills.first { $0.name == name }
         loadedState.hubSkillContent = nil
         loadedState.hubContentError = nil
+        loadedState.hubInstallError = nil
         loadedState.isLoadingHubSkillContent = true
         state = .loaded(loadedState)
         let fetchUseCase = fetchSkillsUseCase
@@ -294,6 +295,7 @@ extension SettingsViewModel {
         loadedState.selectedHubSkill = nil
         loadedState.hubSkillContent = nil
         loadedState.hubContentError = nil
+        loadedState.hubInstallError = nil
         loadedState.isLoadingHubSkillContent = false
         state = .loaded(loadedState)
     }
@@ -313,6 +315,7 @@ extension SettingsViewModel {
         loadedState.hubTotalCount = 0
         loadedState.isLoadingHubSkills = false
         loadedState.hubError = nil
+        cancelSkillHubInstalls(in: &loadedState)
         state = .loaded(loadedState)
     }
 }

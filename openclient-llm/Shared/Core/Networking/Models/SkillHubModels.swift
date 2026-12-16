@@ -119,6 +119,21 @@ nonisolated struct SkillHubSkill: Codable, Equatable, Hashable, Identifiable, Se
         return url
     }
 
+    /// LiteLLM sets `download_url` only on entries that hold a skill's files. The others point at a repository
+    /// or plugin, which the server cannot hand over as one skill.
+    var hasStoredArchive: Bool {
+        downloadUrl?.isEmpty == false
+    }
+
+    /// The repository or address a pointer entry refers to, for display.
+    var sourceReference: String? {
+        guard !hasStoredArchive else { return nil }
+        let location = [source["repo"], source["url"]].compactMap(\.self).first { !$0.isEmpty }
+        guard let location else { return nil }
+        guard let path = source["path"], !path.isEmpty else { return location }
+        return "\(location) (\(path))"
+    }
+
     /// Drops the leading YAML block of a SKILL.md, which is metadata rather than readable content.
     static func removingFrontMatter(from markdown: String) -> String {
         let lines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)

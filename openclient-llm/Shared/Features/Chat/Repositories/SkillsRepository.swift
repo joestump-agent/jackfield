@@ -15,6 +15,7 @@ protocol SkillsRepositoryProtocol: Sendable {
     func fetchSkillHubSkills(_ query: SkillHubQuery) async throws -> SkillHubListResponse
     func fetchSkillHubSkill(name: String) async throws -> SkillHubSkill
     func fetchSkillHubSkillContent(name: String) async throws -> String
+    func fetchSkillHubSkillArchive(name: String) async throws -> Data
 }
 
 struct SkillsRepository: SkillsRepositoryProtocol {
@@ -52,5 +53,9 @@ struct SkillsRepository: SkillsRepositoryProtocol {
 
     func fetchSkillHubSkillContent(name: String) async throws -> String {
         try await apiClient.getSkillHubSkillContent(name: name)
+    }
+
+    func fetchSkillHubSkillArchive(name: String) async throws -> Data {
+        try await apiClient.getSkillHubSkillArchive(name: name)
     }
 }

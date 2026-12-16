@@ -60,3 +60,8 @@ supported behavior and invariants, not pending improvements.
 
 - Upload `TestResults.xcresult` from a failed iOS CI run so a test killed for hanging comes with its spindump. This adds
   an artifact upload action to the workflow.
+
+## Skills
+
+- An installed Skill Hub skill is a copy in `/v1/skills` and does not follow later versions of its Hub entry. Show when
+  the Hub has a newer version and offer to replace the installed copy.

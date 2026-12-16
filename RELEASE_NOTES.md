@@ -14,7 +14,6 @@
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
-
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, where active rows pulse and finished rows fade, with arguments and results on expand.
 - Tool call arguments and results and Markdown code blocks are now syntax highlighted with a light and dark theme; a JSON tool result is pretty-printed when expanded.
 - A tool call row and the composer's running status now show the title an MCP server publishes for a tool, fall back to a monospaced raw tool name, and show the tool's description as a tooltip.
@@ -27,7 +26,9 @@
 - The new `lookup_contact` built-in searches your contacts by name and returns matching names with phone numbers and email addresses, available once contacts permission is granted and allowed by default; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_reminders` tool reads your incomplete reminders from the Reminders app, optionally filtered by list, with each reminder's due date and notes; it needs Reminders permission and runs without asking, and its result is ephemeral, so saved conversation history keeps a masked placeholder.
-- A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
+- A Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
+- Skill Hub skills can be installed from their detail screen, which copies the skill to the server's skills so it can be turned on in Manage Skills.
+- Skill Hub entries that point to a repository instead of holding a skill's files now show their source and explain why they cannot be installed.
 - Debug logs report model catalog and chat inference failures.
 - Debug logs report Keychain failures with their status code.
 - The new `cron_create`, `cron_list`, and `cron_delete` tools let the assistant schedule a prompt to run once or on a recurring schedule; while the app is open, due tasks run in their chat and post the result as a notification when you are not looking at it.
@@ -43,15 +44,15 @@
 - OAuth 2.1 sign-in for personal MCP servers uses AppAuth with PKCE and the reverse-domain redirect `wtf.stump.jackfield:/oauth-callback`, honors `WWW-Authenticate` challenges on 401, discovers authorization server metadata, refreshes tokens with rotation, and invalidates credentials when refresh fails; per-server secrets are stored in the Keychain.
 - iCloud synchronization now includes personal MCP server configurations and their per-server deletion tombstones, alongside conversations, memory, and prompt templates.
 - When Jackfield detects a LiteLLM server, the Send Chat ID header is now enabled automatically with x-litellm-session-id, the only header name LiteLLM respects for per-conversation identity.
-
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
+- The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
 - New Chat and opening another kagent session no longer stop the agent's run on the server; only Stop does.
 - Settings is now a short root list on iPhone, iPad and Mac: App Icon, then Server, iCloud Sync, Agents, Personalization, Tools, Skills, General and Support & About, each opening a page that holds its settings; the Server, iCloud Sync and Agents rows show their current status, and the Agents tab's shortcut opens Settings > Agents.
 - Conversation search on iPhone and iPad moved from its own tab into Chats: the history's toolbar Search button opens it, and the iPad sidebar's search field still does when the sidebar is visible.
-
 - The app is now Jackfield, an independently maintained fork of OpenClient by Arturo Carretero Calvo, with a new logo, app icons, launch animation, and menu bar icon.
 - The app uses the `wtf.stump.jackfield` bundle identifier, its own App Group and iCloud container, and the `jackfield://` URL scheme, so it installs alongside OpenClient and does not read its data.
 - Server settings and iCloud data are now stored under Jackfield’s own identifiers. Earlier Jackfield test builds need their server details entered again.
@@ -64,13 +65,11 @@
 - Skill-enabled chats request complete completions and re-emit them as chunks, so the LiteLLM sandbox loop runs and sandbox-generated files are returned reliably.
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
 - Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
-- Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
 - Read Aloud now uses one control that shows a spinner while audio is prepared, Pause while playing, and Play to resume, without status text that wrapped the message footer.
 - Listening to a message again replays its audio without synthesizing it again; regenerating the response discards that audio.
 - Message footer controls, including Read Aloud, Regenerate, the timestamp, and the actions menu, now sit closer together.
 
 ### Removed
-
 - The Tip Jar, RevenueCat, Votice feedback, and confetti are gone, along with their network requests.
 - Remote Config is gone, including remote banners, What’s New cards, forced updates, and update prompts.
 - The Rate the App row and links to the original author’s App Store listing, website, and social accounts are gone.
@@ -79,7 +78,6 @@
 ### Fixed
 - The welcome screen, the local network prompt and the MCP empty state describe the server you host, not models on the device, in all ten languages.
 - Requests to a server address that ends in `/v1` no longer repeat `/v1` in paths such as the audio, memory and skills endpoints.
-
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.
 - Tool arguments in the MCP approval prompt keep their background in dark mode and align short text to the left.
 - Skill-generated files validate their content with magic-byte sniffing, respect a shared size limit, and carry text-based documents such as CSV, JSON, and Markdown into the model context instead of being silently dropped.
@@ -89,5 +87,4 @@
 - The server tools button now has a glass background and more space above the message field for easier reading while scrolling.
 
 ### Security
-
 - Choosing a model for a chat requires confirmation that earlier messages and attachments may be sent to the server.
