@@ -13,9 +13,15 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A new kagent section in Settings signs you in to a kagent server with OpenID Connect, using the server URL, sign-in provider and OAuth client ID you enter, and shows who is signed in.
 - A new Agents tab in the iPhone and iPad tab bar and in the Mac sidebar lists the agents of the kagent server you are signed in to, with pull to refresh and empty, error and signed-out states; it appears only after kagent sign-in.
 - Chat with a kagent agent from the Agents tab: the session is created on the first message, each turn streams over A2A with text, tool calls and results shown like any chat, Stop also cancels the run on the server, a button returns to the latest reply once you scroll away, and a History sheet lists earlier sessions newest first and reopens one from the server.
+- A kagent chat now shows the same activity feed as any chat: tool calls grouped into a card per round, the model's thinking, and the Show Agent Debug Details setting. A tool call whose turn ended before it returned reads as skipped instead of running.
+- A kagent agent can ask you questions with its `ask_user` tool: they open in the same question sheet as any chat, one at a time, with single or multiple choices, a typed answer or Skip, and a question left unanswered can be answered later from History.
+- The `KagentRepository` protocol gains `answerQuestion(sessionID:agentID:request:answers:)`, with a default that fails as unimplemented, and every A2A call now activates kagent's human-in-the-loop and usage extensions with the `a2a-extensions` header.
 - A kagent chat shows the tokens each reply used, under the Show Token Usage setting, and dates the messages of a reopened conversation with the server's times.
 - The `KagentRepository` protocol gains `cancelTurn(sessionID:agentID:taskID:)`, which returns the state the server left the task in, and `loadTranscript(sessionID:agentID:)`, with defaults that fail as unimplemented, and `streamTurn` now returns mapped `KagentTurnEvent`s instead of raw `StreamResponse`s.
 - Stopping a kagent reply that the server had already finished shows the whole reply rather than a cut-off one marked as stopped.
+- A kagent chat whose stream closed while the agent kept working, such as when the app went to the background, reloads the session once it is back in front and follows the run with A2A `SubscribeToTask` if it is still going; reopening a session from History follows its running turn the same way.
+- On iPhone and iPad a kagent reply keeps streaming for a while after the app leaves the foreground, as a LiteLLM reply does.
+- The `KagentRepository` protocol gains `subscribeToTurn(sessionID:agentID:taskID:)`, with a default that fails as unimplemented, and a loaded transcript ends with `turnRunning(taskID:)` when the session's last task is still running.
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
@@ -54,6 +60,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
+- The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
+- Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
+- New Chat and opening another kagent session no longer stop the agent's run on the server; only Stop does.
 - Settings is now a short root list on iPhone, iPad and Mac: App Icon, then Server, iCloud Sync, Agents, Personalization, Tools, Skills, General and Support & About, each opening a page that holds its settings; the Server, iCloud Sync and Agents rows show their current status, and the Agents tab's shortcut opens Settings > Agents.
 - Conversation search on iPhone and iPad moved from its own tab into Chats: the history's toolbar Search button opens it, and the iPad sidebar's search field still does when the sidebar is visible.
 
@@ -70,6 +80,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
 - Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
+- Read Aloud now uses one control that shows a spinner while audio is prepared, Pause while playing, and Play to resume, without status text that wrapped the message footer.
+- Listening to a message again replays its audio without synthesizing it again; regenerating the response discards that audio.
+- Message footer controls, including Read Aloud, Regenerate, the timestamp, and the actions menu, now sit closer together.
 
 ### Removed
 

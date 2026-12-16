@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 08/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Modifications copyright © 2026 Joe Stump.
 //
 
 import Foundation
@@ -12,11 +13,12 @@ enum ChatSpeechPlayback: Equatable {
     case idle
     case preparing(UUID)
     case playing(UUID)
+    case paused(UUID)
 
     var messageID: UUID? {
         switch self {
         case .idle: nil
-        case .preparing(let id), .playing(let id): id
+        case .preparing(let id), .playing(let id), .paused(let id): id
         }
     }
 }
@@ -33,6 +35,16 @@ extension ChatViewModel {
         let text: String
     }
 
+    func handleSpeechEvent(_ event: Event) {
+        switch event {
+        case .speakMessageTapped(let message): speakMessage(message)
+        case .stopSpeakingTapped(let id): stopSpeaking(messageID: id)
+        case .pauseSpeakingTapped(let id): pauseSpeaking(messageID: id)
+        case .resumeSpeakingTapped(let id): resumeSpeaking(messageID: id)
+        default: break
+        }
+    }
+
     func speakMessage(_ message: ChatMessage) {
         guard !isPreparingAppHandoff, case .loaded(var current) = state,
               !current.awaitingModelSelection, let model = current.ttsModelId,
@@ -46,8 +58,12 @@ extension ChatViewModel {
         current.speechPlayback = .preparing(source.id)
         state = .loaded(current)
 
-        let synthesis = speechSynthesis(chatID: current.chatID)
         let voice = getChatPreferencesUseCase.getSelectedTTSVoice(forModelId: model)
+        let synthesis = CachedSpeechSynthesis(
+            synthesis: speechSynthesis(chatID: current.chatID),
+            cache: speechAudioCache,
+            key: SpeechAudioCache.Key(messageID: source.id, source: source.content, model: model, voice: voice)
+        )
         let reading = ReadAloudUseCase(synthesis: synthesis, player: playAudioUseCase, model: model, voice: voice)
         speechTask = Task { [weak self, messageID = source.id] in
             do {
@@ -56,7 +72,9 @@ extension ChatViewModel {
                         return
                     }
                     let playback: ChatSpeechPlayback = phase == .playing ? .playing(messageID) : .preparing(messageID)
-                    guard current.speechPlayback != playback else { return }
+                    guard current.speechPlayback != playback, current.speechPlayback != .paused(messageID) else {
+                        return
+                    }
                     current.speechPlayback = playback
                     state = .loaded(current)
                 }
@@ -77,6 +95,25 @@ extension ChatViewModel {
         guard speechOperation != nil, case .loaded(var current) = state,
               messageID == nil || current.speakingMessageId == messageID else { return }
         cancelSpeech(in: &current)
+        state = .loaded(current)
+    }
+
+    func pauseSpeaking(messageID: UUID) {
+        guard speechOperation != nil, case .loaded(var current) = state,
+              current.speechPlayback == .playing(messageID), playAudioUseCase.pause() else { return }
+        current.speechPlayback = .paused(messageID)
+        state = .loaded(current)
+    }
+
+    // A clip that cannot resume ends the reading; its synthesized clips stay cached, so listening again is immediate.
+    func resumeSpeaking(messageID: UUID) {
+        guard speechOperation != nil, case .loaded(var current) = state,
+              current.speechPlayback == .paused(messageID) else { return }
+        if playAudioUseCase.resume() {
+            current.speechPlayback = .playing(messageID)
+        } else {
+            cancelSpeech(in: &current)
+        }
         state = .loaded(current)
     }
 

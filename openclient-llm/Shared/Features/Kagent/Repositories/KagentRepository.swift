@@ -14,9 +14,9 @@ import Foundation
 /// One A2A turn in progress.
 ///
 /// `events` is the turn's `StreamResponse` sequence of
-/// `lf.a2a.v1.A2AService/SendStreamingMessage`, mapped to `KagentTurnEvent` as the frames
-/// arrive. A stream that fails to start, including a signed-out refusal, ends the sequence with
-/// `.failed`.
+/// `lf.a2a.v1.A2AService/SendStreamingMessage`, or of `SubscribeToTask` for a turn the client
+/// attached to again, mapped to `KagentTurnEvent` as the frames arrive. A stream that fails to
+/// start, including a signed-out refusal, ends the sequence with `.failed`.
 nonisolated struct KagentTurnStream: Sendable {
     let events: AsyncStream<KagentTurnEvent>
 
@@ -90,6 +90,19 @@ nonisolated protocol KagentRepository: Sendable {
     /// Sends one user message to a session and streams the agent's answer.
     func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream
 
+    /// Answers the questions a parked turn waits on and streams what the agent does next. The
+    /// answer goes to the task that asked, under kagent's human-in-the-loop extension.
+    /// - parameter answers: One entry per question of the request, in its order.
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream
+
+    /// Attaches again to a turn whose run is still going on the server:
+    /// `lf.a2a.v1.A2AService/SubscribeToTask`. The first frame is a snapshot of the task, so the
+    /// events rebuild the reply so far before they continue it. A task that already ended is
+    /// refused, and the sequence ends with `.failed`.
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream
+
     /// Stops the agent's run for a turn on the server: `lf.a2a.v1.A2AService/CancelTask`.
     /// Closing the stream alone leaves the run going.
     /// - returns: The state the server left the task in. A run that had already finished answers
@@ -107,11 +120,21 @@ nonisolated protocol KagentRepository: Sendable {
 extension KagentRepository {
     /// Doubles written before agent chat need not implement these: they fail as unimplemented
     /// rather than pretending a turn stopped or a transcript was read.
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
         throw KagentError.unknown(code: .unimplemented)
     }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
         throw KagentError.unknown(code: .unimplemented)
     }
 }

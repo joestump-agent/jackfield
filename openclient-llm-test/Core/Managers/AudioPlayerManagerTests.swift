@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 08/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Modifications copyright © 2026 Joe Stump.
 //
 
 import XCTest
@@ -254,6 +255,44 @@ final class AudioPlayerManagerTests: XCTestCase {
         XCTAssertEqual(second.stopCount, 1)
     }
 
+    func test_pauseAndResume_clipPlaying_forwardsToSessionAndKeepsReading() async throws {
+        // Given
+        let session = PlaybackSessionStub()
+        let sut = AudioPlayerManager { session }
+        let messageID = UUID()
+        XCTAssertFalse(sut.pause(), "Nothing is playing yet")
+
+        // When
+        try await sut.play(data: Data(), messageId: messageID) {
+            XCTAssertTrue(sut.pause())
+            XCTAssertTrue(sut.resume())
+            session.onFinish?(nil)
+        }
+
+        // Then
+        XCTAssertEqual(session.pauseCount, 1)
+        XCTAssertEqual(session.resumeCount, 1)
+        XCTAssertEqual(session.stopCount, 1)
+        XCTAssertFalse(sut.pause(), "A finished reading has no clip to pause")
+        XCTAssertFalse(sut.resume())
+        XCTAssertEqual(session.pauseCount, 1)
+    }
+
+    func test_pause_betweenClips_leavesReadingUnchanged() async throws {
+        // Given
+        let session = PlaybackSessionStub()
+        let sut = AudioPlayerManager { session }
+
+        // When
+        try await sut.withReadingSession {
+            try await sut.play(data: Data(), messageId: UUID()) { session.onFinish?(nil) }
+            XCTAssertFalse(sut.pause())
+        }
+
+        // Then
+        XCTAssertEqual(session.pauseCount, 0)
+    }
+
     private func startSuccessor(_ manager: AudioPlayerManager, messageID: UUID) async -> XCTestExpectation {
         let started = expectation(description: "Successor started")
         let finished = expectation(description: "Successor finished")
@@ -276,6 +315,8 @@ private final class PlaybackSessionStub: AudioPlaybackSessionProtocol {
     var onFinish: (@MainActor (AudioPlaybackError?) -> Void)?
     var onInterrupt: (@MainActor () -> Void)?
     private(set) var stopCount = 0
+    private(set) var pauseCount = 0
+    private(set) var resumeCount = 0
 
     func observeInterruptions(_ onInterrupt: @escaping @MainActor () -> Void) {
         self.onInterrupt = onInterrupt
@@ -284,6 +325,16 @@ private final class PlaybackSessionStub: AudioPlaybackSessionProtocol {
     func start(data: Data, onFinish: @escaping @MainActor (AudioPlaybackError?) -> Void) throws {
         if let startError { throw startError }
         self.onFinish = onFinish
+    }
+
+    func pauseClip() -> Bool {
+        pauseCount += 1
+        return true
+    }
+
+    func resumeClip() -> Bool {
+        resumeCount += 1
+        return true
     }
 
     // Keep callbacks so tests can deliver events already queued when a clip or reading stopped.

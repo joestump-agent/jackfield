@@ -28,42 +28,16 @@ extension ChatViewModelTests {
             ])
         ]
         let background = MockStreamingBackgroundUseCase()
-        let modelWithFunctionCalling = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        mockFetchModels.result = .success([modelWithFunctionCalling])
-
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: background,
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
-
-        sutWithAgent.send(.viewAppeared)
-        await waitUntil {
-            if case .loaded = sutWithAgent.state { return true }
-            return false
-        }
-
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+        let sutWithAgent = try makeIsolatedAgentViewModel(agent: mockAgent, background: background)
+        await loadChat(sutWithAgent)
         sutWithAgent.send(.inputChanged("make a chart"))
-        let completed = expectation(description: "Background task completed")
-        background.onEnd = { _ in completed.fulfill() }
 
         // When
-        sutWithAgent.send(.sendTapped)
-        await fulfillment(of: [completed], timeout: 1)
+        await sendAndWaitForStreamToEnd(sutWithAgent, background: background)
 
         // Then
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
+        let loadedState = try requireLoadedState(of: sutWithAgent)
         let assistantMessage = try XCTUnwrap(loadedState.messages.last(where: { $0.role == .assistant }))
         let attachment = try XCTUnwrap(assistantMessage.attachments.first)
         XCTAssertEqual(attachment.fileName, "chart.png")
@@ -87,42 +61,16 @@ extension ChatViewModelTests {
             ])
         ]
         let background = MockStreamingBackgroundUseCase()
-        let modelWithFunctionCalling = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        mockFetchModels.result = .success([modelWithFunctionCalling])
-
-        let sutWithAgent = ChatViewModel(
-            fetchModelsUseCase: mockFetchModels,
-            streamMessageUseCase: mockStreamMessage,
-            agentStreamUseCase: mockAgent,
-            saveConversationUseCase: mockSaveConversation,
-            exportConversationUseCase: mockExportConversation,
-            branchConversationUseCase: mockBranchConversation,
-            getChatPreferencesUseCase: mockGetChatPreferences,
-            fetchMCPToolsUseCase: MockFetchMCPToolsUseCase(),
-            getConversationStartersUseCase: mockGetConversationStarters,
-            streamingBackgroundUseCase: background,
-            notifyStreamingCompletedUseCase: MockNotifyStreamingCompletedUseCase()
-        )
-
-        sutWithAgent.send(.viewAppeared)
-        await waitUntil {
-            if case .loaded = sutWithAgent.state { return true }
-            return false
-        }
-
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+        let sutWithAgent = try makeIsolatedAgentViewModel(agent: mockAgent, background: background)
+        await loadChat(sutWithAgent)
         sutWithAgent.send(.inputChanged("make a report"))
-        let completed = expectation(description: "Background task completed")
-        background.onEnd = { _ in completed.fulfill() }
 
         // When
-        sutWithAgent.send(.sendTapped)
-        await fulfillment(of: [completed], timeout: 1)
+        await sendAndWaitForStreamToEnd(sutWithAgent, background: background)
 
         // Then
-        guard case .loaded(let loadedState) = sutWithAgent.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
+        let loadedState = try requireLoadedState(of: sutWithAgent)
         let assistantMessage = try XCTUnwrap(loadedState.messages.last(where: { $0.role == .assistant }))
         let attachment = try XCTUnwrap(assistantMessage.attachments.first)
         XCTAssertEqual(attachment.fileName, "report.csv")

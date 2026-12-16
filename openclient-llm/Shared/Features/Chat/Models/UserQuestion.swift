@@ -23,6 +23,9 @@ nonisolated struct UserQuestionContent: Equatable, Sendable {
     let choices: [String]
     /// Whether the user may type an answer instead of picking a choice.
     let allowsFreeText: Bool
+    /// Whether the answer may hold several choices. The built-in `ask_user` tool never asks for
+    /// that; a kagent agent's question can.
+    var allowsMultipleChoices = false
 }
 
 // MARK: - UserQuestion
@@ -37,6 +40,7 @@ nonisolated struct UserQuestion: Equatable, Identifiable, Sendable {
     var prompt: String { content.prompt }
     var choices: [String] { content.choices }
     var allowsFreeText: Bool { content.allowsFreeText }
+    var allowsMultipleChoices: Bool { content.allowsMultipleChoices }
 
     /// The question for display: model output shown as plain text without control characters.
     var displayPrompt: String {
