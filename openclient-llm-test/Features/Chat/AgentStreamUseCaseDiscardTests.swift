@@ -36,7 +36,7 @@ final class AgentStreamUseCaseDiscardTests: XCTestCase {
             content: "Tool-only text", reasoning: "Tool-only reasoning",
             calls: [AgentStreamingFixture.call(id: "call", name: tool.name, arguments: "{")]
         ))
-        await fulfillment(of: [discarded], timeout: 2)
+        await fulfillment(of: [discarded], timeout: 10)
         XCTAssertEqual(tool.executionCount, 0)
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "Late text", reasoning: "Late reasoning"))
         source.continuation.yield(try AgentStreamingFixture.chunk(

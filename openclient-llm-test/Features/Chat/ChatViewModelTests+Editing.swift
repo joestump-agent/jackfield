@@ -19,12 +19,10 @@ extension ChatViewModelTests {
         // Given — conversation with user + assistant message
         mockFetchModels.result = .success([LLMModel(id: "gpt-4")])
         mockStreamMessage.chunks = [.token("First response")]
-        sut.send(.viewAppeared)
-        try await Task.sleep(for: .milliseconds(100))
+        await loadChat(sut)
 
         sut.send(.inputChanged("Original question"))
-        sut.send(.sendTapped)
-        try await Task.sleep(for: .milliseconds(200))
+        await sendAndWaitForStreamToEnd(sut, background: mockStreamingBackground)
 
         guard case .loaded(let afterFirst) = sut.state else {
             XCTFail("Expected loaded state")
@@ -37,8 +35,8 @@ extension ChatViewModelTests {
 
         // When
         mockStreamMessage.chunks = [.token("New response")]
-        sut.send(.editMessage(id: userMessageId, newContent: "Edited question"))
-        try await Task.sleep(for: .milliseconds(200))
+        let edit = ChatViewModel.Event.editMessage(id: userMessageId, newContent: "Edited question")
+        await sendAndWaitForStreamToEnd(sut, background: mockStreamingBackground, event: edit)
 
         // Then
         guard case .loaded(let loadedState) = sut.state else {
@@ -148,8 +146,7 @@ extension ChatViewModelTests {
     func test_send_editMessage_removesAllMessagesAfterEditedOne() async throws {
         // Given — conversation with user, assistant, user, assistant (4 messages)
         mockFetchModels.result = .success([LLMModel(id: "gpt-4")])
-        sut.send(.viewAppeared)
-        try await Task.sleep(for: .milliseconds(100))
+        await loadChat(sut)
 
         let firstUser = ChatMessage(role: .user, content: "First question")
         let firstAssist = ChatMessage(role: .assistant, content: "First answer")
@@ -163,8 +160,8 @@ extension ChatViewModelTests {
 
         // When — edit the first user message
         mockStreamMessage.chunks = [.token("New first answer")]
-        sut.send(.editMessage(id: firstUser.id, newContent: "Edited first question"))
-        try await Task.sleep(for: .milliseconds(200))
+        let edit = ChatViewModel.Event.editMessage(id: firstUser.id, newContent: "Edited first question")
+        await sendAndWaitForStreamToEnd(sut, background: mockStreamingBackground, event: edit)
 
         // Then — only firstUser (edited) + new assistant
         guard case .loaded(let loadedState) = sut.state else {

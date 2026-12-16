@@ -58,6 +58,9 @@ extension KagentChatViewModel {
                 mergeTool(activity)
             case .turnEnded(_, let state):
                 appendTurnEnded(state)
+            case .turnRunning:
+                // Not a row: the chat attaches to the run, whose stream shows the rest of the reply.
+                break
             }
         }
     }
