@@ -144,6 +144,7 @@ import SwiftUI
     VStack {
         MessageBubbleView(message: message, speechPlayback: .preparing(message.id), hasTTS: true)
         MessageBubbleView(message: message, speechPlayback: .playing(message.id), hasTTS: true)
+        MessageBubbleView(message: message, speechPlayback: .paused(message.id), hasTTS: true)
     }
     .padding()
     .frame(width: 320)

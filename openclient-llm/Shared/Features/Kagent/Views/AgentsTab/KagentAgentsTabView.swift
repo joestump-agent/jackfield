@@ -12,15 +12,17 @@ import SwiftUI
 struct KagentAgentsTabView: View {
     // MARK: - Properties
 
-    @State private var viewModel = KagentAgentsTabViewModel()
-    @State private var selectedAgent: SelectedAgent?
+    /// Owned by the app's home view, so the open chat and its turn outlive this view, which the
+    /// Mac sidebar rebuilds each time it shows the tab.
+    private let viewModel: KagentAgentsTabViewModel
 
     /// Opens the app's Settings, which hold the kagent sign-in.
     private let onOpenSettings: (() -> Void)?
 
     // MARK: - Init
 
-    init(onOpenSettings: (() -> Void)? = nil) {
+    init(viewModel: KagentAgentsTabViewModel, onOpenSettings: (() -> Void)? = nil) {
+        self.viewModel = viewModel
         self.onOpenSettings = onOpenSettings
     }
 
@@ -34,19 +36,22 @@ struct KagentAgentsTabView: View {
                 actions: .init(
                     send: { viewModel.send($0) },
                     refresh: { await viewModel.refresh() },
-                    select: { selectedAgent = SelectedAgent($0) },
+                    select: { viewModel.openAgent = $0 },
                     openSettings: { onOpenSettings?() }
                 )
             )
-            .navigationDestination(item: $selectedAgent) { selection in
+            .navigationDestination(item: selectedAgent) { selection in
                 KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
+                    .id(selection.agent.id)
             }
         }
-        .onChange(of: viewModel.hasSession) {
-            // The open chats belong to the session that ended, like the list behind them.
-            selectedAgent = nil
-            viewModel.send(.sessionChanged)
-        }
+    }
+
+    private var selectedAgent: Binding<SelectedAgent?> {
+        Binding(
+            get: { viewModel.openAgent.map(SelectedAgent.init) },
+            set: { viewModel.openAgent = $0?.agent }
+        )
     }
 }
 
@@ -71,5 +76,5 @@ private struct SelectedAgent: Hashable {
 }
 
 #Preview {
-    KagentAgentsTabView()
+    KagentAgentsTabView(viewModel: KagentAgentsTabViewModel())
 }

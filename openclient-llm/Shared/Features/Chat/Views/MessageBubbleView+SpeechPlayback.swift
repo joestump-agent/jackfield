@@ -4,46 +4,67 @@
 //
 //  Created by Arturo Carretero Calvo on 08/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Modifications copyright © 2026 Joe Stump.
 //
 
 import SwiftUI
 
 extension MessageBubbleView {
+    // One control walks the reading through its phases: listen, then a spinner that cancels while audio is prepared,
+    // pause while playing, and play to resume. Status stays out of the footer so the metadata row never wraps.
     var speakButton: some View {
-        let isActive = speechPlayback != .idle
-        let actionLabel = isActive ? String(localized: "Stop") : String(localized: "Listen")
+        let actionLabel = switch speechPlayback {
+        case .idle: String(localized: "Listen")
+        case .preparing: String(localized: "Stop")
+        case .playing: String(localized: "Pause")
+        case .paused: String(localized: "Resume")
+        }
         let status: String? = switch speechPlayback {
         case .idle: nil
         case .preparing: String(localized: "Preparing audio...")
         case .playing: String(localized: "Playing audio")
+        case .paused: String(localized: "Audio paused")
         }
 
-        return Button {
-            if isActive {
-                onStopSpeakingTapped?()
-            } else {
-                onSpeakTapped?()
-            }
-        } label: {
-            HStack(spacing: 4) {
-                if let status {
-                    Text(status)
-                        .foregroundStyle(.secondary)
-                }
-                Image(systemName: isActive ? "stop.circle.fill" : "speaker.wave.2")
-                    .foregroundStyle(isActive ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-            }
-            .font(.caption)
-#if os(iOS)
-            .frame(minWidth: 44, minHeight: 44)
-#else
-            .frame(minWidth: 28, minHeight: 28)
-#endif
-            .contentShape(.rect)
+        return Button(action: speechControlTapped) {
+            speechControlIcon
+                .font(.caption)
+                .foregroundStyle(speechPlayback == .idle ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.appAccent))
+                .messageFooterControlFrame()
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(actionLabel)
         .accessibilityValue(status ?? "")
         .help(actionLabel)
+    }
+
+    @ViewBuilder
+    private var speechControlIcon: some View {
+        switch speechPlayback {
+        case .preparing:
+            ProgressView()
+                .controlSize(.mini)
+        case .idle, .playing, .paused:
+            Image(systemName: speechControlSymbol)
+                .contentTransition(.symbolEffect(.replace))
+        }
+    }
+
+    private var speechControlSymbol: String {
+        switch speechPlayback {
+        case .idle, .preparing: "speaker.wave.2"
+        case .playing: "pause.fill"
+        case .paused: "play.fill"
+        }
+    }
+
+    private func speechControlTapped() {
+        switch speechPlayback {
+        case .idle: onSpeakTapped?()
+        case .preparing: onStopSpeakingTapped?()
+        case .playing: onPauseSpeakingTapped?()
+        case .paused: onResumeSpeakingTapped?()
+        }
     }
 }

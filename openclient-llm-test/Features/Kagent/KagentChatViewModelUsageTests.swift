@@ -126,7 +126,7 @@ final class KagentChatViewModelUsageTests: XCTestCase {
         repository.willCreate(session: self.session)
         return KagentChatViewModel(
             agent: agent, session: session, repository: repository, settingsManager: settingsManager,
-            isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
         )
     }
 

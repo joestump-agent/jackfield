@@ -231,7 +231,8 @@ nonisolated enum KagentTurnEventMapper {
     // MARK: - Transcript
 
         /// The entries of one stored task, in the order the transcript shows them: the user's
-        /// messages, then the artifacts of the agent's reply, then how the turn ended.
+        /// messages, then the artifacts of the agent's reply, then how the turn ended, or that it
+        /// has not ended yet.
         static func entries(for task: Lf_A2a_V1_Task) -> [KagentTranscriptEntry] {
             var entries = userEntries(of: task)
             entries += withUsage(
@@ -241,6 +242,8 @@ nonisolated enum KagentTurnEventMapper {
                 let state = state(task.status.state)
                 if state.isTerminal, state != .completed {
                     entries.append(.turnEnded(id: "\(task.id)/end", state: state))
+                } else if state == .submitted || state == .working {
+                    entries.append(.turnRunning(taskID: task.id))
                 }
             }
             return entries

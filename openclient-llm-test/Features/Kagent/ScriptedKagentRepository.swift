@@ -56,6 +56,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var cancelState = KagentTurnState.cancelled
     private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
     private var nextTurn = TurnScript()
+    private var subscriptions: [TurnScript] = []
+    private var subscribedTaskIDs: [String] = []
 
     var recordedCalls: [String] {
         lock.withLock { calls }
@@ -79,6 +81,11 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     var isClientStreamCancelled: Bool {
         lock.withLock { isStreamCancelled }
+    }
+
+    /// The tasks `subscribeToTurn` attached to, in call order.
+    var recordedSubscribedTaskIDs: [String] {
+        lock.withLock { subscribedTaskIDs }
     }
 
     // MARK: - Script
@@ -140,6 +147,24 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen) }
     }
 
+    /// The events of the next `subscribeToTurn`, and whether its stream then stays open. Each call
+    /// takes the next script; the last one answers every later call.
+    func willSubscribe(events: [KagentTurnEvent], keepingStreamOpen: Bool = false) {
+        lock.withLock { subscriptions.append(TurnScript(events: events, keepsStreamOpen: keepingStreamOpen)) }
+    }
+
+    /// Fails every stream still open, as a network that drops does.
+    func dropOpenStreams(failingWith error: KagentError) {
+        let continuations = lock.withLock {
+            defer { heldContinuations = [] }
+            return heldContinuations
+        }
+        for continuation in continuations {
+            if let result = KagentTurnFixtures.result(for: .failed(error)) { continuation.yield(result) }
+            continuation.finish()
+        }
+    }
+
     // MARK: - KagentRepository
 
     func currentUser() async throws -> KagentUser {
@@ -189,20 +214,16 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
             streamedTurns.append(SentTurn(sessionID: sessionID, agentID: agentID, text: text))
             return nextTurn
         }
-        let repository = self
-        return KagentTurnStream(
-            responses: AsyncStream { continuation in
-                for event in script.events {
-                    if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
-                }
-                if script.keepsStreamOpen {
-                    repository.holdOpen(continuation)
-                } else {
-                    continuation.finish()
-                }
-            },
-            cancel: { repository.noteStreamCancelled() }
-        )
+        return stream(for: script)
+    }
+
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        let script = lock.withLock {
+            calls.append("subscribeToTurn")
+            subscribedTaskIDs.append(taskID)
+            return subscriptions.count > 1 ? subscriptions.removeFirst() : subscriptions.first ?? TurnScript()
+        }
+        return stream(for: script)
     }
 
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
@@ -228,6 +249,23 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     }
 
     // MARK: - Private
+
+    private func stream(for script: TurnScript) -> KagentTurnStream {
+        let repository = self
+        return KagentTurnStream(
+            responses: AsyncStream { continuation in
+                for event in script.events {
+                    if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
+                }
+                if script.keepsStreamOpen {
+                    repository.holdOpen(continuation)
+                } else {
+                    continuation.finish()
+                }
+            },
+            cancel: { repository.noteStreamCancelled() }
+        )
+    }
 
     private func record(_ call: String) {
         lock.withLock { calls.append(call) }

@@ -27,6 +27,10 @@ nonisolated struct UnconfiguredKagentRepository: KagentRepository {
 
     func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream { throw error }
 
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        throw error
+    }
+
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState { throw error }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] { throw error }
