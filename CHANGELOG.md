@@ -58,6 +58,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
+- The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
 - New Chat and opening another kagent session no longer stop the agent's run on the server; only Stop does.
 - Settings is now a short root list on iPhone, iPad and Mac: App Icon, then Server, iCloud Sync, Agents, Personalization, Tools, Skills, General and Support & About, each opening a page that holds its settings; the Server, iCloud Sync and Agents rows show their current status, and the Agents tab's shortcut opens Settings > Agents.

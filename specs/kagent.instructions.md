@@ -330,13 +330,14 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   since a new message would leave the task parked, and shows Stop, which cancels the parked task with `CancelTask`.
   New Chat and opening another session leave the task parked on the server.
 - A turn that ends `input-required` without a question the client reads, or `auth-required`, is reported as
-  unsupported: the chat cannot approve, and such a task holds the session's active-task slot, so the user is told to
-  start a new chat. Approval requests are not otherwise detected.
+  unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
+  is told to start a new chat. Approval requests are not otherwise detected.
 - `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and
   an optional `KagentSessionSummary` to reopen; the Agents tab passes the chat it keeps through
   `KagentChatView(viewModel:)`. Its rows reuse the regular chat's views, `MessageBubbleView`,
   `AgentRoundCardView`, `AgentThinkingRowView`, and `UserQuestionView`, with their own models; nothing goes through
-  `AgentStreamUseCase`. Retrying a failed turn and `GetTask` are not implemented.
+  `AgentStreamUseCase`. A shell call reads as the command it ran and its output, as the regular chat's do.
+  Retrying a failed turn and `GetTask` are not implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
   the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.

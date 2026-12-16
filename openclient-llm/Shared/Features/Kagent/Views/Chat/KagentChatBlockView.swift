@@ -67,16 +67,16 @@ struct KagentChatBlockView: View {
         }
     }
 
-    // MARK: - Private
-
     /// Aligned with the assistant text, which starts after its avatar.
-    private let contentInset: CGFloat = 38
+    static let contentInset: CGFloat = 38
+
+    // MARK: - Private
 
     private func noticeRow(_ notice: KagentChatNotice) -> some View {
         Label(notice.text, systemImage: notice.symbolName)
             .font(.caption)
             .foregroundStyle(.secondary)
-            .padding(.leading, contentInset)
+            .padding(.leading, Self.contentInset)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -131,6 +131,18 @@ private struct KagentThinkingView: View {
             // Aligned with the assistant text and the round cards, which start after the avatar.
             .padding(.leading, 38)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Tool groups
+
+/// Consecutive tool rows of a kagent transcript, folded into one group row.
+struct KagentChatToolGroupView: View {
+    let rows: [KagentChatToolRow]
+
+    var body: some View {
+        AgentToolGroupView(calls: rows.map(\.callState), roundIndex: 1, showsDebugDetails: false)
+            .padding(.leading, KagentChatBlockView.contentInset)
     }
 }
 
