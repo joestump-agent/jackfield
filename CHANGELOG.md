@@ -73,6 +73,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Enabled skills persist under the server authorization scope they were saved with, so switching servers or rotating credentials starts from a clean selection.
 - Context compaction and delegated image analysis run without the skill container, keeping internal operations free of skill injection.
 - Sent messages now display Markdown formatting, including lists, code blocks, and tables, just like assistant replies.
+- Read Aloud now uses one control that shows a spinner while audio is prepared, Pause while playing, and Play to resume, without status text that wrapped the message footer.
+- Listening to a message again replays its audio without synthesizing it again; regenerating the response discards that audio.
+- Message footer controls, including Read Aloud, Regenerate, the timestamp, and the actions menu, now sit closer together.
 
 ### Removed
 

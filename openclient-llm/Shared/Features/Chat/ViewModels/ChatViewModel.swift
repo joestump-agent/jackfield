@@ -78,6 +78,7 @@ final class ChatViewModel {
     var transcriptionTask: Task<Void, Never>?
     @ObservationIgnored var speechTask: Task<Void, Never>?
     @ObservationIgnored var speechOperation: SpeechOperation?
+    @ObservationIgnored let speechAudioCache = SpeechAudioCache()
     var audioGeneration = 0
     var mcpSettingsObservationTask: Task<Void, Never>?
     var builtInToolSettingsObservationTask: Task<Void, Never>?
@@ -266,10 +267,10 @@ extension ChatViewModel {
              .attachmentRemoved,
              .modelParametersChanged,
              .contextWindowChanged,
-             .modelConfigurationChanged,
-             .speakMessageTapped,
-             .stopSpeakingTapped:
+             .modelConfigurationChanged:
             handleConfigurationEvent(event)
+        case .speakMessageTapped, .stopSpeakingTapped, .pauseSpeakingTapped, .resumeSpeakingTapped:
+            handleSpeechEvent(event)
         case .startRecordingTapped, .stopRecordingTapped, .cancelRecordingTapped:
             handleRecordingEvent(event)
         case .exportConversation, .exportDataConsumed, .regenerateLastResponse, .retryInterruptedResponse,
@@ -346,8 +347,6 @@ extension ChatViewModel {
         case .modelParametersChanged(let parameters): updateModelParameters(parameters)
         case .contextWindowChanged(let tokens): updateContextWindow(tokens)
         case .modelConfigurationChanged(let configuration): updateModelConfiguration(configuration)
-        case .speakMessageTapped(let message): speakMessage(message)
-        case .stopSpeakingTapped(let id): stopSpeaking(messageID: id)
         default: break
         }
     }

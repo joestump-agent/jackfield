@@ -30,6 +30,8 @@ extension ChatViewModel {
         case modelConfigurationChanged(ChatModelConfiguration)
         case speakMessageTapped(ChatMessage)
         case stopSpeakingTapped(UUID)
+        case pauseSpeakingTapped(UUID)
+        case resumeSpeakingTapped(UUID)
         case startRecordingTapped
         case stopRecordingTapped
         case cancelRecordingTapped

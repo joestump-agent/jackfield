@@ -95,14 +95,19 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   hover or an undiscoverable gesture as the only route.
 - Keep destructive message or conversation actions confirmed according to the general UI specification.
 - Action feedback must not shift message content or obscure streaming state.
-- Read Aloud allows one reading per chat. The message shows preparing or playing and offers Stop in both phases.
+- Read Aloud allows one reading per chat through a single icon control in the message footer: Listen when idle, a
+  spinner while audio is prepared (tapping it stops the reading), Pause while playing, and Resume while paused. Phase
+  status is exposed to accessibility, never as visible footer text, so the metadata row does not wrap. A pause holds
+  the current clip and keeps the reading active; if a clip cannot resume, the reading ends.
+- Synthesized clips are cached in memory per message for the exact text, model, and voice, so listening again replays
+  without new synthesis. Regenerating a response discards its cached audio, and changing conversations clears the cache.
   Stopping, selecting another message, leaving the chat, or removing or changing the spoken text invalidates pending
   synthesis and playback; late results and errors cannot affect a newer reading. Sending a new turn keeps an unchanged
   message's reading active. A playback failure restores Listen and presents a localized error. On iOS, playback must
   not take over a session owned by microphone capture or deactivate a session another operation is using.
 - Read only completed responses. A segmented reply remains one reading: play its clips in order, keep Stop available
-  between clips, and show preparing if the previous clip finishes before the next audio is ready. A failure preparing
-  the next clip does not cut short the one already playing.
+  between clips through the preparing spinner, and show preparing if the previous clip finishes before the next audio
+  is ready. A failure preparing the next clip does not cut short the one already playing.
 
 ## Composer
 

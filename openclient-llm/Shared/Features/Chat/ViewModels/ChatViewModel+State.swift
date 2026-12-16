@@ -115,6 +115,7 @@ extension ChatViewModel {
         let refreshingSameChat = loadedState.chatID == conversation.id
         if loadedState.chatID != conversation.id {
             cancelSpeech(in: &loadedState)
+            speechAudioCache.removeAll()
         }
         loadedState.conversation = conversation
         loadedState.messages = conversation.messages
