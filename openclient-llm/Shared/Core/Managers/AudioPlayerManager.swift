@@ -39,6 +39,8 @@ enum AudioPlaybackError: LocalizedError, Equatable {
 protocol AudioPlaybackSessionProtocol: AnyObject {
     func observeInterruptions(_ onInterrupt: @escaping @MainActor () -> Void)
     func start(data: Data, onFinish: @escaping @MainActor (AudioPlaybackError?) -> Void) throws
+    func pauseClip() -> Bool
+    func resumeClip() -> Bool
     func stopClip()
     func stop()
 }
@@ -127,6 +129,18 @@ final class AudioPlayerManager {
     func stop() {
         guard let reading, scopedReadingID == nil || scopedReadingID == reading.id else { return }
         finishReading(id: reading.id, error: CancellationError())
+    }
+
+    // Pausing holds the current clip, so the reading waits on it and keeps its session until resumed or stopped.
+    // Both answer false when no clip is playing, such as between clips, and leave the reading unchanged.
+    func pause() -> Bool {
+        guard let reading, playback != nil else { return false }
+        return reading.session.pauseClip()
+    }
+
+    func resume() -> Bool {
+        guard let reading, playback != nil else { return false }
+        return reading.session.resumeClip()
     }
 
     private func playClip(data: Data, messageId: UUID, onStarted: @escaping @MainActor () -> Void) async throws {
@@ -226,6 +240,17 @@ private final class AudioPlaybackSession: AudioPlaybackSessionProtocol {
         try activateAudioSession()
         #endif
         guard player.play() else { throw AudioPlaybackError.startFailed }
+    }
+
+    func pauseClip() -> Bool {
+        guard let player, player.isPlaying else { return false }
+        player.pause()
+        return true
+    }
+
+    func resumeClip() -> Bool {
+        guard let player, !player.isPlaying else { return false }
+        return player.play()
     }
 
     func stopClip() {

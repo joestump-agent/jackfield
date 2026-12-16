@@ -23,8 +23,11 @@ supported behavior and invariants, not pending improvements.
 - Confirm whether the reference deployment accepts the bearer token on every service, including the resource-writing
   ones, so that the app can warn rather than fail opaquely.
 
-- Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream, and retry a failed turn, instead of
-  keeping the partial reply and asking for a new message.
+- Retry a kagent turn that failed before the server named its task, instead of keeping the partial reply and asking for
+  a new message.
+
+- Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
+  chat's automatic catch-ups instead of stopping after `KagentChatViewModel.maximumAutomaticResumes`.
 
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
@@ -33,3 +36,21 @@ supported behavior and invariants, not pending improvements.
   user to start a new chat.
 
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
+
+## Testing
+
+- Replace the remaining fixed `Task.sleep` waits (about 170) and one- or two-second expectation bounds (about 110) in
+  the unit tests with waits on the event under test. Hosted CI runners stall for seconds at a time, and the iOS job now
+  fails on any failing or hung test instead of passing on a "0 failures" summary line.
+
+- Build every `ChatViewModel` under test from test doubles. Its initializer defaults to `SettingsManager()`,
+  `ChatDraftStore.shared`, the real memory, profile, audio and haptics use cases, and `AppleReminderScheduler`, so a
+  test that omits an argument reads user settings or calls a system service. About 26 test files still build one that
+  relies on at least one default; `ChatViewModelTests.makeIsolatedAgentViewModel` is the pattern to follow.
+
+- Let `ScheduledTaskScheduler` start a scheduled turn once the chat catalog loads. It awaits `ChatViewModel.loadTask`,
+  which also waits for the reminder tool's notification authorization read, so a slow notification service delays the
+  run even though that read is meant not to hold up loading.
+
+- Upload `TestResults.xcresult` from a failed iOS CI run so a test killed for hanging comes with its spindump. This adds
+  an artifact upload action to the workflow.

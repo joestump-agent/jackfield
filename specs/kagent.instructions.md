@@ -164,6 +164,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
 | `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
 | `streamTurn(sessionID:agentID:text:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID. |
+| `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
 
@@ -173,9 +174,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   shared template.
 - A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
   session are read with A2A `ListTasks` for its context, which agent chat (#86) adds.
-- `streamTurn` returns a `KagentTurnStream` whose `events` are `KagentTurnEvent`s, mapped frame by frame by
-  `KagentTurnEventMapper` inside the repository so no generated type leaves it. `KagentTurnStream.cancel()` only closes
-  the client stream; `cancelTurn` is what stops the run.
+- `streamTurn` and `subscribeToTurn` return a `KagentTurnStream` whose `events` are `KagentTurnEvent`s, mapped frame by
+  frame by `KagentTurnEventMapper` inside the repository so no generated type leaves it. `KagentTurnStream.cancel()`
+  only closes the client stream; `cancelTurn` is what stops the run.
 - An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
 - Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
   permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
@@ -202,11 +203,37 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   whole reply and the closed stream left only its beginning. The chat then reloads the session's transcript in place
   of the cut-off text and its stopped notice, unless the transcript has moved on from that turn. A task the server
   did cancel is stored without its partial reply, so the chat keeps what arrived and reloads nothing.
+- Only Stop sends `CancelTask`. New Chat, opening another session, sign-out, and a chat view model going away close
+  the turn's stream and leave its run going on the server, where reopening the session finds it.
 - A turn's tasks act only on the transcript that started them. New Chat, opening another session, and sign-out end the
-  turn and advance a generation; the turn's late end, its late stop failure, and frames still buffered are checked
+  turn here and advance a generation; the turn's late end, its late stop failure, and frames still buffered are checked
   against it and dropped. Only the text row being written streams: another row starting, and the turn ending, end it.
-- Reattaching to a session with `SubscribeToTask` while its task is still running, and `GetTask` for its latest state,
-  is not used by this client yet.
+
+### Leaving And Returning
+
+- The Agents tab's `KagentAgentsTabViewModel` is owned by `HomeView`, so it outlives the tab's views, which the Mac
+  sidebar rebuilds each time it shows the tab. It keeps the open agent and one `KagentChatViewModel` per agent for as
+  long as the kagent session lasts: going back to the list, opening another agent, or showing another page leaves the
+  chat and its turn streaming, and opening the agent again shows the same chat. When the kagent sign-in changes,
+  `HomeView` sends it `sessionChanged`, which signs every chat out, closing its stream, and drops the chats with the
+  session they belonged to. `HomeView` also forwards the scene becoming active or entering the background to every
+  open chat, on screen or not.
+- A turn whose stream ends while its run may still be going, because the server named its task but never said how it
+  ended (the stream failed, or closed before a terminal state) and neither Stop nor a refused session ended it, is
+  caught up rather than reported. While the app is in the foreground the chat reloads the session's transcript at
+  once; in the background it waits until the scene is active or the chat appears again. A turn that failed before any
+  frame named its task keeps its failure notice: the server may never have received the message.
+- Loading a transcript whose last task is still submitted or working attaches to it with `subscribeToTurn`, whether
+  the load caught up with a dropped stream or reopened a session from History. The stored reply stays on screen until
+  the subscription's first frame, a snapshot of the task, which replaces the rows after the last user message, so the
+  reply is shown once under the stream's ids. A subscription refused or dropped before that frame keeps the stored
+  reply. A turn attached to again is a turn like any other: Stop cancels it and its end is reported the same way.
+- A catch-up whose load fails keeps the rows on screen, adds the failure as a notice, and tries again when the chat is
+  next in front. The chat starts at most `KagentChatViewModel.maximumAutomaticResumes` catch-ups on its own; then it
+  reports how the turn ended and waits for the user to come back to the chat or the app, which resets the count.
+- On iOS a turn holds `StreamingBackgroundUseCase` from its start to its end, reporting thinking, responding, and tool
+  use, so the stream can go on for a while in the background. When that time expires the chat closes the stream
+  without stopping the run and catches up once it is in front again.
 - These server-streaming RPCs are covered by Connect-Swift's generator with `ServerOnlyAsyncStreamInterface` over
   gRPC-Web, so no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
 - Surface token deltas as they arrive, keep partial output when a stream fails, and make resume reload the session's
@@ -248,17 +275,19 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   transcript with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
-  A stored task yields its user messages, its artifacts, and how it ended when it did not complete, with the turn's
-  usage on the last text of its reply. The task's other history is not shown.
+  A stored task yields its user messages, its artifacts, and how it ended when it did not complete, or `turnRunning`
+  when it is still submitted or working, with the turn's usage on the last text of its reply. The task's other
+  history is not shown.
 - A turn that ends `input-required` or `auth-required` is reported as unsupported: the chat cannot answer or approve,
   and such a task holds the session's active-task slot, so the user is told to start a new chat. Approval requests are
   not otherwise detected.
 - `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and an
   optional `KagentSessionSummary` to reopen. Its text rows reuse `MessageBubbleView` and its tool rows
-  `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. The transcript shows
-  `KagentChatDisplayItem`s: two or more consecutive tool rows fold into one `AgentToolGroupView`, named after its first
-  row so it keeps its identity and expanded state as calls join it, and a lone tool row stays a row. Retrying,
-  reattaching with `SubscribeToTask`, and background continuation are not implemented.
+  `AgentToolCallRowView` with their own models; nothing goes through `AgentStreamUseCase`. The Agents tab passes the
+  chat it keeps through `KagentChatView(viewModel:)`. The transcript shows `KagentChatDisplayItem`s: two or more
+  consecutive tool rows fold into one `AgentToolGroupView`, named after its first row so it keeps its identity and
+  expanded state as calls join it, and a lone tool row stays a row. Retrying a failed turn and `GetTask` are not
+  implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content are
   untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.
@@ -273,8 +302,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `CloudSyncManager` does not sync kagent sessions through iCloud. A later issue decides on a local-history model with
   its own sync design; until then, changing the sync setting has no effect on kagent.
 - Keep the visible transcript in memory in the ViewModel. Reopening a session reloads it from the server, and sign-out or
-  a server change discards it, as does a turn or a reload the server answers as unauthenticated. Do not add a cache
-  without updating this spec.
+  a server change discards it, as does a turn or a reload the server answers as unauthenticated. The Agents tab keeps
+  each agent's chat view model in memory for the kagent session, as Leaving And Returning describes; nothing of it is
+  written to disk. Do not add another cache without updating this spec.
 
 ## Security Model
 
@@ -306,5 +336,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   and that a kagent session produces no local `Conversation` and no sync request.
 - `KagentRepositoryTurnTests` run the real `ProtocolClient` over `KagentTurnTransportHTTPClient`, which answers the
   turn's stream and the unary calls around it, to cover the event mapping of recorded frames, `CancelTask`, and
-  `ListTasks` paging. `KagentChatViewModelTests` script `KagentRepository` to cover create-then-send order, stopping a
-  turn, partial output on failure, reload without resend, sign-out, and the empty local store.
+  `ListTasks` paging, and `SubscribeToTask`. `KagentChatViewModelTests` script `KagentRepository` to cover
+  create-then-send order, stopping a turn, partial output on failure, reload without resend, sign-out, and the empty
+  local store. `KagentChatViewModelResumeTests` cover leaving a turn without stopping its run, catching up in the
+  foreground and after the background, attaching to a running turn, the bound on automatic catch-ups, and background
+  time, with `MockStreamingBackgroundUseCase`. `KagentAgentsTabViewModelTests` cover the chats the tab keeps.

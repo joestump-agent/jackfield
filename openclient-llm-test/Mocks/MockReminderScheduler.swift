@@ -21,11 +21,14 @@ final class MockReminderScheduler: ReminderScheduling {
     private(set) var scheduled: [(content: ReminderContent, fireDate: Date)] = []
     var onAuthorizationStatus: (() -> Void)?
     var onRequestAuthorization: (() -> Void)?
+    /// Suspends `authorizationStatus()` until it returns, standing in for a slow notification service.
+    var authorizationStatusGate: (() async -> Void)?
 
     // MARK: - ReminderScheduling
 
     func authorizationStatus() async -> ReminderAuthorization {
         onAuthorizationStatus?()
+        await authorizationStatusGate?()
         return authorization
     }
 

@@ -67,7 +67,6 @@ final class KagentChatViewModelTurnTests: XCTestCase {
 
     func test_newChat_whileATurnStreams_leavesTheNewChatEmpty() async throws {
         // Given
-        repository.willFailCancel(with: .unavailable)
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -78,10 +77,10 @@ final class KagentChatViewModelTurnTests: XCTestCase {
 
         // When
         sut.send(.newChatTapped)
-        await waitUntil { repository.recordedCancelledRuns.count == 1 }
         await settle()
 
-        // Then: neither the turn's end nor its failed stop reaches the chat that replaced it.
+        // Then: the turn's end does not reach the chat that replaced it, and its run goes on.
+        XCTAssertEqual(repository.recordedCancelledRuns, [])
         XCTAssertTrue(repository.isClientStreamCancelled)
         XCTAssertEqual(sut.blocks, [])
         XCTAssertNil(sut.session)
@@ -267,7 +266,7 @@ final class KagentChatViewModelTurnTests: XCTestCase {
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
         KagentChatViewModel(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
-            isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
         )
     }
 

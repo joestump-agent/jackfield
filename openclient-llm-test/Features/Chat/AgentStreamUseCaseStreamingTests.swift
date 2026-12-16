@@ -29,7 +29,7 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
 
         // When: the completion is deliberately withheld until the first reasoning reaches the consumer.
         source.continuation.yield(try AgentStreamingFixture.chunk(reasoning: "Thinking now"))
-        await fulfillment(of: [reasoningReceived], timeout: 2)
+        await fulfillment(of: [reasoningReceived], timeout: 10)
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "Final "))
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "answer", finish: "stop"))
         source.continuation.finish()
@@ -110,7 +110,12 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
         }
         defer { source.continuation.finish(); consumer.cancel() }
 
-        // When: the server takes a measurable time before answering.
+        // When: the server takes a measurable time before answering. A loaded runner can take
+        // hundreds of milliseconds to reach the request, so wait for it rather than assuming a
+        // fixed schedule: the latency must land inside the request's own timing window.
+        let requestStarted = ContinuousClock.now + .seconds(10)
+        while api.streamRequestCount == 0, ContinuousClock.now < requestStarted { await Task.yield() }
+        XCTAssertGreaterThan(api.streamRequestCount, 0, "The agent loop never reached the request")
         try await Task.sleep(for: .milliseconds(300))
         source.continuation.yield(try AgentStreamingFixture.chunk(
             calls: [AgentStreamingFixture.call(id: "call", name: tool.name, arguments: "{}")], finish: "stop"
@@ -200,10 +205,10 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
 
         // When
         source.continuation.yield(try AgentStreamingFixture.chunk(reasoning: "Working"))
-        await fulfillment(of: [received], timeout: 2)
+        await fulfillment(of: [received], timeout: 10)
         consumer.cancel()
         _ = try? await consumer.value
-        await fulfillment(of: [terminated], timeout: 2)
+        await fulfillment(of: [terminated], timeout: 10)
 
         // Then
         XCTAssertEqual(tool.executionCount, 0)
@@ -256,7 +261,7 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
         }
         defer { consumer.cancel(); source.continuation.finish() }
         source.continuation.yield(try AgentStreamingFixture.chunk(reasoning: "Working"))
-        await fulfillment(of: [received], timeout: 2)
+        await fulfillment(of: [received], timeout: 10)
         scope.isCurrent = false
         source.continuation.yield(try AgentStreamingFixture.chunk(content: "Stale", finish: "stop"))
         source.continuation.finish()
