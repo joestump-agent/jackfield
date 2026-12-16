@@ -69,7 +69,9 @@ final class KagentChatViewModel {
 
     /// The session the next message goes to. `nil` until the first message creates one.
     private(set) var session: KagentSessionSummary?
-    var blocks: [KagentChatBlock] = []
+    var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
+    /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
+    private(set) var transcriptRevision = 0
     private(set) var phase = Phase.idle
     private(set) var draft = ""
     /// The agent text block still receiving text, when there is one.
@@ -137,11 +139,6 @@ final class KagentChatViewModel {
     /// Whether a turn is parked on a question and nothing is streaming.
     var isWaitingForAnswer: Bool {
         pendingQuestion != nil && phase == .idle
-    }
-
-    /// Whether the transcript shows no row yet.
-    var isEmpty: Bool {
-        blocks.isEmpty
     }
 
     // MARK: - Init

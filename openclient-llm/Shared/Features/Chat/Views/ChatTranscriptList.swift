@@ -1,0 +1,74 @@
+//
+//  ChatTranscriptList.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 16/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import SwiftUI
+
+/// The rows of a chat transcript, spaced as one feed. Round cards, thinking, and notices are drawn here; messages are
+/// drawn by `messageRow`, because which message actions a chat offers depends on its provider.
+struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
+    // MARK: - Properties
+
+    let items: [ChatTranscriptItem<Message>]
+    @ViewBuilder let messageRow: (_ id: String, _ message: Message) -> MessageRow
+
+    // MARK: - View
+
+    var body: some View {
+        let gaps = ChatTranscriptItem.spacing(for: items)
+        // LazyVStack can fail to converge when upward scrolling overlaps live message layout updates.
+        // Each item sets its own top spacing, so adjacent activity rows stay 8 pt apart.
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                row(item)
+                    .padding(.top, gaps[index])
+                    .id(item.id)
+                    .transition(.opacity)
+            }
+        }
+        .scrollTargetLayout()
+    }
+
+    // MARK: - Private
+
+    @ViewBuilder
+    private func row(_ item: ChatTranscriptItem<Message>) -> some View {
+        switch item {
+        case .message(let id, let message, _):
+            messageRow(id, message)
+        case .round(_, let state):
+            AgentRoundCardView(state: state)
+        case .thinking(_, let text, let isActive):
+            ChatTranscriptThinkingRow(reasoning: text, isActive: isActive)
+        case .notice(_, let text, let symbolName):
+            Label(text, systemImage: symbolName)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.leading, ChatTranscriptLayout.avatarInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - ChatTranscriptThinkingRow
+
+/// The Thinking chip for thinking that stands on its own, aligned with the round cards and the assistant's text.
+private struct ChatTranscriptThinkingRow: View {
+    // MARK: - Properties
+
+    let reasoning: String
+    let isActive: Bool
+    @State private var isExpanded = false
+
+    // MARK: - View
+
+    var body: some View {
+        AgentThinkingRowView(reasoning: reasoning, isActive: isActive, isExpanded: $isExpanded)
+            .padding(.leading, ChatTranscriptLayout.avatarInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

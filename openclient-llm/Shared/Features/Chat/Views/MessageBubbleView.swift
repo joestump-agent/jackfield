@@ -99,7 +99,7 @@ private extension MessageBubbleView {
         VStack(alignment: .leading, spacing: 16) {
             if let reasoning = message.reasoningContent, !reasoning.isEmpty {
                 thinkingDisclosureView(reasoning)
-                    .padding(.leading, 38)
+                    .padding(.leading, ChatTranscriptLayout.avatarInset)
             }
             if showsAssistantRow {
                 assistantRow

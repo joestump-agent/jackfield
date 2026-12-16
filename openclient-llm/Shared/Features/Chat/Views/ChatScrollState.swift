@@ -15,20 +15,38 @@ struct ChatScrollState: Equatable {
     }
 
     struct Snapshot: Equatable {
-        let sessionId: UUID
-        let lastMessageId: UUID?
+        /// The transcript the snapshot is of. A different one is a new transcript, followed from its bottom.
+        let sessionId: String
+        /// The id of the transcript's last item; `nil` while it has none.
+        let lastMessageId: String?
         let responseRevision: Int
         let streamingRevision: Int
         let isStreaming: Bool
         let attachmentCount: Int
 
         init(loadedState: ChatViewModel.LoadedState) {
-            sessionId = loadedState.conversation?.id ?? loadedState.pendingSessionId
-            lastMessageId = loadedState.messages.last?.id
+            sessionId = (loadedState.conversation?.id ?? loadedState.pendingSessionId).uuidString
+            lastMessageId = loadedState.messages.last?.id.uuidString
             responseRevision = loadedState.responseRevision
             streamingRevision = loadedState.streamingRevision
             isStreaming = loadedState.isStreaming
             attachmentCount = loadedState.messages.last?.attachments.count ?? 0
+        }
+
+        init(
+            sessionId: String,
+            lastMessageId: String?,
+            responseRevision: Int,
+            streamingRevision: Int = 0,
+            isStreaming: Bool = false,
+            attachmentCount: Int = 0
+        ) {
+            self.sessionId = sessionId
+            self.lastMessageId = lastMessageId
+            self.responseRevision = responseRevision
+            self.streamingRevision = streamingRevision
+            self.isStreaming = isStreaming
+            self.attachmentCount = attachmentCount
         }
 
         init(
@@ -39,8 +57,8 @@ struct ChatScrollState: Equatable {
             isStreaming: Bool = false,
             attachmentCount: Int = 0
         ) {
-            self.sessionId = sessionId
-            self.lastMessageId = lastMessageId
+            self.sessionId = sessionId.uuidString
+            self.lastMessageId = lastMessageId?.uuidString
             self.responseRevision = responseRevision
             self.streamingRevision = streamingRevision
             self.isStreaming = isStreaming
