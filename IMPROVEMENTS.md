@@ -23,8 +23,11 @@ supported behavior and invariants, not pending improvements.
 - Confirm whether the reference deployment accepts the bearer token on every service, including the resource-writing
   ones, so that the app can warn rather than fail opaquely.
 
-- Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream, and retry a failed turn, instead of
-  keeping the partial reply and asking for a new message.
+- Retry a kagent turn that failed before the server named its task, instead of keeping the partial reply and asking for
+  a new message.
+
+- Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
+  chat's automatic catch-ups instead of stopping after `KagentChatViewModel.maximumAutomaticResumes`.
 
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
