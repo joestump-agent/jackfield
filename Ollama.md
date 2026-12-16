@@ -117,7 +117,7 @@ curl http://localhost:11434/v1/chat/completions \
   }'
 ```
 
-If both answer, open Jackfield, go to **Settings**, enter the address with `/v1` and test the connection.
+If both answer, open Jackfield, go to **Settings → Server**, enter the address with `/v1` and test the connection.
 
 ## What works without LiteLLM
 
@@ -131,7 +131,7 @@ Web search, Skills, Memory Cloud and cost estimates go through LiteLLM. When you
 you can search without an API key.
 
 Speech also works without LiteLLM. Run a speech server with an OpenAI-compatible API, such as
-[Speaches](https://speaches.ai), which serves Whisper and Kokoro. In Jackfield, open **Settings** and fill in **Speech** with
+[Speaches](https://speaches.ai), which serves Whisper and Kokoro. In Jackfield, open **Settings → Server** and fill in **Speech** with
 the server address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield sends your recordings
 and the text it reads aloud to that server. Without it, dictation uses Apple's speech recognition.
 

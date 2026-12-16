@@ -12,7 +12,7 @@ A Skill is a folder with a `SKILL.md` file that tells a model how to do a task. 
 
 ## Turn on a Skill
 
-1. Open **Settings** and find **Skills**.
+1. Open **Settings → Skills**.
 2. Choose **Load Skills** to fetch the list from your server.
 3. Choose **Manage Skills** and turn on the ones you want.
 
@@ -25,6 +25,10 @@ If you change your server or API key, the app starts again with no Skills turned
 1. Put the Skill in one folder, with `SKILL.md` at the root of that folder.
 2. Compress the folder as a `.zip` file. It must contain only that one top-level folder.
 3. In **Manage Skills**, choose **Upload Skill** and pick the file.
+
+## Browse the Skill Hub
+
+LiteLLM keeps a catalog of Skills, the Skill Hub. To look through it, open **Settings → Skills → Browse Skill Hub**. You can search, filter by tag, sort the list and read each Skill's details and its `SKILL.md`. Browsing does not turn a Skill on or off. The [LiteLLM guide](./litellm.mdx) has the server side.
 
 ## Delete a Skill
 

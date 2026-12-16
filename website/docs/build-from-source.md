@@ -37,6 +37,8 @@ Simulator builds need no Apple developer account. To run on a device, or to test
 1. Open **Signing & Capabilities** and choose your own team for each target.
 2. Change the bundle ID, app group and iCloud container to your own. The ones in the project belong to the maintainer's account.
 
+The Mac app needs a team as well. It keeps the server settings in the data protection keychain, which accepts only a build signed with a team and a provisioning profile. A build signed to run locally starts, but saving the server fails with "The server configuration could not be saved."
+
 Keep those changes out of any pull request.
 
 ## Contribute
