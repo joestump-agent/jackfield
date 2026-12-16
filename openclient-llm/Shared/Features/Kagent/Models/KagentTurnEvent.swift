@@ -70,7 +70,11 @@ nonisolated struct KagentToolActivity: Equatable, Sendable {
 /// One item of a session's transcript, read back from the server. It is the same content the
 /// events of a live turn produce, without the stream.
 nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
-    case message(id: String, role: KagentTranscriptEntry.Role, text: String)
+    /// `sentAt` is where the server placed the message on the session's timeline, when it said.
+    /// `usage` is the token usage of the whole turn, carried by the turn's last agent text.
+    case message(
+        id: String, role: KagentTranscriptEntry.Role, text: String, sentAt: Date? = nil, usage: TokenUsage? = nil
+    )
     case tool(KagentToolActivity)
     /// A turn of the session ended in this state. `completed` turns are not reported.
     case turnEnded(id: String, state: KagentTurnState)
@@ -96,6 +100,8 @@ nonisolated enum KagentTurnEvent: Equatable, Sendable {
     case textReplaced(id: String, text: String)
     case toolCall(KagentToolActivity)
     case toolResult(KagentToolActivity)
+    /// The tokens the turn has used so far, as the latest frame that said so counted them.
+    case usageReported(TokenUsage)
     /// The turn ended in this state. Later frames of the same stream only complete content.
     case finished(KagentTurnState)
     /// The stream failed. What arrived before is kept.

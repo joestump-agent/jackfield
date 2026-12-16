@@ -150,13 +150,14 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let repository = try makeRepository(http: http)
 
         // When
-        try await repository.cancelTurn(
+        let state = try await repository.cancelTurn(
             sessionID: KagentTurnFixtures.sessionID,
             agentID: KagentTurnFixtures.agentID,
             taskID: KagentTurnFixtures.taskID
         )
 
         // Then
+        XCTAssertEqual(state, .cancelled)
         let request = try XCTUnwrap(http.recordedRequests.first)
         XCTAssertEqual(request.url.path, self.a2aPath + "CancelTask")
         XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
@@ -164,6 +165,25 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let sent = try Lf_A2a_V1_CancelTaskRequest(serializedBytes: XCTUnwrap(request.message).dropFirst(5))
         XCTAssertEqual(sent.tenant, KagentTurnFixtures.agentID)
         XCTAssertEqual(sent.id, KagentTurnFixtures.taskID)
+    }
+
+    func test_cancelTurn_runAlreadyCompleted_answersCompleted() async throws {
+        // Given: the server finished the run before the stop reached it, and says so.
+        let http = KagentTurnTransportHTTPClient()
+        http.answering("A2AService/CancelTask", with: [
+            MockKagentHTTPClient.grpcWebOK(KagentTurnFixtures.task(state: .completed))
+        ])
+        let repository = try makeRepository(http: http)
+
+        // When
+        let state = try await repository.cancelTurn(
+            sessionID: KagentTurnFixtures.sessionID,
+            agentID: KagentTurnFixtures.agentID,
+            taskID: KagentTurnFixtures.taskID
+        )
+
+        // Then
+        XCTAssertEqual(state, .completed)
     }
 
     func test_cancelTurn_serverRefuses_throwsTheTypedError() async throws {

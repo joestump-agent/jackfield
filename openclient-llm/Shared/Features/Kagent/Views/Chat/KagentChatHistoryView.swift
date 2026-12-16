@@ -36,9 +36,11 @@ struct KagentChatHistoryView: View {
                             Button {
                                 open(session)
                             } label: {
-                                KagentChatHistoryRow(session: session, isSelected: session.id == viewModel.session?.id)
+                                KagentChatHistoryRow(session: session)
                             }
                             .buttonStyle(.plain)
+                            // The button reads its title and its time; a label of its own would hide the time.
+                            .accessibilityAddTraits(session.id == viewModel.session?.id ? .isSelected : [])
                         }
                     } else {
                         Text(String(localized: "No chats with this agent yet."))
@@ -86,7 +88,6 @@ struct KagentChatHistoryView: View {
 
 private struct KagentChatHistoryRow: View {
     let session: KagentSessionSummary
-    let isSelected: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -101,7 +102,5 @@ private struct KagentChatHistoryRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityLabel(session.name.isEmpty ? String(localized: "Untitled") : session.name)
     }
 }
