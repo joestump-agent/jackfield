@@ -110,7 +110,12 @@ final class AgentStreamUseCaseStreamingTests: XCTestCase {
         }
         defer { source.continuation.finish(); consumer.cancel() }
 
-        // When: the server takes a measurable time before answering.
+        // When: the server takes a measurable time before answering. A loaded runner can take
+        // hundreds of milliseconds to reach the request, so wait for it rather than assuming a
+        // fixed schedule: the latency must land inside the request's own timing window.
+        let requestStarted = ContinuousClock.now + .seconds(10)
+        while api.streamRequestCount == 0, ContinuousClock.now < requestStarted { await Task.yield() }
+        XCTAssertGreaterThan(api.streamRequestCount, 0, "The agent loop never reached the request")
         try await Task.sleep(for: .milliseconds(300))
         source.continuation.yield(try AgentStreamingFixture.chunk(
             calls: [AgentStreamingFixture.call(id: "call", name: tool.name, arguments: "{}")], finish: "stop"
