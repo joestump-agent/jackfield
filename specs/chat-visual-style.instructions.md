@@ -179,12 +179,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - A call to a shell tool is a shell row. A tool is a shell tool when its name, lowercased and without a `server__`,
   `namespace.`, or `path/` prefix, is one of `AgentShellCommand.toolNames` (`bash`, `shell`, `run_shell_command`,
   `execute_command`, `exec_command`, `run_terminal_cmd`, and similar), and its arguments carry the command as a string
-  or an argument vector under `command`, `cmd`, `script`, or `command_line`. Any other call, including a shell tool
+  or an argument vector under `command`, `cmd`, `script`, `command_line`, or `commandLine`. Any other call, including a shell tool
   without a command, keeps the generic row. A shell row shows a terminal symbol and, as its title, the call's
   `description` or `explanation`, or else `$` and the command's first line in a monospaced font, both sanitized like an
   MCP name; its accessibility label names the tool before the title. Expanding it shows the Command highlighted as Bash,
   the other arguments when there are any, and the Output: the result's text unwrapped from a `result`, `output`,
-  `stdout`/`stderr`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
+  `stdout`/`stderr`, `text`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
   a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
   with control characters escaped like the fields that show them.
 - A run of consecutive tool calls may be folded into one tool group row (`AgentToolGroupView`) with the row
