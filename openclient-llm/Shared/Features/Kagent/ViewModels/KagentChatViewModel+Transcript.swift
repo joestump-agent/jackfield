@@ -88,6 +88,9 @@ extension KagentChatViewModel {
                 } else {
                     blocks.append(.notice(.questionUnanswered(id: "\(request.id)/unanswered")))
                 }
+            case .turnRunning:
+                // Not a row: the chat attaches to the run, whose stream shows the rest of the reply.
+                break
             }
         }
         // Nothing runs in a transcript just read, except the turn that waits for an answer.

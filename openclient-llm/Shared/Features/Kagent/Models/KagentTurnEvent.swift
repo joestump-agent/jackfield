@@ -84,6 +84,9 @@ nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
     case turnEnded(id: String, state: KagentTurnState)
     /// A turn of the session is parked on these questions.
     case questionAsked(KagentQuestionRequest)
+    /// The turn's task is still running on the server, so its reply so far is not the whole of
+    /// it. It follows the entries of that task.
+    case turnRunning(taskID: String)
 
     nonisolated enum Role: Equatable, Sendable {
         case user

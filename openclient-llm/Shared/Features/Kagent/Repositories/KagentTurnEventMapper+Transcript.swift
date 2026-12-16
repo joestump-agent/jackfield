@@ -37,6 +37,8 @@ nonisolated extension KagentTurnEventMapper {
             let state = state(task.status.state)
             if state.isTerminal, state != .completed {
                 entries.append(.turnEnded(id: "\(task.id)/end", state: state))
+            } else if state == .submitted || state == .working {
+                entries.append(.turnRunning(taskID: task.id))
             }
         }
         return entries

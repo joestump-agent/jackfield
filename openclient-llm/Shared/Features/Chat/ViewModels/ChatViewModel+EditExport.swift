@@ -51,6 +51,7 @@ extension ChatViewModel {
         }
         guard loadedState.messages.count > 1 else { return }
         let previousAssistant = loadedState.messages.removeLast()
+        speechAudioCache.remove(messageID: previousAssistant.id)
         let configuration = captureModelConfiguration(for: loadedState)
         let retainedImages = regenerationAttachments(
             previousAssistant: previousAssistant, model: model, messages: &loadedState.messages

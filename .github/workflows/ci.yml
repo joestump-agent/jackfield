@@ -63,6 +63,17 @@ jobs:
           sys.exit(1)")
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
+      # iOS Test Verdict
+      #
+      # xcodebuild's exit status is the verdict. When a test hangs past the execution time allowance,
+      # xcodebuild kills the test runner, relaunches it for the remaining tests and fails the run, but
+      # the relaunched runner prints its own "Executed N tests, with 0 failures" summary. No XCTest
+      # summary line can stand in for the exit status, so a failed run names each failing test, hung
+      # tests included, as an annotation.
+      #
+      # @joestump-agent 12/15/2026 - Dropped the "Executed ... with 0 failures" escape hatch. Its grep
+      # matched any per-suite line, so it passed runs whose totals reported 1 and 6 failures, and it
+      # hid tests killed for hanging behind runner relaunches.
       - name: Build & Test
         run: |
           xcodebuild test \
@@ -76,17 +87,15 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee xcodebuild.log | xcpretty
           RESULT=${PIPESTATUS[0]}
-          if [ $RESULT -ne 0 ]; then
+          if [ "$RESULT" -ne 0 ]; then
             echo "::group::xcodebuild raw output (last 200 lines)"
             tail -200 xcodebuild.log
             echo "::endgroup::"
-            # Check if all tests actually passed despite exit code
-            if grep -q "Executed.*with 0 failures" xcodebuild.log; then
-              echo "⚠️ xcodebuild exited with $RESULT but all tests passed. Treating as success."
-              exit 0
-            fi
-            exit $RESULT
+            sed -n '/^Failing tests:/,/^$/p' xcodebuild.log \
+              | sed -n 's/^[[:space:]]\{1,\}\([^[:space:]].*\)$/::error title=Failing test::\1/p' \
+              | sort -u
           fi
+          exit "$RESULT"
 
       - name: Upload raw log on failure
         if: failure()

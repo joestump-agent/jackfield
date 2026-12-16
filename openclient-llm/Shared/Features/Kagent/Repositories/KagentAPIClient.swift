@@ -37,6 +37,11 @@ nonisolated struct KagentAPIClient: Sendable {
         Lf_A2a_V1_SendMessageRequest, Lf_A2a_V1_StreamResponse
     >
 
+    /// The server-streamed updates of a task the client attaches to again.
+    typealias A2ATaskStream = any ServerOnlyAsyncStreamInterface<
+        Lf_A2a_V1_SubscribeToTaskRequest, Lf_A2a_V1_StreamResponse
+    >
+
     /// The base URL with the `/api` suffix removed: Connect appends `/api/<Service>/<Method>`.
     let baseURL: URL
 
@@ -164,6 +169,17 @@ nonisolated struct KagentAPIClient: Sendable {
     ) async throws -> A2ATurnStream {
         let stream = await Lf_A2a_V1_A2AserviceClient(client: streamClient).sendStreamingMessage(
             headers: Self.a2aHeaders
+        )
+        try stream.send(request)
+        return stream
+    }
+
+    /// `lf.a2a.v1.A2AService/SubscribeToTask`: the updates of a task that is still running,
+    /// starting with a snapshot of the task. Like a turn's stream it has no deadline, and a
+    /// refusal, such as a task that has already ended, arrives in the results.
+    func subscribeToTask(request: Lf_A2a_V1_SubscribeToTaskRequest) async throws -> A2ATaskStream {
+        let stream = await Lf_A2a_V1_A2AserviceClient(client: streamClient).subscribeToTask(
+            headers: ["a2a-version": [Self.a2aVersion]]
         )
         try stream.send(request)
         return stream
