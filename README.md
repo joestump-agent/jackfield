@@ -94,7 +94,8 @@ you pick.
   register once with your sign-in provider.
 - Once you are signed in, the **Agents** tab lists the server's agents. Pick one to chat: its reply streams in, with tool
   calls and results shown as in any other chat.
-- **Stop** also cancels the run on the server, and **History** reopens an earlier session.
+- **Stop** also cancels the run on the server. Leave a chat without stopping it and the agent keeps working: come back
+  and the chat follows the run. **History** reopens an earlier session.
 - Sessions stay on the kagent server. Jackfield does not save them on the device or sync them through iCloud.
 
 The [kagent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers the sign-in setup.

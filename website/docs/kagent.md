@@ -38,7 +38,9 @@ Settings then shows who you are signed in as. The tokens are kept in the Keychai
 - Pick an agent and send a message. The session is created on the server with your first message and named after its first line.
 - The reply streams in. Tool calls and their results appear as rows that open to show the arguments and output.
 - **Stop** ends the reply and cancels the run on the server. If the cancel does not reach the server, the chat says so, because the run may still be going. If the agent had already finished, the chat shows the whole reply.
-- **History** lists your earlier sessions with that agent, the one updated last first. Choose one to load it from the server. **New Chat** starts again.
+- Only **Stop** cancels a run. Going back to the list, opening another agent or another page, **New Chat**, and opening another session all leave the agent working. Open the agent again and the same chat is still there, its reply still coming in.
+- If the reply stops arriving while the agent is still working, for example because the app went to the background, the chat loads the session again once it is back in front and follows the run to its end. On iPhone and iPad a reply keeps streaming for a while after you leave the app.
+- **History** lists your earlier sessions with that agent, the one updated last first. Choose one to load it from the server. If its agent is still working, the chat follows the run.
 - With **Show Token Usage** on in **Settings → General**, each reply shows the tokens that the agent's run used.
 
 ## Where your data goes
@@ -48,7 +50,7 @@ Your messages to an agent go to the kagent server, which passes them to the mode
 ## Limits
 
 - When an agent stops to ask for input or approval, Jackfield cannot answer it. Start a new chat instead.
-- If you leave a chat while an agent is still working, Jackfield does not reconnect to that run. Open the session from **History** later to see what it finished.
+- Signing out closes your open chats. Their runs go on on the server, and **History** has them when you sign in again.
 - Jackfield does not load images that an agent links to.
 
 ## Keep kagent on your network
