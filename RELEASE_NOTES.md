@@ -27,7 +27,9 @@
 - The new `lookup_contact` built-in searches your contacts by name and returns matching names with phone numbers and email addresses, available once contacts permission is granted and allowed by default; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_location` built-in reads the device's current location with high accuracy and adds a reverse-geocoded place name, available once location permission is granted; its result is ephemeral, so saved conversation history keeps a masked placeholder.
 - The new `get_reminders` tool reads your incomplete reminders from the Reminders app, optionally filtered by list, with each reminder's due date and notes; it needs Reminders permission and runs without asking, and its result is ephemeral, so saved conversation history keeps a masked placeholder.
-- A read-only Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
+- A Skill Hub browser in Settings > Skills lists the LiteLLM Skill Hub catalog with search, tag filtering, sorting, and load-more pagination, and shows each skill's metadata, keywords, download count, and rendered SKILL.md.
+- Skill Hub skills can be installed from their detail screen, which copies the skill to the server's skills so it can be turned on in Manage Skills.
+- Skill Hub entries that point to a repository instead of holding a skill's files now show their source and explain why they cannot be installed.
 - Debug logs report model catalog and chat inference failures.
 - Debug logs report Keychain failures with their status code.
 - The new `cron_create`, `cron_list`, and `cron_delete` tools let the assistant schedule a prompt to run once or on a recurring schedule; while the app is open, due tasks run in their chat and post the result as a notification when you are not looking at it.
@@ -47,6 +49,8 @@
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
+- The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
 - New Chat and opening another kagent session no longer stop the agent's run on the server; only Stop does.
 - Settings is now a short root list on iPhone, iPad and Mac: App Icon, then Server, iCloud Sync, Agents, Personalization, Tools, Skills, General and Support & About, each opening a page that holds its settings; the Server, iCloud Sync and Agents rows show their current status, and the Agents tab's shortcut opens Settings > Agents.
