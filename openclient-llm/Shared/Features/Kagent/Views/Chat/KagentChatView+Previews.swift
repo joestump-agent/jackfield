@@ -34,6 +34,14 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         .message(id: "a-1", role: .agent, text: "It is **4°C** and snowing.\n\n- Bring a coat\n- Leave early"),
         .message(id: "u-2", role: .user, text: "Write a script for that."),
         .message(id: "a-2", role: .agent, text: "```swift\nlet temp = 4\nprint(\"It is \\(temp)°C\")\n```"),
+        .message(id: "a-checkpoint", role: .agent, text: """
+            ## Key insights
+            - The weather tool takes a city name, not coordinates.
+
+            <compaction_info replaced_messages="72" replaced_tokens="119263">
+            This checkpoint replaces 72 earlier messages (~119263 tokens).
+            </compaction_info>
+            """),
         .message(id: "u-3", role: .user, text: "Is the repository clean?"),
         .tool(KagentToolActivity(
             id: "b/0", callID: "bash-1", name: "Bash",

@@ -76,6 +76,7 @@
 - On-device models are gone: Models has no On Device section, models are no longer downloaded, and text chat runs on the server you pick. Models downloaded by earlier builds are removed from disk.
 
 ### Fixed
+- A kagent reply in which a Crush agent compacted its context no longer shows the raw `<compaction_info>` markup: it folds into one row that names how many earlier messages were summarized and shows the summary when expanded.
 - The welcome screen, the local network prompt and the MCP empty state describe the server you host, not models on the device, in all ten languages.
 - Requests to a server address that ends in `/v1` no longer repeat `/v1` in paths such as the audio, memory and skills endpoints.
 - LiteLLM servers that no longer report their version in the public health check are recognized as LiteLLM again.

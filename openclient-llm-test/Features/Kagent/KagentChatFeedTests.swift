@@ -110,6 +110,40 @@ final class KagentChatFeedTests: XCTestCase {
         XCTAssertEqual(KagentChatFeed.items(for: blocks).map(\.id), ["u-Find it", "t", "end"])
     }
 
+    // MARK: - Checkpoints
+
+    func test_replyEndingInCompactionInfo_isACheckpoint_withTheThinkingBeforeIt() {
+        // Given: the harness compacted its context, then the agent went on.
+        let text = """
+            Summary of the work
+
+            <compaction_info replaced_messages="72">
+            for the model
+            </compaction_info>
+            """
+        let blocks: [KagentChatBlock] = [
+            user("Keep going"),
+            .thought(id: "a/thought", text: "Context is full."),
+            .agentText(id: "a", text: text, isStreaming: false, sentAt: sentAt, usage: usage),
+            .agentText(id: "b", text: "Done", isStreaming: false)
+        ]
+
+        // When
+        let items = KagentChatFeed.items(for: blocks)
+
+        // Then
+        XCTAssertEqual(items.map(\.id), ["u-Keep going", "a", "b"])
+        guard case .checkpoint(let checkpoint, let reasoning) = items[1] else {
+            return XCTFail("Expected a checkpoint")
+        }
+        XCTAssertEqual(checkpoint.summary, "Summary of the work")
+        XCTAssertEqual(checkpoint.replacedMessageCount, 72)
+        XCTAssertEqual(checkpoint.usage, usage)
+        XCTAssertEqual(reasoning, "Context is full.")
+        XCTAssertEqual(items[2], .block(blocks[3], reasoning: nil))
+        XCTAssertEqual(KagentChatFeed.spacing(after: items[1], before: items[2]), KagentChatFeed.messageSpacing)
+    }
+
     // MARK: - Spacing
 
     func test_spacing_isTightBetweenActivityRows_andAMessageApartElsewhere() {

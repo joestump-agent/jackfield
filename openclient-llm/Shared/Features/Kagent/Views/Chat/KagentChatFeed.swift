@@ -34,12 +34,15 @@ nonisolated enum KagentChatFeedItem: Equatable, Identifiable, Sendable {
     case round(KagentChatRound)
     /// Thinking that neither a reply nor a tool call has followed yet.
     case thinking(id: String, text: String)
+    /// A reply in which the agent's harness compacted its context, shown folded.
+    case checkpoint(KagentChatCheckpoint, reasoning: String?)
 
     var id: String {
         switch self {
         case .block(let block, _): block.id
         case .round(let round): round.id
         case .thinking(let id, _): id
+        case .checkpoint(let checkpoint, _): checkpoint.id
         }
     }
 
@@ -47,7 +50,7 @@ nonisolated enum KagentChatFeedItem: Equatable, Identifiable, Sendable {
     var startsWithActivity: Bool {
         switch self {
         case .block(.agentText, let reasoning): !(reasoning ?? "").isEmpty
-        case .block: false
+        case .block, .checkpoint: false
         case .round, .thinking: true
         }
     }
@@ -55,7 +58,7 @@ nonisolated enum KagentChatFeedItem: Equatable, Identifiable, Sendable {
     /// Whether the item ends with a row of the activity feed.
     var endsWithActivity: Bool {
         switch self {
-        case .block: false
+        case .block, .checkpoint: false
         case .round, .thinking: true
         }
     }
@@ -91,8 +94,12 @@ nonisolated enum KagentChatFeed {
                     )))
                     thought = nil
                 }
-            case .agentText:
-                items.append(.block(block, reasoning: thought?.text))
+            case .agentText(let id, let text, _, let sentAt, let usage):
+                if let checkpoint = KagentChatCheckpoint(id: id, text: text, sentAt: sentAt, usage: usage) {
+                    items.append(.checkpoint(checkpoint, reasoning: thought?.text))
+                } else {
+                    items.append(.block(block, reasoning: thought?.text))
+                }
                 thought = nil
             case .userMessage, .notice:
                 if let thought { items.append(.thinking(id: thought.id, text: thought.text)) }
