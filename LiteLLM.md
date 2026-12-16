@@ -194,7 +194,7 @@ LiteLLM:
 
 Add both to `model_list`.
 
-You can also connect Jackfield to the speech server directly, without LiteLLM. Open **Settings** and fill in **Speech** with its
+You can also connect Jackfield to the speech server directly, without LiteLLM. Open **Settings → Server** and fill in **Speech** with its
 address, which may end in `/v1`, a speech-to-text model and a text-to-speech model. Jackfield then sends your recordings and the
 text it reads aloud to that server, and the two models above are no longer needed in `model_list`.
 
@@ -238,8 +238,8 @@ curl http://localhost:4000/v1/search/searxng \
   -d '{"query": "telephone switchboard history"}'
 ```
 
-If they all work, open Jackfield, go to **Settings**, enter the address and your key, then test the connection. For search, find
-**Web Search** in **Settings**, choose **Load Available Tools** and pick `searxng`.
+If they all work, open Jackfield, go to **Settings → Server**, enter the address and your key, then test the connection. For search,
+open **Settings → Tools → Web Search**, choose **Load Available Tools** and pick `searxng`.
 
 LiteLLM also has an admin page at `/ui` on the same address.
 
@@ -394,7 +394,7 @@ of its own, so Jackfield shows where it points and does not offer **Install Skil
 Memory Cloud copies the memories in Jackfield to your server, so your other devices can use them. It needs LiteLLM 1.83.14 or
 later, and the database from the setup above.
 
-In **Settings → Memory Cloud**, choose a namespace and turn on **Sync memory to LiteLLM**. The namespace is the name your memories
+In **Settings → Personalization → Memory Cloud**, choose a namespace and turn on **Sync memory to LiteLLM**. The namespace is the name your memories
 are stored under, so use the same one on all your devices. Jackfield fills in your LiteLLM username if your key may read it. To
 let it, add `/v2/user/info` to the key's **Allowed Routes**, or type a name yourself. To change the name later, turn sync off first.
 
