@@ -19,7 +19,7 @@
 Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack you host. Point it at
 [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ollama.com), [vLLM](https://docs.vllm.ai),
 [llama.cpp](https://github.com/ggml-org/llama.cpp), [LM Studio](https://lmstudio.ai/) or another server with an
-OpenAI-compatible API.
+OpenAI-compatible API. It can also sign in to a [kagent](https://kagent.dev) server and chat with the agents that run there.
 
 A jackfield is a panel of sockets for connecting one telephone line to another. The app does that job for chat, and it
 stays out of the conversation: there is no Jackfield server, no account and no analytics.
@@ -34,7 +34,11 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 ## What it looks like
 
 <p align="center">
-  <img src="assets/iPhone/3.png" width="185" alt="A chat with a code answer from a Qwen model" />
+  <img src="assets/iPhone/1.png" width="150" alt="The Chats list with six chats from today, each showing its model" />
+  <img src="assets/iPhone/2.png" width="150" alt="A chat in which a local Qwen model answers with highlighted Swift code" />
+  <img src="assets/iPhone/3.png" width="150" alt="A tool run: the model searches saved chats, reads the time and sets a reminder, with the reminder's arguments open" />
+  <img src="assets/iPhone/4.png" width="150" alt="The Models tab listing four Ollama models with their Vision, Thinking and Tools tags" />
+  <img src="assets/iPhone/5.png" width="150" alt="The Settings list: App Icon, Server, iCloud Sync, Agents, Personalization, Tools, Skills, General, and Support and About" />
 </p>
 
 ## What it connects to
@@ -47,6 +51,7 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 | **Tools** | MCP servers over HTTP | Directly, or through LiteLLM. |
 | **Skills** | The Skills stored on your LiteLLM server | Through LiteLLM. |
 | **Speech** | Speech models with an OpenAI-compatible API, such as Speaches | Directly, or through LiteLLM. |
+| **Agents** | kagent 1.0, with an OpenID Connect sign-in such as Pocket ID | Directly, separate from your chat server. |
 
 You need only one server to start. Basic chat takes `GET /models` and `POST /chat/completions`, and you can add the rest when
 you want it.
@@ -58,12 +63,13 @@ you pick.
 
 ### Talk to a model
 
-- Read answers as they are written, with formatted text, code blocks and a separate block for the model's reasoning.
-- Attach photos and PDFs, or drag files and text in from another app.
+- Read answers as they are written, with formatted text, highlighted code blocks and a separate block for the model's
+  reasoning.
+- Attach photos and PDFs, drag files and text in from another app, or paste them with Command-V on a Mac.
 - Dictate a message, and have an answer read aloud in a voice you choose.
 - Ask for an image when your stack has a model that makes them.
 - Go back to any message to edit it, try again or start a branch.
-- Give each chat its own system prompt, temperature, top-p and token limit. Save prompts you use often as templates.
+- Give each chat its own model, system prompt, temperature, top-p and token limit. Save prompts you use often as templates.
 - Open a Private Chat when nothing should be kept. It ignores saved memory, and closing it deletes its messages and files.
 
 ### Give it tools
@@ -71,19 +77,36 @@ you pick.
 - **Personal MCP servers:** connect to them straight from the app, with no sign-in, a bearer token or OAuth.
 - **LiteLLM tools:** use the MCP servers that are set up on your LiteLLM server.
 - **Web search:** search through LiteLLM with your own SearXNG, or with a search API.
-- **Permissions:** for each MCP tool, pick Ask Every Time, Always Allow or Deny.
+- **Permissions:** for each MCP tool and built-in tool, pick Ask Every Time, Always Allow or Deny.
 - **Tool search:** models look up the MCP tools they need, so a long list does not crowd out your chat.
-- **Skills:** turn on Skills that your LiteLLM server stores, or upload new ones.
-- **Built-in tools:** models can read the date, time and your location, search your saved chats, use memory, and ask you a
-  question before they go on.
+- **Skills:** turn on Skills that your LiteLLM server stores, upload new ones, or browse the LiteLLM Skill Hub.
+- **Built-in tools:** models can read the date and time, your location, your contacts and your reminders, set a reminder,
+  search your saved chats, use memory, and ask you a question before they go on. A tool that reads your device needs that
+  permission first.
+- **Scheduled prompts:** a model can schedule a prompt to run once or on a cron schedule. It runs in its chat while the app
+  is open, and a notification brings you the answer.
+- **Activity feed:** each round of a tool run shows the model's thinking, then a row per tool call that opens to show its
+  arguments and result.
+
+### Chat with kagent agents
+
+- Sign in to a kagent 1.0 server in **Settings → Agents**. Jackfield uses OpenID Connect with a public client that you
+  register once with your sign-in provider.
+- Once you are signed in, the **Agents** tab lists the server's agents. Pick one to chat: its reply streams in, with tool
+  calls and results shown as in any other chat.
+- **Stop** also cancels the run on the server, and **History** reopens an earlier session.
+- Sessions stay on the kagent server. Jackfield does not save them on the device or sync them through iCloud.
+
+The [kagent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers the sign-in setup.
 
 ### Find your way back
 
 - Sort chats into folders, add tags, pin the important ones and search all of them.
 - Mark single messages as favorites, and see every image and file in one gallery.
 - Save facts in memory so that you do not repeat yourself. A model can add to it too, and you can edit or delete entries.
+- With LiteLLM, keep memory on your server with Memory Cloud, under a namespace that your other devices share.
 - Export one chat or a full JSON backup, and restore it on another device ([format](specs/conversation-backup-format.instructions.md)).
-- See token counts and an estimated cost when your server reports them.
+- See token counts, generation speed and an estimated cost when your server reports them.
 
 ### Use it across Apple devices
 
@@ -105,9 +128,10 @@ You need Xcode 26 or later, and a device or simulator with iOS or iPadOS 26.5 or
    open openclient-llm.xcodeproj
    ```
 
-2. Pick the `openclient-llm` scheme for iPhone and iPad, or `openclient-llm-macOS` for Mac, then run it.
+2. Pick the `openclient-llm` scheme for iPhone and iPad, or `openclient-llm-macOS` for Mac, then run it. For the Mac app,
+   choose your team in **Signing & Capabilities** first: a build without a team cannot save the server settings.
 3. Make your first connection: choose **Set Up Your Server**, enter its URL and test the connection. You can also
-   choose **Set Up Later** and add the server in **Settings** whenever you are ready.
+   choose **Set Up Later** and add the server in **Settings → Server** whenever you are ready.
 
 | Server | URL to enter |
 |---|---|
@@ -136,7 +160,8 @@ use cases, repositories and managers. [ARCHITECTURE.md](ARCHITECTURE.md) has the
 | Part | Built with |
 |---|---|
 | Server chat | URLSession with server-sent events |
-| OAuth for personal MCP servers | AppAuth |
+| OAuth for personal MCP servers, OpenID Connect for kagent | AppAuth |
+| kagent agents | Connect-Swift and SwiftProtobuf, over gRPC-Web |
 | Code and JSON syntax highlighting | Highlightr |
 | Keys and tokens | Keychain |
 | Widgets, controls, Siri and Shortcuts | WidgetKit and AppIntents |

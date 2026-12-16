@@ -58,7 +58,9 @@ const icons = [
   {name: 'Terminal', src: iconTerminal},
 ];
 
-const features = [
+type Feature = {title: string; text: string; link?: string; to?: string};
+
+const features: Feature[] = [
   {
     title: 'Search with SearXNG',
     text: 'Put SearXNG behind LiteLLM, and models can search the web without an API key.',
@@ -90,6 +92,26 @@ const features = [
   {
     title: 'Quick ways in',
     text: 'Begin from a widget, Control Center, Siri, the Share Sheet or the Mac menu bar.',
+  },
+  {
+    title: 'kagent agents',
+    text: 'Sign in to a kagent server and chat with its agents. Their sessions stay on that server.',
+    link: 'Connect kagent',
+    to: '/docs/kagent',
+  },
+  {
+    title: 'Your device',
+    text: 'Models can read your location, contacts and reminders, and set a reminder, once you allow each one.',
+    link: 'Built-in tools',
+    to: '/docs/built-in-tools',
+  },
+  {
+    title: 'Scheduled prompts',
+    text: 'A model can set a prompt to run later or on a schedule, and a notification brings you the answer.',
+  },
+  {
+    title: 'See the work',
+    text: 'Each round of a tool run shows the thinking and every call, with its arguments and result.',
   },
 ];
 
@@ -153,10 +175,11 @@ function Features(): ReactNode {
             ))}
           </ul>
         </article>
-        {features.map(({title, text}) => (
+        {features.map(({title, text, link, to}) => (
           <article key={title} className={styles.tile}>
             <h3>{title}</h3>
             <p>{text}</p>
+            {link && to && <Link to={to}>{link}</Link>}
           </article>
         ))}
       </div>
@@ -199,7 +222,7 @@ function Screens(): ReactNode {
       <div className={styles.phones}>
         <img
           src={useBaseUrl('/img/chat.webp')}
-          alt="A chat in which a server model answers with a block of Swift code and a short explanation."
+          alt="A chat in which a local model answers with a highlighted block of Swift code and a short explanation."
           width={660}
           height={1434}
           loading="lazy"

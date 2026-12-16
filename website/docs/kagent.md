@@ -1,0 +1,56 @@
+---
+title: kagent agents
+description: Sign in to a kagent server and chat with its agents from Jackfield.
+---
+
+[kagent](https://kagent.dev) runs AI agents on Kubernetes. Jackfield can sign in to a kagent 1.0 server and chat with the agents on it. kagent is separate from your chat server, so it works with or without LiteLLM.
+
+## What you need
+
+- kagent 1.0 at an address your device can reach. Jackfield calls its gRPC-Web API under `/api`.
+- An OpenID Connect provider in front of kagent, such as [Pocket ID](https://pocket-id.org). kagent reads who you are from the access token but does not check the token itself, so put it behind a proxy that does.
+
+## Register Jackfield with your provider
+
+Add Jackfield to your provider once, as a public client that uses the authorization code flow with PKCE:
+
+| Setting | Value |
+| --- | --- |
+| Redirect URI | `jackfield://kagent-oauth-callback` |
+| Scopes | `openid profile email offline_access` |
+| Client secret | None. Jackfield is a public client. |
+
+`offline_access` lets Jackfield renew your session without asking you to sign in again. Copy the client ID that the provider gives you.
+
+## Sign in
+
+1. In Jackfield, open **Settings → Agents**.
+2. Enter the **Server URL** of kagent, such as `https://kagent.example.com`. Jackfield adds `/api` itself.
+3. Enter the **Sign-in Provider**, the issuer URL of your provider, such as `https://id.example.com`. Leave it empty when the provider serves its OpenID Connect metadata from the kagent address.
+4. Enter the **OAuth Client ID**.
+5. Choose **Sign In** and finish on the provider's page.
+
+Settings then shows who you are signed in as. The tokens are kept in the Keychain on that device and are not synced, so you sign in on each device. Changing the server URL to another host or port signs you out.
+
+## Chat with an agent
+
+- The **Agents** tab appears once you are signed in: in the tab bar on iPhone and iPad, and in the sidebar on Mac. Pull down or choose the refresh button to load the list again.
+- Pick an agent and send a message. The session is created on the server with your first message and named after its first line.
+- The reply streams in. Tool calls and their results appear as rows that open to show the arguments and output.
+- **Stop** ends the reply and cancels the run on the server. If the cancel does not reach the server, the chat says so, because the run may still be going. If the agent had already finished, the chat shows the whole reply.
+- **History** lists your earlier sessions with that agent, the one updated last first. Choose one to load it from the server. **New Chat** starts again.
+- With **Show Token Usage** on in **Settings → General**, each reply shows the tokens that the agent's run used.
+
+## Where your data goes
+
+Your messages to an agent go to the kagent server, which passes them to the model and tools that the agent uses. Sessions stay on the kagent server. Jackfield does not save them on the device, include them in backups or sync them through iCloud. Opening a session again loads it from the server.
+
+## Limits
+
+- When an agent stops to ask for input or approval, Jackfield cannot answer it. Start a new chat instead.
+- If you leave a chat while an agent is still working, Jackfield does not reconnect to that run. Open the session from **History** later to see what it finished.
+- Jackfield does not load images that an agent links to.
+
+## Keep kagent on your network
+
+By default, kagent's API for agents and their templates does not ask who is calling. Anyone who can reach it can change what an agent is told to do. Keep the kagent API on your network or behind your proxy, and read an agent's answers as text from whoever could reach that server.

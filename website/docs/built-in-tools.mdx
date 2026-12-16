@@ -1,0 +1,73 @@
+---
+title: Built-in tools
+description: The tools that run inside Jackfield, what each one reads or changes, and how to choose what each may do.
+---
+
+Jackfield has tools of its own besides the ones your [MCP servers](./mcp-servers.md) offer. They run in the app, on your device. A model needs tool calling to use them.
+
+## Choose what they may do
+
+Open **Settings → Tools → Built-In**. Each tool has a switch and a permission:
+
+| Permission | What happens |
+| --- | --- |
+| **Ask Every Time** | The app asks you before each use. |
+| **Always Allow** | The model can use the tool without asking. |
+| **Deny** | The tool is not offered to the model. |
+
+At first, every tool runs without asking except **Schedule a Task** and **Delete a Scheduled Task**, which ask first.
+
+## Your device
+
+| Tool | What it does |
+| --- | --- |
+| **Current Date and Time** | Reads the date, time and time zone. |
+| **Current Location** | Reads your precise location once and adds a place name from Apple Maps. |
+| **Look Up a Contact** | Searches your contacts by name and returns up to five matches, with phone numbers and email addresses. |
+| **Read Reminders** | Reads your incomplete reminders, from all lists or from one that the model names. |
+| **Set a Reminder** | Schedules a notification on this device, after a delay or at a time. |
+
+Each of these needs the matching permission in iOS, iPadOS or macOS. The model can use the tool until you deny that permission, and its first use asks for it. Opening **Built-In** asks too.
+
+The results of **Current Location**, **Look Up a Contact** and **Read Reminders** go to your server with the chat, but the saved chat keeps a placeholder instead of the result. The [privacy policy](pathname:///privacy.html) has the details.
+
+## Scheduled prompts
+
+**Schedule a Task** lets a model set a prompt to run later, once at a time or on a cron schedule such as `0 8 * * 1-5`. **List Scheduled Tasks** and **Delete a Scheduled Task** look after them.
+
+- A task runs in the chat that created it, or in a new chat for each run.
+- Tasks run only while Jackfield is open. A recurring task that was missed runs once when the app opens, then keeps to its schedule.
+- When a task finishes and you are not looking at its chat, a notification brings you the answer.
+- You can keep up to 100 tasks. They are not available in a Private Chat.
+
+## Your chats and memory
+
+| Tool | What it does |
+| --- | --- |
+| **Save Memory** and **Delete Memory** | Keep facts and preferences for later chats, or forget them. |
+| **List Conversations**, **Search Conversations** and **Read a Conversation** | Find and read your saved chats. |
+| **Ask User** | Stop and ask you a question, with choices or a typed answer. If you skip it, the model answers with its best guess. |
+
+Memory and chat tools are not available in a Private Chat.
+
+## Search and images
+
+| Tool | What it does |
+| --- | --- |
+| **Search the Web** | Searches through your LiteLLM server. It needs a search tool set up there, and web search turned on in the chat. |
+| **Analyze Images** | Asks your vision model about attached images when the chat model cannot see them. |
+| **Generate an Image** and **Edit an Image** | Ask your image model for a new picture, or a change to one in the chat. |
+| **List Attached Images** | Finds the images in the chat for the other image tools. |
+
+## Watch a tool run
+
+Each round of a tool run appears in the chat as a card. It shows the model's thinking, then a row for each tool call. Choose a row to see its arguments and result.
+
+<img
+  src={require('@site/static/img/tools.webp').default}
+  alt="A chat in which the model searches the saved chats, reads the time and sets a reminder. The Set a Reminder row is open and shows its arguments and result."
+  width="330"
+  height="717"
+/>
+
+To see call IDs, the raw arguments and token usage for each round, turn on **Show Agent Debug Details** in **Settings → General**.
