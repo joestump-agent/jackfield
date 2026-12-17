@@ -328,7 +328,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   after them in its order, under the Chats history's day headers: Today, Yesterday, This Week, and Earlier, which also
   holds the undated ones. There is no Pinned section, because kagent pins nothing. A row is drawn like a Chats row and
   reads the session's title, or Untitled, and its time, dated as the Chats history dates a conversation, with a badge
-  when the session failed or is suspended. It shows no message preview, because a session stores no message.
+  when the session is not ready (see Session Lifecycle). It shows no message preview, because a session stores no
+  message.
 - The chat list is read again each time it appears, so a chat started from it is listed on the way back; a list on
   screen stays while it is read, and a failure replaces it. Pull to refresh on iOS and iPadOS, and a toolbar refresh
   button on macOS, read it again too. New Chat in its toolbar and in its empty state opens an empty chat, and a row
@@ -378,6 +379,31 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
   the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.
+
+## Session Lifecycle
+
+- A kagent session has a lifecycle the server owns: `creating`, `ready`, `suspended`, `failed`, `deleting`, and
+  `deleted`, and a failed session carries a reason the server wrote. `ConnectKagentRepository.summary(from:)` maps
+  `Session.state` to `KagentSessionState` and `Session.operation` to `KagentSessionOperation`, where the protocol's
+  unspecified value reads as no operation, and to `KagentSessionState.unknown` or `KagentSessionOperation.unknown`
+  for anything this build does not name. A message needs `READY` with no operation in progress.
+- `KagentSessionSummary` turns those two fields into what the surfaces show: `lifecycleBadge` for the chat list, and
+  `lifecycleNotice` with `refusesMessages` for the chat. A chat-list row badges a session that is not plainly ready
+  (`Creating`, `Suspended`, `Failed`, `Deleting`, `Deleted`) and names an operation in progress instead when the
+  server reports one (`Suspending`, `Resuming`, `Restoring`), because the operation explains the session better than
+  its resting state; a `ready` session with a `delete` in progress is marked `Deleting` and refuses sends like a
+  `deleting` one.
+- A chat reopened on a session that failed says so, with the server's reason under it, and a chat on a session that
+  is being deleted or has been deleted says that. The notice takes the composer's place, so the chat offers no send
+  the server will refuse, and `canSend` is driven by the same view-model check. A `creating` or `suspended` session
+  keeps its composer and no chat notice: whether the server wakes one for a message is not settled, and a refused
+  send is reported by the send path (#152), not retried here.
+- A failure reason is text authored by the server. It reaches the UI only through `KagentSessionSummary`'s
+  `displayFailureMessage`, which folds control and bidirectional characters, collapses the text to one line, and cuts
+  it at 160 characters with three ASCII periods. The views render it as `Text(verbatim:)` data, never as markup, per
+  `specs/security.instructions.md`.
+- Whether an idle session on the reference deployment reports `SUSPENDED`, and what a message sent to one does, is
+  still to be confirmed against it.
 
 ## Relationship To Local Conversations
 
@@ -432,4 +458,6 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   quietly, a streaming turn checks nothing, and the watermark the frames carry forward decides what the check asks
   for. `KagentAgentsTabViewModelTests` cover the chats the tab keeps.
   `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
-  appears; `KagentSessionSectionTests` cover its day sections and dates.
+  appears; `KagentSessionSectionTests` cover its day sections and dates. `KagentSessionSummaryTests` cover the
+  lifecycle badge, notice, refusal, and bounded failure reason; `KagentChatViewModelLifecycleTests` cover what the
+  chat shows and withholds its send on for each lifecycle state.
