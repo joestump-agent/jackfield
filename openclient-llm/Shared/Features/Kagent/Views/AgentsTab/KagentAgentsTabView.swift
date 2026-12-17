@@ -8,7 +8,8 @@
 
 import SwiftUI
 
-/// The Agents tab: the list of agents, then the chats of the agent that was selected.
+/// The Agents tab: the list of agents, then the chats of the agent that was selected. The beat
+/// that asks what is running is bound to this view, so it keeps going while a chat list is pushed.
 struct KagentAgentsTabView: View {
     // MARK: - Properties
 
@@ -44,11 +45,15 @@ struct KagentAgentsTabView: View {
                 KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
                     .id(selection.agent.id)
             }
-            .onDisappear {
-                // The tab went away. Its chats stay open; only the asking about what is running
-                // stops, and the tab reads again when it comes back.
-                viewModel.send(.viewDisappeared)
-            }
+        }
+        .task {
+            guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+            viewModel.send(.viewAppeared)
+        }
+        .onDisappear {
+            // The tab went away. Its chats stay open; only the asking about what is running
+            // stops, and the tab reads again when it comes back.
+            viewModel.send(.viewDisappeared)
         }
     }
 

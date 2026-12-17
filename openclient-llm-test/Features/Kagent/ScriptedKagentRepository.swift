@@ -401,6 +401,12 @@ extension ScriptedKagentRepository {
         lock.withLock { activeSessionsGate = ActiveSessionsGate() }
     }
 
+    /// Ends the holding after the reads already in flight, which stay held: a read that begins
+    /// later is answered at once.
+    func willHoldOnlyActiveSessionsInFlight() {
+        lock.withLock { activeSessionsGate = nil }
+    }
+
     func releaseActiveSessions() async {
         let gate = lock.withLock { activeSessionsGate }
         await gate?.release()

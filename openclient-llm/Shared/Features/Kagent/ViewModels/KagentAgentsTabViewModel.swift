@@ -90,11 +90,11 @@ final class KagentAgentsTabViewModel {
     /// with that agent, so the tab asks a few at a time rather than all of them together.
     nonisolated static let activeSessionsAgentLimit = 4
 
-    /// The beat that keeps the answer fresh, owned by the tab for as long as its views are on
+    /// The beat that keeps the answer fresh, owned by the tab for as long as it is on
     /// screen and the session lasts. One read at a time is owned beside it.
     private var activeSessionsTask: Task<Void, Never>?
     private var activeSessionReadTask: Task<Void, Never>?
-    /// The tab's views are on screen, which is what the beat is bound to.
+    /// The tab is on screen, whichever of its screens it shows, which is what the beat is bound to.
     private var isTabOnScreen = false
     private var pollingGeneration = 0
     private var readGeneration = 0
@@ -298,8 +298,8 @@ private extension KagentAgentsTabViewModel {
         }
     }
 
-    /// Starts the beat that keeps the answer fresh, while the tab's views are on screen and the
-    /// session lasts. The beat waits out its interval before each read: whoever starts it reads
+    /// Starts the beat that keeps the answer fresh, while the tab is on screen and the session
+    /// lasts. The beat waits out its interval before each read: whoever starts it reads
     /// once for it, so appearing and loading together ask once.
     func startActiveSessionsPolling() {
         guard isTabOnScreen, isSignedIn(), activeSessionsTask == nil else { return }
@@ -317,7 +317,7 @@ private extension KagentAgentsTabViewModel {
                     return
                 }
                 guard await self?.beat() ?? false else {
-                    await self?.noteBeatEnded(generation)
+                    self?.noteBeatEnded(generation)
                     return
                 }
             }
@@ -336,8 +336,8 @@ private extension KagentAgentsTabViewModel {
         isPollingActiveSessions = false
     }
 
-    /// One read on the beat, and whether the beat goes on: the tab's views are on screen and the
-    /// session lasts.
+    /// One read on the beat, and whether the beat goes on: the tab is on screen and the session
+    /// lasts.
     func beat() async -> Bool {
         guard isTabOnScreen, isSignedIn() else { return false }
         refreshActiveSessions()

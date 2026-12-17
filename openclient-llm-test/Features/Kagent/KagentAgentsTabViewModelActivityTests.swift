@@ -188,6 +188,31 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
         XCTAssertTrue(repository.recordedActiveSessionAgentIDs.count >= 2 * Self.agents.count)
     }
 
+    func test_readActiveSessions_aSupersededReadStillInFlight_cannotWriteItsStaleAnswer() async {
+        // Given: the server said a session was running, and a read of that answer is in flight.
+        let running = [KagentActiveSession(sessionID: "session-1", state: .working)]
+        let repository = makeTabRepository(named: [Self.agents[0].id: running])
+        let sut = makeSUT(repository: repository)
+        await appearsAndSettle(sut, repository: repository)
+        repository.willHoldActiveSessions()
+        let readsBefore = repository.recordedActiveSessionAgentIDs.count
+        sut.send(.sceneBecameActive)
+        await waitUntil { repository.recordedActiveSessionAgentIDs.count == readsBefore + Self.agents.count }
+        repository.willHoldOnlyActiveSessionsInFlight()
+
+        // When: the server now says nothing is running, and a newer read lands first.
+        repository.willReport(activeSessions: [], for: Self.agents[0].id)
+        sut.send(.sceneBecameActive)
+        await sut.settleActiveSessions()
+
+        // When the superseded read lands with the answer it began with.
+        await repository.releaseActiveSessions()
+        try? await Task.sleep(for: .milliseconds(50))
+
+        // Then: its stale answer does not bring the run back.
+        XCTAssertNil(sut.activity(agentID: Self.agents[0].id, session: "session-1"))
+    }
+
     func test_refresh_whenTheReadFails_keepsTheLastKnownAnswer() async {
         // Given: an agent whose session the server said was running.
         let repository = ScriptedKagentRepository()

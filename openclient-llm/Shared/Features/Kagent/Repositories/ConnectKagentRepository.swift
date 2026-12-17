@@ -212,7 +212,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     /// The task states that say a session is not finished, one ask each: kagent's status filter
     /// takes a single state. A finished state is never asked for, because a run that ended says
     /// nothing a running indicator would show.
-    static let activeTaskStates: [Lf_A2a_V1_TaskState] = [.submitted, .working, .inputRequired]
+    private static let activeTaskStates: [Lf_A2a_V1_TaskState] = [.submitted, .working, .inputRequired]
 
     func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
         // One state per ask, each paged like the transcript's, so a caller with many sessions is

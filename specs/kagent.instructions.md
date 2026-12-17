@@ -235,9 +235,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   open chat, on screen or not.
 - Which sessions are running or waiting for an answer is what `activeSessions(agentID:)` answers, and the tab keeps it
   per agent. It reads when the tab appears, when the list it reads arrives, when the app comes back from the
-  background, and on pull to refresh; while the tab's views are on screen it reads again about every 15 seconds, and
+  background, and on pull to refresh; while the tab is on screen it reads again about every 15 seconds, and
   it stops when the tab goes away, when the scene enters the background, and when the session ends, which also drops
-  the answer. A read that fails leaves the answer it had, so a run is not reported stopped only because the server did
+  the answer. The beat is bound to the tab's own view, not to the agent list: pushing an agent's chats, or a chat,
+  keeps it asking, because those screens show its answer too. A read that fails leaves the answer it had, so a run is not reported stopped only because the server did
   not answer, and it says nothing: the failure the tab shows is the agent list's own. Agents are asked a few at a
   time, because one ask pages through every session the caller holds with an agent. `KagentTurnState` is the one model
   of what a task's state means, and `KagentActiveSession` reports a session by it. A view reads the tab's
@@ -482,11 +483,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
   an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
   the frames carry forward decides what the check asks for. `KagentAgentsTabViewModelTests` cover the chats the tab
-  keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when its
-  views appear and stops when they go away or the app is backgrounded, a read that failed keeping the answer it had,
-  the bound on how many agents it asks at once, and its own chats counted as running or waiting before the server's
-  answer says so.
-  `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
-  appears; `KagentSessionSectionTests` cover its day sections and dates. `KagentSessionSummaryTests` cover the
-  lifecycle badge, notice, refusal, and bounded failure reason; `KagentChatViewModelLifecycleTests` cover what the
-  chat shows and withholds its send and its answer on for each lifecycle state.
+  keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
+  the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight
+  landing nothing over the newer answer, a read that failed keeping the answer it had, the bound on how many agents
+  it asks at once, and its own chats counted as running or waiting before the server's answer says so.
+  `KagentAgentsTabViewTests` show the tab in a window to cover that pushing an agent's chats keeps the beat, which
+  only the tab going away stops. `KagentAgentSessionsViewModelTests` script it to cover the chat list's order,
+  states, and its reading again when it appears; `KagentSessionSectionTests` cover its day sections and dates.
+  `KagentSessionSummaryTests` cover the lifecycle badge, notice, refusal, and bounded failure reason;
+  `KagentChatViewModelLifecycleTests` cover what the chat shows and withholds its send and its answer on for each
+  lifecycle state.
