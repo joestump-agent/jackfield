@@ -96,9 +96,11 @@ extension KagentChatViewModel {
 
     // MARK: - Private
 
-    /// Keeps the answer to the question on screen, and sends them all once the last is in.
+    /// Keeps the answer to the question on screen, and sends them all once the last is in. A
+    /// session that refuses messages is not sent an answer either, as the composer sends it nothing.
     private func record(_ answer: KagentQuestionAnswer) {
-        guard isWaitingForAnswer, let request = pendingQuestion, currentQuestion != nil else { return }
+        guard isWaitingForAnswer, let request = pendingQuestion, currentQuestion != nil,
+              !sessionRefusesMessages else { return }
         questionAnswers.append(answer)
         guard questionAnswers.count == request.questions.count else { return }
         let answers = questionAnswers
