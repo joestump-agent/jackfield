@@ -153,6 +153,37 @@ final class KagentAgentSessionsViewModelTests: XCTestCase {
         XCTAssertFalse(sut.isRefreshing)
     }
 
+    // MARK: - Lifecycle
+
+    func test_viewAppeared_sessionsKeepTheirLifecycleSoRowsCanBadgeThem() async {
+        // Given: one failed session with a reason and one suspended with a resume in progress.
+        let failed = KagentSessionSummary(
+            id: "failed", agentID: agent.id, name: "failed", state: .failed, operation: .revert,
+            updatedAt: nil, failureMessage: "the runtime exited with code 137"
+        )
+        let suspended = KagentSessionSummary(
+            id: "suspended", agentID: agent.id, name: "suspended", state: .suspended, operation: .resume,
+            updatedAt: nil, failureMessage: nil
+        )
+        repository.willList(sessions: [failed, suspended])
+        let sut = makeSUT()
+
+        // When
+        sut.send(.viewAppeared)
+
+        // Then
+        await waitUntil { sut.state != .loading }
+        guard case .loaded(let sessions) = sut.state else { return XCTFail("Expected the list to load") }
+        XCTAssertEqual(sessions.first(where: { $0.id == "failed" })?.lifecycleBadge, String(localized: "Restoring"))
+        XCTAssertEqual(
+            sessions.first(where: { $0.id == "failed" })?.displayFailureMessage,
+            "the runtime exited with code 137"
+        )
+        XCTAssertEqual(
+            sessions.first(where: { $0.id == "suspended" })?.lifecycleBadge, String(localized: "Resuming")
+        )
+    }
+
     // MARK: - Private
 
     private func makeSUT(isSignedIn: Bool = true) -> KagentAgentSessionsViewModel {

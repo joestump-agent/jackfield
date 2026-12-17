@@ -314,6 +314,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
                 : nil,
             name: session.name,
             state: state(from: session.state),
+            operation: operation(from: session.operation),
             updatedAt: session.hasUpdatedAt ? session.updatedAt.date : nil,
             failureMessage: session.hasFailure && !session.failure.message.isEmpty
                 ? session.failure.message
@@ -330,6 +331,21 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         case .deleting: .deleting
         case .deleted: .deleted
         case .unspecified, .UNRECOGNIZED: .unknown
+        }
+    }
+
+    /// An unspecified operation means the server announced none, which reads the same as none.
+    private static func operation(
+        from operation: Kagent_Api_V1_RuntimeOperation
+    ) -> KagentSessionOperation {
+        switch operation {
+        case .create: .create
+        case .suspend: .suspend
+        case .resume: .resume
+        case .delete: .delete
+        case .revert: .revert
+        case .none, .unspecified: .noOperation
+        case .UNRECOGNIZED: .unknown
         }
     }
 

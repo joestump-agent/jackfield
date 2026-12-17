@@ -159,6 +159,8 @@ struct KagentChatContent: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if viewModel.isSignedOut {
                 signedOutNotice
+            } else if let notice = viewModel.sessionLifecycleNotice {
+                sessionLifecycleNotice(notice)
             } else {
                 KagentChatComposerView(
                     text: Binding(
@@ -253,4 +255,25 @@ struct KagentChatContent: View {
             .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
             .frame(maxWidth: .infinity)
     }
+    /// A session that will not take a message says so where its composer was, so the chat offers
+    /// no send the server would reject. The failure reason is the server's own text: bounded,
+    /// plain, selectable, and never markup.
+    private func sessionLifecycleNotice(_ notice: KagentSessionLifecycleNotice) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(notice.text, systemImage: notice.symbolName)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let reason = notice.failureReason {
+                Text(verbatim: reason)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding()
+        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
 }
