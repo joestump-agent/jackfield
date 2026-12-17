@@ -24,6 +24,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - On iPhone and iPad a kagent reply keeps streaming for a while after the app leaves the foreground, as a LiteLLM reply does.
 - The `KagentRepository` protocol gains `subscribeToTurn(sessionID:agentID:taskID:)`, with a default that fails as unimplemented, and a loaded transcript ends with `turnRunning(taskID:)` when the session's last task is still running.
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
+- A kagent chat list now badges a session whose lifecycle keeps it from working, naming the operation in progress when the server reports one and showing a failed session's reason as one bounded line of plain text; a chat opened on a session that failed, is being deleted, or is gone says so in place of its composer instead of offering a message the server would refuse.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, where active rows pulse and finished rows fade, with arguments and results on expand.

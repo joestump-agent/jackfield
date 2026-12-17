@@ -107,6 +107,34 @@ private func previewQuestionViewModel() -> KagentChatViewModel {
     }
 }
 
+/// A chat reopened on a session whose lifecycle the chat must reflect. The transcript arrives with
+/// the first appearance, loaded from the preview repository.
+@MainActor
+private func previewLifecycleViewModel(_ session: KagentSessionSummary) -> KagentChatViewModel {
+    let repository = PreviewKagentRepository()
+    repository.transcriptToLoad = [
+        .message(id: "u-1", role: .user, text: "Summarize the incident."),
+        .message(id: "a-1", role: .agent, text: "The runtime crashed on the model call.")
+    ]
+    return KagentChatViewModel(
+        agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+        session: session,
+        repository: repository,
+        isSignedIn: { true }
+    )
+}
+
+/// A session summary with the agent the previews chat with, dated so lists keep their order.
+nonisolated private func previewSession(
+    _ id: String, name: String, state: KagentSessionState,
+    operation: KagentSessionOperation = .noOperation, failureMessage: String? = nil
+) -> KagentSessionSummary {
+    KagentSessionSummary(
+        id: id, agentID: "kagent/coder", name: name, state: state, operation: operation,
+        updatedAt: Date().addingTimeInterval(-3_600), failureMessage: failureMessage
+    )
+}
+
 #Preview("Kagent chat, new") {
     NavigationStack {
         KagentChatView(viewModel: KagentChatViewModel(
@@ -117,12 +145,58 @@ private func previewQuestionViewModel() -> KagentChatViewModel {
     }
 }
 
-/// Streams nothing and lists two sessions. The agent chat list previews use it too.
+#Preview("Kagent chat, session failed") {
+    NavigationStack {
+        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+            "s-failed", name: "Incident review", state: .failed,
+            failureMessage: "the runtime pod was evicted after the node ran out of memory, and its "
+                + "last snapshot was lost after the model call had streamed half of its reply back"
+        )))
+    }
+}
+
+#Preview("Kagent chat, session restoring") {
+    NavigationStack {
+        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+            "s-restoring", name: "Crashed once", state: .failed, operation: .revert,
+            failureMessage: "the runtime exited with code 137"
+        )))
+    }
+}
+
+#Preview("Kagent chat, session deleting") {
+    NavigationStack {
+        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+            "s-deleting", name: "Old notes", state: .deleting, operation: .delete
+        )))
+    }
+}
+
+#Preview("Kagent chat, session deleted") {
+    NavigationStack {
+        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+            "s-deleted", name: "Gone", state: .deleted
+        )))
+    }
+}
+
+#Preview("Kagent chat, session suspended keeps its composer") {
+    NavigationStack {
+        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+            "s-suspended", name: "Quiet thread", state: .suspended
+        )))
+    }
+}
+
+/// Streams nothing and lists a session in every lifecycle state. The agent chat list previews use
+/// it too.
 final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
-    // Safety: `nextTurnEvents` and `keepsStreamOpen` are written only while building a preview,
-    // before any call is made, and never afterwards.
+    // Safety: the script is written only while building a preview, before any call is made,
+    // and never afterwards.
     var nextTurnEvents: [KagentTurnEvent]?
     var keepsStreamOpen = false
+    /// The transcript a reopened session's preview shows.
+    var transcriptToLoad: [KagentTranscriptEntry] = []
 
     func currentUser() async throws -> KagentUser { KagentUser(id: "user-1", label: "joe") }
 
@@ -132,14 +206,14 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
 
     func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
         [
-            KagentSessionSummary(
-                id: "s-1", agentID: "kagent/coder", name: "Weather in Oslo", state: .ready,
-                updatedAt: Date().addingTimeInterval(-3_600), failureMessage: nil
+            previewSession("s-1", name: "Weather in Oslo", state: .ready),
+            previewSession("s-2", name: "Draft the release", state: .creating, operation: .create),
+            previewSession("s-3", name: "Refactor the store", state: .suspended, operation: .resume),
+            previewSession(
+                "s-4", name: "", state: .failed,
+                failureMessage: "the runtime exited with code 137 after the node ran out of memory"
             ),
-            KagentSessionSummary(
-                id: "s-2", agentID: "kagent/coder", name: "", state: .ready,
-                updatedAt: Date().addingTimeInterval(-86_400 * 3), failureMessage: nil
-            )
+            previewSession("s-5", name: "Old notes", state: .deleting, operation: .delete)
         ]
     }
 
@@ -169,7 +243,7 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
     }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
-        KagentTranscript(entries: [], lastActivityAt: nil)
+        KagentTranscript(entries: transcriptToLoad, lastActivityAt: nil)
     }
 
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }

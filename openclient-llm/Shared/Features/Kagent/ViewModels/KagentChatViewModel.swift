@@ -136,8 +136,11 @@ final class KagentChatViewModel {
 
     var canSend: Bool {
         // A transcript still loading would replace the turn when it arrives, and a turn that
-        // waits for an answer is not over: a new message would leave it parked for good.
+        // waits for an answer is not over: a new message would leave it parked for good. And a
+        // session whose lifecycle refuses messages, such as one that failed, is not offered a
+        // send the server would reject.
         phase == .idle && transcript != .loading && !isSignedOut && pendingQuestion == nil
+            && !sessionRefusesMessages
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
