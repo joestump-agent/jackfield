@@ -317,7 +317,7 @@ private extension KagentAgentsTabViewModel {
                     return
                 }
                 guard await self?.beat() ?? false else {
-                    await self?.noteBeatEnded(generation)
+                    self?.noteBeatEnded(generation)
                     return
                 }
             }
