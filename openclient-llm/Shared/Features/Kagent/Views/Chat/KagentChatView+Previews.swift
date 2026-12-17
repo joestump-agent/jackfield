@@ -168,6 +168,10 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
         .cancelled
     }
 
-    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] { [] }
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
+        KagentTranscript(entries: [], lastActivityAt: nil)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
 }
 #endif

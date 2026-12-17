@@ -303,9 +303,9 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertEqual(sut.blocks.last, .agentText(id: "reply", text: "Found it", isStreaming: false))
         XCTAssertEqual(sut.session, session)
 
-        // And: appearing again does not reload or send anything.
+        // And: appearing again sends nothing but the cheap check of the session's activity.
         sut.send(.viewAppeared)
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript"])
+        await waitUntil { repository.recordedCalls == ["loadTranscript", "latestTaskStatus"] }
     }
 
     func test_reopen_serverFails_reportsTheFailureAndSendsNothing() async throws {

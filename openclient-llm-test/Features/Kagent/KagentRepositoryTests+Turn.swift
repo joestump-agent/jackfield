@@ -294,12 +294,12 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let repository = try makeRepository(http: http)
 
         // When
-        let entries = try await repository.loadTranscript(
+        let transcript = try await repository.loadTranscript(
             sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID
         )
 
         // Then
-        XCTAssertEqual(entries, [
+        XCTAssertEqual(transcript.entries, [
             .message(id: "user-1", role: .user, text: "Find it"),
             .tool(KagentToolActivity(
                 id: "tools/0", callID: "call-1", name: "search", arguments: "{}", response: nil
@@ -335,12 +335,12 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let repository = try makeRepository(http: http)
 
         // When
-        let entries = try await repository.loadTranscript(
+        let transcript = try await repository.loadTranscript(
             sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID
         )
 
         // Then
-        XCTAssertEqual(entries, [
+        XCTAssertEqual(transcript.entries, [
             .message(id: "user-1", role: .user, text: "Hello"),
             .message(id: "reply", role: .agent, text: "Par"),
             .turnRunning(taskID: KagentTurnFixtures.taskID)

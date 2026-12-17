@@ -59,7 +59,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var sessions: [KagentSessionSummary] = []
     private var listSessionsError: KagentError?
     private var transcripts: [String: [KagentTranscriptEntry]] = [:]
+    private var transcriptActivity: [String: Date?] = [:]
     private var transcriptError: KagentError?
+    private var activityAnswers: [(newest: Date?, error: KagentError?)] = []
+    private var activityChecks: [Date] = []
     private var cancelError: KagentError?
     private var cancelState = KagentTurnState.cancelled
     private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
@@ -100,6 +103,11 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { subscribedTaskIDs }
     }
 
+    /// The `after` the `latestTaskStatus` checks asked for, in call order.
+    var recordedActivityChecks: [Date] {
+        lock.withLock { activityChecks }
+    }
+
     // MARK: - Script
 
     /// The session `createSession` returns; `nil` makes it fail.
@@ -123,8 +131,24 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { listSessionsError = error }
     }
 
-    func willLoad(transcript: [KagentTranscriptEntry], for sessionID: String) {
-        lock.withLock { transcripts[sessionID] = transcript }
+    func willLoad(
+        transcript: [KagentTranscriptEntry], for sessionID: String,
+        lastActivityAt: Date? = nil
+    ) {
+        lock.withLock {
+            transcripts[sessionID] = transcript
+            transcriptActivity[sessionID] = lastActivityAt
+        }
+    }
+
+    /// What the next `latestTaskStatus` answers: the newest status timestamp it found, or `nil`
+    /// when the session has nothing newer than what the chat asked for.
+    func willFindActivity(_ newestStatus: Date?) {
+        lock.withLock { activityAnswers.append((newest: newestStatus, error: nil)) }
+    }
+
+    func willFailActivityCheck(with error: KagentError) {
+        lock.withLock { activityAnswers.append((newest: nil, error: error)) }
     }
 
     func willFailTranscript(with error: KagentError) {
@@ -264,13 +288,24 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         return script.state
     }
 
-    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
         let script = lock.withLock {
             calls.append("loadTranscript")
-            return (error: transcriptError, entries: transcripts[sessionID] ?? [])
+            let activity = transcriptActivity[sessionID] ?? nil
+            return (error: transcriptError, entries: transcripts[sessionID] ?? [], activity: activity)
         }
         if let error = script.error { throw error }
-        return script.entries
+        return KagentTranscript(entries: script.entries, lastActivityAt: script.activity)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
+        let answer = lock.withLock {
+            calls.append("latestTaskStatus")
+            activityChecks.append(after)
+            return activityAnswers.count > 1 ? activityAnswers.removeFirst() : activityAnswers.first
+        }
+        if let error = answer?.error { throw error }
+        return answer?.newest
     }
 
     // MARK: - Private

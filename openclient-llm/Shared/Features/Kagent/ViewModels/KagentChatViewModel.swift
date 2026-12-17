@@ -113,6 +113,11 @@ final class KagentChatViewModel {
     /// Catch-ups the chat started on its own since the user last came back to it, so that one
     /// that keeps failing stops trying.
     var automaticResumeCount = 0
+    /// The newest task status timestamp the chat has seen, from its last transcript load and from
+    /// the frames of its turns. A chat that comes back asks the server only for what is newer.
+    var latestActivityAt: Date?
+    /// Whether the cheap check of the session's activity is in flight, so the chat asks once.
+    var isCheckingActivity = false
     /// A turn attached to again rebuilds its reply from its first frame, a snapshot of the task.
     var rebuildsReplyOnFirstEvent = false
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
@@ -480,21 +485,4 @@ extension KagentChatViewModel {
         if case .failed = transcript { loadTranscript() }
     }
 
-    /// The title a new session gets from its first message: its first line, cut to 60 characters.
-    /// kagent refuses a name that starts or ends with a separator or holds a control character,
-    /// so the cut is trimmed again: it can end on the space between two words.
-    static func sessionName(for text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        var printable = String.UnicodeScalarView()
-        for scalar in line.unicodeScalars {
-            printable.append(CharacterSet.controlCharacters.contains(scalar) ? " " : scalar)
-        }
-        return String(String(printable).trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Whether a failure means the session is no longer the user's to read.
-    static func invalidatesSession(_ error: KagentError) -> Bool {
-        error == .unauthenticated || error == .invalidConfiguration(.signedOut)
-    }
 }

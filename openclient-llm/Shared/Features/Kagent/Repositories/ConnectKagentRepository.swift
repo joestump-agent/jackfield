@@ -155,8 +155,9 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return KagentTurnEventMapper.state(task.status.state)
     }
 
-    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
         var entries: [KagentTranscriptEntry] = []
+        var newestStatus: Date?
         var pageToken = ""
         repeat {
             var request = Lf_A2a_V1_ListTasksRequest()
@@ -168,10 +169,36 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
             let response = try await apiClient.listTasks(request: request)
             for task in response.tasks {
                 entries += KagentTurnEventMapper.entries(for: task)
+                if let stamped = KagentTurnEventMapper.date(task.status.timestamp),
+                   stamped > newestStatus ?? .distantPast {
+                    newestStatus = stamped
+                }
             }
             pageToken = try Self.nextToken(response.nextPageToken, after: pageToken)
         } while !pageToken.isEmpty
-        return entries
+        return KagentTranscript(entries: entries, lastActivityAt: newestStatus)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
+        var newestStatus: Date?
+        var pageToken = ""
+        repeat {
+            var request = Lf_A2a_V1_ListTasksRequest()
+            request.tenant = agentID
+            request.contextID = sessionID
+            request.pageSize = Self.sessionPageSize
+            request.statusTimestampAfter = Google_Protobuf_Timestamp(date: after)
+            request.pageToken = pageToken
+            let response = try await apiClient.listTasks(request: request)
+            for task in response.tasks {
+                if let stamped = KagentTurnEventMapper.date(task.status.timestamp),
+                   stamped > newestStatus ?? .distantPast {
+                    newestStatus = stamped
+                }
+            }
+            pageToken = try Self.nextToken(response.nextPageToken, after: pageToken)
+        } while !pageToken.isEmpty
+        return newestStatus
     }
 
     /// The repository the apps use, built from the configured server and the signed-in session.

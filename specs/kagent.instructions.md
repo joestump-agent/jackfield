@@ -176,6 +176,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
+| `latestTaskStatus(sessionID:agentID:after:)` | `lf.a2a.v1.A2AService/ListTasks` | The same narrowing with `status_timestamp_after` set to `after` and `include_artifacts` false; every page is followed. It answers with the newest status timestamp it found, or nothing when no task changed since. |
 
 - An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
   `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
@@ -241,6 +242,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   stopping the run and attaches to the task again, and the snapshot rebuilds the reply. A scene that only passed
   through inactive, as Control Center and the app switcher make it, keeps the stream, and so does a turn being
   stopped or one whose task the server has not named yet.
+- A chat whose transcript is loaded and whose turn is idle checks the session when it comes back in front, whether
+  the chat appeared again or the app left the background: one `latestTaskStatus` ask for what is newer than the
+  newest task status timestamp the chat has seen, which its last load and the frames of its turns keep current. A
+  session that changed is read again, which attaches to a last turn whose run is still going; one that did not
+  change keeps its rows. A check that fails says nothing and waits for the next time the chat is in front, and a
+  turn streaming here is never refreshed over. A session with no readable status timestamps yet is asked for
+  everything, which is what makes a first turn sent from elsewhere findable.
 - Loading a transcript whose last task is still submitted or working attaches to it with `subscribeToTurn`, whether
   the load caught up with a dropped stream or reopened a session from the agent's chat list. The stored reply stays on screen until
   the subscription's first frame, a snapshot of the task, which replaces the rows after the last user message, so the
@@ -256,7 +264,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   gRPC-Web, so no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
 - Surface token deltas as they arrive, keep partial output when a stream fails, and make resume reload the session's
   events instead of replaying the user's last message.
-- A `StreamResponse` maps as follows. A status update or task frame yields the task id once, then its state; a terminal
+- A `StreamResponse` maps as follows. A status update or task frame yields the task id once, then its state, and a
+  status that carries a timestamp says it once per time as `statusTimestamp`; a terminal
   or waiting state ends the turn once, and later frames of the same stream only complete content. A stream that ends
   cleanly before such a state ends the turn as interrupted, keeping what arrived. A frame the stream fails with maps
   to `KagentError` through `KagentError(streamCode:error:)`.
@@ -418,6 +427,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   create-then-send order, stopping a turn, partial output on failure, reload without resend, sign-out, and the empty
   local store. `KagentChatViewModelResumeTests` cover leaving a turn without stopping its run, catching up in the
   foreground and after the background, attaching to a running turn, the bound on automatic catch-ups, and background
-  time, with `MockStreamingBackgroundUseCase`. `KagentAgentsTabViewModelTests` cover the chats the tab keeps.
+  time, with `MockStreamingBackgroundUseCase`. `KagentChatViewModelActivityTests` cover the cheap check of a
+  returning chat: a session that changed is read again, an unchanged one keeps its rows, a failed check waits
+  quietly, a streaming turn checks nothing, and the watermark the frames carry forward decides what the check asks
+  for. `KagentAgentsTabViewModelTests` cover the chats the tab keeps.
   `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
   appears; `KagentSessionSectionTests` cover its day sections and dates.

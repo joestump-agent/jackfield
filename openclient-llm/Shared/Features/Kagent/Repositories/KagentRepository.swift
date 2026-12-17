@@ -110,9 +110,15 @@ nonisolated protocol KagentRepository: Sendable {
     @discardableResult
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState
 
-    /// The transcript of a session as the server stored it, oldest first:
-    /// `lf.a2a.v1.A2AService/ListTasks` for the session's context. Reading it sends nothing.
-    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry]
+    /// The transcript of a session as the server stored it, oldest first, with the newest task
+    /// status timestamp the server holds for the session, when it said one:
+    /// `lf.a2a.v1.A2AService/ListTasks` for the session's context.
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript
+
+    /// The newest task status timestamp the session holds after `after`, or `nil` when nothing
+    /// changed since: `lf.a2a.v1.A2AService/ListTasks` narrowed to `status_timestamp_after` and
+    /// read without artifacts. This is the cheap check a chat that comes back makes.
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date?
 }
 
 // MARK: - Defaults
@@ -130,7 +136,11 @@ extension KagentRepository {
         throw KagentError.unknown(code: .unimplemented)
     }
 
-    func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
         throw KagentError.unknown(code: .unimplemented)
     }
 

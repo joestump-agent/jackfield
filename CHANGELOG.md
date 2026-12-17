@@ -100,6 +100,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The OpenAI logo now appears in white in Dark Mode so it stays visible in the Models list and model details.
 - The server tools button now has a glass background and more space above the message field for easier reading while scrolling.
 - A kagent chat that returns from the background attaches to its running turn again, so the tool calls and text the agent produced while the app was away appear instead of the chat waiting on a connection that died.
+- A kagent chat that comes back asks the server whether its session changed while the chat was away, and shows the turns another device, the Mac, or the kagent UI added, instead of the transcript as it last read it.
 
 ### Security
 - Choosing a model for a chat requires confirmation that earlier messages and attachments may be sent to the server.

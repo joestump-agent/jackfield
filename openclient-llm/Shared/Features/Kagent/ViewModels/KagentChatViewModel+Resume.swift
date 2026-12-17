@@ -30,11 +30,12 @@ extension KagentChatViewModel {
         let agentID = agent.id
         transcriptTask = Task { [weak self] in
             do {
-                let entries = try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
+                let loaded = try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
                 guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
-                self.load(entries)
+                self.noteActivity(at: loaded.lastActivityAt)
+                self.load(loaded.entries)
                 self.transcript = .loaded
-                if case .turnRunning(let taskID)? = entries.last { self.reattach(to: taskID) }
+                if case .turnRunning(let taskID)? = loaded.entries.last { self.reattach(to: taskID) }
             } catch {
                 // A load another one replaced was cancelled, which is not a failure to show.
                 guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
@@ -78,10 +79,54 @@ extension KagentChatViewModel {
     }
 
     /// The user is back, in front of the chat or of the app. A turn that lost its stream in the
-    /// meantime catches up now.
+    /// meantime catches up now, and a session that changed while the chat was away is read again.
     func userCameBack() {
         automaticResumeCount = 0
         resumeIfNeeded()
+        checkSessionActivity()
+    }
+
+    /// The chat asks the server, with one cheap request, whether any task of the session changed
+    /// since the newest task status the chat has seen, and reads the transcript again when it did.
+    /// A turn streaming here keeps its own frames coming and is left alone, and a check that fails
+    /// says nothing: the next time the chat is in front tries again.
+    func checkSessionActivity() {
+        guard !isCheckingActivity, !isTurnActive, transcript == .loaded,
+              let sessionID = session?.id else { return }
+        isCheckingActivity = true
+        let repository = repository
+        let agentID = agent.id
+        let after = latestActivityAt ?? .distantPast
+        let generation = turnGeneration
+        Task { [weak self] in
+            let newest: Date?
+            do {
+                newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+            } catch {
+                self?.isCheckingActivity = false
+                return
+            }
+            guard let self, self.session?.id == sessionID, self.turnGeneration == generation,
+                  !Task.isCancelled else {
+                self?.isCheckingActivity = false
+                return
+            }
+            self.noteActivity(at: newest)
+            self.isCheckingActivity = false
+            guard !self.isTurnActive else { return }
+            if newest != nil { self.loadTranscript() }
+        }
+    }
+
+    /// Keeps the newest task status timestamp the chat has seen, so that a later check of the
+    /// session asks only for what is newer.
+    func noteActivity(at date: Date?) {
+        guard let date else { return }
+        if let latest = latestActivityAt {
+            latestActivityAt = max(latest, date)
+        } else {
+            latestActivityAt = date
+        }
     }
 
     /// A turn's stream closed while its run may still be going: the server had not said how it
@@ -170,7 +215,7 @@ extension KagentChatViewModel {
         case .taskStarted, .stateChanged, .thoughtAppended, .thoughtReplaced: .thinking
         case .textAppended, .textReplaced: .responding
         case .toolCall, .toolResult: .usingTools
-        case .questionAsked, .usageReported, .finished, .failed: nil
+        case .questionAsked, .usageReported, .statusTimestamp, .finished, .failed: nil
         }
     }
 }
