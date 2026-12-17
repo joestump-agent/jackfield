@@ -36,6 +36,8 @@ nonisolated struct UnconfiguredKagentRepository: KagentRepository {
     func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript { throw error }
 
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { throw error }
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] { throw error }
 }
 
 extension ConnectKagentRepository {

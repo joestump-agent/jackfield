@@ -44,6 +44,11 @@ struct KagentAgentsTabView: View {
                 KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
                     .id(selection.agent.id)
             }
+            .onDisappear {
+                // The tab went away. Its chats stay open; only the asking about what is running
+                // stops, and the tab reads again when it comes back.
+                viewModel.send(.viewDisappeared)
+            }
         }
     }
 
