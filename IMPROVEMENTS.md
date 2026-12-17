@@ -39,7 +39,6 @@ supported behavior and invariants, not pending improvements.
 
 - Delete and rename a kagent chat from the agent's chat list with `SessionService` `DeleteSession` and an update of
   the session's name, as the Chats history deletes and renames a conversation.
->>>>>>> origin/develop
 
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
