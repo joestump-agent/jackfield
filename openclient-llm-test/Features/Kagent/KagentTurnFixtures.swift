@@ -250,11 +250,12 @@ nonisolated enum KagentTurnFixtures {
     static func task(
         state: Lf_A2a_V1_TaskState, taskID: String = taskID,
         artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = [],
-        metadata: Google_Protobuf_Struct? = nil, statusTimestamp: Date? = nil
+        metadata: Google_Protobuf_Struct? = nil, statusTimestamp: Date? = nil,
+        contextID: String = sessionID
     ) -> Lf_A2a_V1_Task {
         var value = Lf_A2a_V1_Task()
         value.id = taskID
-        value.contextID = sessionID
+        value.contextID = contextID
         value.status.state = state
         if let statusTimestamp { value.status.timestamp = Google_Protobuf_Timestamp(date: statusTimestamp) }
         value.artifacts = artifacts

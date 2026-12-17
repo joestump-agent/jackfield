@@ -201,6 +201,51 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return newestStatus
     }
 
+    /// The task states that say a session is not finished, one ask each: kagent's status filter
+    /// takes a single state. A finished state is never asked for, because a run that ended says
+    /// nothing a running indicator would show.
+    static let activeTaskStates: [Lf_A2a_V1_TaskState] = [.submitted, .working, .inputRequired]
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
+        // One state per ask, each paged like the transcript's, so a caller with many sessions is
+        // not cut off at one page.
+        var newestState: [String: KagentTurnState] = [:]
+        for status in Self.activeTaskStates {
+            var pageToken = ""
+            repeat {
+                var request = Lf_A2a_V1_ListTasksRequest()
+                request.tenant = agentID
+                request.status = status
+                request.pageSize = Self.sessionPageSize
+                request.historyLength = 0
+                request.includeArtifacts = false
+                request.pageToken = pageToken
+                let response = try await apiClient.listTasks(request: request)
+                for task in response.tasks {
+                    Self.note(task, in: &newestState)
+                }
+                pageToken = try Self.nextToken(response.nextPageToken, after: pageToken)
+            } while !pageToken.isEmpty
+        }
+        // The asks run state by state, whose order carries no meaning; the sessions are named in
+        // one order so that a test and the tab see the same answer twice.
+        return newestState
+            .map { KagentActiveSession(sessionID: $0.key, state: $0.value) }
+            .sorted { $0.sessionID < $1.sessionID }
+    }
+
+    /// One task's claim on its session, keyed by the session the task's `context_id` names. A
+    /// session can hold more than one unfinished task, and the run going on is the claim kept: it
+    /// is what the user is waiting for, while a task parked on the user says less.
+    private static func note(_ task: Lf_A2a_V1_Task, in sessions: inout [String: KagentTurnState]) {
+        let state = KagentTurnEventMapper.state(task.status.state)
+        // A task without a context names no session, and a state that neither runs nor waits says
+        // nothing to show, whatever the server did with the filter.
+        guard !task.contextID.isEmpty, state.isActive else { return }
+        if let held = sessions[task.contextID], held.isRunning, !state.isRunning { return }
+        sessions[task.contextID] = state
+    }
+
     /// The repository the apps use, built from the configured server and the signed-in session.
     /// - throws: `KagentError.invalidConfiguration` when no server URL is configured or valid.
     @MainActor static func live(

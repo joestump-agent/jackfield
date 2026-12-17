@@ -23,6 +23,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A kagent chat whose stream closed while the agent kept working, such as when the app went to the background, reloads the session once it is back in front and follows the run with A2A `SubscribeToTask` if it is still going; reopening a session from the agent's chat list follows its running turn the same way.
 - On iPhone and iPad a kagent reply keeps streaming for a while after the app leaves the foreground, as a LiteLLM reply does.
 - The `KagentRepository` protocol gains `subscribeToTurn(sessionID:agentID:taskID:)`, with a default that fails as unimplemented, and a loaded transcript ends with `turnRunning(taskID:)` when the session's last task is still running.
+- The `KagentRepository` protocol gains `activeSessions(agentID:)`, with a default that fails as unimplemented, which asks kagent's `ListTasks` across every session the signed-in user holds with an agent rather than one session at a time.
+- The Agents tab now knows which kagent chats have a run going or are waiting for an answer, including turns started on another device, the Mac, or the kagent UI: it reads that when the tab appears, when the app comes back, and about every 15 seconds while the tab is on screen, keeping what it last read when a read fails.
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
