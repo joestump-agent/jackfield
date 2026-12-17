@@ -186,18 +186,21 @@ struct KagentChatContent: View {
         return false
     }
 
-    /// A turn read back with its session still waits on a question: the way to answer it.
+    /// A turn read back with its session still waits on a question: the way to answer it. A
+    /// session that refuses messages offers none, since the server would refuse the answer too.
     private var questionRow: some View {
         HStack(spacing: 8) {
             Label(String(localized: "The agent is waiting for your answer."), systemImage: "questionmark.bubble")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(String(localized: "Answer")) {
-                viewModel.send(.answerTapped)
+            if !viewModel.sessionRefusesMessages {
+                Button(String(localized: "Answer")) {
+                    viewModel.send(.answerTapped)
+                }
+                .font(.caption)
+                .buttonStyle(.bordered)
             }
-            .font(.caption)
-            .buttonStyle(.bordered)
         }
         .padding(.leading, ChatTranscriptLayout.avatarInset)
     }
