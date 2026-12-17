@@ -137,7 +137,8 @@ final class KagentAgentSessionsViewModelTests: XCTestCase {
         XCTAssertEqual(sut.state, .loaded([first]))
         await waitUntil { !sut.isRefreshing }
         XCTAssertEqual(loadedIDs(sut), ["started", "first"])
-        XCTAssertEqual(repository.recordedCalls, ["listSessions", "listSessions"])
+        // What is running is read with the list each time, so the rows can mark it.
+        XCTAssertEqual(repository.recordedCalls, ["listSessions", "activeSessions", "listSessions", "activeSessions"])
     }
 
     func test_refresh_returnsOnceTheLoadSettled() async {
