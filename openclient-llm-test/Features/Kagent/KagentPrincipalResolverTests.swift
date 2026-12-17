@@ -65,6 +65,32 @@ final class KagentPrincipalResolverTests: XCTestCase {
         }
     }
 
+    func test_resolve_requestFailedBeforeAnyAnswer_throwsServerUnreachable() async {
+        // Given: no HTTP status came back, which the transport reports with the loading failure as the cause
+        let http = MockKagentHTTPClient([{ _ in
+            HTTPResponse(
+                code: .unavailable,
+                headers: [:],
+                message: nil,
+                trailers: [:],
+                error: ConnectError(code: .unavailable, message: nil, exception: URLError(.cannotFindHost)),
+                tracingInfo: nil
+            )
+        }])
+        let client = makeClient(http: http)
+
+        // When / Then
+        do {
+            _ = try await KagentPrincipalResolver.resolve(client: client)
+            XCTFail("Expected the failure to throw")
+        } catch let error as KagentAuthError {
+            XCTAssertEqual(error, .serverUnreachable)
+            XCTAssertTrue(error.localizedDescription.contains("server URL"), "The message names what to check.")
+        } catch {
+            XCTFail("Unexpected error \(error)")
+        }
+    }
+
     func test_principalFromClaims_prefersHandleThenNameThenEmailThenSubject() {
         // Given
         func label(_ claims: [String: String]) -> String {

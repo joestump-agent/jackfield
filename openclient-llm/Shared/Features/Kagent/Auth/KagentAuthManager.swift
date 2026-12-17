@@ -118,10 +118,11 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         principal = KagentPrincipal(id: nil, label: "")
         do {
             try await resolvePrincipal(serverURL: serverURL)
-        } catch KagentAuthError.signInRequired {
-            // The server refuses the token it was just issued for, so the session cannot be used.
+        } catch let error as KagentAuthError where error == .signInRequired || error == .serverUnreachable {
+            // The server refuses the token it was just issued for, or nothing answered at the
+            // address the token is bound to. Neither is a session the user can be told they have.
             await signOut()
-            throw KagentAuthError.signInRequired
+            throw error
         }
     }
 

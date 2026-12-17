@@ -119,7 +119,7 @@ final class KagentHTTPClientTests: XCTestCase {
         XCTAssertNil(response.error)
     }
 
-    func test_unary_connectionFailure_isUnavailableWithTheURLError() async throws {
+    func test_unary_connectionFailure_isUnavailableWithTheURLErrorAsItsCause() async throws {
         // Given
         StubKagentURLProtocol.answer(Self.rpcURL, with: nil)
         let sut = KagentHTTPClient(configuration: configuration)
@@ -127,12 +127,57 @@ final class KagentHTTPClientTests: XCTestCase {
         // When
         let response = try await send(Self.request(), through: sut)
 
-        // Then
+        // Then: a `ConnectError`, which Connect hands on to the caller with its cause
         XCTAssertEqual(response.code, .unavailable)
-        XCTAssertEqual((response.error as? URLError)?.code, .notConnectedToInternet)
+        let error = try XCTUnwrap(response.error as? ConnectError)
+        XCTAssertEqual(error.code, .unavailable)
+        XCTAssertEqual((error.exception as? URLError)?.code, .notConnectedToInternet)
+    }
+
+    func test_unary_connectionFailure_reachesAConnectCallerAsServerUnreachable() async {
+        // Given: nothing answers at the server's address, and the call goes through Connect
+        let client = makeConnectClient()
+
+        // When / Then
+        await assertResolveThrows(.serverUnreachable, client: client)
+    }
+
+    func test_unary_httpFailure_reachesAConnectCallerAsAnAnswer() async {
+        // Given: a server that answers, but with a failure
+        StubKagentURLProtocol.answer(Self.rpcURL, with: .init(status: 503))
+        let client = makeConnectClient()
+
+        // When / Then: an answer is not an unreachable server
+        await assertResolveThrows(.principalUnavailable, client: client)
     }
 
     // MARK: - Private
+
+    /// A Connect client over the real `KagentHTTPClient`, so a test sees what a caller of an RPC sees.
+    private func makeConnectClient() -> ProtocolClient {
+        ProtocolClient(
+            httpClient: KagentHTTPClient(configuration: configuration),
+            config: ProtocolClientConfig(
+                host: "https://kagent.test/api",
+                networkProtocol: .grpcWeb,
+                codec: ProtoCodec()
+            )
+        )
+    }
+
+    private func assertResolveThrows(
+        _ expected: KagentAuthError,
+        client: ProtocolClient,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        do {
+            _ = try await KagentPrincipalResolver.resolve(client: client)
+            XCTFail("Expected the failure to throw", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? KagentAuthError, expected, file: file, line: line)
+        }
+    }
 
     private nonisolated static func request() -> HTTPRequest<Data?> {
         return HTTPRequest(

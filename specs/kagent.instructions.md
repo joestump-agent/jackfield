@@ -126,8 +126,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   must inspect `result`.
   That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
   is `unavailable`, because the stored session is still valid.
-- Sign-in stores the session before it resolves the principal, and keeps it when the server cannot confirm the user
-  yet. When the server answers the newly issued token as unauthenticated, sign-in signs the session out again.
+- A unary call that fails before any HTTP status, such as an unknown host or a refused or timed-out connection, is
+  answered by `KagentHTTPClient` as `unavailable` with a `ConnectError` whose `exception` is the `URLError`. Connect
+  hands on a `ConnectError` it is given and replaces any other error, so that cause is how a caller tells a server
+  that was never reached from one that answered with a failure. `KagentError` maps both to `unavailable`.
+- Sign-in stores the session before it resolves the principal, and keeps it when the server answers but cannot confirm
+  the user yet (`principalUnavailable`). Sign-in signs the session out again when the server answers the newly issued
+  token as unauthenticated, and when no answer comes back from the server URL at all (`serverUnreachable`), so
+  Settings never shows a user as signed in to an address that has not answered. The message for an unreachable server
+  tells the user to check the server URL and their connection.
 - Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
   then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
 

@@ -23,6 +23,14 @@ supported behavior and invariants, not pending improvements.
 - Confirm whether the reference deployment accepts the bearer token on every service, including the resource-writing
   ones, so that the app can warn rather than fail opaquely.
 
+- Check that the kagent server answers before opening the sign-in window, so a mistyped server URL is reported before
+  the user signs in at the provider rather than after.
+
+- Resolve the principal again when sign-in kept a session without one: nothing asks `GetCurrentUser` after sign-in, so
+  Settings shows "Unknown user" until the next sign-in.
+
+- Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream.
+
 - Retry a kagent turn that failed before the server named its task, instead of keeping the partial reply and asking for
   a new message.
 

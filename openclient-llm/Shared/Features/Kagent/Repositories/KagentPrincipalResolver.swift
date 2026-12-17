@@ -35,10 +35,12 @@ nonisolated enum KagentPrincipalResolver {
         )
     }
 
+    /// A rejected token means signing in again. A call that failed before any HTTP status means the
+    /// server was never reached, which `KagentHTTPClient` reports with the `URLError` as the cause;
+    /// any other failure is an answer from a server that could not report the user.
     private static func error(from response: ResponseMessage<Kagent_Api_V1_GetCurrentUserResponse>) -> KagentAuthError {
-        guard let connectError = response.error, connectError.code == .unauthenticated else {
-            return .principalUnavailable
-        }
-        return .signInRequired
+        guard let connectError = response.error else { return .principalUnavailable }
+        if connectError.code == .unauthenticated { return .signInRequired }
+        return connectError.exception is URLError ? .serverUnreachable : .principalUnavailable
     }
 }

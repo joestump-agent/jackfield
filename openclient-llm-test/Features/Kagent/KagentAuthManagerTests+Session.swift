@@ -171,8 +171,31 @@ final class KagentAuthManagerSessionTests: XCTestCase {
         XCTAssertFalse(sut.isSignedIn)
     }
 
+    func test_signIn_serverNeverAnswers_signsOutAndThrowsServerUnreachable() async {
+        // Given: the token was issued, but nothing answers at the server URL, as with a mistyped host
+        let revoked = expectation(description: "refresh token revoked")
+        let sut = fixture.makeSUT(
+            authorize: { _ in KagentTokenSet(accessToken: "access-9", refreshToken: "refresh-9", expirationDate: nil) },
+            performRevoke: { _, _, refreshToken in
+                XCTAssertEqual(refreshToken, "refresh-9")
+                revoked.fulfill()
+            },
+            fetchPrincipal: { _ in throw KagentAuthError.serverUnreachable }
+        )
+
+        // When
+        await fixture.assertThrows(KagentAuthError.serverUnreachable) { try await sut.signIn() }
+
+        // Then: a session no server ever answered for is not left behind as signed in
+        await fulfillment(of: [revoked], timeout: 5)
+        XCTAssertNil(keychain.getKagentCredentials())
+        XCTAssertNil(settings.getKagentOAuthMetadata())
+        XCTAssertFalse(sut.isSignedIn)
+        XCTAssertNil(sut.principal)
+    }
+
     func test_signIn_serverUnavailable_keepsSession() async {
-        // Given: the token was issued but the server could not confirm the user yet
+        // Given: the token was issued and the server answered, but could not confirm the user yet
         let sut = fixture.makeSUT(
             authorize: { _ in KagentTokenSet(accessToken: "access-9", refreshToken: "refresh-9", expirationDate: nil) },
             performRevoke: { _, _, _ in XCTFail("A transient failure must not sign out") },
