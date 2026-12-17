@@ -171,8 +171,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `listSessions(agentID:)` | `kagent.api.v1.SessionService/ListSessions` | Optional `agent` reference; the caller's sessions only. |
 | `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
 | `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
-| `streamTurn(sessionID:agentID:text:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID. |
-| `answerQuestion(sessionID:agentID:request:answers:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | As `streamTurn`, with the message's `task_id` the task that waits and the answer in its metadata. |
+| `streamTurn(sessionID:agentID:text:messageID:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID, and its `message_id` an id the chat chose. |
+| `answerQuestion(sessionID:agentID:request:answers:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | As `streamTurn`, with the message's `task_id` the task that waits, the answer in its metadata, and a message id the repository names. |
 | `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
@@ -248,7 +248,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   ended (the stream failed, or closed before a terminal state) and neither Stop nor a refused session ended it, is
   caught up rather than reported. While the app is in the foreground the chat reloads the session's transcript at
   once; in the background it waits until the scene is active or the chat appears again. A turn that failed before any
-  frame named its task keeps its failure notice: the server may never have received the message.
+  frame named its task is caught up the same way once the chat knows its session, because the server may have taken
+  the message without ever saying so: the chat chooses the `message_id` it sends under, shows its own row under that
+  id, and looks for it in the transcript it reloads. A session that holds it shows the turn, and a last task still
+  running in it is attached to. Only a session that does not hold the message keeps a notice, because the server
+  never took the message; the rows the chat holds, the user's among them, stay so it can be sent again. kagent
+  accepts a message that opens a task once per session, so the id the chat chose names one turn however often the
+  same message is sent; a reload is what looks for the turn, not a resend.
 - A scene that comes back from the background re-attaches an active turn the server named, rather than trusting the
   stream it kept, which may have died without an error while the app was away: the chat closes the stream without
   stopping the run and attaches to the task again, and the snapshot rebuilds the reply. A scene that only passed
@@ -438,17 +444,21 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   and that a kagent session produces no local `Conversation` and no sync request.
 - `KagentRepositoryTurnTests` run the real `ProtocolClient` over `KagentTurnTransportHTTPClient`, which answers the
   turn's stream and the unary calls around it, to cover the event mapping of recorded frames, `CancelTask`, and
-  `ListTasks` paging, and `SubscribeToTask`. `KagentRepositoryActiveSessionsTests` run the same client to cover the
+  `ListTasks` paging, `SubscribeToTask`, and that a turn's message goes out under the id the caller chose.
+  `KagentRepositoryActiveSessionsTests` run the same client to cover the
   state `activeSessions` asks for, the pages of every one of those asks, and the task states that become its answer.
-  `KagentChatViewModelTests` script `KagentRepository` to cover
-  create-then-send order, stopping a turn, partial output on failure, reload without resend, sign-out, and the empty
-  local store. `KagentChatViewModelResumeTests` cover leaving a turn without stopping its run, catching up in the
+  `KagentChatViewModelTests` script `KagentRepository` to cover create-then-send order, stopping a turn, partial
+  output on failure, reload without resend, sign-out, and the empty local store, and that the message it shows is the
+  message it sent. `KagentChatViewModelResumeTests` cover leaving a turn without stopping its run, catching up in the
   foreground and after the background, attaching to a running turn, the bound on automatic catch-ups, and background
-  time, with `MockStreamingBackgroundUseCase`. `KagentChatViewModelActivityTests` cover the cheap check of a
-  returning chat: a session that changed is read again, an unchanged one keeps its rows, a failed check waits
-  quietly, a streaming turn checks nothing, and the watermark the frames carry forward decides what the check asks
-  for. `KagentAgentsTabViewModelTests` cover the chats the tab keeps.
-  `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when its
+  time, with `MockStreamingBackgroundUseCase`. `KagentChatViewModelLostTurnTests` cover a turn whose stream closed
+  before any frame named its task: a session that holds the message the chat sent shows the run and is attached to, a
+  session that holds it finished shows the stored reply, a session that does not hold it keeps the notice beside the
+  message the user sent, and background time running out on such a turn is settled the same way once the app is back.
+  `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
+  an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
+  the frames carry forward decides what the check asks for. `KagentAgentsTabViewModelTests` cover the chats the tab
+  keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when its
   views appear and stops when they go away or the app is backgrounded, a read that failed keeping the answer it had,
   the bound on how many agents it asks at once, and its own chats counted as running or waiting before the server's
   answer says so.

@@ -162,7 +162,9 @@ nonisolated enum KagentTurnFixtures {
     static let agentID = "kagent/coder"
     static let sessionID = "6F1A0B2C-3D4E-4F50-8161-728394A5B6C7"
     static let taskID = "task-1"
-
+    /// The id a test sends a turn's message under. The chat names its own messages, so a stored task
+    /// holds this one and a chat can find its turn by it.
+    static let messageID = "message-1"
     static func envelope(_ payload: Data) -> Data {
         let length = UInt32(payload.count).bigEndian
         return Data([0x00]) + withUnsafeBytes(of: length) { Data($0) } + payload

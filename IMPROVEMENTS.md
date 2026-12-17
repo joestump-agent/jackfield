@@ -45,9 +45,6 @@ supported behavior and invariants, not pending improvements.
 
 - Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream.
 
-- Retry a kagent turn that failed before the server named its task, instead of keeping the partial reply and asking for
-  a new message.
-
 - Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
   chat's automatic catch-ups instead of stopping after `KagentChatViewModel.maximumAutomaticResumes`.
 

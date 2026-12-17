@@ -135,7 +135,8 @@ final class KagentRepositoryActivityTests: XCTestCase {
 
         // When
         let events = await events(of: try await repository.streamTurn(
-            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID, text: "Hello"
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID,
+            text: "Hello", messageID: KagentTurnFixtures.messageID
         ))
 
         // Then

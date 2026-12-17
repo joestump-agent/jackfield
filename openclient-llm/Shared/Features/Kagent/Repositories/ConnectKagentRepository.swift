@@ -96,8 +96,11 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return Self.summary(from: session)
     }
 
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
-        try await stream(Self.userMessage(sessionID: sessionID, text: text), agentID: agentID)
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream {
+        let message = Self.userMessage(sessionID: sessionID, text: text, messageID: messageID)
+        return try await stream(message, agentID: agentID)
     }
 
     func answerQuestion(
@@ -107,7 +110,10 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         guard !request.taskID.isEmpty, answers.count == request.questions.count else {
             throw KagentError.unknown(code: .invalidArgument)
         }
-        var message = Self.userMessage(sessionID: sessionID, text: KagentQuestionAnswer.text(answers))
+        // An answer goes to a task the chat already has, so its message needs no id to look up.
+        var message = Self.userMessage(
+            sessionID: sessionID, text: KagentQuestionAnswer.text(answers), messageID: UUID().uuidString
+        )
         // The task that waits takes the answer; without it the message would open a new turn.
         message.taskID = request.taskID
         message.extensions = [KagentTurnEventMapper.humanInputExtensionURI]
@@ -117,9 +123,11 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return try await stream(message, agentID: agentID)
     }
 
-    private static func userMessage(sessionID: String, text: String) -> Lf_A2a_V1_Message {
+    private static func userMessage(
+        sessionID: String, text: String, messageID: String
+    ) -> Lf_A2a_V1_Message {
         var message = Lf_A2a_V1_Message()
-        message.messageID = UUID().uuidString
+        message.messageID = messageID
         message.contextID = sessionID
         message.role = .user
         var part = Lf_A2a_V1_Part()

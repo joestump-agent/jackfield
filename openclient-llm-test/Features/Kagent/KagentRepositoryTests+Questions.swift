@@ -96,7 +96,8 @@ final class KagentRepositoryQuestionTests: XCTestCase {
 
         // When
         let turn = try await repository.streamTurn(
-            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID, text: "Hello"
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID,
+            text: "Hello", messageID: KagentTurnFixtures.messageID
         )
         for await _ in turn.events {}
         try await repository.cancelTurn(

@@ -103,6 +103,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The server tools button now has a glass background and more space above the message field for easier reading while scrolling.
 - A kagent chat that returns from the background attaches to its running turn again, so the tool calls and text the agent produced while the app was away appear instead of the chat waiting on a connection that died.
 - A kagent chat that comes back asks the server whether its session changed while the chat was away, and shows the turns another device, the Mac, or the kagent UI added, instead of the transcript as it last read it.
+- A kagent turn whose stream failed or whose background time ran out before the server named its task is now looked for in the session by the message it sent, so a run the server did take shows and keeps streaming instead of being reported as interrupted; the notice stays when the server never received the message, and the message is still there to send again.
 
 ### Security
 - Choosing a model for a chat requires confirmation that earlier messages and attachments may be sent to the server.
