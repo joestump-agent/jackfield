@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-/// The Agents tab: the list of agents, and the chat of the agent that was selected.
+/// The Agents tab: the list of agents, then the chats of the agent that was selected.
 struct KagentAgentsTabView: View {
     // MARK: - Properties
 
@@ -41,7 +41,7 @@ struct KagentAgentsTabView: View {
                 )
             )
             .navigationDestination(item: selectedAgent) { selection in
-                KagentChatView(viewModel: viewModel.chat(for: selection.agent))
+                KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
                     .id(selection.agent.id)
             }
         }
@@ -57,7 +57,7 @@ struct KagentAgentsTabView: View {
 
 // MARK: - SelectedAgent
 
-/// The agent whose chat is pushed. Identified by the agent's `namespace/name`, which is what
+/// The agent whose chats are pushed. Identified by the agent's `namespace/name`, which is what
 /// makes it a navigation destination.
 private struct SelectedAgent: Hashable {
     let agent: KagentAgentSummary

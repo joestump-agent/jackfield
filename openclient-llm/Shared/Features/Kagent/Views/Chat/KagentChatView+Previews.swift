@@ -109,19 +109,8 @@ private func previewQuestionViewModel() -> KagentChatViewModel {
     }
 }
 
-#Preview("Kagent history") {
-    KagentChatHistoryView(
-        viewModel: KagentChatViewModel(
-            agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
-            repository: PreviewKagentRepository(),
-            isSignedIn: { true }
-        ),
-        isPresented: .constant(true)
-    )
-}
-
-/// Streams nothing and lists two sessions.
-private final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
+/// Streams nothing and lists two sessions. The agent chat list previews use it too.
+final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
     // Safety: `nextTurnEvents` and `keepsStreamOpen` are written only while building a preview,
     // before any call is made, and never afterwards.
     var nextTurnEvents: [KagentTurnEvent]?

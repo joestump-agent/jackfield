@@ -49,15 +49,11 @@ struct ConversationSection: Equatable, Identifiable {
         var earlier: [Conversation] = []
 
         for conversation in unpinned {
-            let date = conversation.updatedAt
-            if calendar.isDateInToday(date) {
-                today.append(conversation)
-            } else if calendar.isDateInYesterday(date) {
-                yesterday.append(conversation)
-            } else if let daysAgo = calendar.dateComponents([.day], from: date, to: now).day, daysAgo < 7 {
-                thisWeek.append(conversation)
-            } else {
-                earlier.append(conversation)
+            switch period(for: conversation.updatedAt, now: now, calendar: calendar) {
+            case .today: today.append(conversation)
+            case .yesterday: yesterday.append(conversation)
+            case .thisWeek: thisWeek.append(conversation)
+            case .pinned, .earlier: earlier.append(conversation)
             }
         }
 
@@ -68,5 +64,20 @@ struct ConversationSection: Equatable, Identifiable {
             ConversationSection(period: .thisWeek, conversations: thisWeek),
             ConversationSection(period: .earlier, conversations: earlier)
         ].filter { !$0.conversations.isEmpty }
+    }
+
+    /// The day section a date falls in, never `.pinned`. The agent chat lists group by it too,
+    /// so they read like the Chats history.
+    static func period(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> Period {
+        if calendar.isDate(date, inSameDayAs: now) {
+            .today
+        } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+                  calendar.isDate(date, inSameDayAs: yesterday) {
+            .yesterday
+        } else if let daysAgo = calendar.dateComponents([.day], from: date, to: now).day, daysAgo < 7 {
+            .thisWeek
+        } else {
+            .earlier
+        }
     }
 }

@@ -81,7 +81,7 @@ private extension KagentAgentsListContent {
                     KagentAgentRow(agent: agent, showsNamespace: showsNamespace)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(String(localized: "Opens a chat with this agent"))
+                .accessibilityHint(String(localized: "Shows your chats with this agent"))
             }
         }
         .refreshable {
