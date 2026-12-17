@@ -213,3 +213,28 @@ extension KagentChatViewModel {
         }
     }
 }
+
+// MARK: - Presentation
+
+extension KagentChatViewModel {
+    /// Whether the transcript shows no row yet.
+    var isEmpty: Bool {
+        blocks.isEmpty
+    }
+
+    /// What the shared transcript scroll view follows. Another session is another transcript, each user message
+    /// starts a response, and every change to the rows is streamed content. A turn caught up in the background starts
+    /// no response, so it leaves a reader who scrolled away where they are.
+    var scrollSnapshot: ChatScrollState.Snapshot {
+        ChatScrollState.Snapshot(
+            sessionId: "kagent/\(agent.id)/\(session?.id ?? "new")",
+            lastMessageId: blocks.last?.id,
+            responseRevision: blocks.reduce(0) { count, block in
+                if case .userMessage = block { return count + 1 }
+                return count
+            },
+            streamingRevision: transcriptRevision,
+            isStreaming: isTurnActive
+        )
+    }
+}

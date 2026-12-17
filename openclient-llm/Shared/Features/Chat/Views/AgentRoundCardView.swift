@@ -33,7 +33,7 @@ struct AgentRoundCardView: View {
                 debugFooter
             }
         }
-        .padding(.leading, 38)
+        .padding(.leading, ChatTranscriptLayout.avatarInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

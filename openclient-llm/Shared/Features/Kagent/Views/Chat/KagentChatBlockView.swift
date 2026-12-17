@@ -10,9 +10,9 @@ import CryptoKit
 import Foundation
 import SwiftUI
 
-/// One row of a kagent transcript. Text goes through the chat's own message view, tool calls
-/// through its tool call row, so a kagent chat looks and reads like any other chat. A remote image
-/// a row names is never fetched: the address is the agent's choice, and fetching it would hand
+/// A message of a kagent transcript, drawn through the chat's own message view so a kagent chat looks and reads like
+/// any other chat. The feed turns the other rows into the shared transcript's round cards, thinking, and notices. A
+/// remote image a message names is never fetched: the address is the agent's choice, and fetching it would hand
 /// whatever the agent put in it to that server.
 struct KagentChatBlockView: View {
     // MARK: - Properties
@@ -54,86 +54,10 @@ struct KagentChatBlockView: View {
                 isStreaming: isStreaming,
                 showTokenUsage: showsTokenUsage
             )
-        case .thought(_, let text):
-            KagentThinkingView(reasoning: text, isActive: false)
-        case .tool(let row):
-            // A tool row on its own is a round of one call.
-            AgentRoundCardView(state: AgentRoundCardState(
-                roundIndex: 1, reasoning: nil, usage: row.activity.usage,
-                toolCalls: [row.callState], showsDebugDetails: false
-            ))
-        case .notice(let notice):
-            noticeRow(notice)
+        case .thought, .tool, .notice:
+            // `KagentChatFeed.transcriptItems` makes these thinking, round cards, and notices.
+            EmptyView()
         }
-    }
-
-    /// Aligned with the assistant text, which starts after its avatar.
-    static let contentInset: CGFloat = 38
-
-    // MARK: - Private
-
-    private func noticeRow(_ notice: KagentChatNotice) -> some View {
-        Label(notice.text, systemImage: notice.symbolName)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.leading, Self.contentInset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: - KagentChatFeedItemView
-
-/// One item of a kagent transcript's feed: a message, a notice, a round of tool calls, thinking
-/// still waiting for what follows it, or a context checkpoint. Rounds and thinking use the
-/// regular chat's activity views.
-struct KagentChatFeedItemView: View {
-    // MARK: - Properties
-
-    let item: KagentChatFeedItem
-    var showsTokenUsage = true
-    var showsDebugDetails = false
-    /// Whether the agent is still thinking: the item is the last one of a turn in progress.
-    var isThinking = false
-
-    // MARK: - View
-
-    var body: some View {
-        switch item {
-        case .block(let block, let reasoning):
-            KagentChatBlockView(block: block, reasoning: reasoning, showsTokenUsage: showsTokenUsage)
-        case .round(let round):
-            AgentRoundCardView(state: AgentRoundCardState(
-                roundIndex: round.index,
-                reasoning: round.reasoning,
-                usage: round.usage,
-                toolCalls: round.tools.map(\.callState),
-                showsDebugDetails: showsDebugDetails
-            ))
-        case .thinking(_, let text):
-            KagentThinkingView(reasoning: text, isActive: isThinking)
-        case .checkpoint(let checkpoint, let reasoning):
-            KagentChatCheckpointView(checkpoint: checkpoint, reasoning: reasoning, showsTokenUsage: showsTokenUsage)
-        }
-    }
-}
-
-// MARK: - KagentThinkingView
-
-/// The regular chat's Thinking chip for thinking that stands on its own in a kagent transcript.
-private struct KagentThinkingView: View {
-    // MARK: - Properties
-
-    let reasoning: String
-    let isActive: Bool
-    @State private var isExpanded = false
-
-    // MARK: - View
-
-    var body: some View {
-        AgentThinkingRowView(reasoning: reasoning, isActive: isActive, isExpanded: $isExpanded)
-            // Aligned with the assistant text and the round cards, which start after the avatar.
-            .padding(.leading, 38)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -145,7 +69,7 @@ struct KagentChatToolGroupView: View {
 
     var body: some View {
         AgentToolGroupView(calls: rows.map(\.callState), roundIndex: 1, showsDebugDetails: false)
-            .padding(.leading, KagentChatBlockView.contentInset)
+            .padding(.leading, ChatTranscriptLayout.avatarInset)
     }
 }
 

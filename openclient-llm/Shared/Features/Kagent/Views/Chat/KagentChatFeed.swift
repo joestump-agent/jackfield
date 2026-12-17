@@ -54,24 +54,11 @@ nonisolated enum KagentChatFeedItem: Equatable, Identifiable, Sendable {
         case .round, .thinking: true
         }
     }
-
-    /// Whether the item ends with a row of the activity feed.
-    var endsWithActivity: Bool {
-        switch self {
-        case .block, .checkpoint: false
-        case .round, .thinking: true
-        }
-    }
 }
 
 // MARK: - KagentChatFeed
 
 nonisolated enum KagentChatFeed {
-    /// The gap between two messages, as in the regular chat.
-    static let messageSpacing: Double = 16
-    /// The gap between two rows of the activity feed, within a card and across adjacent cards.
-    static let activitySpacing: Double = 8
-
     /// The transcript's rows as the feed shows them, in order.
     static func items(for blocks: [KagentChatBlock]) -> [KagentChatFeedItem] {
         var items: [KagentChatFeedItem] = []
@@ -112,9 +99,73 @@ nonisolated enum KagentChatFeed {
         if let thought { items.append(.thinking(id: thought.id, text: thought.text)) }
         return items
     }
+}
 
-    /// The gap above an item: activity rows sit close together, everything else a message apart.
-    static func spacing(after previous: KagentChatFeedItem, before next: KagentChatFeedItem) -> Double {
-        previous.endsWithActivity && next.startsWithActivity ? activitySpacing : messageSpacing
+// MARK: - Transcript
+
+/// A message of a kagent transcript, with what the agent thought before it.
+nonisolated enum KagentChatMessage: Equatable, Sendable {
+    /// A user message or a reply.
+    case block(KagentChatBlock, reasoning: String?)
+    /// A reply in which the agent's harness compacted its context, shown folded.
+    case checkpoint(KagentChatCheckpoint, reasoning: String?)
+}
+
+extension KagentChatFeed {
+    /// The kagent adapter onto the shared chat transcript: the feed's items as `ChatTranscriptItem`s, which the chat
+    /// lays out, spaces, and scrolls as it does any chat's.
+    /// - parameter isTurnActive: Whether a turn is running, which keeps thinking at the end of the feed active.
+    /// - parameter showsDebugDetails: The Show Agent Debug Details setting, for the round cards.
+    @MainActor
+    static func transcriptItems(
+        for blocks: [KagentChatBlock],
+        isTurnActive: Bool,
+        showsDebugDetails: Bool
+    ) -> [ChatTranscriptItem<KagentChatMessage>] {
+        let feed = items(for: blocks)
+        return feed.enumerated().map { index, item in
+            switch item {
+            case .block(.notice(let notice), _):
+                return .notice(id: notice.id, text: notice.text, symbolName: notice.symbolName)
+            case .block(let block, let reasoning):
+                return .message(
+                    id: block.id,
+                    .block(block, reasoning: reasoning),
+                    opensWithActivity: item.startsWithActivity
+                )
+            case .checkpoint(let checkpoint, let reasoning):
+                return .message(
+                    id: checkpoint.id,
+                    .checkpoint(checkpoint, reasoning: reasoning),
+                    opensWithActivity: item.startsWithActivity
+                )
+            case .round(let round):
+                return .round(id: round.id, AgentRoundCardState(
+                    roundIndex: round.index,
+                    reasoning: round.reasoning,
+                    usage: round.usage,
+                    toolCalls: round.tools.map(\.callState),
+                    showsDebugDetails: showsDebugDetails
+                ))
+            case .thinking(let id, let text):
+                return .thinking(id: id, text: text, isActive: isTurnActive && index == feed.count - 1)
+            }
+        }
+    }
+
+    /// The date of the first dated message among the items in view, for the date shown while the reader scrolls.
+    @MainActor
+    static func visibleDate(in items: [ChatTranscriptItem<KagentChatMessage>], visibleIDs: [String]) -> Date? {
+        let visible = Set(visibleIDs)
+        for case .message(let id, let message, _) in items where visible.contains(id) {
+            switch message {
+            case .block(.userMessage(_, _, let sentAt), _): return sentAt
+            case .block(.agentText(_, _, _, let sentAt?, _), _): return sentAt
+            case .checkpoint(let checkpoint, _):
+                if let sentAt = checkpoint.sentAt { return sentAt }
+            case .block: continue
+            }
+        }
+        return nil
     }
 }

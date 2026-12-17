@@ -12,6 +12,20 @@ supported behavior and invariants, not pending improvements.
 - Refresh the kagent access token and retry a stream answered as unauthenticated, as `KagentAuthInterceptor` does for
   unary calls; today an expired token ends an agent chat turn with a sign-in notice.
 
+## Chat Providers
+
+- Put the LiteLLM chat and kagent behind one chat-provider interface: one chat screen and ViewModel whose backend is
+  an adapter (LiteLLM chat completions, kagent A2A), with the toolbar and the composer offering what the provider
+  supports. Today the providers share the transcript, its scrolling, and the composer field, but each keeps its own
+  screen, ViewModel, and waiting row.
+
+- Merge agent sessions into the chat history, so a row names the agent where a chat names its model. This needs the
+  local-history model for kagent sessions that `kagent.instructions.md` leaves to a later decision: storage, sync,
+  backups, and widgets.
+
+- Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
+  `KagentChatBlock` with its id hashed into a UUID.
+
 ## Kagent
 
 - Confirm against the reference deployment that its Pocket ID client accepts `jackfield://kagent-oauth-callback` and

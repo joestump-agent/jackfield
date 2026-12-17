@@ -96,78 +96,66 @@ private extension KagentChatView {
 
 // MARK: - KagentChatContent
 
-/// The transcript and the composer of a kagent chat.
+/// The transcript and the composer of a kagent chat. The transcript is the shared chat transcript, fed by the kagent
+/// adapter `KagentChatFeed.transcriptItems`.
 struct KagentChatContent: View {
     // MARK: - Properties
 
     let viewModel: KagentChatViewModel
 
-    @State private var isAtBottom = true
+    @State private var scrollToItemID: String?
     @FocusState private var isInputFocused: Bool
 
     private var isWaitingForFirstText: Bool {
         viewModel.isTurnActive && viewModel.streamingBlockID == nil
     }
 
-    private var feed: [KagentChatFeedItem] {
-        KagentChatFeed.items(for: viewModel.blocks)
-    }
-
     // MARK: - View
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ZStack(alignment: .bottomTrailing) {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        VStack(spacing: 16) {
-                            transcriptFailureView
-                            if viewModel.transcript == .loading {
-                                ProgressView()
-                                    .tint(.secondary)
-                                    .frame(maxWidth: .infinity)
-                                    .accessibilityLabel(String(localized: "Loading the conversation"))
-                            }
-                            feedView(feed)
-                            if viewModel.isWaitingForAnswer {
-                                questionRow
+        ChatTranscriptScrollView(
+            value: KagentChatFeed.transcriptItems(
+                for: viewModel.blocks,
+                isTurnActive: viewModel.isTurnActive,
+                showsDebugDetails: viewModel.showsDebugDetails
+            ),
+            snapshot: viewModel.scrollSnapshot,
+            scrollToItemID: $scrollToItemID,
+            visibleDate: { items, visibleIDs in KagentChatFeed.visibleDate(in: items, visibleIDs: visibleIDs) },
+            content: { items in
+                VStack(spacing: ChatTranscriptLayout.messageSpacing) {
+                    transcriptFailureView
+                    if viewModel.transcript == .loading {
+                        ProgressView()
+                            .tint(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel(String(localized: "Loading the conversation"))
+                    }
+                    if !items.isEmpty {
+                        ChatTranscriptList(items: items) { _, message in
+                            switch message {
+                            case .block(let block, let reasoning):
+                                KagentChatBlockView(
+                                    block: block, reasoning: reasoning, showsTokenUsage: viewModel.showsTokenUsage
+                                )
+                            case .checkpoint(let checkpoint, let reasoning):
+                                KagentChatCheckpointView(
+                                    checkpoint: checkpoint, reasoning: reasoning,
+                                    showsTokenUsage: viewModel.showsTokenUsage
+                                )
                             }
                         }
-                        .scrollTargetLayout()
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .padding(.bottom, 19)
-                        .frame(maxWidth: 800)
-                        .frame(maxWidth: .infinity)
-                        // The very end of the transcript, below its padding: scrolling to the last
-                        // row instead stops short of it, and the bottom anchor then lets go.
-                        Color.clear
-                            .frame(height: 1)
-                            .id(Self.endID)
+                    }
+                    if isWaitingForFirstText, !endsWithActiveThinking(items) {
+                        waitingRow
+                    }
+                    if viewModel.isWaitingForAnswer {
+                        questionRow
                     }
                 }
-                .defaultScrollAnchor(.bottom)
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    Self.isAtBottom(
-                        visibleMaxY: geometry.visibleRect.maxY,
-                        contentHeight: geometry.contentSize.height,
-                        bottomInset: geometry.contentInsets.bottom
-                    )
-                } action: { _, atBottom in
-                    isAtBottom = atBottom
-                }
-                .onChange(of: viewModel.blocks) { _, _ in
-                    followBottom(proxy)
-                }
-                .onChange(of: isWaitingForFirstText) { _, _ in
-                    followBottom(proxy)
-                }
-
-                if !isAtBottom {
-                    scrollToBottomButton { scrollToBottom(proxy, animated: true) }
-                }
+                .chatTranscriptColumn()
             }
-        }
+        )
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if viewModel.isSignedOut {
                 signedOutNotice
@@ -190,33 +178,10 @@ struct KagentChatContent: View {
 
     // MARK: - Private
 
-    private static let endID = "kagent.chat.end"
-
-    /// The feed's items, activity rows close together and everything else a message apart, then
-    /// the row that waits for the agent unless its thinking already says so.
-    @ViewBuilder
-    private func feedView(_ items: [KagentChatFeedItem]) -> some View {
-        let isThinking = viewModel.isTurnActive && items.last.map { item in
-            if case .thinking = item { return true }
-            return false
-        } == true
-        if !items.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    KagentChatFeedItemView(
-                        item: item,
-                        showsTokenUsage: viewModel.showsTokenUsage,
-                        showsDebugDetails: viewModel.showsDebugDetails,
-                        isThinking: isThinking && index == items.count - 1
-                    )
-                    .padding(.top, index == 0 ? 0 : KagentChatFeed.spacing(after: items[index - 1], before: item))
-                    .id(item.id)
-                }
-            }
-        }
-        if isWaitingForFirstText, !isThinking {
-            waitingRow
-        }
+    /// Whether the feed ends with thinking still under way, which already says the agent is at work.
+    private func endsWithActiveThinking(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> Bool {
+        if case .thinking(_, _, true)? = items.last { return true }
+        return false
     }
 
     /// A turn read back with its session still waits on a question: the way to answer it.
@@ -232,7 +197,7 @@ struct KagentChatContent: View {
             .font(.caption)
             .buttonStyle(.bordered)
         }
-        .padding(.leading, 38)
+        .padding(.leading, ChatTranscriptLayout.avatarInset)
     }
 
     private var waitingRow: some View {
@@ -285,46 +250,7 @@ struct KagentChatContent: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding()
-            .frame(maxWidth: 800)
+            .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
             .frame(maxWidth: .infinity)
-    }
-
-    /// The way back to the latest content once the reader scrolled away from the bottom.
-    private func scrollToBottomButton(action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.primary)
-                .frame(width: 44, height: 44)
-                .glassEffect(.regular, in: .circle)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Scroll to bottom"))
-        .padding(.trailing, 16)
-        .padding(.bottom, 16)
-    }
-
-    /// Whether the transcript is scrolled to its end, give or take most of a line. The visible
-    /// rect runs under the bars and the composer, so its end is compared with the furthest the
-    /// content scrolls: its height plus the bottom inset. The container size leaves the insets
-    /// out and the offset of a short transcript is pushed negative by its bottom anchor, so
-    /// neither says where the end is.
-    static func isAtBottom(visibleMaxY: CGFloat, contentHeight: CGFloat, bottomInset: CGFloat) -> Bool {
-        visibleMaxY >= contentHeight + bottomInset - 40
-    }
-
-    /// Keeps the end in view as the transcript grows, unless the reader scrolled away from it.
-    private func followBottom(_ proxy: ScrollViewProxy) {
-        guard isAtBottom else { return }
-        scrollToBottom(proxy)
-    }
-
-    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = false) {
-        if animated {
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.endID, anchor: .bottom) }
-        } else {
-            proxy.scrollTo(Self.endID, anchor: .bottom)
-        }
     }
 }

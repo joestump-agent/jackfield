@@ -25,18 +25,8 @@ struct ChatMessageListState: Equatable {
     let canFork: Bool
     let canRetryInterruptedResponse: Bool
     let scrollSnapshot: ChatScrollState.Snapshot
-    /// Top spacing of each item the list renders, keyed by message ID.
-    let itemSpacing: [UUID: ItemSpacing]
-
-    /// Spacing between unrelated list items, such as two messages.
-    static let messageSpacing: CGFloat = 16
-
-    /// The top spacing of the items the list renders for one message, in render order.
-    struct ItemSpacing: Equatable {
-        var liveRound: CGFloat = 0
-        var round: CGFloat = 0
-        var bubble: CGFloat = 0
-    }
+    /// The transcript as the shared chat transcript shows it, in order.
+    let items: [ChatTranscriptItem<ChatMessage>]
 
     init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
         let lastMessageId = loadedState.messages.last?.id
@@ -82,49 +72,51 @@ struct ChatMessageListState: Equatable {
         canFork = loadedState.conversation != nil
         canRetryInterruptedResponse = loadedState.canRetryInterruptedResponse
         scrollSnapshot = ChatScrollState.Snapshot(loadedState: loadedState)
-        let lastVisible = messages.last
-        itemSpacing = Self.itemSpacing(
-            messages: messages,
-            roundMessageIDs: Set(rounds.keys),
-            liveRoundMessageID: liveAgentRound != nil && loadedState.isStreaming && lastVisible?.role == .assistant
-                ? lastVisible?.id : nil
-        )
+        items = Self.items(messages: messages, rounds: rounds, liveRound: liveAgentRound, isStreaming: isStreaming)
     }
 
-    // MARK: - Spacing
+    // MARK: - Transcript
 
-    /// Adjacent activity rows keep the in-card row spacing, so a round card followed by another card, or by a
-    /// message that opens with its Thinking row, reads as one feed. Every other pair uses `messageSpacing`.
-    static func itemSpacing(
+    /// The messages as transcript items, in order: the live round of the streaming reply ahead of it, a persisted
+    /// round card in place of the tool-call message it was built from, and every other message the list renders.
+    static func items(
         messages: [ChatMessage],
-        roundMessageIDs: Set<UUID>,
-        liveRoundMessageID: UUID?
-    ) -> [UUID: ItemSpacing] {
-        var spacing: [UUID: ItemSpacing] = [:]
-        // `nil` until the first item, which needs no top spacing.
-        var previousEndsWithActivity: Bool?
-
-        func gap(startsWithActivity: Bool) -> CGFloat {
-            guard let previousEndsWithActivity else { return 0 }
-            return previousEndsWithActivity && startsWithActivity ? AgentActivityLayout.rowSpacing : messageSpacing
-        }
-
+        rounds: [UUID: AgentRoundCardState],
+        liveRound: AgentRoundCardState?,
+        isStreaming: Bool
+    ) -> [ChatTranscriptItem<ChatMessage>] {
+        let lastMessageID = messages.last?.id
+        var items: [ChatTranscriptItem<ChatMessage>] = []
         for message in messages {
-            var item = ItemSpacing()
-            if message.id == liveRoundMessageID {
-                item.liveRound = gap(startsWithActivity: true)
-                previousEndsWithActivity = true
+            let id = message.id.uuidString
+            let isStreamingMessage = isStreaming && message.id == lastMessageID && message.role == .assistant
+            if isStreamingMessage, let liveRound {
+                items.append(.round(id: "\(id)/live-round", liveRound))
             }
-            if roundMessageIDs.contains(message.id) {
-                item.round = gap(startsWithActivity: true)
-                previousEndsWithActivity = true
-            } else {
+            if let round = rounds[message.id] {
+                items.append(.round(id: id, round))
+            } else if shouldRender(message, isStreaming: isStreamingMessage) {
                 let opensWithThinking = message.role != .user && !(message.reasoningContent ?? "").isEmpty
-                item.bubble = gap(startsWithActivity: opensWithThinking)
-                previousEndsWithActivity = false
+                items.append(.message(id: id, message, opensWithActivity: opensWithThinking))
             }
-            spacing[message.id] = item
         }
-        return spacing
+        return items
+    }
+
+    /// Whether the list renders a message. An empty assistant message renders only while it streams or once it was
+    /// interrupted, so the interruption stays visible.
+    static func shouldRender(_ message: ChatMessage, isStreaming: Bool) -> Bool {
+        let isEmptyAssistant = message.role == .assistant
+            && message.content.isEmpty
+            && (message.reasoningContent ?? "").isEmpty
+            && message.attachments.isEmpty
+            && (message.toolCalls?.isEmpty ?? true)
+        return !isEmptyAssistant || isStreaming || message.isInterruptedResponse
+    }
+
+    /// The date of the first message in view, given the ids of the items in view.
+    func visibleDate(_ visibleIDs: [String]) -> Date? {
+        let visible = Set(visibleIDs)
+        return messages.first { visible.contains($0.id.uuidString) }?.timestamp
     }
 }

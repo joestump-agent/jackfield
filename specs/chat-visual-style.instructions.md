@@ -1,6 +1,6 @@
 ---
-description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling."
-applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
+description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling, for any chat provider."
+applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/Kagent/Views/Chat/**/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
 ---
 
 # Jackfield Chat Visual Style
@@ -12,6 +12,24 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Apply `design-ui.instructions.md`. Use the Chat implementation only for concrete controls, symbols, strings, spacing, and
   navigation details not specified by either contract.
 - Keep the conversation content-first, readable, and visually stable during updates.
+- This contract covers every chat provider: the LiteLLM chat and a kagent agent's chat. `kagent.instructions.md` adds
+  only what is particular to kagent.
+
+## Shared Transcript And Composer
+
+- Every chat provider shows its conversation through the same views. A provider adapts its own transcript into
+  `ChatTranscriptItem`s (messages, round cards, thinking that stands on its own, and notices); `ChatTranscriptList`
+  lays them out and draws all but the messages, which the provider draws with `MessageBubbleView` and the message
+  actions it supports. The LiteLLM chat's adapter is `ChatMessageListState.items`; kagent's is
+  `KagentChatFeed.transcriptItems`.
+- Every transcript sits in `ChatTranscriptScrollView`, which applies Scroll Follow. A provider drives it with a
+  `ChatScrollState.Snapshot`: which transcript it is, its last item, a revision that advances when a response starts,
+  one that advances as content streams, and whether a response is under way.
+- Every composer is built from `ChatComposerField`, `ChatComposerSendButton`, `ChatComposerStopButton`, and
+  `chatComposerSurface()`. A provider adds only the controls its backend supports; it does not restyle the shared
+  ones.
+- Take the column width, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than repeating
+  their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
 
 ## History And Folders
 
