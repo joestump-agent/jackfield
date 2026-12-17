@@ -258,6 +258,7 @@ struct KagentChatContent: View {
             .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
             .frame(maxWidth: .infinity)
     }
+
     /// A session that will not take a message says so where its composer was, so the chat offers
     /// no send the server would reject. The failure reason is the server's own text: bounded,
     /// plain, selectable, and never markup.
@@ -278,5 +279,4 @@ struct KagentChatContent: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
-
 }
