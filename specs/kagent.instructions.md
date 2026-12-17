@@ -273,6 +273,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   the Show Agent Debug Details setting applies as it does there. `KagentChatFeed` does this grouping from the
   transcript's rows, as a pure function. A kagent tool has no title or description to show: its name is shown
   verbatim in the monospaced style, except `ask_user`, which reads as the regular chat's Ask User tool.
+- A harness writes some tag-shaped blocks into a reply for the model rather than the reader. The chat recognizes only
+  the tags it names, through `KagentHarnessMarker`: a complete `<tag …>…</tag>` block whose opening tag starts a line
+  outside a fenced code block. Any other tag, a tag in running prose or code, and a block whose end has not arrived are
+  the agent's own text and stay visible. An agent text row with a `compaction_info` block, which a Crush harness
+  writes after the summary that replaces earlier messages when it compacts its context, is a
+  `KagentChatCheckpoint`: `KagentChatFeed` shows it as one collapsed activity-style row titled with the block's
+  `replaced_messages` count when it is a positive number, and expanding the row shows the rest of the reply as the
+  agent's message, with its thinking, time, and usage. The block's attributes other than the count, its path, and its
+  prose are never shown.
 - kagent reports token usage in A2A metadata, and the mapper emits `usageReported` when a frame carries a count. The
   `https://kagent.dev/extensions/usage/v1` entry (`inputTokens`, `outputTokens`, `totalTokens`) counts the whole task:
   kagent puts it on the status update that ends an execution and on the task, and the latest one replaces any

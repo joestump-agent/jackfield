@@ -83,8 +83,9 @@ struct KagentChatBlockView: View {
 
 // MARK: - KagentChatFeedItemView
 
-/// One item of a kagent transcript's feed: a message, a notice, a round of tool calls, or thinking
-/// still waiting for what follows it. Rounds and thinking use the regular chat's activity views.
+/// One item of a kagent transcript's feed: a message, a notice, a round of tool calls, thinking
+/// still waiting for what follows it, or a context checkpoint. Rounds and thinking use the
+/// regular chat's activity views.
 struct KagentChatFeedItemView: View {
     // MARK: - Properties
 
@@ -110,6 +111,8 @@ struct KagentChatFeedItemView: View {
             ))
         case .thinking(_, let text):
             KagentThinkingView(reasoning: text, isActive: isThinking)
+        case .checkpoint(let checkpoint, let reasoning):
+            KagentChatCheckpointView(checkpoint: checkpoint, reasoning: reasoning, showsTokenUsage: showsTokenUsage)
         }
     }
 }
