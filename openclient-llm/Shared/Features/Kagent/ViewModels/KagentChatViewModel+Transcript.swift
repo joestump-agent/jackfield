@@ -59,6 +59,16 @@ extension KagentChatViewModel {
         }
     }
 
+    /// Adds a notice that a turn ended in this state, which is how an unfinished run reads.
+    func appendTurnEnded(_ state: KagentTurnState) {
+        blocks.append(.notice(.turnEnded(id: UUID().uuidString, state: state)))
+    }
+
+    /// Adds a notice that says why something went wrong. The text is already localized.
+    func appendFailure(_ message: String) {
+        blocks.append(.notice(.failure(id: UUID().uuidString, message: message)))
+    }
+
     // MARK: - Stored transcripts
 
     /// Replaces the transcript with what the server stored for the session. A user message the

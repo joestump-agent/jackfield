@@ -76,6 +76,16 @@ nonisolated struct KagentTranscript: Equatable, Sendable {
     /// The transcript's entries, oldest first.
     let entries: [KagentTranscriptEntry]
     let lastActivityAt: Date?
+
+    /// Whether the session's transcript holds the user message sent under this A2A id. A stored
+    /// message keeps the id it was sent with, so this is how a chat finds a turn whose stream closed
+    /// before any frame named the task it runs as.
+    func holds(messageID: String) -> Bool {
+        entries.contains { entry in
+            guard case .message(let id, let role, _, _, _) = entry else { return false }
+            return role == .user && id == messageID
+        }
+    }
 }
 
 // MARK: - KagentTranscriptEntry
