@@ -236,6 +236,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   caught up rather than reported. While the app is in the foreground the chat reloads the session's transcript at
   once; in the background it waits until the scene is active or the chat appears again. A turn that failed before any
   frame named its task keeps its failure notice: the server may never have received the message.
+- A scene that comes back from the background re-attaches an active turn the server named, rather than trusting the
+  stream it kept, which may have died without an error while the app was away: the chat closes the stream without
+  stopping the run and attaches to the task again, and the snapshot rebuilds the reply. A scene that only passed
+  through inactive, as Control Center and the app switcher make it, keeps the stream, and so does a turn being
+  stopped or one whose task the server has not named yet.
 - Loading a transcript whose last task is still submitted or working attaches to it with `subscribeToTurn`, whether
   the load caught up with a dropped stream or reopened a session from the agent's chat list. The stored reply stays on screen until
   the subscription's first frame, a snapshot of the task, which replaces the rows after the last user message, so the
