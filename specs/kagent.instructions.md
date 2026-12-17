@@ -418,15 +418,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A chat reopened on a session that failed says so, with the server's reason under it, and a chat on a session that
   is being deleted or has been deleted says that. The notice takes the composer's place, so the chat offers no send
   the server will refuse, and `canSend` is driven by the same view-model check. A `creating` or `suspended` session
-  keeps its composer and no chat notice: whether the server wakes one for a message is not settled, and a refused
-  send is reported by the send path (#152), not retried here.
+  keeps its composer and no chat notice: a refused send is reported by the send path (#152), not retried here.
 - A failure reason is text authored by the server. It reaches the UI only through `KagentSessionSummary`'s
   `displayFailureMessage`, which folds control and bidirectional characters, collapses the text to one line, and cuts
   it at 160 characters with three ASCII periods. The views render it as `Text(verbatim:)` data, never as markup, per
   `specs/security.instructions.md`.
-- Whether an idle session on the reference deployment reports `SUSPENDED`, and what a message sent to one does, is
-  still to be confirmed against it.
-
 ## Relationship To Local Conversations
 
 - kagent conversations are remote-first for the MVP. Their content lives on the kagent server and is owned by the
