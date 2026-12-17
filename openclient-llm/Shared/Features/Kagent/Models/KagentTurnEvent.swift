@@ -67,6 +67,17 @@ nonisolated struct KagentToolActivity: Equatable, Sendable {
     }
 }
 
+// MARK: - KagentTranscript
+
+/// A session's transcript as the server stored it, and the newest task status timestamp the
+/// server holds for the session, when it said one. The timestamp is what a returning chat
+/// compares the session against, so that it asks only for what changed since.
+nonisolated struct KagentTranscript: Equatable, Sendable {
+    /// The transcript's entries, oldest first.
+    let entries: [KagentTranscriptEntry]
+    let lastActivityAt: Date?
+}
+
 // MARK: - KagentTranscriptEntry
 
 /// One item of a session's transcript, read back from the server. It is the same content the
@@ -117,6 +128,9 @@ nonisolated enum KagentTurnEvent: Equatable, Sendable {
     case questionAsked(KagentQuestionRequest)
     /// The tokens the turn has used so far, as the latest frame that said so counted them.
     case usageReported(TokenUsage)
+    /// A frame carried the task's status as of this server time. The chat keeps the newest one
+    /// it has seen, so that a later check of the session asks only for what is newer.
+    case statusTimestamp(Date)
     /// The turn ended in this state. Later frames of the same stream only complete content.
     case finished(KagentTurnState)
     /// The stream failed. What arrived before is kept.

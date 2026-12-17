@@ -26,6 +26,8 @@ extension KagentChatViewModel {
             ask(request)
         case .usageReported(let usage):
             turnUsage = usage
+        case .statusTimestamp(let date):
+            noteActivity(at: date)
         case .finished(let state):
             turnOutcome = state
         case .failed(let error):

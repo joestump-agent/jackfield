@@ -35,6 +35,9 @@ nonisolated enum KagentTurnEventMapper {
         private var hasTask = false
         private var hasTaskUsage = false
         private var reportedUsage: TokenUsage?
+        /// The newest status timestamp a frame of this stream has carried, so that the same one
+        /// is not said twice.
+        private var reportedStatusDate: Date?
         private var messageCount = 0
         private var isStreamEnded = false
 
@@ -133,6 +136,11 @@ nonisolated enum KagentTurnEventMapper {
             _ status: Lf_A2a_V1_TaskStatus, taskID: String
         ) -> [KagentTurnEvent] {
             var events: [KagentTurnEvent] = []
+            // The status' time is what a later check of the session compares it against.
+            if let stamped = KagentTurnEventMapper.date(status.timestamp), stamped != reportedStatusDate {
+                reportedStatusDate = stamped
+                events.append(.statusTimestamp(stamped))
+            }
             let state = KagentTurnEventMapper.state(status.state)
             let request = KagentTurnEventMapper.questionRequest(in: status, taskID: taskID)
             if state.isTerminal, !isFinished {

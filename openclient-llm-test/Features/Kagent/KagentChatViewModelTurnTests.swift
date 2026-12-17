@@ -255,9 +255,9 @@ final class KagentChatViewModelTurnTests: XCTestCase {
         sut.send(.viewAppeared)
         await settle()
 
-        // Then
+        // Then: nothing was loaded over the turn, and coming back only asked the cheap check.
         XCTAssertEqual(sut.transcript, .loaded)
-        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn", "latestTaskStatus"])
         XCTAssertEqual(sut.blocks.count, 2)
     }
 

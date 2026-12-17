@@ -202,13 +202,15 @@ nonisolated enum KagentTurnFixtures {
     // MARK: Frames
 
     static func statusUpdate(
-        _ state: Lf_A2a_V1_TaskState, taskID: String = taskID, message: String = ""
+        _ state: Lf_A2a_V1_TaskState, taskID: String = taskID, message: String = "",
+        timestamp: Date? = nil
     ) -> Lf_A2a_V1_StreamResponse {
         var response = Lf_A2a_V1_StreamResponse()
         var update = Lf_A2a_V1_TaskStatusUpdateEvent()
         update.taskID = taskID
         update.contextID = sessionID
         update.status.state = state
+        if let timestamp { update.status.timestamp = Google_Protobuf_Timestamp(date: timestamp) }
         if !message.isEmpty {
             update.status.message.role = .agent
             update.status.message.messageID = "status-\(taskID)"
@@ -248,12 +250,13 @@ nonisolated enum KagentTurnFixtures {
     static func task(
         state: Lf_A2a_V1_TaskState, taskID: String = taskID,
         artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = [],
-        metadata: Google_Protobuf_Struct? = nil
+        metadata: Google_Protobuf_Struct? = nil, statusTimestamp: Date? = nil
     ) -> Lf_A2a_V1_Task {
         var value = Lf_A2a_V1_Task()
         value.id = taskID
         value.contextID = sessionID
         value.status.state = state
+        if let statusTimestamp { value.status.timestamp = Google_Protobuf_Timestamp(date: statusTimestamp) }
         value.artifacts = artifacts
         value.history = history
         if let metadata { value.metadata = metadata }
@@ -305,7 +308,6 @@ nonisolated enum KagentTurnFixtures {
 
     /// The stream result that maps back to `event`, so a scripted repository can speak in events.
     static func result(for event: KagentTurnEvent) -> StreamResult<Lf_A2a_V1_StreamResponse>? {
-        func artifactID(_ id: String) -> String { id.hasSuffix("/0") ? String(id.dropLast(2)) : id }
         let response: Lf_A2a_V1_StreamResponse?
         switch event {
         case .taskStarted(let id):
@@ -313,19 +315,11 @@ nonisolated enum KagentTurnFixtures {
         case .stateChanged(let state):
             response = statusUpdate(a2aState(state), message: "")
         case .textReplaced(let id, let text):
-            response = artifactUpdate([textPart(text)], artifactID: id)
+            response = artifactUpdate([textPart(text)], artifactID: artifactID(id))
         case .textAppended(let id, let text):
-            response = artifactUpdate([textPart(text)], artifactID: id, append: true)
+            response = artifactUpdate([textPart(text)], artifactID: artifactID(id), append: true)
         case .toolCall(let activity), .toolResult(let activity):
-            // A result is told from its call by what the event carries.
-            let isResult = activity.response != nil
-            response = artifactUpdate(
-                [toolPart(
-                    type: isResult ? "function_response" : "function_call", name: activity.name,
-                    callID: activity.callID, payload: activity.response ?? activity.arguments
-                )],
-                artifactID: artifactID(activity.id)
-            )
+            response = toolResponse(activity)
         case .usageReported(let usage):
             response = artifactUpdate([], artifactID: "usage", metadata: metadata([
                 KagentTurnEventMapper.artifactUsageKey: artifactUsage(
@@ -335,14 +329,33 @@ nonisolated enum KagentTurnFixtures {
             ]))
         case .thoughtReplaced, .thoughtAppended, .questionAsked:
             response = humanInputResponse(for: event)
+        case .finished(.interrupted), .statusTimestamp:
+            // An interrupted turn is a stream that ended rather than a frame, and a scripted
+            // stream need not speak the timestamps its statuses carry.
+            response = nil
         case .finished(let state):
-            response = state == .interrupted ? nil : statusUpdate(a2aState(state))
+            response = statusUpdate(a2aState(state))
         case .failed(let error):
             let code = failureCode(for: error)
             return .complete(code: code, error: ConnectError(code: code, message: "scripted"), trailers: [:])
         }
-        guard let response else { return nil }
-        return .message(response)
+        return response.map { .message($0) }
+    }
+
+    /// The artifact a block id belongs to: one tool call or reply is one artifact.
+    private static func artifactID(_ id: String) -> String { id.hasSuffix("/0") ? String(id.dropLast(2)) : id }
+
+    /// The artifact update a tool call or its result is told with.
+    private static func toolResponse(_ activity: KagentToolActivity) -> Lf_A2a_V1_StreamResponse {
+        // A result is told from its call by what the event carries.
+        let isResult = activity.response != nil
+        return artifactUpdate(
+            [toolPart(
+                type: isResult ? "function_response" : "function_call", name: activity.name,
+                callID: activity.callID, payload: activity.response ?? activity.arguments
+            )],
+            artifactID: artifactID(activity.id)
+        )
     }
 
     private static func failureCode(for error: KagentError) -> Code {
