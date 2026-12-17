@@ -23,6 +23,9 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let sessionID: String
         let agentID: String
         let text: String
+        /// The A2A id the view model chose for the message, which is what a transcript that holds it
+        /// is found by.
+        let messageID: String
     }
 
     struct AnsweredQuestion: Equatable {
@@ -244,10 +247,14 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         return session
     }
 
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream {
         let script = lock.withLock {
             calls.append("streamTurn")
-            streamedTurns.append(SentTurn(sessionID: sessionID, agentID: agentID, text: text))
+            streamedTurns.append(
+                SentTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
+            )
             return nextTurn
         }
         return stream(for: script)

@@ -88,7 +88,12 @@ nonisolated protocol KagentRepository: Sendable {
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary
 
     /// Sends one user message to a session and streams the agent's answer.
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream
+    /// - parameter messageID: The A2A id the message is sent under, chosen by the caller so that it
+    ///   can recognise its own message in a transcript later. kagent accepts a message that opens a
+    ///   task once per session, so that id names one turn however often it is sent.
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream
 
     /// Answers the questions a parked turn waits on and streams what the agent does next. The
     /// answer goes to the task that asked, under kagent's human-in-the-loop extension.

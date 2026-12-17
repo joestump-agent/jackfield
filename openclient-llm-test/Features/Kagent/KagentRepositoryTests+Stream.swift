@@ -29,7 +29,9 @@ final class KagentRepositoryStreamTests: XCTestCase {
         let repository = try makeRepository(http: http)
 
         // When
-        let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
+        let turn = try await repository.streamTurn(
+            sessionID: "s-1", agentID: "kagent/coder", text: "Hello", messageID: "m-1"
+        )
         var events: [KagentTurnEvent] = []
         for await event in turn.events {
             events.append(event)
@@ -53,14 +55,17 @@ final class KagentRepositoryStreamTests: XCTestCase {
         XCTAssertEqual(sent.message.contextID, "s-1")
         XCTAssertEqual(sent.message.role, .user)
         XCTAssertEqual(sent.message.parts.map(\.text), ["Hello"])
-        XCTAssertEqual(UUID(uuidString: sent.message.messageID)?.uuidString, sent.message.messageID)
+        // The message carries the id the chat chose for it, which is what it is found again by.
+        XCTAssertEqual(sent.message.messageID, "m-1")
     }
 
     func test_streamTurn_cancel_closesTheClientStream() async throws {
         // Given
         let http = MockKagentStreamHTTPClient()
         let repository = try makeRepository(http: http)
-        let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
+        let turn = try await repository.streamTurn(
+            sessionID: "s-1", agentID: "kagent/coder", text: "Hello", messageID: "m-1"
+        )
         for await _ in turn.events {}
 
         // When
@@ -82,7 +87,9 @@ final class KagentRepositoryStreamTests: XCTestCase {
         let repository = try makeRepository(http: http)
 
         // When
-        let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
+        let turn = try await repository.streamTurn(
+            sessionID: "s-1", agentID: "kagent/coder", text: "Hello", messageID: "m-1"
+        )
         var events: [KagentTurnEvent] = []
         for await event in turn.events {
             events.append(event)
@@ -98,7 +105,9 @@ final class KagentRepositoryStreamTests: XCTestCase {
         let repository = try makeRepository(http: http, tokenProvider: MockKagentTokenProvider())
 
         // When
-        let turn = try await repository.streamTurn(sessionID: "s-1", agentID: "kagent/coder", text: "Hello")
+        let turn = try await repository.streamTurn(
+            sessionID: "s-1", agentID: "kagent/coder", text: "Hello", messageID: "m-1"
+        )
         var events: [KagentTurnEvent] = []
         for await event in turn.events {
             events.append(event)
