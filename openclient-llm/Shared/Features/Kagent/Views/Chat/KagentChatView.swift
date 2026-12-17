@@ -8,13 +8,12 @@
 
 import SwiftUI
 
-/// The chat with one kagent agent: the session's transcript, a composer, and the History sheet
-/// that reopens an earlier session.
+/// The chat with one kagent agent: the session's transcript and a composer. The agent's chat
+/// list opens it, on a session to reopen or on none for a new chat.
 struct KagentChatView: View {
     // MARK: - Properties
 
     @State private var viewModel: KagentChatViewModel
-    @State private var isPresentingHistory = false
 
     // MARK: - Init
 
@@ -31,13 +30,13 @@ struct KagentChatView: View {
     // MARK: - View
 
     var body: some View {
-        KagentChatContent(viewModel: viewModel, isPresentingHistory: $isPresentingHistory)
+        KagentChatContent(viewModel: viewModel)
             .navigationTitle(viewModel.agent.name)
 #if os(macOS)
             .navigationSubtitle(viewModel.agent.id)
 #endif
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Button {
                         viewModel.send(.newChatTapped)
                     } label: {
@@ -45,21 +44,7 @@ struct KagentChatView: View {
                     }
                     .disabled(viewModel.isEmpty && viewModel.session == nil && !viewModel.isTurnActive)
                     .accessibilityLabel(String(localized: "New Chat"))
-
-                    Button {
-                        viewModel.send(.historyOpened)
-                        isPresentingHistory = true
-                    } label: {
-                        Label(String(localized: "History"), systemImage: "clock.arrow.circlepath")
-                    }
-                    .accessibilityLabel(String(localized: "History"))
                 }
-            }
-            .sheet(isPresented: $isPresentingHistory) {
-                KagentChatHistoryView(
-                    viewModel: viewModel,
-                    isPresented: $isPresentingHistory
-                )
             }
             .sheet(isPresented: isPresentingQuestion) {
                 if let question = viewModel.currentQuestion {
@@ -116,7 +101,6 @@ struct KagentChatContent: View {
     // MARK: - Properties
 
     let viewModel: KagentChatViewModel
-    @Binding var isPresentingHistory: Bool
 
     @State private var isAtBottom = true
     @FocusState private var isInputFocused: Bool

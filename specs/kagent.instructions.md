@@ -230,7 +230,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   once; in the background it waits until the scene is active or the chat appears again. A turn that failed before any
   frame named its task keeps its failure notice: the server may never have received the message.
 - Loading a transcript whose last task is still submitted or working attaches to it with `subscribeToTurn`, whether
-  the load caught up with a dropped stream or reopened a session from History. The stored reply stays on screen until
+  the load caught up with a dropped stream or reopened a session from the agent's chat list. The stored reply stays on screen until
   the subscription's first frame, a snapshot of the task, which replaces the rows after the last user message, so the
   reply is shown once under the stream's ids. A subscription refused or dropped before that frame keeps the stored
   reply. A turn attached to again is a turn like any other: Stop cancels it and its end is reported the same way.
@@ -302,9 +302,16 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - The session is created on the first message and titled with its first line, cut to 60 characters. kagent refuses
   a name that starts or ends with a separator or holds a control character, so control characters become spaces and
   the name is trimmed again after the cut, which can end on the space between two words.
-- The History sheet lists the signed-in user's sessions with the open agent, the one updated last first and those
-  the server did not date after them in its order; a row reads its title and its time. Choosing one replaces the
-  transcript with `loadTranscript`, which sends nothing.
+- Choosing an agent in the Agents tab opens its chat list, `KagentAgentSessionsView`, laid out like the Chats history.
+  It lists the signed-in user's sessions with that agent, the one updated last first and those the server did not date
+  after them in its order, under the Chats history's day headers: Today, Yesterday, This Week, and Earlier, which also
+  holds the undated ones. There is no Pinned section, because kagent pins nothing. A row is drawn like a Chats row and
+  reads the session's title, or Untitled, and its time, dated as the Chats history dates a conversation, with a badge
+  when the session failed or is suspended. It shows no message preview, because a session stores no message.
+- The chat list is read again each time it appears, so a chat started from it is listed on the way back; a list on
+  screen stays while it is read, and a failure replaces it. Pull to refresh on iOS and iPadOS, and a toolbar refresh
+  button on macOS, read it again too. New Chat in its toolbar and in its empty state opens an empty chat, and a row
+  reopens its session, whose transcript is read with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
   A stored task yields its user messages, its artifacts, and how it ended when it did not complete, or `turnRunning`
@@ -341,12 +348,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A turn that ends `input-required` without a question the client reads, or `auth-required`, is reported as
   unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
   is told to start a new chat. Approval requests are not otherwise detected.
-- `KagentChatView(agent:session:)` is the entry point the Agents tab opens, with `agent` a `KagentAgentSummary` and
-  an optional `KagentSessionSummary` to reopen; the Agents tab passes the chat it keeps through
-  `KagentChatView(viewModel:)`. Its rows reuse the regular chat's views, `MessageBubbleView`,
-  `AgentRoundCardView`, `AgentThinkingRowView`, and `UserQuestionView`, with their own models; nothing goes through
-  `AgentStreamUseCase`. A shell call reads as the command it ran and its output, as the regular chat's do.
-  Retrying a failed turn and `GetTask` are not implemented.
+- `KagentChatView(agent:session:)` is the entry point the agent's chat list opens, with `agent` a `KagentAgentSummary`
+  and an optional `KagentSessionSummary` to reopen. Its toolbar's New Chat empties it in place; it has no session list
+  of its own. Its rows reuse the regular chat's views, `MessageBubbleView`, `AgentRoundCardView`,
+  `AgentThinkingRowView`, and `UserQuestionView`, with their own models; nothing goes through `AgentStreamUseCase`.
+  A shell call reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn and
+  `GetTask` are not implemented.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
   the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.
@@ -400,3 +407,5 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   local store. `KagentChatViewModelResumeTests` cover leaving a turn without stopping its run, catching up in the
   foreground and after the background, attaching to a running turn, the bound on automatic catch-ups, and background
   time, with `MockStreamingBackgroundUseCase`. `KagentAgentsTabViewModelTests` cover the chats the tab keeps.
+  `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
+  appears; `KagentSessionSectionTests` cover its day sections and dates.
