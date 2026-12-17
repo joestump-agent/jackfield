@@ -306,6 +306,50 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         )
     }
 
+    // MARK: - StructuredObject readers
+
+    /// An agent's template description and model exist only when the template is inline.
+    private static func inlineDescription(in template: [String: Google_Protobuf_Value]) -> String? {
+        string(fields(template["inline"])["description"])
+    }
+
+    private static func inlineModelName(in template: [String: Google_Protobuf_Value]) -> String? {
+        string(fields(fields(template["inline"])["modelConfig"])["name"])
+    }
+
+    private static func fields(_ value: Google_Protobuf_Value?) -> [String: Google_Protobuf_Value] {
+        guard case .structValue(let object)? = value?.kind else { return [:] }
+        return object.fields
+    }
+
+    private static func list(_ value: Google_Protobuf_Value?) -> [Google_Protobuf_Value] {
+        guard case .listValue(let list)? = value?.kind else { return [] }
+        return list.values
+    }
+
+    private static func string(_ value: Google_Protobuf_Value?) -> String? {
+        guard case .stringValue(let text)? = value?.kind, !text.isEmpty else { return nil }
+        return text
+    }
+
+    // MARK: - Paging
+
+    private static func page(token: String) -> Kagent_Api_V1_PageRequest {
+        var page = Kagent_Api_V1_PageRequest()
+        page.pageToken = token
+        return page
+    }
+
+    /// A next token equal to the one just sent would re-read the same page forever.
+    private static func nextToken(_ next: String, after current: String) throws -> String {
+        guard next.isEmpty || next != current else { throw KagentError.invalidResponse }
+        return next
+    }
+}
+
+private extension ConnectKagentRepository {
+    // MARK: - Session mapping
+
     private static func summary(from session: Kagent_Api_V1_Session) -> KagentSessionSummary {
         KagentSessionSummary(
             id: session.id,
@@ -347,45 +391,5 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         case .none, .unspecified: .noOperation
         case .UNRECOGNIZED: .unknown
         }
-    }
-
-    // MARK: - StructuredObject readers
-
-    /// An agent's template description and model exist only when the template is inline.
-    private static func inlineDescription(in template: [String: Google_Protobuf_Value]) -> String? {
-        string(fields(template["inline"])["description"])
-    }
-
-    private static func inlineModelName(in template: [String: Google_Protobuf_Value]) -> String? {
-        string(fields(fields(template["inline"])["modelConfig"])["name"])
-    }
-
-    private static func fields(_ value: Google_Protobuf_Value?) -> [String: Google_Protobuf_Value] {
-        guard case .structValue(let object)? = value?.kind else { return [:] }
-        return object.fields
-    }
-
-    private static func list(_ value: Google_Protobuf_Value?) -> [Google_Protobuf_Value] {
-        guard case .listValue(let list)? = value?.kind else { return [] }
-        return list.values
-    }
-
-    private static func string(_ value: Google_Protobuf_Value?) -> String? {
-        guard case .stringValue(let text)? = value?.kind, !text.isEmpty else { return nil }
-        return text
-    }
-
-    // MARK: - Paging
-
-    private static func page(token: String) -> Kagent_Api_V1_PageRequest {
-        var page = Kagent_Api_V1_PageRequest()
-        page.pageToken = token
-        return page
-    }
-
-    /// A next token equal to the one just sent would re-read the same page forever.
-    private static func nextToken(_ next: String, after current: String) throws -> String {
-        guard next.isEmpty || next != current else { throw KagentError.invalidResponse }
-        return next
     }
 }
