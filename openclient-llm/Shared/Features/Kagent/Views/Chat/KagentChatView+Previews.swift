@@ -180,6 +180,14 @@ nonisolated private func previewSession(
     }
 }
 
+#Preview("Kagent chat, session state unknown keeps its composer") {
+    NavigationStack {
+        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+            "s-unknown", name: "Unreadable state", state: .unknown
+        )))
+    }
+}
+
 #Preview("Kagent chat, session suspended keeps its composer") {
     NavigationStack {
         KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
