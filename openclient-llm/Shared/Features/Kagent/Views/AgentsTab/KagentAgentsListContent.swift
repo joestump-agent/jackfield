@@ -46,10 +46,6 @@ struct KagentAgentsListContent: View {
                     .disabled(state == .loading || isRefreshing)
                 }
             }
-            .task {
-                guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
-                actions.send(.viewAppeared)
-            }
     }
 }
 
