@@ -21,6 +21,8 @@ struct MacChatSidebar: View {
     let showsFolderIssues: Bool
     /// Whether the Agents row is offered; it is shown only for a signed-in kagent session.
     var showsAgents = false
+    /// Sessions running or waiting for an answer across every agent, badged on the Agents row.
+    var agentsActivityCount = 0
 
     @State private var isExpanded = true
     @State private var isNamingFolder = false
@@ -42,6 +44,8 @@ struct MacChatSidebar: View {
                 Label("Models", systemImage: "brain.head.profile").tag(Destination.models)
                 if showsAgents {
                     Label(KagentAgentsTabVisibility.title, systemImage: KagentAgentsTabVisibility.symbol)
+                        // A count of zero shows no badge.
+                        .badge(agentsActivityCount)
                         .tag(Destination.agents)
                 }
                 Label("Settings", systemImage: "gearshape").tag(Destination.settings)
@@ -170,5 +174,17 @@ private extension MacChatSidebar {
     MacChatSidebar(selection: $selection, history: .init(state: .loaded(.init(
         folders: [folder], hasLoadedFolders: true
     ))), showsFolderIssues: false)
+    .frame(width: 180, height: 360)
+}
+
+#Preview {
+    @Previewable @State var selection = MacChatSidebar.Destination.agents
+    MacChatSidebar(
+        selection: $selection,
+        history: .init(state: .loaded(.init(folders: [], hasLoadedFolders: true))),
+        showsFolderIssues: false,
+        showsAgents: true,
+        agentsActivityCount: 3
+    )
     .frame(width: 180, height: 360)
 }

@@ -17,6 +17,9 @@ struct KagentAgentsListContent: View {
         var refresh: () async -> Void
         var select: (KagentAgentSummary) -> Void
         var openSettings: () -> Void
+        /// An agent's sessions that are running or waiting, by the agent's `namespace/name`. It is
+        /// read while the list renders, so the rows change when the answer does.
+        var activity: (String) -> [KagentActiveSession] = { _ in [] }
 
         static let none = Actions(
             send: { _ in },
@@ -74,7 +77,10 @@ private extension KagentAgentsListContent {
                 Button {
                     actions.select(agent)
                 } label: {
-                    KagentAgentRow(agent: agent, showsNamespace: showsNamespace)
+                    KagentAgentRow(
+                        agent: agent, showsNamespace: showsNamespace,
+                        activity: KagentAgentActivity(sessions: actions.activity(agent.id))
+                    )
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(String(localized: "Shows your chats with this agent"))
@@ -95,6 +101,33 @@ private extension KagentAgentsListContent {
                 KagentAgentSummary(id: "team-support/support", namespace: "team-support", name: "Support")
             ]),
             isRefreshing: false
+        )
+    }
+}
+
+#Preview {
+    let reviewer = KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "Reviewer",
+                                      description: "Reviews pull requests and flags risky changes.")
+    let coder = KagentAgentSummary(id: "default/coder", namespace: "default", name: "Coder")
+    let support = KagentAgentSummary(id: "team-support/support", namespace: "team-support", name: "Support")
+    return NavigationStack {
+        KagentAgentsListContent(
+            state: .loaded([reviewer, coder, support]),
+            isRefreshing: false,
+            actions: .init(
+                send: { _ in }, refresh: {}, select: { _ in }, openSettings: {},
+                activity: { agentID in
+                    switch agentID {
+                    case coder.id:
+                        return [KagentActiveSession(sessionID: "c-1", state: .working),
+                                KagentActiveSession(sessionID: "c-2", state: .working)]
+                    case support.id:
+                        return [KagentActiveSession(sessionID: "s-1", state: .inputRequired)]
+                    default:
+                        return []
+                    }
+                }
+            )
         )
     }
 }

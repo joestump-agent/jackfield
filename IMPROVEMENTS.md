@@ -66,9 +66,6 @@ supported behavior and invariants, not pending improvements.
 - Answer an agent that parks `input-required` or `auth-required` (questions and tool approvals) instead of telling the
   user to start a new chat.
 
-- Draw the running marks the Agents tab already keeps. The tab tracks which sessions of each agent are running or
-  waiting for an answer and reads them while its views are on screen, but no row shows that yet.
-
 - Have an agent's chat list read what is running from the Agents tab's answer instead of asking the server
   itself. The list reads `activeSessions(agentID:)` with its own list, so opening it asks again right after the tab's
   beat did, and a turn this device streams in the tab's chat counts for the list only once the server names it. The
