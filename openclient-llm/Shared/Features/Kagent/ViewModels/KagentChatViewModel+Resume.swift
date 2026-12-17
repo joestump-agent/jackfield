@@ -61,8 +61,20 @@ extension KagentChatViewModel {
             isInForeground = false
             return
         }
+        let wasInBackground = !isInForeground
         isInForeground = true
+        if wasInBackground { reattachAfterBackground() }
         userCameBack()
+    }
+
+    /// The app is back from the background, where an open stream may have died without an error.
+    /// A turn whose run the server named attaches to it again rather than trusting the connection
+    /// it kept; the subscription's first frame, a snapshot of the task, rebuilds its reply. A turn
+    /// being stopped, and one waiting for an answer, have nothing to re-attach.
+    func reattachAfterBackground() {
+        guard isTurnActive, phase != .cancelling, let runningTaskID = taskID else { return }
+        closeTurnStream()
+        reattach(to: runningTaskID)
     }
 
     /// The user is back, in front of the chat or of the app. A turn that lost its stream in the
