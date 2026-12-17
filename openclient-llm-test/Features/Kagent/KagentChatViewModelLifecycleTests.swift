@@ -80,9 +80,30 @@ final class KagentChatViewModelLifecycleTests: XCTestCase {
         // Given
         let sut = makeSUT(session: summary(state: .deleted))
 
+        // When
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+
         // Then
         XCTAssertEqual(sut.sessionLifecycleNotice?.text, String(localized: "This chat has been deleted."))
         XCTAssertFalse(sut.canSend)
+        XCTAssertTrue(repository.recordedCalls.isEmpty)
+    }
+
+    func test_answerSubmitted_whileTheSessionRefusesMessages_sendsNoAnswer() {
+        // Given: a failed session whose transcript still ends on a question.
+        let sut = makeSUT(session: summary(state: .failed, failureMessage: "Crashed"))
+        sut.ask(KagentTurnFixtures.singleRequest)
+        XCTAssertTrue(sut.isWaitingForAnswer)
+
+        // When
+        sut.send(.answerTapped)
+        sut.send(.submitted(["Oslo"]))
+
+        // Then: the question stays parked and the notice stays where the composer was.
+        XCTAssertTrue(repository.recordedCalls.isEmpty)
+        XCTAssertTrue(sut.isWaitingForAnswer)
+        XCTAssertEqual(sut.sessionLifecycleNotice?.text, String(localized: "This chat failed."))
     }
 
     func test_openReadySessionWithDeleteInProgress_offersNoSend() {

@@ -418,6 +418,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   is being deleted or has been deleted says that. The notice takes the composer's place, so the chat offers no send
   the server will refuse, and `canSend` is driven by the same view-model check. A `creating` or `suspended` session
   keeps its composer and no chat notice: a refused send is reported by the send path (#152), not retried here.
+- A session that refuses messages is not answered for either: a question its transcript ends on keeps the waiting
+  row without its Answer button, the notice stays where the composer was, and the chat calls no repository to answer.
 - A failure reason is text authored by the server. It reaches the UI only through `KagentSessionSummary`'s
   `displayFailureMessage`, which folds control and bidirectional characters, collapses the text to one line, and cuts
   it at 160 characters with three ASCII periods. The views render it as `Text(verbatim:)` data, never as markup, per
@@ -487,4 +489,4 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
   appears; `KagentSessionSectionTests` cover its day sections and dates. `KagentSessionSummaryTests` cover the
   lifecycle badge, notice, refusal, and bounded failure reason; `KagentChatViewModelLifecycleTests` cover what the
-  chat shows and withholds its send on for each lifecycle state.
+  chat shows and withholds its send and its answer on for each lifecycle state.
