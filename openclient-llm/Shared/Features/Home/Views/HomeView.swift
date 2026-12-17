@@ -16,6 +16,9 @@ struct HomeView: View {
     @State private var viewModel = HomeViewModel()
     /// Read for the Agents tab, which is offered only for a signed-in kagent session.
     @State private var kagentAuthManager = KagentAuthManager.shared
+    /// The Agents tab's state, kept here so its open chats outlive the tab's views.
+    @State private var kagentAgentsTab = KagentAgentsTabViewModel()
+    @Environment(\.scenePhase) private var scenePhase
     /// The Settings page to open when Settings is next shown, set by the Agents tab's shortcut.
     @State private var requestedSettingsDestination: SettingsDestination?
     @State var selectedConversation: Conversation?
@@ -83,6 +86,18 @@ struct HomeView: View {
         }
         .task {
             viewModel.send(.viewAppeared)
+        }
+        // The Agents tab's chats stay open while other pages show, so they hear from here when
+        // the app comes and goes and when the kagent session ends.
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: kagentAgentsTab.send(.sceneBecameActive)
+            case .background: kagentAgentsTab.send(.sceneEnteredBackground)
+            default: break
+            }
+        }
+        .onChange(of: kagentAuthManager.isSignedIn) {
+            kagentAgentsTab.send(.sessionChanged)
         }
         .onChange(of: viewModel.isPrivateChatRequested, initial: true) {
             guard viewModel.isPrivateChatRequested else { return }
@@ -211,7 +226,7 @@ private extension HomeView {
                 }
             }
             Tab(value: AppTab.agents) {
-                KagentAgentsTabView { openSettingsAgentsPage() }
+                KagentAgentsTabView(viewModel: kagentAgentsTab) { openSettingsAgentsPage() }
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
             } label: {
                 Label {
@@ -408,7 +423,7 @@ private extension HomeView {
         case .settings:
             SettingsView(requestedDestination: $requestedSettingsDestination)
         case .agents:
-            KagentAgentsTabView { openSettingsAgentsPage() }
+            KagentAgentsTabView(viewModel: kagentAgentsTab) { openSettingsAgentsPage() }
         }
     }
 #endif

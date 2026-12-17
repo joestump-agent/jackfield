@@ -33,7 +33,7 @@ extension SettingsViewModel {
              .skillUploadRequested, .skillDeleteRequested,
              .fetchSkillHubTapped, .skillHubQueryChanged, .skillHubTagChanged,
              .skillHubSortChanged, .loadMoreSkillHubTapped,
-             .skillHubSkillSelected, .skillHubDetailDismissed:
+             .skillHubSkillSelected, .skillHubDetailDismissed, .skillHubInstallRequested:
             handleServerDiscoveryEvent(event)
         case .memoryCloudSyncToggled, .memoryCloudNamespaceChanged:
             handleMemoryCloudEvent(event)
@@ -155,6 +155,8 @@ extension SettingsViewModel {
             selectSkillHubSkill(name: name)
         case .skillHubDetailDismissed:
             dismissSkillHubDetail()
+        case .skillHubInstallRequested(let name):
+            installSkillHubSkill(name: name)
         default:
             break
         }

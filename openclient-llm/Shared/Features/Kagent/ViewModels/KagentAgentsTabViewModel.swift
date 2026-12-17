@@ -8,7 +8,12 @@
 
 import Foundation
 
-/// The Agents tab: the agents the signed-in user can chat with.
+/// The Agents tab: the agents the signed-in user can chat with, and the chats it opened with them.
+///
+/// The tab keeps each agent's chat for as long as the kagent session lasts. Going back to the
+/// list, opening another agent, or leaving the tab closes nothing: a turn keeps streaming, and the
+/// agent's chat is the same one when the user returns to it. The Mac sidebar rebuilds the tab's
+/// views each time it shows them, so the open chat is kept here rather than in a view.
 @Observable
 @MainActor
 final class KagentAgentsTabViewModel {
@@ -29,21 +34,29 @@ final class KagentAgentsTabViewModel {
         case viewAppeared
         case refreshTapped
         case retryTapped
-        /// The kagent session began or ended, so the list and the client it came from are stale.
+        /// The kagent session began or ended, so the list, the client it came from, and the open
+        /// chats are stale.
         case sessionChanged
+        /// The app came back to the foreground, which every open chat hears, on screen or not.
+        case sceneBecameActive
+        /// The app left the foreground.
+        case sceneEnteredBackground
     }
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
     typealias MakeRepository = @MainActor () -> any KagentRepository
+    typealias MakeChat = @MainActor (KagentAgentSummary) -> KagentChatViewModel
 
     // MARK: - Properties
 
     private(set) var state: State = .loading
     /// A later load is in flight over a list that is already on screen.
     private(set) var isRefreshing = false
+    /// The agent whose chat the tab shows over the list.
+    var openAgent: KagentAgentSummary?
 
-    /// Whether a kagent session exists. The view reads it while it renders, so it sees the
-    /// session begin or end and reports that with `sessionChanged`.
+    /// Whether a kagent session exists. `HomeView` watches the same sign-in, which outlives this
+    /// tab's views, and reports a session that begins or ends with `sessionChanged`.
     var hasSession: Bool { isSignedIn() }
 
     private let makeRepository: MakeRepository
@@ -53,16 +66,24 @@ final class KagentAgentsTabViewModel {
     private var hasLoaded = false
     private var loadTask: Task<Void, Never>?
     private var loadGeneration = 0
+    private let makeChat: MakeChat
+    /// Each agent's chat, by the agent's `namespace/name`. A view asks for one while it renders,
+    /// so creating it is not a change anything observes.
+    @ObservationIgnored private var chats: [String: KagentChatViewModel] = [:]
 
     // MARK: - Init
 
     /// - parameter makeRepository: Builds the repository of the session at hand. It is called
     ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
+    /// - parameter makeChat: Builds an agent's chat the first time the tab opens it, for the
+    ///   server of the session at hand.
     init(
-        makeRepository: @escaping MakeRepository = KagentAgentsTabViewModel.liveRepository,
+        makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
+        makeChat: @escaping MakeChat = { KagentChatViewModel(agent: $0) },
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn }
     ) {
         self.makeRepository = makeRepository
+        self.makeChat = makeChat
         self.isSignedIn = isSignedIn
     }
 
@@ -80,32 +101,34 @@ final class KagentAgentsTabViewModel {
         case .refreshTapped, .retryTapped:
             load()
         case .sessionChanged:
-            // Nothing of the previous session stays: not its agents, and not the client that
-            // would go on asking the server it was built for.
+            // Nothing of the previous session stays: not its agents, not its chats, and not the
+            // client that would go on asking the server it was built for.
             repository = nil
+            openAgent = nil
+            // A chat streaming off screen would hold its stream open after it is dropped.
+            chats.values.forEach { $0.send(.signedOut) }
+            chats = [:]
             hasLoaded = false
             load()
+        case .sceneBecameActive:
+            chats.values.forEach { $0.send(.sceneBecameActive) }
+        case .sceneEnteredBackground:
+            chats.values.forEach { $0.send(.sceneEnteredBackground) }
         }
+    }
+
+    /// The agent's chat: the one the tab opened before, or a new one.
+    func chat(for agent: KagentAgentSummary) -> KagentChatViewModel {
+        if let chat = chats[agent.id] { return chat }
+        let chat = makeChat(agent)
+        chats[agent.id] = chat
+        return chat
     }
 
     /// Reloads and returns once that load has settled, for pull to refresh.
     func refresh() async {
         load()
         await loadTask?.value
-    }
-
-    // MARK: - Private
-
-    private static func liveRepository() -> any KagentRepository {
-        let configuration = SettingsManager().getKagentServerConfiguration()
-        do {
-            let apiClient = try KagentAPIClient(
-                serverURL: configuration.serverURL, tokenProvider: KagentAuthManager.shared
-            )
-            return ConnectKagentRepository(apiClient: apiClient)
-        } catch {
-            return UnconfiguredKagentRepository(error: error)
-        }
     }
 }
 
@@ -162,24 +185,4 @@ private extension KagentAgentsTabViewModel {
             return .failed(error.localizedDescription)
         }
     }
-}
-
-/// The repository of a kagent configuration no request can be built from. Every call fails
-/// with the configuration problem, which is what the tab shows.
-private struct UnconfiguredKagentRepository: KagentRepository {
-    let error: any Error
-
-    func currentUser() async throws -> KagentUser { throw error }
-
-    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { throw error }
-
-    func getAgent(id: String) async throws -> KagentAgentDetail { throw error }
-
-    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] { throw error }
-
-    func getSession(id: String) async throws -> KagentSessionSummary { throw error }
-
-    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary { throw error }
-
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream { throw error }
 }

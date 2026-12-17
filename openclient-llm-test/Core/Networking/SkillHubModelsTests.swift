@@ -129,6 +129,39 @@ final class SkillHubModelsTests: XCTestCase {
         XCTAssertNil(skill.displayDescription)
     }
 
+    func test_hasStoredArchive_withDownloadURL_isTrueAndHasNoSourceReference() {
+        // Given
+        let skill = SkillHubSkill(
+            id: "hub_skill_a",
+            name: "skill-a",
+            source: ["source": "archive", "url": "https://example.com/skill-hub/skills/skill-a/archive"],
+            downloadUrl: "https://example.com/skill-hub/skills/skill-a/archive"
+        )
+
+        // Then
+        XCTAssertTrue(skill.hasStoredArchive)
+        XCTAssertNil(skill.sourceReference)
+    }
+
+    func test_sourceReference_repositoryEntry_namesTheRepositoryAndPath() {
+        // Given: LiteLLM leaves download_url empty for an entry that only points at a repository.
+        let repository = SkillHubSkill(
+            id: "hub_skill_repo",
+            name: "skills",
+            source: ["source": "github", "repo": "acme/skills"]
+        )
+        let folder = SkillHubSkill(
+            id: "hub_skill_folder",
+            name: "pdf",
+            source: ["source": "git-subdir", "url": "https://github.com/acme/skills", "path": "skills/pdf"]
+        )
+
+        // Then
+        XCTAssertFalse(repository.hasStoredArchive)
+        XCTAssertEqual(repository.sourceReference, "acme/skills")
+        XCTAssertEqual(folder.sourceReference, "https://github.com/acme/skills (skills/pdf)")
+    }
+
     func test_decodeSkillHubListResponse_withLiteLLMPayload_returnsSkillsCountOffsetAndTags() throws {
         // Given
         let data = Data("""

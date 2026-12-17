@@ -61,6 +61,26 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertNil(sut.streamingBlockID)
     }
 
+    func test_sessionName_cutOnTheSpaceBetweenTwoWords_endsOnTheWord() {
+        // Given: a first line whose 60th character is a space, which kagent refuses at the end of a name.
+        let text = "Use your ask_user tool once with two questions: which color I prefer"
+        XCTAssertEqual(Array(text)[59], " ")
+
+        // When
+        let name = KagentChatViewModel.sessionName(for: text)
+
+        // Then
+        XCTAssertEqual(name, "Use your ask_user tool once with two questions: which color")
+    }
+
+    func test_sessionName_isTheFirstLineWithoutControlCharactersOrOuterSpace() {
+        // When / Then: kagent refuses a control character anywhere and a separator at either end.
+        let text = "\n\n  Plan the\ttrip\u{00A0}\r\nSecond line"
+        XCTAssertEqual(KagentChatViewModel.sessionName(for: text), "Plan the trip")
+        XCTAssertEqual(KagentChatViewModel.sessionName(for: " \u{2028} "), "")
+        XCTAssertEqual(KagentChatViewModel.sessionName(for: String(repeating: "a", count: 80)).count, 60)
+    }
+
     func test_send_toAnOpenSession_streamsWithoutCreatingAnother() async throws {
         // Given
         repository.willStream(events: [.finished(.completed)])
@@ -125,41 +145,49 @@ final class KagentChatViewModelTests: XCTestCase {
 
     func test_streamFails_keepsThePartialReplyAndAddsTheFailureNotice() async throws {
         // Given
+        // The frames name the run's task, so the chat first tries to catch up with it; the
+        // reload that would show the rest of the reply fails too.
         repository.willStream(events: [.textReplaced(id: "a", text: "Par"), .failed(.unavailable)])
+        repository.willFailTranscript(with: .unavailable)
         let sut = makeSUT(session: session)
 
         // When
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.phase == .idle }
+        await waitUntil { sut.phase == .idle && sut.blocks.count == 3 }
 
         // Then
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
+        let notice = try XCTUnwrap(sut.blocks.last)
         XCTAssertEqual(
-            sut.blocks.last,
-            .notice(.failure(id: sut.blocks[2].id, message: KagentError.unavailable.localizedDescription))
+            notice, .notice(.failure(id: notice.id, message: KagentError.unavailable.localizedDescription))
         )
         XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "Par", isStreaming: false))
         XCTAssertNil(sut.streamingBlockID)
     }
 
-    func test_streamEndsInterrupted_marksTheTurnInterruptedAndKeepsTheReply() async throws {
+    func test_streamEndsInterrupted_reloadsTheTurnTheServerFinished() async throws {
         // Given
-        // A task the stream named, then a stream that ends before the task ends.
+        // A task the stream named, then a stream that ends before the task ends. The run went on
+        // and finished on the server.
         repository.willStream(events: [
             .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .finished(.interrupted)
         ])
+        repository.willLoad(transcript: [
+            .message(id: "user-1", role: .user, text: "Hello"),
+            .message(id: "a", role: .agent, text: "Partial and the rest")
+        ], for: session.id)
         let sut = makeSUT(session: session)
 
         // When
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.phase == .idle }
+        await waitUntil { sut.phase == .idle && sut.transcript == .loaded }
 
-        // Then
-        XCTAssertEqual(sut.blocks.count, 3, "\(sut.blocks) in phase \(sut.phase)")
-        XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[2].id, state: .interrupted)))
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "Par", isStreaming: false))
+        // Then: the whole reply, and no notice of the stream that closed.
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(sut.blocks.count, 2, "\(sut.blocks) in phase \(sut.phase)")
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "Partial and the rest", isStreaming: false))
     }
 
     func test_agentStopsForInput_endsTheTurnWithANoticeInsteadOfAReply() async throws {
@@ -202,7 +230,9 @@ final class KagentChatViewModelTests: XCTestCase {
                 id: "c/0",
                 activity: KagentToolActivity(
                     id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
-                )
+                ),
+                // The row remembers the result it took, so the same result is never a second row.
+                resultID: "r/0"
             )),
             .agentText(id: "a", text: "Done", isStreaming: false)
         ])
@@ -292,27 +322,17 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertEqual(repository.recordedCalls, ["loadTranscript"])
     }
 
-    func test_history_listsTheSessionsOfThisAgent_andSelectingOneReopensIt() async throws {
-        // Given
-        repository.willList(sessions: [session])
-        let sut = makeSUT()
-        sut.send(.historyOpened)
-        await waitUntil { sut.historyState == .loaded }
-
-        // Then
-        XCTAssertEqual(repository.recordedListedAgentIDs, [agent.id])
-        XCTAssertEqual(sut.historySessions, [session])
-
-        // When
-        sut.send(.sessionSelected(session))
+    func test_newChat_leavesTheReopenedSessionWithoutSendingAnythingToIt() async throws {
+        // Given: a session the chat list reopened.
+        repository.willLoad(transcript: [.message(id: "user-1", role: .user, text: "Find it")], for: session.id)
+        let sut = makeSUT(session: session)
+        sut.send(.viewAppeared)
         await waitUntil { sut.transcript == .loaded }
 
-        // Then
-        XCTAssertEqual(sut.session, session)
-        XCTAssertEqual(repository.recordedCalls, ["listSessions", "loadTranscript"])
-
-        // When: a new chat leaves the session without sending anything to it.
+        // When
         sut.send(.newChatTapped)
+
+        // Then
         XCTAssertNil(sut.session)
         XCTAssertTrue(sut.blocks.isEmpty)
         XCTAssertEqual(sut.transcript, .notLoaded)
@@ -343,13 +363,10 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertEqual(sut.transcript, .notLoaded)
     }
 
-    func test_signedOut_discardsTheTranscriptTheSessionAndTheHistory() async throws {
+    func test_signedOut_discardsTheTranscriptAndTheSession() async throws {
         // Given
-        repository.willList(sessions: [session])
         repository.willLoad(transcript: [.message(id: "user-1", role: .user, text: "Find it")], for: session.id)
         let sut = makeSUT(session: session)
-        sut.send(.historyOpened)
-        await waitUntil { sut.historyState == .loaded }
         sut.send(.viewAppeared)
         await waitUntil { sut.transcript == .loaded }
 
@@ -360,7 +377,6 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertTrue(sut.blocks.isEmpty)
         XCTAssertNil(sut.session)
         XCTAssertEqual(sut.transcript, .notLoaded)
-        XCTAssertTrue(sut.historySessions.isEmpty)
         XCTAssertFalse(sut.canSend)
     }
 
@@ -395,7 +411,10 @@ final class KagentChatViewModelTests: XCTestCase {
     // MARK: - Private
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(agent: agent, session: session, repository: repository, isSignedIn: { true })
+        KagentChatViewModel(
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+        )
     }
 
     /// Yields until `condition` holds, or fails the test after a bound.

@@ -339,28 +339,24 @@ final class AgentStreamUseCaseTests: XCTestCase {
     func test_execute_cancelledWhileWaitingForResponse_doesNotStartToolLoop() async throws {
         // Given
         let toolCall = ToolCall(
-            id: "call_1",
-            type: "function",
-            function: ToolCallFunction(name: "unknown_tool", arguments: "{}")
+            id: "call_1", type: "function", function: ToolCallFunction(name: "unknown_tool", arguments: "{}")
         )
         mockRepository.agentCompletionResult = .success(makeToolCallResponse(toolCalls: [toolCall]))
         mockRepository.agentCompletionDelay = .milliseconds(250)
         let stream = sut.execute(
-            messages: [ChatMessage(role: .user, content: "Hi")],
-            model: "gpt-4",
-            parameters: .default,
-            toolRegistry: ToolRegistry(tools: [])
+            messages: [ChatMessage(role: .user, content: "Hi")], model: "gpt-4",
+            parameters: .default, toolRegistry: ToolRegistry(tools: [])
         )
-        let consumer = Task {
-            for try await _ in stream {}
-        }
+        let consumer = Task { for try await _ in stream {} }
 
-        // When
-        try await Task.sleep(for: .milliseconds(50))
+        // When: let the first completion round begin, then cancel while it waits for its response.
+        // Polling a wall-clock deadline keeps the nested task chain (execute → runAgentLoop →
+        // request → bufferedAgentCompletion) from exhausting its scheduling turns on a stalled runner.
+        try await pollUntil { mockRepository.agentCompletionCallCount >= 1 }
         consumer.cancel()
-        try await Task.sleep(for: .milliseconds(300))
+        _ = try? await consumer.value
 
-        // Then
+        // Then: the single completion ran once; cancelling mid-wait kept the tool loop from a second round.
         XCTAssertEqual(mockRepository.agentCompletionCallCount, 1)
     }
 }
@@ -368,6 +364,16 @@ final class AgentStreamUseCaseTests: XCTestCase {
 // MARK: - Helpers
 
 private extension AgentStreamUseCaseTests {
+    /// Polls `condition` until it holds or `timeout` passes, measuring progress in wall-clock time.
+    func pollUntil(timeout: Duration = .seconds(10), _ condition: @MainActor () -> Bool) async {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return }
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
     func makeStopResponse(content: String, reasoning: String? = nil) -> ChatCompletionResponse {
         let message = ChatCompletionResponse.Message(
             role: "assistant", content: content, reasoningContent: reasoning, images: nil, toolCalls: nil

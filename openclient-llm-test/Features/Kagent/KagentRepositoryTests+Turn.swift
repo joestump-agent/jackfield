@@ -139,6 +139,64 @@ final class KagentRepositoryTurnTests: XCTestCase {
         ])
     }
 
+    // MARK: - Attaching again
+
+    func test_subscribeToTurn_sendsSubscribeToTaskForTheTask_andRebuildsTheReplyFromTheSnapshot() async throws {
+        // Given: the run is still going; the first frame is the task as it stands.
+        let http = KagentTurnTransportHTTPClient(responses: [
+            KagentTurnFixtures.taskSnapshot(
+                state: .working,
+                artifacts: [KagentTurnFixtures.artifact([KagentTurnFixtures.textPart("alpha beta")], id: "artifact-1")]
+            ),
+            KagentTurnFixtures.artifactUpdate([KagentTurnFixtures.textPart(" gamma")], append: true),
+            KagentTurnFixtures.statusUpdate(.completed)
+        ])
+        let repository = try makeRepository(http: http)
+
+        // When
+        let events = await events(of: try await repository.subscribeToTurn(
+            sessionID: KagentTurnFixtures.sessionID,
+            agentID: KagentTurnFixtures.agentID,
+            taskID: KagentTurnFixtures.taskID
+        ))
+
+        // Then
+        XCTAssertEqual(events, [
+            .taskStarted(id: KagentTurnFixtures.taskID),
+            .stateChanged(.working),
+            .textReplaced(id: "artifact-1", text: "alpha beta"),
+            .textAppended(id: "artifact-1", text: " gamma"),
+            .finished(.completed)
+        ])
+        let request = try XCTUnwrap(http.recordedRequests.first)
+        XCTAssertEqual(request.url.path, self.a2aPath + "SubscribeToTask")
+        XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
+        XCTAssertEqual(request.headers["a2a-version"], ["1.0"])
+        let sent = try Lf_A2a_V1_SubscribeToTaskRequest(
+            serializedBytes: XCTUnwrap(http.recordedFrames.first).dropFirst(5)
+        )
+        XCTAssertEqual(sent.tenant, KagentTurnFixtures.agentID)
+        XCTAssertEqual(sent.id, KagentTurnFixtures.taskID)
+        // Attaching sends no message.
+        XCTAssertTrue(http.recordedRequests(to: "SendStreamingMessage").isEmpty)
+    }
+
+    func test_subscribeToTurn_taskAlreadyEnded_endsWithTheTypedFailure() async throws {
+        // Given: kagent refuses to subscribe to a task in a terminal state.
+        let http = KagentTurnTransportHTTPClient(closeCode: .failedPrecondition)
+        let repository = try makeRepository(http: http)
+
+        // When
+        let events = await events(of: try await repository.subscribeToTurn(
+            sessionID: KagentTurnFixtures.sessionID,
+            agentID: KagentTurnFixtures.agentID,
+            taskID: KagentTurnFixtures.taskID
+        ))
+
+        // Then
+        XCTAssertEqual(events, [.failed(.failedPrecondition)])
+    }
+
     // MARK: - Cancelling the run
 
     func test_cancelTurn_sendsCancelTaskForTheSessionAndAgentTask() async throws {
@@ -150,13 +208,14 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let repository = try makeRepository(http: http)
 
         // When
-        try await repository.cancelTurn(
+        let state = try await repository.cancelTurn(
             sessionID: KagentTurnFixtures.sessionID,
             agentID: KagentTurnFixtures.agentID,
             taskID: KagentTurnFixtures.taskID
         )
 
         // Then
+        XCTAssertEqual(state, .cancelled)
         let request = try XCTUnwrap(http.recordedRequests.first)
         XCTAssertEqual(request.url.path, self.a2aPath + "CancelTask")
         XCTAssertEqual(request.headers["authorization"], ["Bearer access-1"])
@@ -164,6 +223,25 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let sent = try Lf_A2a_V1_CancelTaskRequest(serializedBytes: XCTUnwrap(request.message).dropFirst(5))
         XCTAssertEqual(sent.tenant, KagentTurnFixtures.agentID)
         XCTAssertEqual(sent.id, KagentTurnFixtures.taskID)
+    }
+
+    func test_cancelTurn_runAlreadyCompleted_answersCompleted() async throws {
+        // Given: the server finished the run before the stop reached it, and says so.
+        let http = KagentTurnTransportHTTPClient()
+        http.answering("A2AService/CancelTask", with: [
+            MockKagentHTTPClient.grpcWebOK(KagentTurnFixtures.task(state: .completed))
+        ])
+        let repository = try makeRepository(http: http)
+
+        // When
+        let state = try await repository.cancelTurn(
+            sessionID: KagentTurnFixtures.sessionID,
+            agentID: KagentTurnFixtures.agentID,
+            taskID: KagentTurnFixtures.taskID
+        )
+
+        // Then
+        XCTAssertEqual(state, .completed)
     }
 
     func test_cancelTurn_serverRefuses_throwsTheTypedError() async throws {
@@ -242,6 +320,31 @@ final class KagentRepositoryTurnTests: XCTestCase {
         XCTAssertEqual(second.pageToken, "page-2")
         // Reading a transcript never sends a message.
         XCTAssertTrue(http.recordedRequests(to: "SendStreamingMessage").isEmpty)
+    }
+
+    func test_loadTranscript_runningTask_endsWithTheRunStillGoing() async throws {
+        // Given
+        var page = Lf_A2a_V1_ListTasksResponse()
+        page.tasks = [KagentTurnFixtures.task(
+            state: .working,
+            artifacts: [KagentTurnFixtures.artifact([KagentTurnFixtures.textPart("Par")], id: "reply")],
+            history: [KagentTurnFixtures.message(role: .user, id: "user-1", text: "Hello")]
+        )]
+        let http = KagentTurnTransportHTTPClient()
+        http.answering("A2AService/ListTasks", with: [MockKagentHTTPClient.grpcWebOK(page)])
+        let repository = try makeRepository(http: http)
+
+        // When
+        let entries = try await repository.loadTranscript(
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID
+        )
+
+        // Then
+        XCTAssertEqual(entries, [
+            .message(id: "user-1", role: .user, text: "Hello"),
+            .message(id: "reply", role: .agent, text: "Par"),
+            .turnRunning(taskID: KagentTurnFixtures.taskID)
+        ])
     }
 
     func test_loadTranscript_serverRepeatsThePageToken_throwsInvalidResponse() async throws {

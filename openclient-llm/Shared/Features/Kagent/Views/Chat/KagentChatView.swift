@@ -8,13 +8,12 @@
 
 import SwiftUI
 
-/// The chat with one kagent agent: the session's transcript, a composer, and the History sheet
-/// that reopens an earlier session.
+/// The chat with one kagent agent: the session's transcript and a composer. The agent's chat
+/// list opens it, on a session to reopen or on none for a new chat.
 struct KagentChatView: View {
     // MARK: - Properties
 
     @State private var viewModel: KagentChatViewModel
-    @State private var isPresentingHistory = false
 
     // MARK: - Init
 
@@ -31,13 +30,13 @@ struct KagentChatView: View {
     // MARK: - View
 
     var body: some View {
-        KagentChatContent(viewModel: viewModel, isPresentingHistory: $isPresentingHistory)
+        KagentChatContent(viewModel: viewModel)
             .navigationTitle(viewModel.agent.name)
 #if os(macOS)
             .navigationSubtitle(viewModel.agent.id)
 #endif
             .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Button {
                         viewModel.send(.newChatTapped)
                     } label: {
@@ -45,26 +44,53 @@ struct KagentChatView: View {
                     }
                     .disabled(viewModel.isEmpty && viewModel.session == nil && !viewModel.isTurnActive)
                     .accessibilityLabel(String(localized: "New Chat"))
-
-                    Button {
-                        viewModel.send(.historyOpened)
-                        isPresentingHistory = true
-                    } label: {
-                        Label(String(localized: "History"), systemImage: "clock.arrow.circlepath")
-                    }
-                    .accessibilityLabel(String(localized: "History"))
                 }
             }
-            .sheet(isPresented: $isPresentingHistory) {
-                KagentChatHistoryView(
-                    viewModel: viewModel,
-                    isPresented: $isPresentingHistory
-                )
+            .sheet(isPresented: isPresentingQuestion) {
+                if let question = viewModel.currentQuestion {
+                    questionView(question)
+                }
             }
             .task { viewModel.send(.viewAppeared) }
             .onChange(of: viewModel.isSignedOut) { _, isSignedOut in
                 if isSignedOut { viewModel.send(.signedOut) }
             }
+    }
+}
+
+// MARK: - Questions
+
+private extension KagentChatView {
+    /// The regular chat's question sheet. It stays up until the user answers, skips, or stops.
+    var isPresentingQuestion: Binding<Bool> {
+        Binding(
+            get: { viewModel.isQuestionPresented && viewModel.currentQuestion != nil },
+            set: { _ in }
+        )
+    }
+
+    var questionTitle: String {
+        guard let progress = viewModel.questionProgress else { return String(localized: "Question") }
+        return String(localized: "Question \(progress.number) of \(progress.count)")
+    }
+
+    func questionView(_ question: UserQuestion) -> some View {
+        UserQuestionView(
+            question: question,
+            title: questionTitle,
+            onSubmit: { viewModel.send(.submitted([$0])) },
+            onSubmitSelection: { viewModel.send(.submitted($0)) },
+            onDismiss: { viewModel.send(.skipped) },
+            onStop: { viewModel.send(.stopTapped) }
+        )
+        // Each question of a request starts with an empty answer.
+        .id(question.id)
+        .interactiveDismissDisabled()
+#if os(macOS)
+        .frame(minWidth: 480, maxWidth: 480, minHeight: 360, maxHeight: 520)
+#else
+        .presentationDetents([.medium, .large])
+#endif
     }
 }
 
@@ -75,7 +101,6 @@ struct KagentChatContent: View {
     // MARK: - Properties
 
     let viewModel: KagentChatViewModel
-    @Binding var isPresentingHistory: Bool
 
     @State private var isAtBottom = true
     @FocusState private var isInputFocused: Bool
@@ -84,39 +109,50 @@ struct KagentChatContent: View {
         viewModel.isTurnActive && viewModel.streamingBlockID == nil
     }
 
+    private var feed: [KagentChatFeedItem] {
+        KagentChatFeed.items(for: viewModel.blocks)
+    }
+
     // MARK: - View
 
     var body: some View {
         ScrollViewReader { proxy in
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
-                    VStack(spacing: 16) {
-                        transcriptFailureView
-                        if viewModel.transcript == .loading {
-                            ProgressView()
-                                .tint(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .accessibilityLabel(String(localized: "Loading the conversation"))
+                    VStack(spacing: 0) {
+                        VStack(spacing: 16) {
+                            transcriptFailureView
+                            if viewModel.transcript == .loading {
+                                ProgressView()
+                                    .tint(.secondary)
+                                    .frame(maxWidth: .infinity)
+                                    .accessibilityLabel(String(localized: "Loading the conversation"))
+                            }
+                            feedView(feed)
+                            if viewModel.isWaitingForAnswer {
+                                questionRow
+                            }
                         }
-                        ForEach(viewModel.blocks) { block in
-                            KagentChatBlockView(block: block)
-                                .id(block.id)
-                        }
-                        if isWaitingForFirstText {
-                            waitingRow
-                                .id(Self.waitingRowID)
-                        }
+                        .scrollTargetLayout()
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 19)
+                        .frame(maxWidth: 800)
+                        .frame(maxWidth: .infinity)
+                        // The very end of the transcript, below its padding: scrolling to the last
+                        // row instead stops short of it, and the bottom anchor then lets go.
+                        Color.clear
+                            .frame(height: 1)
+                            .id(Self.endID)
                     }
-                    .scrollTargetLayout()
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
-                    .padding(.bottom, 20)
-                    .frame(maxWidth: 800)
-                    .frame(maxWidth: .infinity)
                 }
                 .defaultScrollAnchor(.bottom)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 40
+                    Self.isAtBottom(
+                        visibleMaxY: geometry.visibleRect.maxY,
+                        contentHeight: geometry.contentSize.height,
+                        bottomInset: geometry.contentInsets.bottom
+                    )
                 } action: { _, atBottom in
                     isAtBottom = atBottom
                 }
@@ -128,7 +164,7 @@ struct KagentChatContent: View {
                 }
 
                 if !isAtBottom {
-                    scrollToBottomButton { followBottom(proxy, animated: true) }
+                    scrollToBottomButton { scrollToBottom(proxy, animated: true) }
                 }
             }
         }
@@ -141,7 +177,8 @@ struct KagentChatContent: View {
                         get: { viewModel.draft },
                         set: { viewModel.send(.draftChanged($0)) }
                     ),
-                    isStreaming: viewModel.isTurnActive,
+                    // A turn that waits for an answer is not over: Stop ends it.
+                    isStreaming: viewModel.isTurnActive || viewModel.isWaitingForAnswer,
                     isFocused: $isInputFocused,
                     onSend: { viewModel.send(.sendTapped) },
                     onStop: { viewModel.send(.stopTapped) }
@@ -153,7 +190,50 @@ struct KagentChatContent: View {
 
     // MARK: - Private
 
-    private static let waitingRowID = "kagent.chat.waiting"
+    private static let endID = "kagent.chat.end"
+
+    /// The feed's items, activity rows close together and everything else a message apart, then
+    /// the row that waits for the agent unless its thinking already says so.
+    @ViewBuilder
+    private func feedView(_ items: [KagentChatFeedItem]) -> some View {
+        let isThinking = viewModel.isTurnActive && items.last.map { item in
+            if case .thinking = item { return true }
+            return false
+        } == true
+        if !items.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    KagentChatFeedItemView(
+                        item: item,
+                        showsTokenUsage: viewModel.showsTokenUsage,
+                        showsDebugDetails: viewModel.showsDebugDetails,
+                        isThinking: isThinking && index == items.count - 1
+                    )
+                    .padding(.top, index == 0 ? 0 : KagentChatFeed.spacing(after: items[index - 1], before: item))
+                    .id(item.id)
+                }
+            }
+        }
+        if isWaitingForFirstText, !isThinking {
+            waitingRow
+        }
+    }
+
+    /// A turn read back with its session still waits on a question: the way to answer it.
+    private var questionRow: some View {
+        HStack(spacing: 8) {
+            Label(String(localized: "The agent is waiting for your answer."), systemImage: "questionmark.bubble")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(String(localized: "Answer")) {
+                viewModel.send(.answerTapped)
+            }
+            .font(.caption)
+            .buttonStyle(.bordered)
+        }
+        .padding(.leading, 38)
+    }
 
     private var waitingRow: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -173,6 +253,7 @@ struct KagentChatContent: View {
             }
         }
         .frame(minHeight: 28, alignment: .center)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(viewModel.phase == .cancelling
             ? String(localized: "Stopping the agent")
@@ -224,13 +305,26 @@ struct KagentChatContent: View {
         .padding(.bottom, 16)
     }
 
-    private func followBottom(_ proxy: ScrollViewProxy, animated: Bool = false) {
+    /// Whether the transcript is scrolled to its end, give or take most of a line. The visible
+    /// rect runs under the bars and the composer, so its end is compared with the furthest the
+    /// content scrolls: its height plus the bottom inset. The container size leaves the insets
+    /// out and the offset of a short transcript is pushed negative by its bottom anchor, so
+    /// neither says where the end is.
+    static func isAtBottom(visibleMaxY: CGFloat, contentHeight: CGFloat, bottomInset: CGFloat) -> Bool {
+        visibleMaxY >= contentHeight + bottomInset - 40
+    }
+
+    /// Keeps the end in view as the transcript grows, unless the reader scrolled away from it.
+    private func followBottom(_ proxy: ScrollViewProxy) {
         guard isAtBottom else { return }
-        let target = viewModel.blocks.last?.id ?? Self.waitingRowID
+        scrollToBottom(proxy)
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = false) {
         if animated {
-            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .bottom) }
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.endID, anchor: .bottom) }
         } else {
-            proxy.scrollTo(target, anchor: .bottom)
+            proxy.scrollTo(Self.endID, anchor: .bottom)
         }
     }
 }

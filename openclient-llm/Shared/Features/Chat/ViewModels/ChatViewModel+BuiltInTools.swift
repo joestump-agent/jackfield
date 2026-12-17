@@ -18,7 +18,7 @@ extension ChatViewModel {
                 guard case .loaded(var loadedState) = state else { continue }
                 refreshContextUsage(in: &loadedState)
                 state = .loaded(loadedState)
-                await SetReminderTool.refreshAuthorization()
+                await SetReminderTool.refreshAuthorization(scheduler: reminderScheduler)
             }
         }
     }

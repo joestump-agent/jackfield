@@ -169,10 +169,7 @@ final class AgentStreamUseCaseAuthorizationTests: XCTestCase {
         // When
         consumer.cancel()
         _ = await consumer.value
-        for _ in 0..<20 {
-            if coordinator.pendingBatch == nil { break }
-            await Task.yield()
-        }
+        _ = await pollUntil { coordinator.pendingBatch == nil }
 
         // Then
         XCTAssertNil(coordinator.pendingBatch)
@@ -288,15 +285,31 @@ final class AgentStreamUseCaseAuthorizationTests: XCTestCase {
 }
 
 private extension AgentStreamUseCaseAuthorizationTests {
+    /// Polls `condition` on the main actor until it holds or the deadline passes.
+    ///
+    /// Hosted CI runners stall for seconds at a time, so a fixed count of `Task.yield()`
+    /// iterations can run out before an async pipeline has had enough scheduling turns
+    /// to produce the event under test. Each iteration hands the main actor back with a
+    /// short sleep, so progress is measured in wall-clock time rather than iteration count.
+    func pollUntil(
+        timeout: Duration = .seconds(10),
+        _ condition: @MainActor () -> Bool
+    ) async -> Bool {
+        if condition() { return true }
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(5))
+            if condition() { return true }
+        }
+        return false
+    }
+
     func waitForAgentCompletionOrAuthorization(
         _ repository: AuthorizationAgentRepository,
         coordinator: MCPToolAuthorizationCoordinator
     ) async -> Bool {
-        for _ in 0..<100 {
-            if repository.callIndex >= 4 || coordinator.pendingBatch != nil { return true }
-            await Task.yield()
-        }
-        return false
+        await pollUntil { repository.callIndex >= 4 || coordinator.pendingBatch != nil }
     }
 
     func makePersistentPermissionRegistry(
@@ -420,12 +433,11 @@ private extension AgentStreamUseCaseAuthorizationTests {
     func waitForPendingBatch(
         in coordinator: MCPToolAuthorizationCoordinator
     ) async throws -> MCPToolAuthorizationBatch {
-        for _ in 0..<100 {
-            if let batch = coordinator.pendingBatch { return batch }
-            await Task.yield()
+        guard await pollUntil({ coordinator.pendingBatch != nil }) else {
+            XCTFail("Expected a pending MCP authorization batch")
+            throw AgentAuthorizationTestError.pendingBatchNotPresented
         }
-        XCTFail("Expected a pending MCP authorization batch")
-        throw AgentAuthorizationTestError.pendingBatchNotPresented
+        return try XCTUnwrap(coordinator.pendingBatch)
     }
 }
 

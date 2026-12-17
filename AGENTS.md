@@ -83,6 +83,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/kagent.instructions.md` | Changing the kagent backend: sign-in, gRPC-Web transport, agents, sessions, or A2A streaming. |
 | `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |
 | `specs/mcp-tool-search.instructions.md` | Changing MCP discovery in chat, deferred tool selection, round budgets, or authorization. |
+| `specs/openai-stateful-server.instructions.md` | Changing the additional server, capability probing, Files and Vector Stores, or knowledge search in chat. |
 | `specs/readme.instructions.md` | Updating `README.md`. |
 | `specs/security.instructions.md` | Handling sensitive data, input, credentials, networking, or security review. |
 | `specs/swiftui-multiplatform.instructions.md` | Building shared iOS, iPadOS, or macOS SwiftUI. |

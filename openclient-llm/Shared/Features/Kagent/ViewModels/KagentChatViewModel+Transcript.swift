@@ -18,17 +18,14 @@ extension KagentChatViewModel {
             taskID = id
         case .stateChanged:
             break
-        case .textAppended(let id, let text):
-            let current = blocks.last { $0.id == id }
-            if case .agentText(_, let existing, _) = current {
-                setAgentText(id: id, text: existing + text)
-            } else {
-                setAgentText(id: id, text: text)
-            }
-        case .textReplaced(let id, let text):
-            setAgentText(id: id, text: text)
+        case .textAppended, .textReplaced, .thoughtAppended, .thoughtReplaced:
+            applyText(event)
         case .toolCall(let activity), .toolResult(let activity):
             mergeTool(activity)
+        case .questionAsked(let request):
+            ask(request)
+        case .usageReported(let usage):
+            turnUsage = usage
         case .finished(let state):
             turnOutcome = state
         case .failed(let error):
@@ -36,24 +33,99 @@ extension KagentChatViewModel {
         }
     }
 
+    /// Adds text to the row it belongs to: what the agent said, or what it thought.
+    private func applyText(_ event: KagentTurnEvent) {
+        switch event {
+        case .textAppended(let id, let text):
+            if case .agentText(_, let existing, _, _, _) = blocks.last(where: { $0.id == id }) {
+                setAgentText(id: id, text: existing + text)
+            } else {
+                setAgentText(id: id, text: text)
+            }
+        case .textReplaced(let id, let text):
+            setAgentText(id: id, text: text)
+        case .thoughtAppended(let id, let text):
+            if case .thought(_, let existing) = blocks.last(where: { $0.id == id }) {
+                setThought(id: id, text: existing + text)
+            } else {
+                setThought(id: id, text: text)
+            }
+        case .thoughtReplaced(let id, let text):
+            setThought(id: id, text: text)
+        default:
+            break
+        }
+    }
+
     // MARK: - Stored transcripts
 
-    /// Replaces the transcript with what the server stored for the session.
+    /// Replaces the transcript with what the server stored for the session. A user message the
+    /// server did not date is shown as read now.
     func load(_ entries: [KagentTranscriptEntry]) {
+        let loadedAt = Date()
         blocks = []
-        for entry in entries {
+        resetQuestion()
+        for (index, entry) in entries.enumerated() {
             switch entry {
-            case .message(let id, let role, let text):
+            case .message(let id, let role, let text, let sentAt, let usage):
                 switch role {
                 case .user:
-                    blocks.append(.userMessage(id: id, text: text, sentAt: Date()))
+                    blocks.append(.userMessage(id: id, text: text, sentAt: sentAt ?? loadedAt))
                 case .agent:
-                    blocks.append(.agentText(id: id, text: text, isStreaming: false))
+                    blocks.append(.agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage))
                 }
+            case .thought(let id, let text):
+                blocks.append(.thought(id: id, text: text))
             case .tool(let activity):
                 mergeTool(activity)
             case .turnEnded(_, let state):
                 appendTurnEnded(state)
+            case .questionAsked(let request):
+                // Only the turn the session ends on still waits: one the conversation went past
+                // can no longer be answered in its place.
+                if index == entries.count - 1 {
+                    ask(request)
+                } else {
+                    blocks.append(.notice(.questionUnanswered(id: "\(request.id)/unanswered")))
+                }
+            case .turnRunning:
+                // Not a row: the chat attaches to the run, whose stream shows the rest of the reply.
+                break
+            }
+        }
+        // Nothing runs in a transcript just read, except the turn that waits for an answer.
+        endOpenToolRows(before: pendingQuestion == nil ? nil : lastUserMessageIndex ?? 0)
+    }
+
+    /// Marks the calls that never got a result as over, because their turn is. `end` leaves the
+    /// rows from that position on alone.
+    func endOpenToolRows(before end: Int? = nil) {
+        for index in blocks.indices.prefix(end ?? blocks.count) {
+            guard case .tool(var row) = blocks[index], row.activity.response == nil,
+                  !row.endedWithoutResult else { continue }
+            row.endedWithoutResult = true
+            blocks[index] = .tool(row)
+        }
+    }
+
+    // MARK: - Token usage
+
+    /// Puts the turn's usage on the last text the agent wrote in it, where the chat shows it.
+    func attachTurnUsage() {
+        defer { turnUsage = nil }
+        guard let turnUsage else { return }
+        for index in blocks.indices.reversed() {
+            switch blocks[index] {
+            case .userMessage:
+                // The turn starts at the user's message: what is above it is another turn's.
+                return
+            case .agentText(let id, let text, let isStreaming, let sentAt, _):
+                blocks[index] = .agentText(
+                    id: id, text: text, isStreaming: isStreaming, sentAt: sentAt, usage: turnUsage
+                )
+                return
+            case .thought, .tool, .notice:
+                continue
             }
         }
     }
@@ -64,8 +136,8 @@ extension KagentChatViewModel {
         // Only the row being written streams: the one before it is done once another starts.
         if let previous = streamingBlockID, previous != id,
            let index = blocks.lastIndex(where: { $0.id == previous }),
-           case .agentText(_, let finished, true) = blocks[index] {
-            blocks[index] = .agentText(id: previous, text: finished, isStreaming: false)
+           case .agentText(_, let finished, true, let sentAt, let usage) = blocks[index] {
+            blocks[index] = .agentText(id: previous, text: finished, isStreaming: false, sentAt: sentAt, usage: usage)
         }
         let block = KagentChatBlock.agentText(id: id, text: text, isStreaming: true)
         if let index = blocks.lastIndex(where: { $0.id == id }) {
@@ -76,17 +148,33 @@ extension KagentChatViewModel {
         streamingBlockID = id
     }
 
+    private func setThought(id: String, text: String) {
+        if let index = blocks.lastIndex(where: { $0.id == id }) {
+            blocks[index] = .thought(id: id, text: text)
+        } else {
+            blocks.append(.thought(id: id, text: text))
+        }
+    }
+
     /// Places a tool call or its result. A result joins the call it answers when the agent
     /// correlated them; an uncorrelated result is a row of its own.
     private func mergeTool(_ activity: KagentToolActivity) {
-        let key = activity.pairingKey
-        let rowIndices = blocks.indices.filter { index in
-            if case .tool(let row) = blocks[index] { return row.activity.pairingKey == key }
-            return false
+        // A call or a result already placed is the same one delivered again: a task snapshot
+        // repeats what its stream brought, and a resumed turn repeats the turn before it.
+        if let index = toolRowIndex(where: { $0.id == activity.id || $0.resultID == activity.id }),
+           case .tool(var row) = blocks[index] {
+            if activity.response == nil {
+                row.activity.arguments = activity.arguments
+            } else {
+                row.activity.response = activity.response
+            }
+            blocks[index] = .tool(row)
+            return
         }
-        let waitingRow = rowIndices.last { index in
-            if case .tool(let row) = blocks[index] { return row.activity.response == nil }
-            return false
+        let key = activity.pairingKey
+        // A call whose turn is over waits for nothing: what comes later is another call's.
+        let waitingRow = toolRowIndex {
+            $0.activity.pairingKey == key && $0.activity.response == nil && !$0.endedWithoutResult
         }
         if activity.response != nil {
             guard let index = waitingRow, case .tool(var row) = blocks[index] else {
@@ -94,6 +182,7 @@ extension KagentChatViewModel {
                 return
             }
             row.activity.response = activity.response
+            row.resultID = activity.id
             blocks[index] = .tool(row)
             return
         }
@@ -104,5 +193,21 @@ extension KagentChatViewModel {
             return
         }
         blocks.append(.tool(KagentChatToolRow(id: activity.id, activity: activity)))
+    }
+
+    /// Where the last turn starts.
+    private var lastUserMessageIndex: Int? {
+        blocks.lastIndex { block in
+            if case .userMessage = block { return true }
+            return false
+        }
+    }
+
+    /// The last tool row that matches.
+    private func toolRowIndex(where matches: (KagentChatToolRow) -> Bool) -> Int? {
+        blocks.lastIndex { block in
+            if case .tool(let row) = block { return matches(row) }
+            return false
+        }
     }
 }

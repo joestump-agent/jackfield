@@ -29,13 +29,51 @@ supported behavior and invariants, not pending improvements.
 - Resolve the principal again when sign-in kept a session without one: nothing asks `GetCurrentUser` after sign-in, so
   Settings shows "Unknown user" until the next sign-in.
 
-- Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream, and retry a failed turn, instead of
-  keeping the partial reply and asking for a new message.
+- Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream.
+
+- Retry a kagent turn that failed before the server named its task, instead of keeping the partial reply and asking for
+  a new message.
+
+- Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
+  chat's automatic catch-ups instead of stopping after `KagentChatViewModel.maximumAutomaticResumes`.
+
+- Delete and rename a kagent chat from the agent's chat list with `SessionService` `DeleteSession` and an update of
+  the session's name, as the Chats history deletes and renames a conversation.
+>>>>>>> origin/develop
 
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
+
+- Approve or reject the tool calls a kagent agent asks permission for, and open the URL a tool elicits, under the
+  human-in-the-loop extension the chat already activates for `ask_user`. The chat reports both as unsupported today.
+
+- Confirm against an agent whose model reports thinking that kagent marks those parts with `kagent.dev/a2a/thought`
+  on the stream and in stored tasks; the reference deployment's agents sent none.
 
 - Answer an agent that parks `input-required` or `auth-required` (questions and tool approvals) instead of telling the
   user to start a new chat.
 
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
+
+## Testing
+
+- Replace the remaining fixed `Task.sleep` waits (about 170) and one- or two-second expectation bounds (about 110) in
+  the unit tests with waits on the event under test. Hosted CI runners stall for seconds at a time, and the iOS job now
+  fails on any failing or hung test instead of passing on a "0 failures" summary line.
+
+- Build every `ChatViewModel` under test from test doubles. Its initializer defaults to `SettingsManager()`,
+  `ChatDraftStore.shared`, the real memory, profile, audio and haptics use cases, and `AppleReminderScheduler`, so a
+  test that omits an argument reads user settings or calls a system service. About 26 test files still build one that
+  relies on at least one default; `ChatViewModelTests.makeIsolatedAgentViewModel` is the pattern to follow.
+
+- Let `ScheduledTaskScheduler` start a scheduled turn once the chat catalog loads. It awaits `ChatViewModel.loadTask`,
+  which also waits for the reminder tool's notification authorization read, so a slow notification service delays the
+  run even though that read is meant not to hold up loading.
+
+- Upload `TestResults.xcresult` from a failed iOS CI run so a test killed for hanging comes with its spindump. This adds
+  an artifact upload action to the workflow.
+
+## Skills
+
+- An installed Skill Hub skill is a copy in `/v1/skills` and does not follow later versions of its Hub entry. Show when
+  the Hub has a newer version and offer to replace the installed copy.

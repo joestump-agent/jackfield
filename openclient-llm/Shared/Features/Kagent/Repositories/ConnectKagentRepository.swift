@@ -97,6 +97,27 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     }
 
     func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+        try await stream(Self.userMessage(sessionID: sessionID, text: text), agentID: agentID)
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        // kagent pairs answers with questions by position: a short list would answer the wrong ones.
+        guard !request.taskID.isEmpty, answers.count == request.questions.count else {
+            throw KagentError.unknown(code: .invalidArgument)
+        }
+        var message = Self.userMessage(sessionID: sessionID, text: KagentQuestionAnswer.text(answers))
+        // The task that waits takes the answer; without it the message would open a new turn.
+        message.taskID = request.taskID
+        message.extensions = [KagentTurnEventMapper.humanInputExtensionURI]
+        message.metadata = KagentTurnEventMapper.answerMetadata(
+            requestID: request.id, answers: answers.map(\.values)
+        )
+        return try await stream(message, agentID: agentID)
+    }
+
+    private static func userMessage(sessionID: String, text: String) -> Lf_A2a_V1_Message {
         var message = Lf_A2a_V1_Message()
         message.messageID = UUID().uuidString
         message.contextID = sessionID
@@ -104,6 +125,10 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         var part = Lf_A2a_V1_Part()
         part.text = text
         message.parts = [part]
+        return message
+    }
+
+    private func stream(_ message: Lf_A2a_V1_Message, agentID: String) async throws -> KagentTurnStream {
         var request = Lf_A2a_V1_SendMessageRequest()
         request.tenant = agentID
         request.message = message
@@ -111,12 +136,23 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return KagentTurnStream(responses: stream.results(), cancel: { stream.cancel() })
     }
 
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws {
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        guard !taskID.isEmpty else { throw KagentError.unknown(code: .invalidArgument) }
+        var request = Lf_A2a_V1_SubscribeToTaskRequest()
+        request.tenant = agentID
+        request.id = taskID
+        let stream = try await apiClient.subscribeToTask(request: request)
+        return KagentTurnStream(responses: stream.results(), cancel: { stream.cancel() })
+    }
+
+    @discardableResult
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
         guard !taskID.isEmpty else { throw KagentError.unknown(code: .invalidArgument) }
         var request = Lf_A2a_V1_CancelTaskRequest()
         request.tenant = agentID
         request.id = taskID
-        _ = try await apiClient.cancelTask(request: request)
+        let task = try await apiClient.cancelTask(request: request)
+        return KagentTurnEventMapper.state(task.status.state)
     }
 
     func loadTranscript(sessionID: String, agentID: String) async throws -> [KagentTranscriptEntry] {
