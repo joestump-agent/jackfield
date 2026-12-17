@@ -131,7 +131,7 @@ final class ChatMessageListStateTests: XCTestCase {
 
     // MARK: - Private
 
-    func test_itemSpacing_adjacentActivityRows_useRowSpacing() {
+    func test_items_roundsReplaceTheirMessages_andAdjacentActivityRowsUseRowSpacing() {
         // Given
         let user = ChatMessage(role: .user, content: "Question")
         let firstRound = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "a", name: "web_search")])
@@ -139,20 +139,23 @@ final class ChatMessageListStateTests: XCTestCase {
         let answer = ChatMessage(role: .assistant, content: "Answer", reasoningContent: "Summing up")
 
         // When
-        let spacing = ChatMessageListState.itemSpacing(
+        let items = ChatMessageListState.items(
             messages: [user, firstRound, secondRound, answer],
-            roundMessageIDs: [firstRound.id, secondRound.id],
-            liveRoundMessageID: nil
+            rounds: [firstRound.id: makeRound(index: 1), secondRound.id: makeRound(index: 2)],
+            liveRound: nil,
+            isStreaming: false
         )
 
         // Then
-        XCTAssertEqual(spacing[user.id]?.bubble, 0)
-        XCTAssertEqual(spacing[firstRound.id]?.round, ChatMessageListState.messageSpacing)
-        XCTAssertEqual(spacing[secondRound.id]?.round, AgentActivityLayout.rowSpacing)
-        XCTAssertEqual(spacing[answer.id]?.bubble, AgentActivityLayout.rowSpacing)
+        XCTAssertEqual(items.map(\.id), [user, firstRound, secondRound, answer].map(\.id.uuidString))
+        XCTAssertEqual(items.map(\.kind), ["message", "round", "round", "message"])
+        XCTAssertEqual(
+            ChatTranscriptItem.spacing(for: items),
+            [0, ChatTranscriptLayout.messageSpacing, AgentActivityLayout.rowSpacing, AgentActivityLayout.rowSpacing]
+        )
     }
 
-    func test_itemSpacing_answerWithoutThinking_keepsMessageSpacingAfterRound() {
+    func test_items_answerWithoutThinking_keepsMessageSpacingAfterRound() {
         // Given
         let user = ChatMessage(role: .user, content: "Question")
         let round = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "a", name: "web_search")])
@@ -160,36 +163,92 @@ final class ChatMessageListStateTests: XCTestCase {
         let nextUser = ChatMessage(role: .user, content: "Follow-up", reasoningContent: nil)
 
         // When
-        let spacing = ChatMessageListState.itemSpacing(
+        let items = ChatMessageListState.items(
             messages: [user, round, answer, nextUser],
-            roundMessageIDs: [round.id],
-            liveRoundMessageID: nil
+            rounds: [round.id: makeRound(index: 1)],
+            liveRound: nil,
+            isStreaming: false
         )
 
         // Then
-        XCTAssertEqual(spacing[answer.id]?.bubble, ChatMessageListState.messageSpacing)
-        XCTAssertEqual(spacing[nextUser.id]?.bubble, ChatMessageListState.messageSpacing)
+        let messageSpacing = ChatTranscriptLayout.messageSpacing
+        XCTAssertEqual(ChatTranscriptItem.spacing(for: items), [0, messageSpacing, messageSpacing, messageSpacing])
     }
 
-    func test_itemSpacing_liveRound_joinsPreviousRoundAndStreamingThinking() {
+    func test_items_liveRound_comesBeforeTheStreamingReply_andJoinsPreviousRoundAndItsThinking() {
         // Given
         let user = ChatMessage(role: .user, content: "Question")
         let round = ChatMessage(role: .assistant, content: "", toolCalls: [makeCall(id: "a", name: "web_search")])
         let streaming = ChatMessage(role: .assistant, content: "", reasoningContent: "Still thinking")
 
         // When
-        let spacing = ChatMessageListState.itemSpacing(
+        let items = ChatMessageListState.items(
             messages: [user, round, streaming],
-            roundMessageIDs: [round.id],
-            liveRoundMessageID: streaming.id
+            rounds: [round.id: makeRound(index: 1)],
+            liveRound: makeRound(index: 2),
+            isStreaming: true
         )
 
         // Then
-        XCTAssertEqual(spacing[streaming.id]?.liveRound, AgentActivityLayout.rowSpacing)
-        XCTAssertEqual(spacing[streaming.id]?.bubble, AgentActivityLayout.rowSpacing)
+        XCTAssertEqual(items.map(\.kind), ["message", "round", "round", "message"])
+        XCTAssertEqual(items[2].id, "\(streaming.id.uuidString)/live-round")
+        XCTAssertEqual(
+            ChatTranscriptItem.spacing(for: items),
+            [0, ChatTranscriptLayout.messageSpacing, AgentActivityLayout.rowSpacing, AgentActivityLayout.rowSpacing]
+        )
+    }
+
+    func test_items_liveRound_isLeftOutOnceTheReplyStoppedStreaming() {
+        // Given
+        let user = ChatMessage(role: .user, content: "Question")
+        let reply = ChatMessage(role: .assistant, content: "Answer")
+
+        // When
+        let items = ChatMessageListState.items(
+            messages: [user, reply],
+            rounds: [:],
+            liveRound: makeRound(index: 1),
+            isStreaming: false
+        )
+
+        // Then
+        XCTAssertEqual(items.map(\.kind), ["message", "message"])
+    }
+
+    func test_items_emptyAssistantMessage_rendersOnlyWhileStreaming() {
+        // Given
+        let user = ChatMessage(role: .user, content: "Question")
+        let placeholder = ChatMessage(role: .assistant, content: "")
+
+        // When
+        let streaming = ChatMessageListState.items(
+            messages: [user, placeholder], rounds: [:], liveRound: nil, isStreaming: true
+        )
+        let settled = ChatMessageListState.items(
+            messages: [user, placeholder], rounds: [:], liveRound: nil, isStreaming: false
+        )
+
+        // Then
+        XCTAssertEqual(streaming.count, 2)
+        XCTAssertEqual(settled.map(\.id), [user.id.uuidString])
+    }
+
+    private func makeRound(index: Int) -> AgentRoundCardState {
+        AgentRoundCardState(roundIndex: index, reasoning: nil, usage: nil, toolCalls: [], showsDebugDetails: false)
     }
 
     private func makeCall(id: String, name: String) -> ToolCall {
         ToolCall(id: id, type: "function", function: ToolCallFunction(name: name, arguments: "{}"))
+    }
+}
+
+private extension ChatTranscriptItem {
+    var kind: String {
+        switch self {
+        case .message: "message"
+        case .round: "round"
+        case .thinking: "thinking"
+        case .notice: "notice"
+        }
     }
 }

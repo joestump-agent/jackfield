@@ -15,14 +15,12 @@ struct ChatView: View {
 
     @State var viewModel: ChatViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @State var scrollState = ChatScrollState()
     @State var renderedMessageRevision = 0
-    @State var frozenMessageListState: ChatMessageListState?
     @State private var showSystemPromptSheet: Bool = false
     @State var showModelParametersSheet: Bool = false
     @State private var showFavouritesSheet: Bool = false
     @State private var showMediaGallery: Bool = false
-    @State var scrollToMessageId: UUID?
+    @State var scrollToMessageId: String?
     @State private var showImagePicker: Bool = false
     @State private var showDocumentPicker: Bool = false
     @State private var showCameraPicker: Bool = false
@@ -155,7 +153,7 @@ private extension ChatView {
             if case .loaded(let loadedSt) = viewModel.state {
                 ChatFavouritesView(
                     messages: loadedSt.messages,
-                    onMessageSelected: { id in scrollToMessageId = id }
+                    onMessageSelected: { id in scrollToMessageId = id.uuidString }
                 )
 #if os(macOS)
                 .frame(width: 500, height: 460)
@@ -164,7 +162,7 @@ private extension ChatView {
         }
         .sheet(isPresented: $showMediaGallery) {
             if case .loaded(let loadedSt) = viewModel.state {
-                MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0 }
+                MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0.uuidString }
 #if os(macOS)
                     .frame(width: 500, height: 460)
 #endif
@@ -263,13 +261,13 @@ private extension ChatView {
                 if case .loaded(let loadedSt) = viewModel.state {
                     ChatFavouritesView(
                         messages: loadedSt.messages,
-                        onMessageSelected: { id in scrollToMessageId = id }
+                        onMessageSelected: { id in scrollToMessageId = id.uuidString }
                     )
                 }
             }
             .sheet(isPresented: $showMediaGallery) {
                 if case .loaded(let loadedSt) = viewModel.state {
-                    MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0 }
+                    MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0.uuidString }
                 }
             }
             .sheet(isPresented: $showMCPSheet, content: mcpToolsSheet)
@@ -384,7 +382,7 @@ private extension ChatView {
                 showImageFilePicker: $showImageFilePicker
             )
         }
-        .frame(maxWidth: 800)
+        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
         .frame(maxWidth: .infinity)
     }
 

@@ -26,7 +26,7 @@ struct KagentChatCheckpointView: View {
     // MARK: - View
 
     var body: some View {
-        VStack(alignment: .leading, spacing: KagentChatFeed.activitySpacing) {
+        VStack(alignment: .leading, spacing: AgentActivityLayout.rowSpacing) {
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     isExpanded.toggle()
@@ -42,7 +42,7 @@ struct KagentChatCheckpointView: View {
             .buttonStyle(.plain)
             .disabled(checkpoint.summary.isEmpty)
             .agentActivitySurface()
-            .padding(.leading, KagentChatBlockView.contentInset)
+            .padding(.leading, ChatTranscriptLayout.avatarInset)
             .accessibilityLabel(title)
             .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
             .accessibilityHint(String(localized: "Shows the summary the agent continues from."))

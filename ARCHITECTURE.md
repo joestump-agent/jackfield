@@ -207,6 +207,11 @@ goes through `KagentAPIClient`, which calls the gRPC-Web API under `<base>/api/`
 over A2A. kagent sessions are remote-first: they are not stored as local `Conversation` values and are not synced
 through iCloud. `specs/kagent.instructions.md` holds the contract.
 
+The LiteLLM chat and a kagent chat are two chat providers behind one chat UI. Each adapts its transcript into
+`ChatTranscriptItem`s and its scroll state into a `ChatScrollState.Snapshot`; the Chat feature's
+`ChatTranscriptScrollView`, `ChatTranscriptList`, `MessageBubbleView`, and `ChatComposerField` draw both. Each still
+has its own screen and ViewModel.
+
 ## Chat Execution
 
 `ChatViewModel` resolves the conversation's saved model before the new-chat default and captures it for each turn.

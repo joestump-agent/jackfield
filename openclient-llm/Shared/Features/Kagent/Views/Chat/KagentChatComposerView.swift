@@ -8,8 +8,8 @@
 
 import SwiftUI
 
-/// The composer of a kagent chat: text entry, Send, and Stop while a turn runs. It has the
-/// look and keys of the chat composer, with none of its model, attachment, and speech controls.
+/// The composer of a kagent chat: the chat's own text entry, Send, and Stop while a turn runs, with none of the
+/// regular composer's model, attachment, and speech controls, which a kagent agent has no use for.
 struct KagentChatComposerView: View {
     // MARK: - Properties
 
@@ -24,37 +24,18 @@ struct KagentChatComposerView: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(String(localized: "Message..."), text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .textSelection(.enabled)
-                .lineLimit(1...8)
-                .focused($isFocused)
-#if os(iOS)
-                .submitLabel(.send)
-#elseif os(macOS)
-                .onKeyPress(keys: [.return]) { press in
-                    guard press.modifiers == .shift else { return .ignored }
-                    let newline = #selector(NSStandardKeyBindingResponding.insertNewlineIgnoringFieldEditor(_:))
-                    NSApp.sendAction(newline, to: nil, from: nil)
-                    return .handled
-                }
-#endif
-                .onSubmit(onSend)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .accessibilityLabel(String(localized: "Message"))
+            ChatComposerField(text: $text, isFocused: $isFocused, onSubmit: onSend)
 
             if isStreaming {
-                stopButton
+                ChatComposerStopButton(action: onStop)
             } else {
-                sendButton
+                ChatComposerSendButton(isEnabled: hasText, action: onSend)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 25))
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .frame(maxWidth: 800)
+        .chatComposerSurface()
+        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
         .frame(maxWidth: .infinity)
     }
 
@@ -62,32 +43,5 @@ struct KagentChatComposerView: View {
 
     private var hasText: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var stopButton: some View {
-        Button(action: onStop) {
-            Image(systemName: "stop.circle.fill")
-                .font(.title2)
-                .foregroundStyle(.red)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Stop"))
-        .transition(.scale.combined(with: .opacity))
-    }
-
-    private var sendButton: some View {
-        Button(action: onSend) {
-            Image(systemName: "arrow.up.circle.fill")
-                .font(.title2)
-                .foregroundStyle(hasText ? Color.appAccent : .secondary)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!hasText)
-        .accessibilityLabel(String(localized: "Send"))
-        .transition(.scale.combined(with: .opacity))
     }
 }

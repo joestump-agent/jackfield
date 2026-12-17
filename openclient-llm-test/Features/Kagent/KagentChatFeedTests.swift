@@ -141,7 +141,12 @@ final class KagentChatFeedTests: XCTestCase {
         XCTAssertEqual(checkpoint.usage, usage)
         XCTAssertEqual(reasoning, "Context is full.")
         XCTAssertEqual(items[2], .block(blocks[3], reasoning: nil))
-        XCTAssertEqual(KagentChatFeed.spacing(after: items[1], before: items[2]), KagentChatFeed.messageSpacing)
+        let transcript = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: false)
+        let folded = ChatTranscriptItem<KagentChatMessage>.message(
+            id: "a", .checkpoint(checkpoint, reasoning: "Context is full."), opensWithActivity: false
+        )
+        XCTAssertEqual(transcript[1], folded)
+        XCTAssertEqual(ChatTranscriptItem.spacing(for: transcript)[2], ChatTranscriptLayout.messageSpacing)
     }
 
     // MARK: - Spacing
@@ -156,14 +161,72 @@ final class KagentChatFeedTests: XCTestCase {
             tool("d/0"),
             .agentText(id: "e", text: "And more", isStreaming: false)
         ]
-        let items = KagentChatFeed.items(for: blocks)
+        let items = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: false)
 
         // When
-        let gaps = zip(items, items.dropFirst()).map { KagentChatFeed.spacing(after: $0, before: $1) }
+        let gaps = ChatTranscriptItem.spacing(for: items)
 
-        // Then: user to round, round to round, round to a reply that starts with thinking, reply to
-        // round, round to a plain reply.
-        XCTAssertEqual(gaps, [16, 8, 8, 16, 16])
+        // Then: the first item, then user to round, round to round, round to a reply that starts with
+        // thinking, reply to round, round to a plain reply.
+        XCTAssertEqual(gaps, [0, 16, 8, 8, 16, 16])
+    }
+
+    // MARK: - Transcript items
+
+    func test_transcriptItems_mapTheFeedOntoTheSharedTranscript() {
+        // Given
+        let stopped = KagentChatNotice.turnEnded(id: "end", state: .cancelled)
+        let blocks: [KagentChatBlock] = [
+            user("Find it"),
+            .thought(id: "a/thought", text: "Let me look"),
+            tool("a/0"), tool("a/1"),
+            .agentText(id: "b", text: "Found it", isStreaming: false),
+            .notice(stopped)
+        ]
+
+        // When
+        let items = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: true)
+
+        // Then
+        XCTAssertEqual(items.map(\.id), ["u-Find it", "round/a/0", "b", "end"])
+        guard case .round(_, let round) = items[1] else { return XCTFail("Expected a round") }
+        XCTAssertEqual(round.roundIndex, 1)
+        XCTAssertEqual(round.reasoning, "Let me look")
+        XCTAssertEqual(round.toolCalls.map(\.id), ["a/0", "a/1"])
+        XCTAssertTrue(round.showsDebugDetails)
+        guard case .notice(_, let text, let symbolName) = items[3] else { return XCTFail("Expected a notice") }
+        XCTAssertEqual(text, stopped.text)
+        XCTAssertEqual(symbolName, "stop.circle")
+    }
+
+    func test_transcriptItems_thinkingAtTheEnd_isActiveOnlyWhileTheTurnRuns() {
+        // Given
+        let blocks: [KagentChatBlock] = [user("Find it"), .thought(id: "t", text: "Let me")]
+
+        // When
+        let running = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: true, showsDebugDetails: false)
+        let ended = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: false)
+
+        // Then
+        XCTAssertEqual(running.last, .thinking(id: "t", text: "Let me", isActive: true))
+        XCTAssertEqual(ended.last, .thinking(id: "t", text: "Let me", isActive: false))
+    }
+
+    func test_visibleDate_isTheFirstDatedMessageInView() {
+        // Given
+        let asked = Date(timeIntervalSince1970: 1_000)
+        let answered = Date(timeIntervalSince1970: 2_000)
+        let blocks: [KagentChatBlock] = [
+            .userMessage(id: "u", text: "Find it", sentAt: asked),
+            .agentText(id: "live", text: "Looking", isStreaming: true),
+            .agentText(id: "b", text: "Found it", isStreaming: false, sentAt: answered)
+        ]
+        let items = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: false)
+
+        // When / Then
+        XCTAssertEqual(KagentChatFeed.visibleDate(in: items, visibleIDs: ["u", "b"]), asked)
+        XCTAssertEqual(KagentChatFeed.visibleDate(in: items, visibleIDs: ["live", "b"]), answered)
+        XCTAssertNil(KagentChatFeed.visibleDate(in: items, visibleIDs: ["live"]))
     }
 
     // MARK: - Tool rows

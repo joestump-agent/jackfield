@@ -98,10 +98,8 @@ struct ChatInputBarView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 8)
             }
-            .glassEffect(.regular, in: .rect(cornerRadius: 25))
-            .padding(.horizontal, 16)
+            .chatComposerSurface()
         }
-        .padding(.bottom, 8)
         .animation(.spring(duration: 0.35), value: state.isRecording)
         .animation(.spring(duration: 0.35), value: state.isTranscribing)
         .animation(.easeInOut(duration: 0.2), value: state.isSearchingWeb)
@@ -162,33 +160,15 @@ private extension ChatInputBarView {
             .fixedSize()
 
             HStack(alignment: .bottom, spacing: 8) {
-                TextField(
-                    String(localized: "Message..."),
-                    text: $inputText,
-                    axis: .vertical
-                )
-                .textFieldStyle(.plain)
-                .textSelection(.enabled)
-                .lineLimit(1...5)
-                .focused($isInputFocused)
-#if os(iOS)
-                .submitLabel(.send)
-#elseif os(macOS)
-                .modifier(ChatPasteKeyMonitor(
-                    isActive: isInputFocused && appearsActive,
-                    canAttachImages: state.canAttachImages,
-                    canAttachDocuments: state.canUseChatActions,
-                    onItems: onItemsPasted
-                ))
-                .onKeyPress(keys: [.return]) { press in
-                    guard press.modifiers == .shift else { return .ignored }
-                    let newline = #selector(NSStandardKeyBindingResponding.insertNewlineIgnoringFieldEditor(_:))
-                    NSApp.sendAction(newline, to: nil, from: nil)
-                    return .handled
-                }
+                ChatComposerField(text: $inputText, isFocused: $isInputFocused, onSubmit: onSend)
+#if os(macOS)
+                    .modifier(ChatPasteKeyMonitor(
+                        isActive: isInputFocused && appearsActive,
+                        canAttachImages: state.canAttachImages,
+                        canAttachDocuments: state.canUseChatActions,
+                        onItems: onItemsPasted
+                    ))
 #endif
-                .onSubmit(onSend)
-                .frame(maxWidth: .infinity, minHeight: 44)
 
                 actionButton
             }
@@ -415,23 +395,11 @@ private extension ChatInputBarView {
     }
 
     var stopStreamingButton: some View {
-        Button { onStopStreaming() } label: {
-            Image(systemName: "stop.circle.fill").font(.title2).foregroundStyle(.red)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Stop"))
-        .transition(.scale.combined(with: .opacity))
+        ChatComposerStopButton(action: onStopStreaming)
     }
 
     var sendButton: some View {
-        Button(action: onSend) {
-            Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(Color.appAccent)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Send"))
-        .transition(.scale.combined(with: .opacity))
+        ChatComposerSendButton(action: onSend)
     }
 
     var micButton: some View {
