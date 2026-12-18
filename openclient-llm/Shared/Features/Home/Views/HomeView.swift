@@ -203,17 +203,6 @@ private extension HomeView {
                         .symbolEffect(.bounce, value: selectedTab)
                 }
             }
-            Tab(value: AppTab.models) {
-                ModelsView()
-                    .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
-            } label: {
-                Label {
-                    Text(String(localized: "Models"))
-                } icon: {
-                    Image(systemName: "brain.head.profile")
-                        .symbolEffect(.bounce, value: selectedTab)
-                }
-            }
             Tab(value: AppTab.settings) {
                 SettingsView(requestedDestination: $requestedSettingsDestination)
                     .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
@@ -425,8 +414,6 @@ private extension HomeView {
                 }
             }
             .focusedSceneValue(\.conversationListViewModel, macHistory)
-        case .models:
-            ModelsView()
         case .settings:
             SettingsView(requestedDestination: $requestedSettingsDestination)
         case .agents:

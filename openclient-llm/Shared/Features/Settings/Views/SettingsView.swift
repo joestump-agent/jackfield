@@ -16,6 +16,9 @@ struct SettingsView: View {
     // MARK: - Properties
 
     @State var viewModel = SettingsViewModel()
+    /// Serves the Models pages and their row statuses with one catalog.
+    @State var modelsViewModel = ModelsViewModel()
+    @State var modelsPresentation = ModelsPagePresentation()
     @State var serverURL: String = ""
     @State var apiKey: String = ""
     @State var isAPIKeyVisible = false

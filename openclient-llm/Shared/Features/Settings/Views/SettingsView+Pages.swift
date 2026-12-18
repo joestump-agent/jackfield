@@ -14,6 +14,11 @@ extension SettingsView {
     /// The page a destination pushes, holding that topic's sections.
     @ViewBuilder
     func destinationPage(_ destination: SettingsDestination) -> some View {
+        modelsCatalogObservation(destinationPageBody(destination), isModelsPage: destination.isModelsPage)
+    }
+
+    @ViewBuilder
+    private func destinationPageBody(_ destination: SettingsDestination) -> some View {
         if let loadedState = currentLoadedState {
             destinationPageContent(destination, loadedState: loadedState)
                 .navigationTitle(destination.title)
@@ -25,16 +30,18 @@ extension SettingsView {
         }
     }
 
+    /// The sections each destination pushes.
     @ViewBuilder
     private func destinationPageContent(
         _ destination: SettingsDestination,
         loadedState: SettingsViewModel.LoadedState
     ) -> some View {
         switch destination {
+        case .models, .modelsChat, .modelsImages, .modelsSpeech:
+            modelsDestinationPage(destination, settingsLoadedState: loadedState)
         case .server:
             settingsForm {
                 serverSection(loadedState)
-                speechServerSection(loadedState)
             }
         case .cloudSync:
             settingsForm {
@@ -64,11 +71,22 @@ extension SettingsView {
             settingsForm {
                 skillsSection(loadedState)
             }
+        case .general, .supportAbout:
+            generalAndSupportSections(destination, settingsLoadedState: loadedState)
+        }
+    }
+
+    @ViewBuilder
+    private func generalAndSupportSections(
+        _ destination: SettingsDestination,
+        settingsLoadedState loadedState: SettingsViewModel.LoadedState
+    ) -> some View {
+        switch destination {
         case .general:
             settingsForm {
                 chatSection(loadedState)
             }
-        case .supportAbout:
+        default:
             settingsForm {
                 supportSection
                 legalSection()
