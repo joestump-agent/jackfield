@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0-blue?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/Platform-iOS%2026.5+%20|%20iPadOS%2026.5+%20|%20macOS%2026.6+-blue?style=flat-square" alt="iOS 26.5+, iPadOS 26.5+, macOS 26.6+" />
   <img src="https://img.shields.io/badge/Swift-6+-orange?style=flat-square&logo=swift" alt="Swift" />
-  <img src="https://img.shields.io/badge/Version-1.8.0-brightgreen?style=flat-square" alt="Version 1.8.0" />
+  <img src="https://img.shields.io/badge/Version-1.9.0-brightgreen?style=flat-square" alt="Version 1.9.0" />
 </p>
 
 Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack you host. Point it at

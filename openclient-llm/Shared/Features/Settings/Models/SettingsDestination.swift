@@ -42,7 +42,7 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         switch self {
         case .server: "server.rack"
         case .cloudSync: "icloud"
-        case .agents: "person.2"
+        case .agents: "cpu"
         case .personalization: "wand.and.stars"
         case .tools: "wrench.and.screwdriver"
         case .webSearch: "magnifyingglass"
