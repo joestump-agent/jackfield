@@ -74,36 +74,43 @@ private extension KagentSessionRow {
     }
 
     var metadata: some View {
-        FlowLayout(spacing: 4) {
-            if let updatedAt = session.updatedAt {
-                Text(verbatim: Self.dateLabel(for: updatedAt))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 180, alignment: .leading)
-                    .padding(.vertical, 2)
+        VStack(alignment: .leading, spacing: 4) {
+            FlowLayout(spacing: 4) {
+                if let updatedAt = session.updatedAt {
+                    Text(verbatim: Self.dateLabel(for: updatedAt))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 180, alignment: .leading)
+                        .padding(.vertical, 2)
+                }
+                if let stateLabel {
+                    Text(verbatim: stateLabel)
+                        .font(.caption2)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.secondary.opacity(0.12), in: .capsule)
+                }
             }
-            if let stateLabel {
-                Text(verbatim: stateLabel)
+            // A failure reason is the server's own text: already bounded, and shown as plain data.
+            if let reason = session.displayFailureMessage {
+                Text(verbatim: reason)
                     .font(.caption2)
-                    .fontWeight(.medium)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.secondary.opacity(0.12), in: .capsule)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
             }
         }
         .padding(.top, 2)
     }
 
-    /// Only a session that cannot take a message as it is gets a badge.
+    /// Only a session that is not plainly ready gets a badge: its state, or the lifecycle
+    /// operation in progress that explains it.
     var stateLabel: String? {
-        switch session.state {
-        case .failed: String(localized: "Failed")
-        case .suspended: String(localized: "Suspended")
-        case .creating, .ready, .deleting, .deleted, .unknown: nil
-        }
+        session.lifecycleBadge
     }
 }
 
@@ -114,8 +121,26 @@ private extension KagentSessionRow {
             updatedAt: Date().addingTimeInterval(-3_600), failureMessage: nil
         ))
         KagentSessionRow(session: KagentSessionSummary(
-            id: "s-2", agentID: "kagent/coder", name: "", state: .failed,
-            updatedAt: Date().addingTimeInterval(-86_400 * 3), failureMessage: nil
+            id: "s-2", agentID: "kagent/coder", name: "Draft the release", state: .creating,
+            operation: .create, updatedAt: Date(), failureMessage: nil
+        ))
+        KagentSessionRow(session: KagentSessionSummary(
+            id: "s-3", agentID: "kagent/coder", name: "Refactor the store", state: .suspended,
+            operation: .resume, updatedAt: Date().addingTimeInterval(-7_200), failureMessage: nil
+        ))
+        KagentSessionRow(session: KagentSessionSummary(
+            id: "s-4", agentID: "kagent/coder", name: "", state: .failed,
+            updatedAt: Date().addingTimeInterval(-86_400 * 3),
+            failureMessage: "the runtime pod exited with code 137 after the model call"
+        ))
+        KagentSessionRow(session: KagentSessionSummary(
+            id: "s-5", agentID: "kagent/coder", name: "Crashed once", state: .failed,
+            operation: .revert, updatedAt: Date().addingTimeInterval(-86_400 * 5),
+            failureMessage: String(repeating: "Crashed. ", count: 40)
+        ))
+        KagentSessionRow(session: KagentSessionSummary(
+            id: "s-6", agentID: "kagent/coder", name: "Old notes", state: .deleting,
+            operation: .delete, updatedAt: Date().addingTimeInterval(-86_400 * 9), failureMessage: nil
         ))
     }
     .listStyle(.plain)

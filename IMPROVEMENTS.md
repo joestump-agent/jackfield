@@ -31,6 +31,9 @@ supported behavior and invariants, not pending improvements.
 - Confirm against the reference deployment that its Pocket ID client accepts `jackfield://kagent-oauth-callback` and
   which host serves the issuer when the issuer field is left empty.
 
+- Confirm against the reference deployment whether an idle session reports `SUSPENDED`, and what a message sent to
+  one does.
+
 - Confirm against the reference deployment whether the gRPC A2A handler requires the `a2a-version: 1.0` header the
   client sends and whether it accepts a gzip-compressed request body; the client sends the header and never compresses.
 
