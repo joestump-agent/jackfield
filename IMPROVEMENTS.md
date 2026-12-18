@@ -14,10 +14,6 @@ supported behavior and invariants, not pending improvements.
 
 ## Chat Providers
 
-- Merge agent sessions into the chat history, so a row names the agent where a chat names its model. This needs the
-  local-history model for kagent sessions that `kagent.instructions.md` leaves to a later decision: storage, sync,
-  backups, and widgets.
-
 - Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
   `KagentChatBlock` with its id hashed into a UUID.
 
@@ -65,6 +61,10 @@ supported behavior and invariants, not pending improvements.
   itself. The list reads `activeSessions(agentID:)` with its own list, so opening it asks again right after the tab's
   beat did, and a turn this device streams in the tab's chat counts for the list only once the server names it. The
   list reads the state only when it appears and on Refresh, so a mark can stay on screen until the list is refreshed.
+
+- File a new agent chat into the folder that was on screen when New Chat was tapped, the way a model chat inherits
+  its placement: the mirrored conversation's first save carries no creation placement, so an agent chat started
+  inside a folder lands unfiled.
 
 - Bound the Agents tab's reads by the chats a user actually has rather than by the agents listed. One
   `activeSessions(agentID:)` ask pages every session the caller holds with that agent, so many agents cost many asks
