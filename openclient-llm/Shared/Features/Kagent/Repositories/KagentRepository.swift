@@ -122,7 +122,8 @@ nonisolated protocol KagentRepository: Sendable {
 
     /// The newest task status timestamp the session holds after `after`, or `nil` when nothing
     /// changed since: `lf.a2a.v1.A2AService/ListTasks` narrowed to `status_timestamp_after` and
-    /// read without artifacts. This is the cheap check a chat that comes back makes.
+    /// read without artifacts. This is the cheap check a chat that comes back makes, and the one
+    /// its watch of a stream gone quiet makes while the chat is in the foreground.
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date?
 
     /// The sessions of an agent that hold a task which has not finished: one that is running, or

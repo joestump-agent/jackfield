@@ -89,7 +89,9 @@ extension KagentChatViewModel {
     // MARK: - Catching up
 
     /// The app came to the foreground, where a turn that lost its stream catches up, left it,
-    /// or had its connection change under it by a wake or a path handoff that never moved.
+    /// or had its connection change under it by a wake or a path handoff that never moved. Leaving
+    /// the foreground also stops a streaming turn's silence watch: what an app away from the front
+    /// missed is what its return reads, not what the watch would ask.
     func sceneChanged(_ event: Event) {
         guard case .sceneBecameActive = event else {
             // Only the scene leaving says the app went away; a connectivity event asks for the
@@ -98,6 +100,7 @@ extension KagentChatViewModel {
                 connectionMayHaveDropped()
             } else {
                 isInForeground = false
+                stopStreamWatchdog()
             }
             return
         }
@@ -105,6 +108,7 @@ extension KagentChatViewModel {
         isInForeground = true
         if wasInBackground { reattachAfterBackground() }
         userCameBack()
+        restartStreamWatchdogIfNeeded()
     }
 
     /// The Mac woke from sleep, or a satisfied path moved to other interfaces. Either can leave
