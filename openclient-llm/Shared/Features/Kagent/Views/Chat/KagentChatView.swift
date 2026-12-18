@@ -15,16 +15,23 @@ struct KagentChatView: View {
 
     @State private var viewModel: KagentChatViewModel
 
+    /// Starts another chat with the agent while this one is open, which the chat list that
+    /// opened this one answers by opening the agent's unsaved chat over it. `nil` empties this
+    /// chat in place, which is what a chat on its own, as a preview's is, has to do.
+    private let onNewChat: (() -> Void)?
+
     // MARK: - Init
 
     /// - parameter agent: The agent to chat with.
     /// - parameter session: An earlier session to reopen. `nil` starts a new chat.
     init(agent: KagentAgentSummary, session: KagentSessionSummary? = nil) {
         _viewModel = State(initialValue: KagentChatViewModel(agent: agent, session: session))
+        onNewChat = nil
     }
 
-    init(viewModel: KagentChatViewModel) {
+    init(viewModel: KagentChatViewModel, onNewChat: (() -> Void)? = nil) {
         _viewModel = State(initialValue: viewModel)
+        self.onNewChat = onNewChat
     }
 
     // MARK: - View
@@ -38,11 +45,11 @@ struct KagentChatView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        viewModel.send(.newChatTapped)
+                        if let onNewChat { onNewChat() } else { viewModel.send(.newChatTapped) }
                     } label: {
                         Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
                     }
-                    .disabled(viewModel.isEmpty && viewModel.session == nil && !viewModel.isTurnActive)
+                    .disabled(isNewChatDisabled)
                     .accessibilityLabel(String(localized: "New Chat"))
                 }
             }
@@ -61,6 +68,15 @@ struct KagentChatView: View {
 // MARK: - Questions
 
 private extension KagentChatView {
+    /// Whether New Chat has something to do. A chat kept by the Agents tab is one of a session,
+    /// and New Chat opens the agent's unsaved chat over it, which only makes sense while this
+    /// chat has a session to leave; a chat on its own is emptied in place, and an empty one has
+    /// nothing to empty.
+    var isNewChatDisabled: Bool {
+        if onNewChat != nil { return viewModel.session == nil }
+        return viewModel.isEmpty && viewModel.session == nil && !viewModel.isTurnActive
+    }
+
     /// The regular chat's question sheet. It stays up until the user answers, skips, or stops.
     var isPresentingQuestion: Binding<Bool> {
         Binding(

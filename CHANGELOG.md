@@ -15,6 +15,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - An agent's chat list now deletes a chat when you swipe its row and confirm, which also ends any turn still running in it, and offers Stop on a chat the agent is still working in or waiting for an answer from.
 - The `KagentRepository` protocol gains `deleteSession(id:)`, with a default that fails as unimplemented, and `KagentActiveSession` carries the ids of the unfinished tasks its session holds.
 - An agent chat shows a reply's tokens per second, like any chat: the time is the span from when the kagent server created the turn to when it reported the turn's tokens.
+- kagent chats are now kept per session, so two sessions with the same agent can stream at once, starting a new chat or opening another session leaves the running chat streaming, and going back to a chat shows what it left.
+- Up to three kagent chats stream at once across the app; when another opens its stream, the oldest stream closes without stopping its run and attaches to it again when its session is reopened.
 
 ### Fixed
 - A kagent chat no longer waits out a dropped reply stream in silence: when a reply streaming while the app is in the foreground stops delivering events, the chat asks the server about the run within about a minute and, when the run moved on without the stream saying so, attaches to it again and shows the rest of the reply.

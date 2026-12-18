@@ -118,6 +118,7 @@ extension KagentChatViewModel {
         activeTurn = nil
         turnTask = nil
         stopStreamWatchdog()
+        turnBeganAt = nil
         taskID = nil
         turnMessageID = nil
         sendRetry = nil

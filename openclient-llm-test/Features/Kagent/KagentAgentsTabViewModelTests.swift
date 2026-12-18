@@ -221,57 +221,117 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
 
     // MARK: - Open chats
 
-    func test_chat_sameAgentTwice_isTheSameChat_andAnotherAgentHasItsOwn() {
+    func test_chat_sameSessionTwice_isTheSameChat_andAnotherSessionHasItsOwn() {
+        // Given
+        let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
+        let firstSession = Self.session("session-1", agent: Self.agents[0])
+        let secondSession = Self.session("session-2", agent: Self.agents[0])
+
+        // When: the agent's chat list opens one session's chat twice, and another session's.
+        let first = sut.chat(for: firstSession, agent: Self.agents[0])
+        let again = sut.chat(for: firstSession, agent: Self.agents[0])
+        let other = sut.chat(for: secondSession, agent: Self.agents[0])
+
+        // Then: leaving a session's chat and coming back finds the one it left, and a second
+        // session of the same agent has a chat of its own.
+        XCTAssertTrue(first === again)
+        XCTAssertFalse(first === other)
+        XCTAssertEqual(first.session, firstSession)
+        XCTAssertEqual(other.session, secondSession)
+        XCTAssertEqual(first.agent, Self.agents[0])
+    }
+
+    func test_newChat_sameAgentTwice_isTheSameChat_andEveryChatOfASessionItsOwn() {
         // Given
         let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
 
         // When
-        let first = sut.chat(for: Self.agents[0])
-        let again = sut.chat(for: Self.agents[0])
-        let other = sut.chat(for: Self.agents[1])
+        let first = sut.newChat(for: Self.agents[0])
+        let again = sut.newChat(for: Self.agents[0])
+        let otherAgent = sut.newChat(for: Self.agents[1])
+        let sessionChat = sut.chat(for: Self.session("session-1", agent: Self.agents[0]), agent: Self.agents[0])
 
-        // Then: leaving a chat and coming back finds the turn it left.
+        // Then: an agent has one unsaved chat, which belongs to no session until something is
+        // sent there, and it is not the chat of any session.
         XCTAssertTrue(first === again)
-        XCTAssertFalse(first === other)
-        XCTAssertEqual(other.agent, Self.agents[1])
+        XCTAssertFalse(first === otherAgent)
+        XCTAssertFalse(first === sessionChat)
+        XCTAssertNil(first.session)
+        XCTAssertNil(otherAgent.session)
+    }
+
+    func test_chat_afterTheNewChatsFirstMessageCreatedItsSession_isTheChatThatSentIt() async {
+        // Given: an agent's unsaved chat over a repository whose session creation succeeds.
+        let created = Self.session("created-session", agent: Self.agents[0])
+        let chatRepository = ScriptedKagentRepository()
+        chatRepository.willCreate(session: created)
+        chatRepository.willStream(events: [
+            .taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Hi"), .finished(.completed)
+        ])
+        let sut = KagentAgentsTabViewModel(
+            makeRepository: { StubKagentRepository(result: .success(Self.agents)) },
+            makeChat: { agent, session in
+                KagentChatViewModel(
+                    agent: agent, session: session, repository: chatRepository,
+                    settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
+                    isSignedIn: { true }
+                )
+            },
+            isSignedIn: { true },
+            connectivity: MockKagentConnectivityMonitor()
+        )
+        let unsaved = sut.newChat(for: Self.agents[0])
+        unsaved.send(.draftChanged("Hello"))
+        unsaved.send(.sendTapped)
+        await waitUntil { unsaved.session == created && !unsaved.isTurnActive }
+
+        // When: the sessions list opens the session the message created.
+        let opened = sut.chat(for: created, agent: Self.agents[0])
+
+        // Then: it is the chat that sent the message, with what it showed, and the agent has a
+        // fresh unsaved chat again.
+        XCTAssertTrue(opened === unsaved)
+        XCTAssertEqual(opened.blocks.map(\.text), ["Hello", "Hi"])
+        XCTAssertFalse(sut.newChat(for: Self.agents[0]) === unsaved)
     }
 
     func test_send_sessionChanged_dropsTheOpenChatsAndTheOpenAgent() async {
         // Given
         let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
         sut.openAgent = Self.agents[0]
-        let before = sut.chat(for: Self.agents[0])
+        let session = Self.session("session-1", agent: Self.agents[0])
+        let sessionChat = sut.chat(for: session, agent: Self.agents[0])
+        let unsavedChat = sut.newChat(for: Self.agents[0])
 
         // When
         sut.send(.sessionChanged)
 
         // Then: the chats of the session that ended are gone, with what they showed.
         XCTAssertNil(sut.openAgent)
-        XCTAssertFalse(sut.chat(for: Self.agents[0]) === before)
+        XCTAssertFalse(sut.chat(for: session, agent: Self.agents[0]) === sessionChat)
+        XCTAssertFalse(sut.newChat(for: Self.agents[0]) === unsavedChat)
     }
 
     func test_send_sessionChanged_closesTheStreamOfAChatStillStreaming() async {
-        // Given
+        // Given: a session's chat streaming a turn that stays open.
         let chatRepository = ScriptedKagentRepository()
         chatRepository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
-        let session = KagentSessionSummary(
-            id: KagentTurnFixtures.sessionID, agentID: Self.agents[0].id, name: "Drafting", state: .ready,
-            updatedAt: nil, failureMessage: nil
-        )
+        let background = MockStreamingBackgroundUseCase()
+        let session = Self.session(KagentTurnFixtures.sessionID, agent: Self.agents[0])
         let sut = KagentAgentsTabViewModel(
             makeRepository: { StubKagentRepository(result: .success(Self.agents)) },
-            makeChat: { agent in
+            makeChat: { agent, session in
                 KagentChatViewModel(
-                    agent: agent, session: session, repository: chatRepository, settingsManager: MockSettingsManager(),
-                    backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+                    agent: agent, session: session, repository: chatRepository,
+                    settingsManager: MockSettingsManager(), backgroundUseCase: background, isSignedIn: { true }
                 )
             },
             isSignedIn: { true },
             connectivity: MockKagentConnectivityMonitor()
         )
-        let chat = sut.chat(for: Self.agents[0])
+        let chat = sut.chat(for: session, agent: Self.agents[0])
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
         await waitUntil { chat.streamingBlockID == "a" }
@@ -279,28 +339,33 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         // When
         sut.send(.sessionChanged)
 
-        // Then: the stream closes, and the run is left to the server.
+        // Then: the stream closes, its background task ends, and the run is left to the server.
         XCTAssertTrue(chatRepository.isClientStreamCancelled)
         XCTAssertEqual(chatRepository.recordedCancelledRuns, [])
         XCTAssertEqual(chat.blocks, [])
+        XCTAssertEqual(background.completionResults, [false])
     }
 
     func test_send_sceneEvents_reachEveryOpenChat() {
-        // Given
+        // Given: two sessions' chats of one agent and another agent's unsaved chat.
         let sut = makeSUT(repository: StubKagentRepository(result: .success(Self.agents)), isSignedIn: true)
-        let chats = Self.agents.map { sut.chat(for: $0) }
+        let chats = [
+            sut.chat(for: Self.session("session-1", agent: Self.agents[0]), agent: Self.agents[0]),
+            sut.chat(for: Self.session("session-2", agent: Self.agents[0]), agent: Self.agents[0]),
+            sut.newChat(for: Self.agents[1])
+        ]
 
         // When
         sut.send(.sceneEnteredBackground)
 
         // Then
-        XCTAssertEqual(chats.map(\.isInForeground), [false, false])
+        XCTAssertEqual(chats.map(\.isInForeground), [false, false, false])
 
         // When
         sut.send(.sceneBecameActive)
 
         // Then
-        XCTAssertEqual(chats.map(\.isInForeground), [true, true])
+        XCTAssertEqual(chats.map(\.isInForeground), [true, true, true])
     }
 
     // MARK: - Private
@@ -321,10 +386,19 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
     }
 
     /// A chat over a scripted repository, so no test builds a client for a real server.
-    private static func makeChat(_ agent: KagentAgentSummary) -> KagentChatViewModel {
+    private static func makeChat(
+        _ agent: KagentAgentSummary, _ session: KagentSessionSummary?
+    ) -> KagentChatViewModel {
         KagentChatViewModel(
-            agent: agent, repository: ScriptedKagentRepository(), settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+            agent: agent, session: session, repository: ScriptedKagentRepository(),
+            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
+            isSignedIn: { true }
+        )
+    }
+
+    private static func session(_ id: String, agent: KagentAgentSummary) -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: id, agentID: agent.id, name: "Drafting", state: .ready, updatedAt: nil, failureMessage: nil
         )
     }
 

@@ -62,7 +62,7 @@ extension KagentAgentsTabViewModelActivityTests {
         let repository = makeTabRepository()
         let sut = makeSUT(repository: repository, chatRepository: chatRepository)
         await appearsAndSettle(sut, repository: repository)
-        let chat = sut.chat(for: Self.agents[0])
+        let chat = sut.chat(for: session, agent: Self.agents[0])
         XCTAssertEqual(sut.activeSessionCount, 0)
 
         // When
@@ -108,9 +108,12 @@ extension KagentAgentsTabViewModelActivityTests {
         sut.send(.viewDisappeared)
         let readsWhenLeft = repository.recordedActiveSessionAgentIDs.count
 
-        // Then: the beat goes on for the sidebar.
+        // Then: the beat goes on for the sidebar, and its read settles before the stop, so no ask
+        // it had begun is still landing.
         XCTAssertTrue(sut.isPollingActiveSessions)
-        await waitUntil { repository.recordedActiveSessionAgentIDs.count > readsWhenLeft }
+        await waitUntil {
+            repository.recordedActiveSessionAgentIDs.count >= readsWhenLeft + Self.agents.count
+        }
 
         // When the sidebar stops counting and the tab is still away.
         sut.send(.sidebarWatching(false))

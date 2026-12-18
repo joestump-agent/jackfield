@@ -9,9 +9,30 @@
 import SwiftUI
 
 /// An agent's chats, laid out like the Chats history: day sections, newest first, and New Chat in
-/// the toolbar. A row reopens its session from the server; New Chat opens an empty chat whose
-/// first message creates the session.
+/// the toolbar. A row opens the chat the Agents tab keeps for its session; New Chat opens the
+/// agent's unsaved chat, whose first message creates the session.
 struct KagentAgentSessionsView: View {
+    // MARK: - Types
+
+    /// How the list opens a chat. The Agents tab's list opens the chats its view model keeps, so
+    /// that leaving a chat for another one and coming back finds the same chat still streaming; a
+    /// list on its own opens a chat of its own each time.
+    struct ChatOpening {
+        /// The chat of a session the row names.
+        var session: (KagentSessionSummary) -> KagentChatViewModel
+        /// The agent's New Chat, whose first message creates its session.
+        var newChat: () -> KagentChatViewModel
+
+        /// A chat of its own for each opening, which nothing outlives: what a list away from the
+        /// Agents tab does, as a preview's list does.
+        static func ownChats(for agent: KagentAgentSummary) -> ChatOpening {
+            ChatOpening(
+                session: { KagentChatViewModel(agent: agent, session: $0) },
+                newChat: { KagentChatViewModel(agent: agent) }
+            )
+        }
+    }
+
     // MARK: - Properties
 
     @State private var viewModel: KagentAgentSessionsViewModel
@@ -19,18 +40,24 @@ struct KagentAgentSessionsView: View {
     /// The chat a swipe on its row asked to delete, which is confirmed before anything is sent.
     @State private var sessionToDelete: KagentSessionSummary?
 
+    private let chatOpening: ChatOpening
+
     /// Opens the app's Settings, which hold the kagent sign-in.
     private let onOpenSettings: (() -> Void)?
 
     // MARK: - Init
 
-    init(agent: KagentAgentSummary, onOpenSettings: (() -> Void)? = nil) {
+    init(agent: KagentAgentSummary, chatOpening: ChatOpening? = nil, onOpenSettings: (() -> Void)? = nil) {
         _viewModel = State(initialValue: KagentAgentSessionsViewModel(agent: agent))
+        self.chatOpening = chatOpening ?? .ownChats(for: agent)
         self.onOpenSettings = onOpenSettings
     }
 
-    init(viewModel: KagentAgentSessionsViewModel, onOpenSettings: (() -> Void)? = nil) {
+    init(
+        viewModel: KagentAgentSessionsViewModel, chatOpening: ChatOpening? = nil, onOpenSettings: (() -> Void)? = nil
+    ) {
         _viewModel = State(initialValue: viewModel)
+        self.chatOpening = chatOpening ?? .ownChats(for: viewModel.agent)
         self.onOpenSettings = onOpenSettings
     }
 
@@ -120,7 +147,13 @@ struct KagentAgentSessionsView: View {
                 }
             }
             .navigationDestination(item: $openChat) { route in
-                KagentChatView(agent: viewModel.agent, session: route.session)
+                if let session = route.session {
+                    // New Chat opens the agent's unsaved chat on top of this one, so the chat
+                    // being left keeps its turn and its rows.
+                    KagentChatView(viewModel: chatOpening.session(session), onNewChat: startNewChat)
+                } else {
+                    KagentChatView(viewModel: chatOpening.newChat())
+                }
             }
             .task {
                 guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }

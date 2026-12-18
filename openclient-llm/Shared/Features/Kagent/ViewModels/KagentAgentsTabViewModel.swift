@@ -8,12 +8,13 @@
 
 import Foundation
 
-/// The Agents tab: the agents the signed-in user can chat with, and the chats it opened with them.
+/// The Agents tab: the agents the signed-in user can chat with, and the chats it opened.
 ///
-/// The tab keeps each agent's chat for as long as the kagent session lasts. Going back to the
-/// list, opening another agent, or leaving the tab closes nothing: a turn keeps streaming, and the
-/// agent's chat is the same one when the user returns to it. The Mac sidebar rebuilds the tab's
-/// views each time it shows them, so the open chat is kept here rather than in a view.
+/// The tab keeps one chat per kagent session it opened a chat for, plus one unsaved new chat per
+/// agent, for as long as the kagent session lasts. Going back to the list, opening another
+/// session, or leaving the tab closes nothing: each chat keeps streaming on its own, and opening
+/// a session again shows the chat it was left with. The Mac sidebar rebuilds the tab's views each
+/// time it shows them, so the open chats are kept here rather than in a view.
 @Observable
 @MainActor
 final class KagentAgentsTabViewModel {
@@ -54,7 +55,7 @@ final class KagentAgentsTabViewModel {
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
     typealias MakeRepository = @MainActor () -> any KagentRepository
-    typealias MakeChat = @MainActor (KagentAgentSummary) -> KagentChatViewModel
+    typealias MakeChat = @MainActor (KagentAgentSummary, KagentSessionSummary?) -> KagentChatViewModel
 
     // MARK: - Properties
 
@@ -70,7 +71,7 @@ final class KagentAgentsTabViewModel {
     /// What the server last said about each agent's sessions, by the agent's `namespace/name`. A
     /// read that failed leaves the previous answer, so the tab does not report a run stopped only
     /// because the server did not answer. `activity` is what the views read.
-    private var activeSessions: [String: [KagentActiveSession]] = [:]
+    var activeSessions: [String: [KagentActiveSession]] = [:]
     /// The agent whose chat the tab shows over the list.
     var openAgent: KagentAgentSummary?
 
@@ -85,10 +86,20 @@ final class KagentAgentsTabViewModel {
     private var hasLoaded = false
     private var loadTask: Task<Void, Never>?
     private var loadGeneration = 0
-    private let makeChat: MakeChat
-    /// Each agent's chat, by the agent's `namespace/name`. A view asks for one while it renders,
-    /// so creating it is not a change anything observes.
-    @ObservationIgnored private var chats: [String: KagentChatViewModel] = [:]
+    let makeChat: MakeChat
+    /// The chats the tab keeps, one per kagent session it opened a chat for and one unsaved new
+    /// chat per agent. A view asks for one while it renders, so creating it is not a change
+    /// anything observes.
+    @ObservationIgnored var chats: [ChatKey: KagentChatViewModel] = [:]
+
+    /// Which chat of the tab's screens a kept chat belongs to.
+    enum ChatKey: Hashable {
+        /// The chat of one kagent session, by the session's id.
+        case session(String)
+        /// An agent's unsaved chat, whose first message creates the session it then belongs to.
+        /// Keyed by the agent's `namespace/name`, because it belongs to no session yet.
+        case newChat(agentID: String)
+    }
 
     /// The system's wake and path changes, which move no scene phase the chats could catch the
     /// dropped streams through. Watched for as long as the tab lives, because its chats keep
@@ -121,14 +132,14 @@ final class KagentAgentsTabViewModel {
 
     /// - parameter makeRepository: Builds the repository of the session at hand. It is called
     ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
-    /// - parameter makeChat: Builds an agent's chat the first time the tab opens it, for the
-    ///   server of the session at hand.
+    /// - parameter makeChat: Builds a chat the first time the tab opens it, for the agent and,
+    ///   when it is one of a session, that session.
     /// - parameter connectivity: The wake and network-path events no scene change announces.
     ///   The tab hands each one to every open chat, which catches up the way it does on return
     ///   from the background.
     init(
         makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
-        makeChat: @escaping MakeChat = { KagentChatViewModel(agent: $0) },
+        makeChat: @escaping MakeChat = { KagentChatViewModel(agent: $0, session: $1) },
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
         activeSessionsInterval: Duration = KagentAgentsTabViewModel.defaultActiveSessionsInterval,
         connectivity: any KagentConnectivityMonitoring = KagentConnectivityManager()
@@ -209,14 +220,6 @@ final class KagentAgentsTabViewModel {
         }
     }
 
-    /// The agent's chat: the one the tab opened before, or a new one.
-    func chat(for agent: KagentAgentSummary) -> KagentChatViewModel {
-        if let chat = chats[agent.id] { return chat }
-        let chat = makeChat(agent)
-        chats[agent.id] = chat
-        return chat
-    }
-
     /// Reloads the agent list and the answer about what is running, and returns once both have
     /// settled, for pull to refresh.
     func refresh() async {
@@ -288,49 +291,6 @@ private extension KagentAgentsTabViewModel {
         default:
             return .failed(error.localizedDescription)
         }
-    }
-}
-
-// MARK: - Running sessions
-
-extension KagentAgentsTabViewModel {
-    /// What the tab shows for one of an agent's sessions: `nil` when nothing is known to be
-    /// unfinished. A chat this tab holds counts first, because what it streams or parks on is
-    /// known here before any read of the server can say it, so a turn started on this device shows
-    /// up at once. What the chat is not telling is the server's last answer.
-    func activity(agentID: String, session sessionID: String) -> KagentActiveSession? {
-        if let chat = chats[agentID], chat.session?.id == sessionID {
-            if chat.isTurnActive {
-                let taskIDs = chat.taskID.map { [$0] } ?? []
-                return KagentActiveSession(sessionID: sessionID, state: .working, taskIDs: taskIDs)
-            }
-            if chat.isWaitingForAnswer {
-                return KagentActiveSession(sessionID: sessionID, state: .inputRequired)
-            }
-        }
-        return activeSessions[agentID]?.first { $0.sessionID == sessionID }
-    }
-
-    /// Sessions running or waiting across every agent, which is what the Mac sidebar counts.
-    var activeSessionCount: Int {
-        var count = 0
-        for agentID in Set(activeSessions.keys).union(chats.keys) {
-            count += activity(agentID: agentID).count
-        }
-        return count
-    }
-
-    /// Every session of an agent the tab shows as running or waiting, with the chat it holds for
-    /// that agent counted in.
-    func activity(agentID: String) -> [KagentActiveSession] {
-        var sessions = activeSessions[agentID] ?? []
-        if let sessionID = chats[agentID]?.session?.id {
-            sessions.removeAll { $0.sessionID == sessionID }
-            if let shown = activity(agentID: agentID, session: sessionID) {
-                sessions.append(shown)
-            }
-        }
-        return sessions
     }
 }
 

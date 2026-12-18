@@ -24,16 +24,17 @@ extension KagentAgentsTabViewModelTests {
         let secondRepository = Self.streamingRepository()
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in
+            makeChat: { agent, session in
                 Self.makeChat(
-                    agent: agent, repository: agent.id == Self.firstAgent.id ? firstRepository : secondRepository
+                    agent: agent, session: session ?? Self.session(for: agent.id),
+                    repository: agent.id == Self.firstAgent.id ? firstRepository : secondRepository
                 )
             },
             isSignedIn: { true },
             connectivity: monitor
         )
-        let firstChat = sut.chat(for: Self.firstAgent)
-        let secondChat = sut.chat(for: Self.secondAgent)
+        let firstChat = sut.chat(for: Self.session(for: Self.firstAgent.id), agent: Self.firstAgent)
+        let secondChat = sut.chat(for: Self.session(for: Self.secondAgent.id), agent: Self.secondAgent)
         await streamsTurn(firstChat, through: firstRepository)
         await streamsTurn(secondChat, through: secondRepository)
 
@@ -64,11 +65,15 @@ extension KagentAgentsTabViewModelTests {
         repository.willFindActivity(nil)
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, session in
+                Self.makeChat(
+                    agent: agent, session: session ?? Self.session(for: agent.id), repository: repository
+                )
+            },
             isSignedIn: { true },
             connectivity: monitor
         )
-        let chat = sut.chat(for: Self.firstAgent)
+        let chat = sut.chat(for: Self.session(for: Self.firstAgent.id), agent: Self.firstAgent)
         chat.send(.viewAppeared)
         await waitUntil { chat.transcript == .loaded }
 
@@ -94,11 +99,15 @@ extension KagentAgentsTabViewModelTests {
         )
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, session in
+                Self.makeChat(
+                    agent: agent, session: session ?? Self.session(for: agent.id), repository: repository
+                )
+            },
             isSignedIn: { true },
             connectivity: monitor
         )
-        let chat = sut.chat(for: Self.firstAgent)
+        let chat = sut.chat(for: Self.session(for: Self.firstAgent.id), agent: Self.firstAgent)
         await streamsTurn(chat, through: repository)
 
         // When
@@ -119,11 +128,15 @@ extension KagentAgentsTabViewModelTests {
         let repository = Self.streamingRepository()
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, session in
+                Self.makeChat(
+                    agent: agent, session: session ?? Self.session(for: agent.id), repository: repository
+                )
+            },
             isSignedIn: { true },
             connectivity: monitor
         )
-        let chat = sut.chat(for: Self.firstAgent)
+        let chat = sut.chat(for: Self.session(for: Self.firstAgent.id), agent: Self.firstAgent)
         await streamsTurn(chat, through: repository)
         sut.send(.sceneEnteredBackground)
 
@@ -151,7 +164,12 @@ extension KagentAgentsTabViewModelTests {
         repository.willList(agents: [Self.firstAgent])
         let sut = KagentAgentsTabViewModel(
             makeRepository: { repository },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: ScriptedKagentRepository()) },
+            makeChat: { agent, session in
+                Self.makeChat(
+                    agent: agent, session: session ?? Self.session(for: agent.id),
+                    repository: ScriptedKagentRepository()
+                )
+            },
             isSignedIn: { true },
             connectivity: monitor
         )
@@ -185,10 +203,10 @@ extension KagentAgentsTabViewModelTests {
 
     /// A chat with a session, over doubles so no test builds a client for a real server.
     private static func makeChat(
-        agent: KagentAgentSummary, repository: ScriptedKagentRepository
+        agent: KagentAgentSummary, session: KagentSessionSummary?, repository: ScriptedKagentRepository
     ) -> KagentChatViewModel {
         KagentChatViewModel(
-            agent: agent, session: session(for: agent.id), repository: repository,
+            agent: agent, session: session, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             isSignedIn: { true }
         )

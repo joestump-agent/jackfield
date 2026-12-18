@@ -117,7 +117,7 @@ final class KagentChatViewModel {
     var sendRetryWait: @Sendable (TimeInterval) async -> Void = KagentChatViewModel.awaitSendRetry
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
-    private var isCancelRequested = false
+    @ObservationIgnored var isCancelRequested = false
     /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
     var streamWatchdogTask: Task<Void, Never>?
     /// How many events of the current turn's stream arrived, which the silence watch compares with
@@ -146,7 +146,7 @@ final class KagentChatViewModel {
     var rebuildsReplyOnFirstEvent = false
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
     /// count is still theirs, so a turn the user left cannot write into what came after it.
-    private(set) var turnGeneration = 0
+    @ObservationIgnored var turnGeneration = 0
 
     var isTurnActive: Bool {
         phase != .idle
@@ -170,6 +170,13 @@ final class KagentChatViewModel {
     var isWaitingForAnswer: Bool {
         pendingQuestion != nil && phase == .idle
     }
+
+    /// Hears from the chat when a turn's stream opens, so its owner can keep the number of
+    /// streams open across the app within its cap. `nil` for a chat whose owner bounds nothing.
+    @ObservationIgnored var streamDidBegin: (@MainActor (KagentChatViewModel) -> Void)?
+    /// When the turn in progress began, which decides whose stream a cap over the app's streams
+    /// closes first: the one that has been going longest. `nil` while no turn runs.
+    @ObservationIgnored var turnBeganAt: Date?
 
     // MARK: - Init
 
@@ -265,6 +272,7 @@ final class KagentChatViewModel {
         open: @escaping @Sendable (any KagentRepository, String, String) async throws -> KagentTurnStream
     ) {
         phase = .sending
+        turnBeganAt = Date()
         taskID = nil
         turnMessageID = messageID
         lostTurn = nil
@@ -399,69 +407,12 @@ final class KagentChatViewModel {
             appendTurnEnded(.cancelled)
         }
     }
-}
-
-// MARK: - Turns and lifecycle
-
-extension KagentChatViewModel {
-    /// Starts tracking a new turn, already running as `taskID` when it is one attached to again.
-    /// - returns: The turn's generation, which its tasks check before they act.
-    func beginTurn(taskID: String? = nil) -> Int {
-        phase = .sending
-        self.taskID = taskID
-        turnMessageID = nil
-        turnOutcome = nil
-        turnFailure = nil
-        turnUsage = nil
-        isCancelRequested = false
-        turnGeneration += 1
-        backgroundUseCase.begin { [weak self] in
-            self?.backgroundTimeExpired()
-        }
-        return turnGeneration
-    }
-
-    /// Shows a turn's events as they arrive, until its stream ends or the chat moves on from it.
-    /// The view model stays alive for as long as the turn streams; Stop, leaving the turn, and a
-    /// turn that ends release it.
-    func follow(_ turn: KagentTurnStream, for generation: Int) async {
-        guard turnGeneration == generation, !Task.isCancelled else {
-            turn.cancel()
-            turnDidEnd(for: generation)
-            return
-        }
-        activeTurn = turn
-        phase = .streaming
-        startStreamWatchdog(for: generation)
-        for await event in turn.events {
-            guard turnGeneration == generation else { break }
-            rebuildReplyIfFirst(event)
-            apply(event)
-            streamFrameCount += 1
-            if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
-            if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
-        }
-        turnDidEnd(for: generation)
-    }
 
     /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
     /// on the server, where reopening the session finds it.
     private func abandonTurn() {
         closeTurnStream()
         needsResume = false
-    }
-
-    /// Closes the stream of the turn in progress without stopping its run on the server.
-    func closeTurnStream() {
-        if isTurnActive {
-            activeTurn?.cancel()
-            turnTask?.cancel()
-            clearTurn(succeeded: false)
-        }
-        // Whatever the turn's tasks do from here on belongs to no transcript.
-        turnGeneration += 1
-        isCancelRequested = false
-        lostTurn = nil
     }
 
     private func open(_ summary: KagentSessionSummary) {

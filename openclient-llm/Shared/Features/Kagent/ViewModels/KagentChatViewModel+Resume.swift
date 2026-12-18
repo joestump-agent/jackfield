@@ -278,21 +278,42 @@ extension KagentChatViewModel {
     /// agent's run goes on, and the chat catches up once it is in front again.
     func backgroundTimeExpired() {
         guard isTurnActive else { return }
+        if !closeTurnLeavingRunGoing() {
+            // No session, or a message the chat did not name: there is nothing for the server to have.
+            appendTurnEnded(.interrupted)
+        }
+    }
+
+    /// The Agents tab closed the turn's stream to stay within its cap over the app's open
+    /// streams. The run goes on on the server, and the chat catches up the next time it is in
+    /// front, which reopening its session is: the load finds the run still going and attaches to
+    /// it again. Until then what the session is doing is the tab's answer to read.
+    func streamClosedToStayWithinCap() {
+        guard isTurnActive else { return }
+        closeTurnLeavingRunGoing()
+    }
+
+    /// Closes the turn's stream while its run may still be going, and keeps what the chat needs
+    /// to look for that run the next time it is in front: a task the server named, or the
+    /// message the chat sent. Says whether there is anything to look for.
+    @discardableResult
+    private func closeTurnLeavingRunGoing() -> Bool {
         let runningTaskID = taskID
         let sentMessageID = turnMessageID
         let knowsTheSession = session != nil
         closeTurnStream()
         if knowsTheSession, runningTaskID != nil {
             needsResume = true
-        } else if knowsTheSession, let sentMessageID {
+            return true
+        }
+        if knowsTheSession, let sentMessageID {
             // The server may have taken the message without ever naming a task for it, which the
             // session's transcript says when the chat is next in front.
             needsResume = true
             lostTurn = LostTurn(messageID: sentMessageID, failure: nil)
-        } else {
-            // No session, or a message the chat did not name: there is nothing for the server to have.
-            appendTurnEnded(.interrupted)
+            return true
         }
+        return false
     }
 
     /// What a turn's event tells the system the app is still doing in the background.
