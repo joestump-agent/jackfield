@@ -97,7 +97,9 @@ final class ModelsViewModel {
     @ObservationIgnored private var voicePreviewTask: Task<Void, Never>?
     @ObservationIgnored private var configurationChanges: AnyCancellable?
     private var hasStartedInitialLoad = false
+    private var voicePreviewGeneration = 0
     private(set) var isPlayingVoicePreview = false
+    private(set) var voicePreviewModelId: String?
 
     static let voicePreviewText = String(localized: "Hello! This is how I sound.")
 
@@ -362,9 +364,23 @@ private extension ModelsViewModel {
         return voices
     }
 
+    // Voice preview
+    //
+    // Picking a voice synthesizes a short snippet and plays it. Selecting another voice
+    // cancels the in-flight preview task, but cancellation is cooperative: a superseded
+    // task suspended inside playback can still resume after its replacement has started.
+    // A generation counter is captured per run and revalidated after every suspension,
+    // so stale completions never touch isPlayingVoicePreview or voicePreviewModelId.
+    // voicePreviewModelId remembers which model's picker the indicator belongs to.
+    //
+    // @joestump-agent 12/17/2026 - Added the generation guard and per-model tracking.
+
     func playVoicePreview(voice: String, forModelId modelId: String) {
         voicePreviewTask?.cancel()
+        voicePreviewGeneration += 1
+        let generation = voicePreviewGeneration
         isPlayingVoicePreview = false
+        voicePreviewModelId = modelId
         voicePreviewTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -372,13 +388,15 @@ private extension ModelsViewModel {
                     text: Self.voicePreviewText, model: modelId, voice: voice
                 )
                 try Task.checkCancellation()
+                guard generation == self.voicePreviewGeneration else { return }
                 self.isPlayingVoicePreview = true
                 try await self.playAudioUseCase.play(data: audio, messageId: UUID()) {}
+                guard generation == self.voicePreviewGeneration else { return }
                 self.isPlayingVoicePreview = false
             } catch is CancellationError {
                 return
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, generation == self.voicePreviewGeneration else { return }
                 self.isPlayingVoicePreview = false
                 LogManager.error("Voice preview failed: \(error.localizedDescription)")
             }
