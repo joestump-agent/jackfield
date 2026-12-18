@@ -142,8 +142,9 @@ deterministically; persist and verify local then cloud output; and apply deletio
   membership edit. The provisional marker is neither synchronized nor exported.
 - Memory is merged by `MemoryItem.id`, and custom templates by `PromptTemplate.id`, using their modification values and
   durable per-item deletion metadata. Built-in templates are not cloud user data.
-- Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport
-  and authentication preferences travel inside the configuration payload; server credentials stay in the Keychain and
+- Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport,
+  authentication, and icon preferences travel inside the configuration payload; both icon fields are optional so payloads
+  written by releases that lack them still decode; server credentials stay in the Keychain and
   never sync. Each device removes its own credentials when a server deletion reaches it.
 - The profile is a singleton resolved by modification metadata and `UserProfileDeletion.json`. Unsafe automatic choices
   remain conflicts.

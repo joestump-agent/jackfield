@@ -59,7 +59,105 @@ final class SettingsViewModelPersonalMCPTests: XCTestCase {
         try await super.tearDown()
     }
 
+    private var loadedState: SettingsViewModel.LoadedState? {
+        guard case .loaded(let loadedState) = sut.state else { return nil }
+        return loadedState
+    }
+
     // MARK: - Tests
+
+    func test_openEditor_carriesStoredIconSettings() {
+        // Given
+        settings.personalMCPServers = [
+            MCPServerConfiguration(
+                id: server.id,
+                displayName: "Fixture",
+                url: server.url,
+                transport: .streamableHTTP,
+                authType: .oauth,
+                updatedAt: Date(timeIntervalSince1970: 1_000),
+                iconSource: .selfhSt,
+                iconName: "plex"
+            )
+        ]
+        sut.send(.viewAppeared)
+        sut.send(.personalMCPServerEditorOpened(server.id))
+
+        // When
+        let draft = loadedState?.personalMCPServerDraft
+
+        // Then
+        XCTAssertEqual(draft?.iconSource, .selfhSt)
+        XCTAssertEqual(draft?.iconName, "plex")
+    }
+
+    func test_save_iconSourceAndName_persistsNormalizedName() {
+        // When
+        sut.send(.personalMCPServerIconSourceChanged(.selfhSt))
+        sut.send(.personalMCPServerIconNameChanged("  Plex "))
+        sut.send(.personalMCPServerSaved)
+
+        // Then
+        XCTAssertEqual(settings.personalMCPServers.first?.iconSource, .selfhSt)
+        XCTAssertEqual(settings.personalMCPServers.first?.iconName, "plex")
+        XCTAssertNil(loadedState?.personalMCPServerError)
+    }
+
+    func test_save_emptyIconName_fallsBackToServerName() {
+        // When
+        sut.send(.personalMCPServerIconSourceChanged(.simpleIcons))
+        sut.send(.personalMCPServerIconNameChanged("   "))
+        sut.send(.personalMCPServerSaved)
+
+        // Then
+        XCTAssertEqual(settings.personalMCPServers.first?.iconSource, .simpleIcons)
+        XCTAssertNil(settings.personalMCPServers.first?.iconName)
+        XCTAssertEqual(settings.personalMCPServers.first?.iconReference?.name, "fixture")
+    }
+
+    func test_save_off_clearsStoredIconName() {
+        // Given
+        settings.personalMCPServers = [
+            MCPServerConfiguration(
+                id: server.id,
+                displayName: "Fixture",
+                url: server.url,
+                transport: .streamableHTTP,
+                authType: .oauth,
+                updatedAt: Date(timeIntervalSince1970: 1_000),
+                iconSource: .simpleIcons,
+                iconName: "github"
+            )
+        ]
+        sut.send(.viewAppeared)
+        sut.send(.personalMCPServerEditorOpened(server.id))
+
+        // When
+        sut.send(.personalMCPServerIconSourceChanged(.off))
+        sut.send(.personalMCPServerSaved)
+
+        // Then
+        XCTAssertEqual(settings.personalMCPServers.first?.iconSource, .off)
+        XCTAssertNil(settings.personalMCPServers.first?.iconName)
+        XCTAssertNil(settings.personalMCPServers.first?.iconReference)
+    }
+
+    func test_save_invalidIconName_showsErrorAndKeepsServer() {
+        // Given
+        let storedBefore = settings.personalMCPServers
+
+        // When
+        sut.send(.personalMCPServerIconNameChanged("github/icon"))
+        sut.send(.personalMCPServerSaved)
+
+        // Then
+        XCTAssertEqual(
+            loadedState?.personalMCPServerError,
+            String(localized: "The icon name may only contain letters, numbers, spaces, and hyphens.")
+        )
+        XCTAssertEqual(settings.personalMCPServers, storedBefore)
+        XCTAssertNotNil(loadedState?.personalMCPServerDraft)
+    }
 
     func test_save_sameOrigin_keepsOAuthCredentials() {
         // When
