@@ -348,7 +348,8 @@ private extension HomeView {
                 ),
                 history: macHistory,
                 showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory,
-                showsAgents: showsKagentAgentsTab
+                showsAgents: showsKagentAgentsTab,
+                agentsActivityCount: kagentAgentsTab.activeSessionCount
             )
         } detail: {
             detailContent
@@ -356,6 +357,12 @@ private extension HomeView {
         }
         .task {
             macHistory.send(.viewAppeared)
+            // The sidebar badges what is running while the Agents tab is not shown, so the tab
+            // keeps that fresh for it.
+            kagentAgentsTab.send(.sidebarWatching(true))
+        }
+        .onDisappear {
+            kagentAgentsTab.send(.sidebarWatching(false))
         }
         .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
             // The row leaves the sidebar on sign-out; its selection cannot stay on it.

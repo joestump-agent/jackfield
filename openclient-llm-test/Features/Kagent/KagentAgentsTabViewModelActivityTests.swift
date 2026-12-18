@@ -11,7 +11,8 @@ import XCTest
 
 /// The tab's answer about which sessions are running or waiting: when it is read, how long the
 /// beat keeps it fresh, what a failed read leaves behind, and how the chats this device holds count
-/// before the server's answer does.
+/// before the server's answer does. `KagentAgentsTabViewModelActivityTests+Sidebar` covers the
+/// count the Mac sidebar shows.
 @MainActor
 final class KagentAgentsTabViewModelActivityTests: XCTestCase {
     // MARK: - Tests
@@ -358,14 +359,14 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
 
     // MARK: - Private
 
-    private static let agents = [
+    static let agents = [
         KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "Reviewer"),
         KagentAgentSummary(id: "team-support/support", namespace: "team-support", name: "Support")
     ]
 
-    private static let sessionID = "6F1A0B2C-3D4E-4F50-8161-728394A5B6C7"
+    static let sessionID = "6F1A0B2C-3D4E-4F50-8161-728394A5B6C7"
 
-    private var session: KagentSessionSummary {
+    var session: KagentSessionSummary {
         KagentSessionSummary(
             id: Self.sessionID, agentID: Self.agents[0].id, name: "Drafting", state: .ready,
             updatedAt: nil, failureMessage: nil
@@ -373,7 +374,7 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
     }
 
     /// A tab repository that lists the two agents and answers that nothing is running.
-    private func makeTabRepository(
+    func makeTabRepository(
         named answers: [String: [KagentActiveSession]] = [:]
     ) -> ScriptedKagentRepository {
         let repository = ScriptedKagentRepository()
@@ -384,7 +385,7 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
         return repository
     }
 
-    private func makeSUT(
+    func makeSUT(
         repository: ScriptedKagentRepository,
         chatRepository: ScriptedKagentRepository? = nil,
         isSignedIn: Bool = true,
@@ -406,7 +407,7 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
 
     /// Comes to the tab as its view does, and waits until that first read has settled, so a test
     /// asserts on what the tab published rather than on the asks it sent.
-    private func appearsAndSettle(
+    func appearsAndSettle(
         _ sut: KagentAgentsTabViewModel, repository: ScriptedKagentRepository
     ) async {
         sut.send(.viewAppeared)
@@ -414,7 +415,7 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
         await sut.settleActiveSessions()
     }
 
-    private func waitUntil(
+    func waitUntil(
         _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {
         let clock = ContinuousClock()

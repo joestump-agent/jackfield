@@ -235,16 +235,27 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   open chat, on screen or not.
 - Which sessions are running or waiting for an answer is what `activeSessions(agentID:)` answers, and the tab keeps it
   per agent. It reads when the tab appears, when the list it reads arrives, when the app comes back from the
-  background, and on pull to refresh; while the tab is on screen it reads again about every 15 seconds, and
-  it stops when the tab goes away, when the scene enters the background, and when the session ends, which also drops
-  the answer. The beat is bound to the tab's own view, not to the agent list: pushing an agent's chats, or a chat,
-  keeps it asking, because those screens show its answer too. A read that fails leaves the answer it had, so a run is not reported stopped only because the server did
-  not answer, and it says nothing: the failure the tab shows is the agent list's own. Agents are asked a few at a
-  time, because one ask pages through every session the caller holds with an agent. `KagentTurnState` is the one model
-  of what a task's state means, and `KagentActiveSession` reports a session by it. A view reads the tab's
-  `activity(agentID:session:)`, which puts the chat the tab holds for that agent over the server's answer: a turn
-  this device streams reads as running, and one parked on a question reads as waiting, both before any read of the
-  server can name them.
+  background, and on pull to refresh; while the tab is on screen it reads again about every 15 seconds, and when
+  the session ends it drops the answer too. The beat is bound to the tab's own view, not to the agent list: pushing an
+  agent's chats, or a chat, keeps it asking, because those screens show its answer too. On macOS `HomeView` sends
+  `sidebarWatching(true)`, because the sidebar's Agents row badges `activeSessionCount`, the sessions running or
+  waiting across every agent: while the sidebar is watching, the tab loads its list if it never has and keeps the beat
+  going while its own views are away, until `HomeView` goes away and sends `sidebarWatching(false)`. The beat therefore
+  runs while the tab is on screen or the Mac sidebar is watching, and stops when nothing watches: when the scene
+  enters the background, when the session ends, and when both the tab's views and the sidebar are gone. Two guards
+  hold that: a list that lands while the scene is in the background does not restart the beat, and a read cancelled
+  before it ran asks nothing. A read that fails leaves the answer it had, so a run is not reported stopped only
+  because the server did not answer, and it says nothing: the failure the tab shows is the agent list's own. Agents
+  are asked a few at a time, because one ask pages through every session the caller holds with an agent.
+  `KagentTurnState` is the one model of what a task's state means, and `KagentActiveSession` reports a session by it.
+  A view reads the tab's `activity(agentID:session:)`, which puts the chat the tab holds for that agent over the
+  server's answer: a turn this device streams reads as running, and one parked on a question reads as waiting, both
+  before any read of the server can name them.
+- A row of the list, `KagentAgentRow`, shows what `KagentAgentActivity` makes of `activity(agentID:)`: nothing when no
+  session is unfinished, a small `ProgressView` with a count when more than one runs, and a waiting mark instead
+  when any session waits for an answer, because waiting needs the user. Under Reduce Motion the spinner is a still
+  symbol. The row's label is the name, then the state, such as "Reviewer, 2 running", then the namespace and
+  description. The rows read the tab's answer as the list renders, so they change when the answer does.
 - A turn whose stream ends while its run may still be going, because the server named its task but never said how it
   ended (the stream failed, or closed before a terminal state) and neither Stop nor a refused session ended it, is
   caught up rather than reported. While the app is in the foreground the chat reloads the session's transcript at
@@ -503,13 +514,17 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
   the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight
   landing nothing over the newer answer, a read that failed keeping the answer it had, the bound on how many agents
-  it asks at once, and its own chats counted as running or waiting before the server's answer says so.
-  `KagentAgentsTabViewTests` show the tab in a window to cover that pushing an agent's chats keeps the beat, which
-  only the tab going away stops. `KagentAgentSessionsViewModelTests` script it to cover the chat list's order,
-  states, and its reading again when it appears; `KagentChatListActivityTests` cover what the chat list reads as
-  running or waiting with its list, on refresh, when that read fails or is held, sign-out clearing a mark that was
-  read, and a session both running and waiting reading as running; `KagentSessionActivityMarkTests` cover the mark,
-  a state this build does not know showing none, and the lifecycle badge giving way to each other;
-  `KagentSessionSectionTests` cover its day sections and dates. `KagentSessionSummaryTests` cover the lifecycle
-  badge, notice, refusal, and bounded failure reason; `KagentChatViewModelLifecycleTests` cover what the
-  chat shows and withholds its send and its answer on for each lifecycle state.
+  it asks at once, its own chats counted as running or waiting before the server's answer says so, a list landing
+  while the scene is in the background starting no beat, and a read cancelled before it ran asking nothing. Its
+  `+Sidebar` part covers the count the Mac sidebar shows and the beat kept for it while the tab is away, until the
+  sidebar stops watching. `KagentAgentsTabViewTests` show the tab in a window to cover that pushing an agent's chats
+  keeps the beat, which only the tab going away stops. `KagentAgentActivityTests` cover the mark's counts and its
+  waiting priority, and `KagentAgentRowTests` cover the row's label. `KagentAgentSessionsViewModelTests` script it
+  to cover the chat list's order, states, and its reading again when it appears; `KagentChatListActivityTests` cover
+  what the chat list reads as running or waiting with its list, on refresh, when that read fails or is held, sign-out
+  clearing a mark that was read, and a session both running and waiting reading as running;
+  `KagentSessionActivityMarkTests` cover the mark, a state this build does not know showing none, and the lifecycle
+  badge giving way to each other; `KagentSessionSectionTests` cover its day sections and dates.
+  `KagentSessionSummaryTests` cover the lifecycle badge, notice, refusal, and bounded failure reason;
+  `KagentChatViewModelLifecycleTests` cover what the chat shows and withholds its send and its answer on for each
+  lifecycle state.
