@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [1.9.0-build-154] - Unreleased
+
+### Added
+- Selecting a voice in Text to Speech now auditions it: a short localized snippet is synthesized with that voice and played right away, and a speaker indicator appears next to the Voice label while the preview plays.
+
 ## [1.9.0-build-153] - 2026-12-17
 
 ### Added
