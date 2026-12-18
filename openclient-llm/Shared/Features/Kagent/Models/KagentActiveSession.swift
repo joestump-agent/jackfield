@@ -48,12 +48,13 @@ nonisolated enum KagentSessionActivityMark: Equatable, Sendable {
 extension KagentSessionSummary {
     /// The mark a chat-list row draws for this session, `nil` when it holds nothing unfinished.
     ///
-    /// Waiting comes before running, because it is the user's turn. The lifecycle badge wins over
-    /// both when the session is going away or has failed, as it outranks everything else in a
-    /// row: the chat offers nothing there for the mark to lead to, so the badge saying why is
-    /// what the row shows. Any other badge, a session being created, resumed, or suspended,
-    /// gives way to the mark, since what the session is doing now is what the reader wants. A task in a
-    /// state this build does not know shows nothing, as the row cannot say what it means.
+    /// A task waiting for the user is marked waiting, and one going on is marked running. The
+    /// lifecycle badge wins over both when the session is going away or has failed, as it outranks
+    /// everything else in a row: the chat offers nothing there for the mark to lead to, so the
+    /// badge saying why is what the row shows. Any other badge, a session being created, resumed,
+    /// or suspended, gives way to the mark, since what the session is doing now is what the reader
+    /// wants. A task in a state this build does not know shows nothing, as the row cannot say what
+    /// it means.
     func activityMark(for activity: KagentActiveSession?) -> KagentSessionActivityMark? {
         let isGoingAway = state == .deleting || state == .deleted || operation == .delete
         guard let activity, activity.isWaitingForAnswer || activity.isRunning else { return nil }

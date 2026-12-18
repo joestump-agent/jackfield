@@ -87,12 +87,12 @@ final class KagentAgentSessionsViewModel {
         }
     }
 
-    /// What a row shows for a session: `nil` when nothing is known to be unfinished. When the
-    /// server names more than one unfinished task of the session, one waiting for the user comes
-    /// before one running.
+    /// What a row shows for a session: `nil` when nothing is known to be unfinished. When a
+    /// session holds more than one unfinished task, the run going on comes before a question, as
+    /// `activeSessions(agentID:)` keeps it and the Agents tab reads it.
     func activity(sessionID: String) -> KagentActiveSession? {
         let unfinished = activeSessions[sessionID] ?? []
-        return unfinished.first { $0.isWaitingForAnswer } ?? unfinished.first
+        return unfinished.first { $0.isRunning } ?? unfinished.first
     }
 
     /// Reloads the list and what is running, and returns once both have settled, for pull to
