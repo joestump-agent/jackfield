@@ -125,40 +125,69 @@ extension ChatView {
     /// Model to model switches in place, with the confirmation a chat awaiting its first model
     /// choice asks for. From an agent chat it starts a new model chat with that model.
     func selectModel(_ model: LLMModel) {
-        switch session {
-        case .model(let modelSession):
-            if modelSession.isAwaitingModelSelection,
-               case .loaded(let loadedState) = modelSession.viewModel.state {
-                pendingModelSwitch = PendingModelSwitch(chatID: loadedState.chatID, model: model)
-            } else {
-                modelSession.viewModel.send(.modelSelected(model))
-            }
-        case .agent:
-            startNewModelChat(with: model)
-        }
+        let selection = ChatTargetSwitch.selectModel(from: session, model)
+        session = selection.session
+        pendingModelSwitch = selection.pending
         ChatLastTargetStore.shared.save(.model)
     }
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
     func selectAgent(_ agent: KagentAgentSummary) {
-        session = .agent(KagentChatSession(KagentChatViewModel(agent: agent)))
+        session = ChatTargetSwitch.selectAgent(agent)
         ChatLastTargetStore.shared.save(.agent(agent))
     }
 
-    /// A new model chat opened with `model`, as choosing a model from an agent chat does.
-    private func startNewModelChat(with model: LLMModel) {
-        let conversation = Conversation(modelId: model.id)
-        session = .model(ModelChatSession(ChatViewModel(conversation: conversation)))
-        SaveSelectedModelUseCase().execute(modelId: model.id)
-    }
-
-    struct PendingModelSwitch {
-        let chatID: UUID
-        let model: LLMModel
-    }
-
     func confirmModelSwitch(_ pending: PendingModelSwitch) {
+        ChatTargetSwitch.confirmModelSwitch(pending, in: session)
+    }
+}
+
+// MARK: - PendingModelSwitch
+
+/// A model switch a chat awaiting its first model choice confirms before it lands.
+struct PendingModelSwitch {
+    let chatID: UUID
+    let model: LLMModel
+}
+
+// MARK: - ChatTargetSwitch
+
+/// The picker's switching rules, decoupled from the view: what each choice does to the session
+/// the shell renders, and the confirmation a chat awaiting its first model choice asks for.
+/// Model to model switches in place; choosing an agent always starts a new chat; choosing a
+/// model from an agent chat also starts a new chat. In an empty chat, either choice just sets
+/// the target.
+enum ChatTargetSwitch {
+    /// The session to render after a model choice, and the pending switch when the chat is
+    /// awaiting its first model choice.
+    static func selectModel(
+        from session: AnyChatSession, _ model: LLMModel
+    ) -> (session: AnyChatSession, pending: PendingModelSwitch?) {
+        switch session {
+        case .model(let modelSession):
+            if modelSession.isAwaitingModelSelection,
+               case .loaded(let loadedState) = modelSession.viewModel.state {
+                return (session, PendingModelSwitch(chatID: loadedState.chatID, model: model))
+            }
+            modelSession.viewModel.send(.modelSelected(model))
+            return (session, nil)
+        case .agent:
+            let conversation = Conversation(modelId: model.id)
+            let newSession: AnyChatSession = .model(ModelChatSession(ChatViewModel(conversation: conversation)))
+            SaveSelectedModelUseCase().execute(modelId: model.id)
+            return (newSession, nil)
+        }
+    }
+
+    /// Choosing an agent always starts a new chat; its kagent session is created by the first
+    /// message. Picking an agent turns private off, as agent chats have no private state.
+    static func selectAgent(_ agent: KagentAgentSummary) -> AnyChatSession {
+        .agent(KagentChatSession(KagentChatViewModel(agent: agent)))
+    }
+
+    /// Applies a confirmed model switch to the chat that asked for it.
+    static func confirmModelSwitch(_ pending: PendingModelSwitch, in session: AnyChatSession) {
         guard let modelViewModel = session.modelViewModel,
               case .loaded(let current) = modelViewModel.state,
               current.chatID == pending.chatID else { return }
