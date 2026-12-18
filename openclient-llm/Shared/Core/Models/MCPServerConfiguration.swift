@@ -106,7 +106,9 @@ nonisolated struct MCPServerConfiguration: Codable, Equatable, Identifiable, Sen
             serverId: id.uuidString,
             serverName: displayName,
             description: url,
-            allowedTools: nil
+            allowedTools: nil,
+            iconSource: iconSource,
+            iconName: iconName
         )
     }
 

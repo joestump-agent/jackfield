@@ -312,7 +312,8 @@ fileprivate extension ToolRegistry {
                 toolCallId: toolCall.id,
                 toolName: toolCall.function.name,
                 arguments: toolCall.function.arguments,
-                metadata: metadata
+                metadata: metadata,
+                serverIconReference: mcpTool.serverIconReference
             )
             return .ask(toolCall, tool, request)
         case .deny:

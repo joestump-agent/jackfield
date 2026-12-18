@@ -172,6 +172,36 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertEqual(state.displayDescription, "Lists the files in a directory.")
     }
 
+    func test_liveRound_mcpTool_carriesServerIconReference() throws {
+        // Given
+        let mcpCall = ToolCall(
+            id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_a", arguments: "{}")
+        )
+        let builtInCall = ToolCall(
+            id: "call-2", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}")
+        )
+        let tool = MCPToolInfo(
+            name: "list_files", description: nil, title: nil,
+            serverId: "server", serverName: "Files", inputSchema: nil,
+            serverIconReference: MCPServerIconReference(source: .selfhSt, name: "files")
+        )
+
+        // When
+        let round = try XCTUnwrap(AgentRoundCardState.live(
+            from: [AgentLiveToolCall(toolCall: mcpCall), AgentLiveToolCall(toolCall: builtInCall)],
+            roundIndex: 1,
+            usage: nil,
+            mcpTools: ["mcp_a": tool],
+            showsDebugDetails: false
+        ))
+
+        // Then
+        XCTAssertEqual(
+            round.toolCalls.map(\.serverIconReference),
+            [MCPServerIconReference(source: .selfhSt, name: "files"), nil]
+        )
+    }
+
     func test_liveRound_untitledMCPTool_showsSanitizedNameInMonospace() throws {
         // Given
         let call = ToolCall(id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_a", arguments: "{}"))

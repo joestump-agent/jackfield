@@ -40,3 +40,8 @@ applyTo: "openclient-llm/Shared/Core/{Models/MCPServerIcon*,Utils/SVGPathParser,
   requests for the same reference. Cancellation must not be recorded as a miss.
 - Views load through `.task(id:)` and fall back to the system symbol while loading. The icon is decorative and hidden
   from accessibility; the server name beside it carries the meaning.
+- A tool call shows its server's icon too, in place of the generic tool symbol: each row of the activity feed and the
+  server line of the approval sheet. `MCPServerInfo` carries a personal server's icon source and name so
+  `MCPToolInfo.serverIconReference` follows the tool through discovery, `MCPTool`, the authorization request, and the
+  call's display state. Built-ins and tools whose server is no longer discovered have no icon reference and keep their
+  system symbol.
