@@ -359,13 +359,13 @@ final class KagentChatViewModel {
         let runningTaskID = taskID
         let lostMessageID = runningTaskID == nil ? turnMessageID : nil
         // The stream of a turn the user stopped can close as cancelled, which is the stop itself.
-        let failure = wasCancelled && turnFailure == .cancelled ? nil : turnFailure
         // A send the server refused to take is tried again under the same id while the bound
         // lasts, and handed back to the composer when it does not. Neither is the plain end of a
         // turn below: a message that may still land, or never landed at all, is not left shown
         // as sent.
-        if !wasCancelled, let failure, case .sendNotAccepted(let retryAfter) = failure,
-           handleSendRefusal(retryAfter: retryAfter, failingWith: failure) { return }
+        guard case .ends(let failure) = settleSendRefusal(
+            wasCancelled && turnFailure == .cancelled ? nil : turnFailure, wasCancelled: wasCancelled
+        ) else { return }
         // A stop reaches the server, and a stopped run asks nothing any more.
         if wasCancelled { resetQuestion() }
         clearTurn(succeeded: failure == nil && (outcome == nil || outcome == .completed))

@@ -51,7 +51,26 @@ extension KagentChatViewModel {
         }
     }
 
+    /// What the end of a turn does after a refused send had its say.
+    enum SendRefusalOutcome: Equatable {
+        /// The refusal belonged to a pending send, which took the turn over.
+        case retried
+        /// The turn ends as usual, with this failure or none.
+        case ends(KagentError?)
+    }
+
     // MARK: - Refusals
+
+    /// Hands a refused send to its retry, and reads a refusal no pending send claims as the failed
+    /// precondition it was before refusals were read: a2a-go answers an attach to a run that
+    /// already ended with the same detail, and that run took its message long ago, so no notice
+    /// may say the message went unsent.
+    func settleSendRefusal(_ failure: KagentError?, wasCancelled: Bool) -> SendRefusalOutcome {
+        guard !wasCancelled, case .sendNotAccepted(let retryAfter)? = failure, let failure else {
+            return .ends(failure)
+        }
+        return handleSendRefusal(retryAfter: retryAfter, failingWith: failure) ? .retried : .ends(.failedPrecondition)
+    }
 
     /// Takes over a send the server refused: asks again once the pause is over while the bound
     /// lasts, and hands the message back to the composer when it does not. A session that is not
