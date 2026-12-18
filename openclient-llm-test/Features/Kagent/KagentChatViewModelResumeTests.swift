@@ -223,6 +223,29 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         XCTAssertEqual(Array(retry), ["loadTranscript", "subscribeToTurn"])
     }
 
+    func test_attachRefusedAsEnded_isNotReportedAsAnUnsentMessage() async throws {
+        // Given: every attach is refused the way a2a-go refuses one to a run that already ended,
+        // which has the shape of a refused send, and the send itself was never refused.
+        repository.willLoad(transcript: runningTranscript, for: session.id)
+        repository.willSubscribe(events: [.failed(.sendNotAccepted(retryAfter: nil))])
+        repository.willStream(events: [
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+        ])
+        let sut = makeSUT(session: session)
+
+        // When
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { !self.failureNotices(in: sut).isEmpty }
+        await settle()
+
+        // Then: the message is sent once, its row stays, and the notice is no unsent-message one.
+        XCTAssertEqual(repository.recordedTurns.count, 1)
+        XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
+        XCTAssertEqual(failureNotices(in: sut), [KagentError.failedPrecondition.localizedDescription])
+        XCTAssertEqual(sut.draft, "")
+    }
+
     func test_reopen_sessionWhoseRunIsStillGoing_attachesToIt_andStopCancelsIt() async throws {
         // Given
         repository.willLoad(transcript: runningTranscript, for: session.id)

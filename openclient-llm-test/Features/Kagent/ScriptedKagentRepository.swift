@@ -81,6 +81,7 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     /// The release of a held cancel a call already took, which `releaseCancel()` ends.
     private var takenCancelRelease: AsyncStream<Void>.Continuation?
     private var nextTurn = TurnScript()
+    private var turnScripts: [TurnScript] = []
     private var subscriptions: [TurnScript] = []
     private var subscribedTaskIDs: [String] = []
 
@@ -208,7 +209,16 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     /// The events the next `streamTurn` delivers, and whether its stream then stays open.
     func willStream(events: [KagentTurnEvent], keepingStreamOpen: Bool = false) {
-        lock.withLock { nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen) }
+        lock.withLock {
+            nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen)
+            turnScripts = []
+        }
+    }
+
+    /// The events of the next sends, one script per `streamTurn` call; the last one answers every
+    /// later call. A refused send is tried again, and each attempt reads the next script.
+    func willStreamTurns(events: [[KagentTurnEvent]]) {
+        lock.withLock { turnScripts = events.map { TurnScript(events: $0) } }
     }
 
     /// The events of the next `subscribeToTurn`, and whether its stream then stays open. Each call
@@ -289,7 +299,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
             streamedTurns.append(
                 SentTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
             )
-            return nextTurn
+            if turnScripts.count > 1 { return turnScripts.removeFirst() }
+            return turnScripts.first ?? nextTurn
         }
         return stream(for: script)
     }

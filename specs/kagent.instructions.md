@@ -172,7 +172,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
 | `deleteSession(id:)` | `kagent.api.v1.SessionService/DeleteSession` | `session_id` and `force: true`. |
 | `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
-| `streamTurn(sessionID:agentID:text:messageID:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID, and its `message_id` an id the chat chose. |
+| `streamTurn(sessionID:agentID:text:messageID:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID, and its `message_id` an id the chat chose. A session that cannot take the message yet refuses it retryably; see Streaming Turns. |
 | `answerQuestion(sessionID:agentID:request:answers:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | As `streamTurn`, with the message's `task_id` the task that waits, the answer in its metadata, and a message id the repository names. |
 | `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
@@ -202,11 +202,30 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `cancelled`, and every other code is `unknown(code:)`. An HTTP status from a proxy follows Connect's own mapping,
   so an HTTP 404 is `unimplemented`, not a missing item. A refused interceptor is `invalidConfiguration(.signedOut)`,
   an answer Connect cannot read is `invalidResponse`, and an empty or malformed server URL is
-  `invalidConfiguration(.missingServerURL)` or `.invalidServerURL`. Only `unavailable` and `deadlineExceeded` are
-  retryable.
+  `invalidConfiguration(.missingServerURL)` or `.invalidServerURL`. Only `unavailable`, `deadlineExceeded`, and
+  `sendNotAccepted` are retryable.
+- A failed precondition on a streamed send reads its details first. a2a-go attaches a
+  `google.rpc.ErrorInfo` to every A2A error, in the a2a domain; kagent refuses a session that is still
+  dispatching, or held by a lifecycle operation, with that status, and the busy refusal names
+  `KAGENT_SEND_NOT_ACCEPTED` and `retryAfterMs` in the detail's metadata. Such a refusal maps to
+  `sendNotAccepted(retryAfter:)`, whose message is the app's own: the details are the server's and
+  are never logged or shown. `KagentErrorInfo` is that detail's schema, written by hand because the
+  generated set covers the kagent protos only. Every other call maps the same status as plain
+  `failedPrecondition`: on `CancelTask` it means the run already ended.
 
 ## Streaming Turns
 
+- kagent refuses a message sent while its session's previous input is still being dispatched or
+  settled, and one sent to a session that is not ready or is held by a lifecycle operation, both as
+  the retryable `sendNotAccepted`. A refused send is tried again under the same `message_id`, beside
+  the same user row: the first wait is the one the refusal asked for, or the base pause when it
+  asked for none, each later wait at least as long again, none longer than
+  `KagentChatViewModel.maximumSendRetryDelay`, until the waits together pass
+  `KagentChatViewModel.maximumSendRetryWindow`. A retry with the same id is safe because kagent
+  accepts a message that opens a task once. A send that never lands gives up its row, returns the
+  message to the composer exactly as the user typed it, and says why in a notice; the turn ends
+  idle. A stop that comes during a retry wait ends the turn as any stopped send does. A refusal of
+  a turn that is not a draft send, an answer among them, is reported as a failure without retry.
 - A turn is one A2A request for a session that returns incremental updates. Cancel stops the stream and the server-side
   run through the cancellation call that A2A defines for it; closing the socket alone is not a cancel, because the
   gateway keeps a disconnected run going. Stop therefore closes the stream at once, tells the server through
@@ -474,7 +493,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A chat reopened on a session that failed says so, with the server's reason under it, and a chat on a session that
   is being deleted or has been deleted says that. The notice takes the composer's place, so the chat offers no send
   the server will refuse, and `canSend` is driven by the same view-model check. A `creating` or `suspended` session
-  keeps its composer and no chat notice: a refused send is reported by the send path (#152), not retried here.
+  keeps its composer and no chat notice: whether the server wakes one for a message is not settled yet, so a
+  refusal there is retried and reported by the send path, as Streaming Turns says.
 - A session that refuses messages is not answered for either: a question its transcript ends on keeps the waiting
   row without its Answer button, the notice stays where the composer was, and the chat calls no repository to answer.
 - A failure reason is text authored by the server. It reaches the UI only through `KagentSessionSummary`'s
@@ -518,9 +538,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
 - `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
   normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
+  The stream-error part of `KagentAPIClientTests` covers a failed end with no details; `KagentErrorTests` covers
+  reading a refused send out of the a2a `ErrorInfo` detail, both with and without the pause it asks for, that
+  other details and a plain status stay `failedPrecondition`, and that a unary answer ignores the refusal's details.
   `PendingKagentHTTPClient` holds a request open until it is cancelled or times out. `KagentRepositoryStreamTests`
   use `MockKagentStreamHTTPClient`, which answers the first stream frame with scripted gRPC-Web frames, including a
-  frame cut short.
+  frame cut short, can close the stream with an error carrying its details, and does so for both refused sends.
 - Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
   and that a kagent session produces no local `Conversation` and no sync request.
 - `KagentRepositoryTurnTests` run the real `ProtocolClient` over `KagentTurnTransportHTTPClient`, which answers the
@@ -537,6 +560,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   before any frame named its task: a session that holds the message the chat sent shows the run and is attached to, a
   session that holds it finished shows the stored reply, a session that does not hold it keeps the notice beside the
   message the user sent, and background time running out on such a turn is settled the same way once the app is back.
+  `KagentChatViewModelSendTests` cover a refused send: a busy refusal retried under one message id until it is
+  taken, a not-ready refusal retried on the base pause, the backoff within the bound of waits, a send that never
+  landing returning to the composer with its row gone and a notice, and a stop during a retry wait ending the turn
+  without another ask. The scripted double answers each send from a queue, so a test can refuse once and take the
+  retry.
   `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
   an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
   the frames carry forward decides what the check asks for. `KagentChatViewModelStreamWatchdogTests` cover the watch

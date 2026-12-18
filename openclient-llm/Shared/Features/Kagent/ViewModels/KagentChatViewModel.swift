@@ -63,8 +63,11 @@ final class KagentChatViewModel {
     var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
     /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
     private(set) var transcriptRevision = 0
-    private(set) var phase = Phase.idle
-    private(set) var draft = ""
+    // The send retry keeps the phase across attempts and returns the draft when a send never
+    // lands, so both stay writable inside the view model; views read them and change the draft
+    // only through `Event.draftChanged`.
+    var phase = Phase.idle
+    var draft = ""
     /// The agent text block still receiving text, when there is one.
     var streamingBlockID: String?
     var transcript = TranscriptState.notLoaded
@@ -85,7 +88,7 @@ final class KagentChatViewModel {
     private let isSignedIn: @MainActor () -> Bool
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
-    private var activeTurn: KagentTurnStream?
+    var activeTurn: KagentTurnStream?
     var turnTask: Task<Void, Never>?
     var transcriptTask: Task<Void, Never>?
     var historyTask: Task<Void, Never>?
@@ -102,6 +105,13 @@ final class KagentChatViewModel {
     var lostTurn: LostTurn?
     var turnOutcome: KagentTurnState?
     var turnFailure: KagentError?
+    /// A message a send refused, kept so it can be tried again under the same id and, when it
+    /// never lands, handed back to the composer exactly as the user typed it. Nothing once the
+    /// turn ends for good.
+    var sendRetry: PendingSend?
+    /// Waits out the pause between two attempts of a refused send. Tests replace it so that
+    /// retries run without sleeping.
+    var sendRetryWait: @Sendable (TimeInterval) async -> Void = KagentChatViewModel.awaitSendRetry
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
     private var isCancelRequested = false
@@ -227,6 +237,8 @@ final class KagentChatViewModel {
     private func sendDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
+        // A send the server never takes returns to the composer exactly as the user typed it.
+        let typed = draft
         draft = ""
         automaticResumeCount = 0
         // The chat names the message it sends: that id is what a turn whose stream closed before the
@@ -235,6 +247,7 @@ final class KagentChatViewModel {
         beginTurn(showing: text, messageID: messageID) { repository, sessionID, agentID in
             try await repository.streamTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
         }
+        sendRetry = PendingSend(draft: typed, text: text, messageID: messageID)
     }
 
     /// Starts a turn: shows what the user sent, creates the session when there is none, and
@@ -350,7 +363,13 @@ final class KagentChatViewModel {
         let runningTaskID = taskID
         let lostMessageID = runningTaskID == nil ? turnMessageID : nil
         // The stream of a turn the user stopped can close as cancelled, which is the stop itself.
-        let failure = wasCancelled && turnFailure == .cancelled ? nil : turnFailure
+        // A send the server refused to take is tried again under the same id while the bound
+        // lasts, and handed back to the composer when it does not. Neither is the plain end of a
+        // turn below: a message that may still land, or never landed at all, is not left shown
+        // as sent.
+        guard case .ends(let failure) = settleSendRefusal(
+            wasCancelled && turnFailure == .cancelled ? nil : turnFailure, wasCancelled: wasCancelled
+        ) else { return }
         // A stop reaches the server, and a stopped run asks nothing any more.
         if wasCancelled { resetQuestion() }
         clearTurn(succeeded: failure == nil && (outcome == nil || outcome == .completed))
@@ -376,25 +395,6 @@ final class KagentChatViewModel {
         } else if wasCancelled {
             appendTurnEnded(.cancelled)
         }
-    }
-
-    private func clearTurn(succeeded: Bool) {
-        // A turn can leave several text rows behind, and none of them is still being written.
-        for index in blocks.indices {
-            if case .agentText(let id, let text, true, let sentAt, let usage) = blocks[index] {
-                blocks[index] = .agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage)
-            }
-        }
-        attachTurnUsage()
-        streamingBlockID = nil
-        activeTurn = nil
-        turnTask = nil
-        stopStreamWatchdog()
-        taskID = nil
-        turnMessageID = nil
-        phase = .idle
-        rebuildsReplyOnFirstEvent = false
-        backgroundUseCase.end(success: succeeded)
     }
 }
 
