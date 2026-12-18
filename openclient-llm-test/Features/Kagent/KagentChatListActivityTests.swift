@@ -56,12 +56,12 @@ final class KagentChatListActivityTests: XCTestCase {
         XCTAssertEqual(repository.recordedActiveSessionAgentIDs, [agent.id])
     }
 
-    func test_activity_sessionWithARunAndAQuestion_waitingComesFirst() async {
-        // Given: the server lists the session's running task before the one parked on a question.
+    func test_activity_sessionWithARunAndAQuestion_runningComesFirst() async {
+        // Given: the question is listed before the run, so the order alone does not decide it.
         repository.willList(sessions: [session("both")])
         repository.willReport(activeSessions: [
-            KagentActiveSession(sessionID: "both", state: .working),
-            KagentActiveSession(sessionID: "both", state: .inputRequired)
+            KagentActiveSession(sessionID: "both", state: .inputRequired),
+            KagentActiveSession(sessionID: "both", state: .working)
         ], for: agent.id)
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -69,8 +69,8 @@ final class KagentChatListActivityTests: XCTestCase {
         // When
         await waitUntil { sut.activity(sessionID: "both") != nil }
 
-        // Then
-        XCTAssertEqual(sut.activity(sessionID: "both")?.state, .inputRequired)
+        // Then: the run going on is kept, as the repository and the Agents tab keep it.
+        XCTAssertEqual(sut.activity(sessionID: "both")?.state, .working)
     }
 
     func test_viewAppeared_listFails_asksNothingAboutWhatIsRunning() async {

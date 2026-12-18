@@ -177,7 +177,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
 | `latestTaskStatus(sessionID:agentID:after:)` | `lf.a2a.v1.A2AService/ListTasks` | The same narrowing with `status_timestamp_after` set to `after` and `include_artifacts` false; every page is followed. It answers with the newest status timestamp it found, or nothing when no task changed since. |
-| `activeSessions(agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant` with no `context_id`, which asks across every session of the agent; the `status` filter takes one state, so this is one paged ask per unfinished state — `submitted`, `working`, `input_required` — with `page_size` 100, `include_artifacts` false, and `history_length` 0. Every page of every state is followed, and a task's `context_id` is what maps it back to the session the tab lists. |
+| `activeSessions(agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant` with no `context_id`, which asks across every session of the agent; the `status` filter takes one state, so this is one paged ask per unfinished state — `submitted`, `working`, `input_required` — with `page_size` 100, `include_artifacts` false, and `history_length` 0. Every page of every state is followed, and a task's `context_id` is what maps it back to the session the tab lists. Each session is reported once: when it holds a run and a question both unfinished, the run going on is kept. |
 
 - An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
   `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
@@ -361,15 +361,16 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   holds the undated ones. There is no Pinned section, because kagent pins nothing. A row is drawn like a Chats row and
   reads the session's title, or Untitled, and its time, dated as the Chats history dates a conversation, with a badge
   when the session is not ready (see Session Lifecycle), and with a mark when the agent is still working in the
-  chat or is waiting there for the user: a spinner while it runs, and Waiting for you when it has stopped for an
-  answer, which under Reduce Motion is a word too, since the spinner is the one animation that setting does not stop.
-  A task in a state this build does not know shows nothing.
+  chat or is waiting there for the user: a spinner while it runs, which under Reduce Motion is the word Running,
+  since the spinner is the one animation that setting does not stop, and Waiting for you when it has stopped for an
+  answer. A task in a state this build does not know shows nothing.
   The row reads as one element, so the mark comes with the title and the time. It shows no message preview, because a
   session stores no message.
 - Which of the list's sessions are running or waiting is read with the list, by the same `activeSessions(agentID:)`
   the tab asks: when the list appears and when it is refreshed, and pull to refresh returns once it is answered. A
-  read that fails leaves the answer the list had and says nothing. A session the server names more than once, with
-  a run and a question both unfinished, reads as waiting. `KagentAgentSessionsViewModel.activity(sessionID:)` is
+  read that fails leaves the answer the list had and says nothing. A session with a run and a question both
+  unfinished reads as running, as `activeSessions(agentID:)` reports it and the tab reads it.
+  `KagentAgentSessionsViewModel.activity(sessionID:)` is
   what a row reads, and `KagentSessionSummary.activityMark(for:)` settles what the row draws.
 - The chat list is read again each time it appears, so a chat started from it is listed on the way back; a list on
   screen stays while it is read, and a failure replaces it. Pull to refresh on iOS and iPadOS, and a toolbar refresh
@@ -438,10 +439,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A row's running or waiting mark and its lifecycle badge give way to each other in one order, which
   `KagentSessionSummary.activityMark(for:)` decides. A session that is going away, `deleting`, `deleted`, or with a
   `delete` in progress, keeps its badge over either mark, as going away outranks everything; so does a `failed`
-  session, restored or not, because the chat offers nothing there for the mark to lead to. Otherwise waiting comes
-  before running, because it is the user's turn, and the mark takes the place of the badge a `creating` or
-  `suspended` session, or one being suspended or resumed, would otherwise wear: what the session is doing now is
-  what the reader wants. The failure reason under a row stays whatever is marked.
+  session, restored or not, because the chat offers nothing there for the mark to lead to. Otherwise the mark takes
+  the place of the badge a `creating` or `suspended` session, or one being suspended or resumed, would otherwise
+  wear: what the session is doing now is what the reader wants. The failure reason under a row stays whatever is
+  marked.
 - A chat reopened on a session that failed says so, with the server's reason under it, and a chat on a session that
   is being deleted or has been deleted says that. The notice takes the composer's place, so the chat offers no send
   the server will refuse, and `canSend` is driven by the same view-model check. A `creating` or `suspended` session
@@ -521,7 +522,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   waiting priority, and `KagentAgentRowTests` cover the row's label. `KagentAgentSessionsViewModelTests` script it
   to cover the chat list's order, states, and its reading again when it appears; `KagentChatListActivityTests` cover
   what the chat list reads as running or waiting with its list, on refresh, when that read fails or is held, sign-out
-  clearing a mark that was read, and a session both running and waiting reading as waiting;
+  clearing a mark that was read, and a session both running and waiting reading as running;
   `KagentSessionActivityMarkTests` cover the mark, a state this build does not know showing none, and the lifecycle
   badge giving way to each other; `KagentSessionSectionTests` cover its day sections and dates.
   `KagentSessionSummaryTests` cover the lifecycle badge, notice, refusal, and bounded failure reason;
