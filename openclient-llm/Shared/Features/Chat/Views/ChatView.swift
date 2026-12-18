@@ -120,6 +120,11 @@ struct ChatView: View {
                 .onChange(of: agentSession.viewModel.isSignedOut) { _, isSignedOut in
                     if isSignedOut { agentSession.viewModel.send(.signedOut) }
                 }
+                .sheet(isPresented: agentQuestionBinding(agentSession)) {
+                    if let question = agentSession.presentedQuestion {
+                        agentQuestionView(question, session: agentSession)
+                    }
+                }
         }
     }
 
@@ -302,6 +307,37 @@ private extension ChatView {
             get: { session.editingMessage },
             set: { session.editingMessage = $0 }
         )
+    }
+
+    /// The binding the agent chat's question sheet opens and closes on. It stays up until the
+    /// question is answered, skipped, or stopped, as the regular chat's question sheet does.
+    func agentQuestionBinding<S: ChatSession>(_ session: S) -> Binding<Bool> {
+        Binding(
+            get: { session.presentedQuestion != nil },
+            set: { _ in }
+        )
+    }
+
+    /// The agent chat's question sheet: the regular chat's question view, titled with the
+    /// question's place among those of its request.
+    @ViewBuilder
+    func agentQuestionView<S: ChatSession>(_ question: UserQuestion, session: S) -> some View {
+        UserQuestionView(
+            question: question,
+            title: session.presentedQuestionTitle,
+            onSubmit: { session.answerPresentedQuestion([$0]) },
+            onSubmitSelection: { session.answerPresentedQuestion($0) },
+            onDismiss: { session.skipPresentedQuestion() },
+            onStop: { session.stopPresentedQuestionTurn() }
+        )
+        // Each question of a request starts with an empty answer.
+        .id(question.id)
+        .interactiveDismissDisabled()
+#if os(macOS)
+        .frame(minWidth: 480, maxWidth: 480, minHeight: 360, maxHeight: 520)
+#else
+        .presentationDetents([.medium, .large])
+#endif
     }
 
     // MARK: Task and lifecycle
