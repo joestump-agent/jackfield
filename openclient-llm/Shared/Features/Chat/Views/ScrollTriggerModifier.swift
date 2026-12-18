@@ -14,7 +14,7 @@ enum ChatScrollAnchor: Hashable {
 }
 
 struct ScrollTriggerModifier: ViewModifier {
-    @Binding var scrollToMessageId: UUID?
+    @Binding var scrollToMessageId: String?
     @Binding var scrollState: ChatScrollState
 
     let proxy: ScrollViewProxy

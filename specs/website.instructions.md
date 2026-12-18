@@ -33,7 +33,8 @@ versions of the app keep the address they shipped with, and GitHub Pages does no
 - The LiteLLM and Ollama guides render `LiteLLM.md` and `Ollama.md` from the repository root. Keep those files valid both
   on GitHub and on the site, without relative links.
 - The site imports the wordmark from `assets/branding/` and the app icons from the app's icon previews.
-- `website/static/img/` holds reduced copies of two images from `assets/iPhone/`. Replace them when those screenshots change.
+- `website/static/img/` holds reduced copies of images from `assets/iPhone/`. Replace them when those screenshots change.
+- Leave out a screenshot that shows a removed feature until it is retaken, instead of describing around it.
 - Every screenshot must come from Jackfield running in the iOS Simulator, never from OpenClient. Use neutral demo chats, and
   keep server addresses, keys, and MCP server names out of the picture.
 
@@ -42,6 +43,8 @@ versions of the app keep the address they shipped with, and GitHub Pages does no
 - Follow `brand-voice.instructions.md`. Describe only shipped behavior that the code or a specification confirms, and use the labels
   that the app shows. Update the matching guide when that behavior changes.
 - Do not offer a download until one exists.
+- When a change adds a tool that reads device or personal data, the privacy policy changes with it in every language. The
+  rule is in `agent-tool-calling.instructions.md`.
 - Keep the credit to OpenClient and Arturo Carretero Calvo and the link to the license in the footer.
 
 ## Design and privacy

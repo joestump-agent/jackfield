@@ -8,12 +8,14 @@
 
 import SwiftUI
 
-/// A titled block of tool arguments or result text, shown verbatim in a scrollable monospaced field.
+/// A titled block of tool arguments or result text, shown verbatim in a scrollable field with syntax highlighting.
 struct AgentToolPayloadView: View {
     // MARK: - Properties
 
     let title: String
     let text: String
+    /// The language to highlight the text as. Without one, only JSON is highlighted.
+    var language: String?
 
     // MARK: - View
 
@@ -23,9 +25,7 @@ struct AgentToolPayloadView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
             ScrollView([.horizontal, .vertical]) {
-                Text(verbatim: text)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
+                SyntaxHighlightedCode(code: text, language: language)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }

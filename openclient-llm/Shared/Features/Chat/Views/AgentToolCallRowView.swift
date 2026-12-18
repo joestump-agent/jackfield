@@ -32,32 +32,24 @@ struct AgentToolCallRowView: View {
                     isExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: call.symbolName)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.appAccent)
+                AgentActivityRowHeader(
+                    symbolName: call.symbolName,
+                    title: call.title,
+                    titleFont: call.showsMonospacedTitle ? .system(.caption, design: .monospaced) : .caption,
+                    isActive: call.outcome == .running,
+                    isExpanded: isExpanded
+                ) {
+                    AgentToolOutcomeView(outcome: call.outcome)
                         .frame(width: 16)
-                    Text(call.displayName)
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    statusView
-                        .frame(width: 16)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(call.displayName), \(statusText)")
+            .accessibilityLabel("\(accessibilityName), \(call.outcome.statusText)")
             .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
-            .accessibilityHint(String(localized: "Shows the arguments and result of this tool call."))
+            .accessibilityHint(call.shellCommand == nil
+                ? String(localized: "Shows the arguments and result of this tool call.")
+                : String(localized: "Shows the command and output of this tool call."))
+            .toolDescription(call.displayDescription)
             .contextMenu {
                 if showsDebugDetails {
                     Button {
@@ -66,7 +58,20 @@ struct AgentToolCallRowView: View {
                         Label(String(localized: "Inspect Tool Call"), systemImage: "info.circle")
                     }
                 }
-                if let result = call.displayResult {
+                if let command = call.displayCommand {
+                    Button {
+                        copyToPasteboard(command)
+                    } label: {
+                        Label(String(localized: "Copy Command"), systemImage: "terminal")
+                    }
+                }
+                if let output = call.displayOutput {
+                    Button {
+                        copyToPasteboard(output)
+                    } label: {
+                        Label(String(localized: "Copy Output"), systemImage: "doc.on.doc")
+                    }
+                } else if let result = call.displayResult {
                     Button {
                         copyToPasteboard(result)
                     } label: {
@@ -77,11 +82,11 @@ struct AgentToolCallRowView: View {
 
             if isExpanded {
                 expandedDetails
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, AgentActivityLayout.horizontalPadding)
+                    .padding(.bottom, AgentActivityLayout.verticalPadding)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
+        .agentActivitySurface()
         .animation(.easeInOut(duration: 0.2), value: call.outcome)
         .sheet(isPresented: $isInspecting) {
             AgentToolInspectView(call: call, roundIndex: roundIndex, roundUsage: roundUsage)
@@ -90,9 +95,78 @@ struct AgentToolCallRowView: View {
 
     // MARK: - Private
 
+    /// The tool's name, followed for a shell call by what it ran, which the row shows instead.
+    var accessibilityName: String {
+        call.shellCommand == nil ? call.displayName : "\(call.displayName), \(call.title)"
+    }
+
     @ViewBuilder
-    var statusView: some View {
-        switch call.outcome {
+    var expandedDetails: some View {
+        if showsDebugDetails {
+            AgentToolPayloadView(title: String(localized: "Tool Call ID"), text: call.displayToolCallId)
+            AgentToolPayloadView(
+                title: String(localized: "Raw Arguments"),
+                text: MCPDisplayText.escapedForCodeDisplay(call.arguments)
+            )
+        }
+        if let shellCommand = call.shellCommand, let command = call.displayCommand {
+            AgentToolPayloadView(title: String(localized: "Command"), text: command, language: "bash")
+            if let otherArguments = shellCommand.otherArguments {
+                AgentToolPayloadView(
+                    title: String(localized: "Arguments"),
+                    text: MCPDisplayText.escapedForCodeDisplay(otherArguments)
+                )
+            }
+            shellOutputDetails
+        } else {
+            AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
+            if let result = call.formattedResult {
+                AgentToolPayloadView(title: String(localized: "Result"), text: result)
+            } else {
+                waitingForResult
+            }
+        }
+    }
+
+    @ViewBuilder
+    var shellOutputDetails: some View {
+        if let output = call.displayOutput {
+            if output.isEmpty {
+                Text(String(localized: "The command printed nothing."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                AgentToolPayloadView(title: String(localized: "Output"), text: output)
+            }
+        } else {
+            waitingForResult
+        }
+    }
+
+    var waitingForResult: some View {
+        Text(String(localized: "Waiting for the result..."))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    func copyToPasteboard(_ text: String) {
+#if os(iOS)
+        UIPasteboard.general.string = text
+#elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+#endif
+    }
+}
+
+// MARK: - Outcome
+
+/// The status symbol of a tool call, or of a group of them.
+struct AgentToolOutcomeView: View {
+    let outcome: AgentToolCallState.Outcome
+
+    var body: some View {
+        switch outcome {
         case .running:
             ProgressView()
                 .controlSize(.small)
@@ -114,9 +188,12 @@ struct AgentToolCallRowView: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
 
+extension AgentToolCallState.Outcome {
+    /// The status assistive technologies read after the row's name.
     var statusText: String {
-        switch call.outcome {
+        switch self {
         case .running: String(localized: "Running")
         case .completed: String(localized: "Completed")
         case .failed: String(localized: "Failed")
@@ -124,32 +201,25 @@ struct AgentToolCallRowView: View {
         case .skipped: String(localized: "Skipped")
         }
     }
+}
 
-    @ViewBuilder
-    var expandedDetails: some View {
-        if showsDebugDetails {
-            AgentToolPayloadView(title: String(localized: "Tool Call ID"), text: call.displayToolCallId)
-            AgentToolPayloadView(
-                title: String(localized: "Raw Arguments"),
-                text: MCPDisplayText.escapedForCodeDisplay(call.arguments)
-            )
-        }
-        AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
-        if let result = call.displayResult {
-            AgentToolPayloadView(title: String(localized: "Result"), text: result)
-        } else {
-            Text(String(localized: "Waiting for the result..."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+// MARK: - Tooltip
+
+private extension View {
+    /// Shows a tool description as a tooltip and accessibility hint only when the server published one.
+    func toolDescription(_ description: String?) -> some View {
+        modifier(ToolDescriptionModifier(description: description))
     }
+}
 
-    func copyToPasteboard(_ text: String) {
-#if os(iOS)
-        UIPasteboard.general.string = text
-#elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-#endif
+private struct ToolDescriptionModifier: ViewModifier {
+    let description: String?
+
+    func body(content: Content) -> some View {
+        if let description {
+            content.help(description)
+        } else {
+            content
+        }
     }
 }

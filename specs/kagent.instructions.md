@@ -1,0 +1,449 @@
+---
+description: "Contract for the kagent backend: feature layout, OIDC sign-in, the gRPC-Web API, A2A streaming, and remote-first sessions."
+applyTo: "openclient-llm/Shared/Features/Kagent/**, openclient-llm/Shared/Core/Managers/SettingsManager+Kagent.swift"
+---
+
+# kagent
+
+Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server. This spec
+is the contract for that integration. Read it with `architecture.instructions.md`, `security.instructions.md`,
+`concurrency.instructions.md`, and `testing.instructions.md`. Decisions that the MVP issues (#82 to #87) have not settled
+yet stay in those issues; record each one here, not in the issue, in the change that settles it.
+
+## Compatibility Target
+
+- Target kagent 1.0 as deployed at `https://kagent.stump.rocks`, which runs behind Caddy with Pocket ID as the OpenID
+  Connect provider. Treat that deployment as the reference for the wire contract.
+- kagent 1.0 exposes a gRPC-Web API. Every call goes to `<base>/api/kagent.api.v1.<Service>/<Method>` under the
+  configured base URL. Do not infer paths from the REST-shaped kagent console or from kagent versions other than 1.0.
+- Protobuf contracts live in `proto/kagent/api/v1` (`common`, `system`, `agents`, `agent_templates`, `harnesses`,
+  `sessions`, `models`, `tools`, and more) and `proto/a2a.proto` in `kagent-dev/kagent`. Read those files for request
+  and response shapes; do not restate a message from memory.
+- Generated code is pinned to the protos of the compatibility target. A server upgrade that changes a proto requires
+  regenerating in the same change. Rely on protobuf's tolerance of unknown fields rather than hand-parsing.
+- The identity page at `https://kagent.dev/docs/kagent/latest/operations/runtime/identity/` is the reference for how
+  kagent resolves the caller.
+
+## Feature Home And Target Ownership
+
+- The feature lives in `openclient-llm/Shared/Features/Kagent/`. Create only the folders it needs: `Auth/`,
+  `Generated/`, `Models/`, `Repositories/`, `UseCases/`, `ViewModels/`, and `Views/`. `Auth/` holds sign-in, token
+  storage, the Connect interceptor that attaches the bearer token, and the HTTP client kagent calls go through.
+- `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` belong to this feature, not to `Core/`. Promote a piece
+  to `Core/` only when a second feature owns it.
+- Protobuf and Connect sources generated from the kagent protos are checked in under
+  `openclient-llm/Shared/Features/Kagent/Generated/`. They have target membership in the `openclient-llm` and
+  `openclient-llm-macOS` app targets only. `ShareExtension`, the widget extensions, and `WidgetsShared/` never compile
+  them.
+- Do not hand-edit generated files and do not add the repository header to them. Keep the generator's output as
+  produced so that the folder can be regenerated deterministically. The pinned kagent commit, the generator versions, and
+  the regeneration command are in `openclient-llm/Shared/Features/Kagent/README.md`.
+- The approved dependencies are Connect-Swift and SwiftProtobuf. Do not add another gRPC, protobuf, or OpenID Connect
+  library.
+
+## Layering
+
+The dependency direction follows `architecture.instructions.md`:
+
+```text
+View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect transport -> kagent
+                                      |
+                                      +--> KagentAuthManager (access token)
+                                             \--> KeychainManager, SettingsManager
+```
+
+- `KagentAPIClient` owns the Connect configuration: the base URL, the gRPC-Web protocol for each service, call metadata,
+  timeouts, cancellation, and the mapping of transport failures to one typed kagent error. It sends no request without
+  a valid access token, which it obtains from `KagentAuthManager`. Unary calls time out after 30 seconds, on the
+  client and in `grpc-timeout`. The A2A stream has no deadline, because Connect would cancel an open stream when it
+  elapsed; its URL session gives up only after an hour without a byte, not URLSession's default minute, so a turn
+  survives a slow tool call. Live clients share one `KagentHTTPClient`: a URL session per client would never be
+  released. `KagentWholeBodyHTTPClient` sits under the Connect client and fails a unary answer whose body was cut
+  short: Connect 1.2.3 trusts a frame's announced length without checking the body holds it and would trap.
+- `ConnectKagentRepository` is the live `KagentRepository`. It follows `page.next_page_token` until it is empty,
+  reads 100 sessions per page (kagent defaults to 50 and caps at 100), and asks for every agent in one call.
+- `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
+  `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
+  the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
+  It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
+  credential records or the `wtf.stump.jackfield:/oauth-callback` flow state.
+- `KagentRepository` adapts generated message types to feature models. Outside `Generated/`, only `ConnectKagentRepository`,
+  `KagentAPIClient`, and `KagentPrincipalResolver` name a generated type. Expose it through a protocol so UseCases and
+  ViewModels can be tested with doubles, with one exception until #86: `KagentTurnStream` in `KagentRepository.swift`
+  names `Lf_A2a_V1_StreamResponse`, so nothing above the repository handles that raw type and agent chat maps it to
+  feature events.
+- `SettingsManager` has a kagent extension (`SettingsManager+Kagent.swift`) for the non-sensitive `KagentServerConfiguration`
+  (server URL, issuer URL, public client ID) and the discovered `KagentOAuthMetadata` endpoints, alongside the existing
+  `SettingsManager+PersonalMCP.swift`. The access and refresh tokens, their expiry, and the origin they belong to form one
+  `KagentCredentials` record behind `KeychainManagerProtocol` methods in the kagent namespace; they never go through
+  `SettingsManager` values, logs, or `UserDefaults`.
+- `KagentConnectClientFactory` builds the Connect client: gRPC-Web with host `<base>/api`, `KagentHTTPClient`, and
+  `KagentAuthInterceptor`. `KagentAPIClient` (#84) builds on it rather than configuring Connect itself.
+
+## Authentication
+
+- kagent decodes the bearer token but does not verify it (`trusted-proxy`). The app must therefore obtain a real access
+  token from Pocket ID, the provider in front of kagent. A self-signed or made-up token is a bug, not a shortcut.
+- Sign in with OpenID Connect through the existing `appauth-ios` dependency using the authorization-code flow with
+  PKCE and a public client. Request the scopes `openid profile email offline_access`. Discover the provider's endpoints
+  from the issuer's OpenID Connect metadata rather than hardcoding them.
+- The client is a static public client. Pocket ID has no dynamic client registration, so the user registers Jackfield once
+  in Pocket ID and pastes the client ID into Settings; there is no client secret. `KagentClientRegistration` is the seam
+  that supplies the ID, so a registered client can be introduced without touching sign-in.
+- The issuer is a Settings field with no default. When it is empty the server's origin is the issuer, which is where
+  Pocket ID serves its metadata when it fronts the kagent host itself. A browser redirect to a sign-in page is therefore
+  never parsed; the app always starts from the issuer's discovery document.
+- The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback
+  `wtf.stump.jackfield:/oauth-callback`. Both apps already register the `jackfield` scheme, so no entitlement or
+  URL-type change is needed: `URLSchemeParser` turns the host into
+  `URLSchemeAction.kagentOAuthCallback`, and `URLSchemeManager.receive` hands the URL to
+  `KagentAuthManager.shared.handleCallbackURL` as the app receives it, without waiting for `HomeViewModel` to be on
+  screen. The manager matches the `state` parameter to the pending AppAuth session and ignores any other callback.
+  A matching callback that AppAuth refuses ends that flow as a failed sign-in instead of leaving it pending, so
+  Settings never waits on a sign-in that can no longer complete.
+  AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
+  next attempt; only a completed session is restored on a cold start.
+- Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
+  `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
+  posted.
+- Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
+  explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
+- Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
+  signs the user out, and `validAccessToken(for:)` refuses and discards a token whose origin differs from the configured
+  server. A change that keeps the origin, such as a path change, keeps the session.
+- A token is requested for a named origin. A client outlives a change of the configured server, so
+  `validAccessToken(for:)` and `accessToken(replacing:for:)` also refuse a caller whose origin is not the session's,
+  without refreshing and without ending the session: a client built for the previous server never receives the token
+  of the new one.
+- Requests carrying the token do not follow cross-origin redirects: `KagentHTTPClient` refuses them for unary calls.
+  Streams use the session's default redirect behaviour, so a stream is the only kagent request that may follow a
+  redirect.
+- `KagentAuthInterceptor` adds `authorization: Bearer <token>` metadata to unary calls and streams whose URL has the
+  origin its client was built for, asks for the token by that origin, and refuses any other request without a token. A
+  unary call answered as unauthenticated is refreshed once, through `accessToken(replacing:for:)`, and sent again; the
+  second answer is final and streams are not retried. When the interceptor refuses a call, for example because the user
+  is signed out, Connect completes it with `code == .ok` and the `ConnectError` in `ResponseMessage.result`, so callers
+  must inspect `result`.
+  That error is `unauthenticated` only when the user is signed out; any other refusal, such as an offline refresh,
+  is `unavailable`, because the stored session is still valid.
+- A unary call that fails before any HTTP status, such as an unknown host or a refused or timed-out connection, is
+  answered by `KagentHTTPClient` as `unavailable` with a `ConnectError` whose `exception` is the `URLError`. Connect
+  hands on a `ConnectError` it is given and replaces any other error, so that cause is how a caller tells a server
+  that was never reached from one that answered with a failure. `KagentError` maps both to `unavailable`.
+- Sign-in stores the session before it resolves the principal, and keeps it when the server answers but cannot confirm
+  the user yet (`principalUnavailable`). Sign-in signs the session out again when the server answers the newly issued
+  token as unauthenticated, and when no answer comes back from the server URL at all (`serverUnreachable`), so
+  Settings never shows a user as signed in to an address that has not answered. The message for an unreachable server
+  tells the user to check the server URL and their connection.
+- Sign-out revokes the refresh token at the provider's revocation endpoint when discovery published one, best effort,
+  then removes the tokens, the expiry, the discovered endpoints, and any in-memory account state.
+
+## Wire Contract
+
+- Build each call as `<base>/api/kagent.api.v1.<Service>/<Method>` with the access token as `authorization: Bearer
+  <token>` call metadata. The token travels as metadata, never as a query parameter or a header added outside
+  `KagentAPIClient`.
+- Normalize the configured base URL once: trim whitespace, require an `http` or `https` scheme and a host, and remove a
+  trailing slash or a pasted `/api` suffix before appending `/api/`. Reject a URL that carries a user name or password,
+  and keep the path percent-encoded while rebuilding it.
+- Services in scope for the MVP, with the purpose of each:
+
+| Service | Used for |
+|---|---|
+| `kagent.api.v1.SystemService` | `GetCurrentUser`: resolve the signed-in principal and verify the configuration. |
+| `kagent.api.v1.AgentService` | `ListAgents`, `GetAgent`, and `CreateAgent` for the create-an-agent form. |
+| `kagent.api.v1.SessionService` | `CreateSession`, `ListSessions`, `GetSession`, and `DeleteSession`: the conversations the principal has with an agent. |
+| `A2AService` (`proto/a2a.proto`, package `lf.a2a.v1`) | `SendStreamingMessage` for a turn, `CancelTask` to stop it, `SubscribeToTask` and `GetTask` to reattach to a running or finished one. |
+
+- `AgentTemplateService`, `HarnessService`, `ModelService`, `ToolService`, and `EgressPolicyService` are not written by the
+  MVP. Read-only calls that a form needs, such as `ModelService` for the model picker, are in scope only when the form
+  cannot work without them.
+- Out of scope until a later issue: teams and multi-agent orchestration, human-in-the-loop tool approvals and URL
+  elicitation, scheduled runs, session shares, sandboxes, and checkpoints. Answering an agent's `ask_user` questions
+  is in scope; see Streaming Turns.
+- The RPCs in use, from the protos of the compatibility target:
+
+| Repository call | RPC | Request |
+|---|---|---|
+| `currentUser()` | `kagent.api.v1.SystemService/GetCurrentUser` | Empty; the answer carries the token's claims. |
+| `listAgents(namespace:)` | `kagent.api.v1.AgentService/ListAgents` | `namespace`, optional; no limit asks for every agent. |
+| `getAgent(id:)` | `kagent.api.v1.AgentService/GetAgent` | `ref` with the agent's namespace and name. |
+| `listSessions(agentID:)` | `kagent.api.v1.SessionService/ListSessions` | Optional `agent` reference; the caller's sessions only. |
+| `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
+| `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
+| `streamTurn(sessionID:agentID:text:messageID:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID, and its `message_id` an id the chat chose. |
+| `answerQuestion(sessionID:agentID:request:answers:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | As `streamTurn`, with the message's `task_id` the task that waits, the answer in its metadata, and a message id the repository names. |
+| `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
+| `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
+| `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
+| `latestTaskStatus(sessionID:agentID:after:)` | `lf.a2a.v1.A2AService/ListTasks` | The same narrowing with `status_timestamp_after` set to `after` and `include_artifacts` false; every page is followed. It answers with the newest status timestamp it found, or nothing when no task changed since. |
+
+- An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
+  `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
+  when the template is inline. `KagentAgentSummary` therefore reports them as absent for an agent that references a
+  shared template.
+- A session's title is its `name`, empty when unnamed. `SessionService` carries no transcript: the messages of a
+  session are read with A2A `ListTasks` for its context, which agent chat (#86) adds.
+- `streamTurn`, `answerQuestion`, and `subscribeToTurn` return a `KagentTurnStream` whose `events` are
+  `KagentTurnEvent`s, mapped frame by frame by `KagentTurnEventMapper` inside the repository so no generated type
+  leaves it. `KagentTurnStream.cancel()` only closes the client stream; `cancelTurn` is what stops the run.
+- Every A2A call sends `a2a-version: 1.0` and `a2a-extensions`, which names the extensions the client reads, joined
+  with `, `: `https://kagent.dev/extensions/hitl/v1` and `https://kagent.dev/extensions/usage/v1`. A turn sent
+  without the first parks on a question with no request the client can answer. `SubscribeToTask` sends
+  `a2a-version` alone.
+- An interceptor-refused call is not an HTTP answer: check `ResponseMessage.result`, never `code` alone.
+- Map transport status codes to the typed kagent error before anything reaches a ViewModel: unauthenticated and
+  permission-denied mean sign in again, not found and failed-precondition are per-resource, unavailable and deadline
+  exceeded are retryable. User-facing messages are localized and never include server payloads.
+- `KagentError` is that mapping. A status kagent sends in trailers maps by its meaning: unauthenticated, permission
+  denied, not found, failed precondition, unavailable, and deadline exceeded keep their case, canceled becomes
+  `cancelled`, and every other code is `unknown(code:)`. An HTTP status from a proxy follows Connect's own mapping,
+  so an HTTP 404 is `unimplemented`, not a missing item. A refused interceptor is `invalidConfiguration(.signedOut)`,
+  an answer Connect cannot read is `invalidResponse`, and an empty or malformed server URL is
+  `invalidConfiguration(.missingServerURL)` or `.invalidServerURL`. Only `unavailable` and `deadlineExceeded` are
+  retryable.
+
+## Streaming Turns
+
+- A turn is one A2A request for a session that returns incremental updates. Cancel stops the stream and the server-side
+  run through the cancellation call that A2A defines for it; closing the socket alone is not a cancel, because the
+  gateway keeps a disconnected run going. Stop therefore closes the stream at once, tells the server through
+  `CancelTask` with the task id a frame named, and reports when that call failed because the run may still be going;
+  not-found and failed-precondition mean the run had already ended and are not reported. A turn stopped before any
+  frame named its task can only close the stream. A turn the user stopped ends as stopped, whatever the call it
+  cancelled threw, and a stop that loses the race with a session being created sends no message.
+- `cancelTurn` returns the state `CancelTask` left the task in. kagent answers a task that had already finished with
+  the state it finished in rather than an error, so `completed` means the stop came too late: the server holds the
+  whole reply and the closed stream left only its beginning. The chat then reloads the session's transcript in place
+  of the cut-off text and its stopped notice, unless the transcript has moved on from that turn. A task the server
+  did cancel is stored without its partial reply, so the chat keeps what arrived and reloads nothing.
+- Only Stop sends `CancelTask`. New Chat, opening another session, sign-out, and a chat view model going away close
+  the turn's stream and leave its run going on the server, where reopening the session finds it.
+- A turn's tasks act only on the transcript that started them. New Chat, opening another session, and sign-out end the
+  turn here and advance a generation; the turn's late end, its late stop failure, and frames still buffered are checked
+  against it and dropped. Only the text row being written streams: another row starting, and the turn ending, end it.
+
+### Leaving And Returning
+
+- The Agents tab's `KagentAgentsTabViewModel` is owned by `HomeView`, so it outlives the tab's views, which the Mac
+  sidebar rebuilds each time it shows the tab. It keeps the open agent and one `KagentChatViewModel` per agent for as
+  long as the kagent session lasts: going back to the list, opening another agent, or showing another page leaves the
+  chat and its turn streaming, and opening the agent again shows the same chat. When the kagent sign-in changes,
+  `HomeView` sends it `sessionChanged`, which signs every chat out, closing its stream, and drops the chats with the
+  session they belonged to. `HomeView` also forwards the scene becoming active or entering the background to every
+  open chat, on screen or not.
+- A turn whose stream ends while its run may still be going, because the server named its task but never said how it
+  ended (the stream failed, or closed before a terminal state) and neither Stop nor a refused session ended it, is
+  caught up rather than reported. While the app is in the foreground the chat reloads the session's transcript at
+  once; in the background it waits until the scene is active or the chat appears again. A turn that failed before any
+  frame named its task is caught up the same way once the chat knows its session, because the server may have taken
+  the message without ever saying so: the chat chooses the `message_id` it sends under, shows its own row under that
+  id, and looks for it in the transcript it reloads. A session that holds it shows the turn, and a last task still
+  running in it is attached to. Only a session that does not hold the message keeps a notice, because the server
+  never took the message; the rows the chat holds, the user's among them, stay so it can be sent again. kagent
+  accepts a message that opens a task once per session, so the id the chat chose names one turn however often the
+  same message is sent; a reload is what looks for the turn, not a resend.
+- A scene that comes back from the background re-attaches an active turn the server named, rather than trusting the
+  stream it kept, which may have died without an error while the app was away: the chat closes the stream without
+  stopping the run and attaches to the task again, and the snapshot rebuilds the reply. A scene that only passed
+  through inactive, as Control Center and the app switcher make it, keeps the stream, and so does a turn being
+  stopped or one whose task the server has not named yet.
+- A chat whose transcript is loaded and whose turn is idle checks the session when it comes back in front, whether
+  the chat appeared again or the app left the background: one `latestTaskStatus` ask for what is newer than the
+  newest task status timestamp the chat has seen, which its last load and the frames of its turns keep current. A
+  session that changed is read again, which attaches to a last turn whose run is still going; one that did not
+  change keeps its rows. A check that fails says nothing and waits for the next time the chat is in front, and a
+  turn streaming here is never refreshed over. A session with no readable status timestamps yet is asked for
+  everything, which is what makes a first turn sent from elsewhere findable.
+- Loading a transcript whose last task is still submitted or working attaches to it with `subscribeToTurn`, whether
+  the load caught up with a dropped stream or reopened a session from the agent's chat list. The stored reply stays on screen until
+  the subscription's first frame, a snapshot of the task, which replaces the rows after the last user message, so the
+  reply is shown once under the stream's ids. A subscription refused or dropped before that frame keeps the stored
+  reply. A turn attached to again is a turn like any other: Stop cancels it and its end is reported the same way.
+- A catch-up whose load fails keeps the rows on screen, adds the failure as a notice, and tries again when the chat is
+  next in front. The chat starts at most `KagentChatViewModel.maximumAutomaticResumes` catch-ups on its own; then it
+  reports how the turn ended and waits for the user to come back to the chat or the app, which resets the count.
+- On iOS a turn holds `StreamingBackgroundUseCase` from its start to its end, reporting thinking, responding, and tool
+  use, so the stream can go on for a while in the background. When that time expires the chat closes the stream
+  without stopping the run and catches up once it is in front again.
+- These server-streaming RPCs are covered by Connect-Swift's generator with `ServerOnlyAsyncStreamInterface` over
+  gRPC-Web, so no dedicated `URLSession` streaming client is needed at the `KagentAPIClient` boundary.
+- Surface token deltas as they arrive, keep partial output when a stream fails, and make resume reload the session's
+  events instead of replaying the user's last message.
+- A `StreamResponse` maps as follows. A status update or task frame yields the task id once, then its state, and a
+  status that carries a timestamp says it once per time as `statusTimestamp`; a terminal
+  or waiting state ends the turn once, and later frames of the same stream only complete content. A stream that ends
+  cleanly before such a state ends the turn as interrupted, keeping what arrived. A frame the stream fails with maps
+  to `KagentError` through `KagentError(streamCode:error:)`.
+- Text arrives per artifact. The first text of an artifact, and any frame that does not set `append`, replaces the block
+  under the artifact's id; a frame with `append` appends to it, which is how the runtime streams tokens. A status
+  message's agent text is a block under its message id, and an artifact whose whole text repeats it takes over that
+  block so the reply is shown once. The user message a status echoes is not shown.
+- A data part whose `kagent.dev/a2a/part-type` metadata is `function_call` or `function_response` is a
+  `KagentToolActivity`, bounded to 32 KiB of JSON per argument or response. The chat pairs a result with the call that
+  shares its call id, or its name when the agent gave none. A task snapshot delivers a tool part only when the stream
+  has not already delivered it, and the chat takes a call or a result it already shows as that row again, because
+  the snapshot of a resumed turn repeats the calls made before it parked. A call carries the
+  `kagent.dev/a2a/usage` of its artifact, which is the model response that made it; a result carries none. Raw, URL,
+  structured-output, and other data parts are not shown.
+- A call whose turn ended before a result arrived is not running. The chat marks such calls when a turn ends, unless
+  it parked on a question the chat can answer, and when it reads a transcript, except in the turn that still waits
+  for an answer. The row then reads as skipped, with a fixed English result in the regular chat's skipped form, and
+  no later call or result is paired with it.
+- A text part whose `kagent.dev/a2a/thought` metadata is true is the model's thinking, not its reply. The mapper
+  leaves it out of the artifact's text and emits it as `thoughtReplaced` and `thoughtAppended` under the id
+  `<artifact id>/thought`, replaced and appended as the artifact's text is.
+- The chat shows a turn as the regular chat shows an agent run, with the same views. The tool calls of one artifact
+  are one `AgentRoundCardView`, numbered from one within the turn a user message starts, with the thinking that came
+  before them and the usage of their model response; thinking before a reply is that message's thinking row, and
+  thinking nothing followed yet is a row of its own. Activity rows sit `AgentActivityLayout.rowSpacing` apart, and
+  the Show Agent Debug Details setting applies as it does there. `KagentChatFeed` does this grouping from the
+  transcript's rows, as a pure function, and `KagentChatFeed.transcriptItems` adapts the result onto the shared
+  `ChatTranscriptItem`s, so the layout and the spacing are the chat's (`chat-visual-style.instructions.md`). A kagent tool has no title or description to show: its name is shown
+  verbatim in the monospaced style, except `ask_user`, which reads as the regular chat's Ask User tool.
+- A harness writes some tag-shaped blocks into a reply for the model rather than the reader. The chat recognizes only
+  the tags it names, through `KagentHarnessMarker`: a complete `<tag …>…</tag>` block whose opening tag starts a line
+  outside a fenced code block. Any other tag, a tag in running prose or code, and a block whose end has not arrived are
+  the agent's own text and stay visible. An agent text row with a `compaction_info` block, which a Crush harness
+  writes after the summary that replaces earlier messages when it compacts its context, is a
+  `KagentChatCheckpoint`: `KagentChatFeed` shows it as one collapsed activity-style row titled with the block's
+  `replaced_messages` count when it is a positive number, and expanding the row shows the rest of the reply as the
+  agent's message, with its thinking, time, and usage. The block's attributes other than the count, its path, and its
+  prose are never shown.
+- kagent reports token usage in A2A metadata, and the mapper emits `usageReported` when a frame carries a count. The
+  `https://kagent.dev/extensions/usage/v1` entry (`inputTokens`, `outputTokens`, `totalTokens`) counts the whole task:
+  kagent puts it on the status update that ends an execution and on the task, and the latest one replaces any
+  earlier. The per-event `kagent.dev/a2a/usage` entry (`promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`)
+  on a status or artifact update, or on an artifact, counts one model response, and stands in until the task's count
+  arrives, never after. A count of nothing, a negative one, and a value that is not a number are absent. The chat
+  puts the turn's usage on the last text row of the turn, under the Show Token Usage setting, and shows no rate: it
+  measures no generation time for a kagent turn.
+- A stored message is dated by its `kagent.dev/a2a/timeline-position` metadata, an RFC 3339 time. Without one, a user
+  message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
+  message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
+  are.
+- The transcript sits in the shared `ChatTranscriptScrollView` and follows the chat's Scroll Follow rules, with its
+  buttons back to either end and the date of what is in view while the reader scrolls.
+  `KagentChatViewModel.scrollSnapshot` drives it: the session names the transcript, so New Chat and a reopened session
+  start at the transcript's end; each user message starts a response; and every change to the rows is streamed
+  content. A turn caught up after its stream dropped starts no response, so it leaves a reader who scrolled away where
+  they are.
+- The session is created on the first message and titled with its first line, cut to 60 characters. kagent refuses
+  a name that starts or ends with a separator or holds a control character, so control characters become spaces and
+  the name is trimmed again after the cut, which can end on the space between two words.
+- Choosing an agent in the Agents tab opens its chat list, `KagentAgentSessionsView`, laid out like the Chats history.
+  It lists the signed-in user's sessions with that agent, the one updated last first and those the server did not date
+  after them in its order, under the Chats history's day headers: Today, Yesterday, This Week, and Earlier, which also
+  holds the undated ones. There is no Pinned section, because kagent pins nothing. A row is drawn like a Chats row and
+  reads the session's title, or Untitled, and its time, dated as the Chats history dates a conversation, with a badge
+  when the session failed or is suspended. It shows no message preview, because a session stores no message.
+- The chat list is read again each time it appears, so a chat started from it is listed on the way back; a list on
+  screen stays while it is read, and a failure replaces it. Pull to refresh on iOS and iPadOS, and a toolbar refresh
+  button on macOS, read it again too. New Chat in its toolbar and in its empty state opens an empty chat, and a row
+  reopens its session, whose transcript is read with `loadTranscript`, which sends nothing.
+  A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
+  flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
+  A stored task yields its user messages, its artifacts, and how it ended when it did not complete, or `turnRunning`
+  when it is still submitted or working, with the turn's usage on the last text of its reply. The task's other
+  history is not shown: an agent message there is a question the `ask_user` call already shows. kagent returns the
+  user's messages and the artifacts as two lists, so when every one of them has a timeline position they are shown
+  in that order, which puts an answer between the call that asked and the reply that followed; otherwise the user's
+  messages come first.
+- An agent asks the user with kagent's `ask_user` tool, under the human-in-the-loop extension
+  `https://kagent.dev/extensions/hitl/v1`. The turn then ends `input-required`, and its status message lists the
+  extension and carries, under the extension's URI in its metadata, `type` `ask_user_request`, an `id`, and
+  `questions`, each with a `question`, optional `choices`, and `multiple`. `KagentTurnEventMapper.questionRequest`
+  reads it into a `KagentQuestionRequest` and the mapper emits `questionAsked` before the turn ends. The status
+  message's text only repeats the questions and is not shown, and the pending result `ask_user` reports while it
+  waits is not a result, so the call's row stays active.
+- A request is read only when the state is `input-required`, the message lists the extension, the type is
+  `ask_user_request`, the id is not empty and at most 256 bytes, and it holds one to ten questions that each have
+  text. A question shows at most 2,000 characters and 20 text choices of 200 characters. Any other request, a tool
+  approval or a URL elicitation among them, is not a question.
+- The questions of one request are asked one at a time in `UserQuestionView`, the sheet the regular chat asks with,
+  and answered together, because kagent pairs answers with questions by position. A question with `multiple` lets
+  several choices be picked, and every question takes a typed answer, as kagent accepts any text. A skipped question
+  still takes its place, with a fixed English sentence that tells the agent to use its best guess.
+- `answerQuestion` sends a user message to the task that waits: its `task_id`, the extension in `extensions`, and
+  under the extension's URI in its metadata `type` `ask_user_response`, the request's `id`, and `answers` with one
+  `answer` list per question. Its text is the answers, one line per question, which the transcript shows as the
+  user's message. It refuses an answer that does not cover every question. The stream it returns is the resumed
+  turn, handled as any turn.
+- A live turn that asks presents the question once its stream has ended. A session read back that ends on a
+  question shows that the agent is waiting and an Answer button, and asks nothing unprompted; a question the
+  conversation went past is a notice and cannot be answered. While a question waits the composer sends nothing,
+  since a new message would leave the task parked, and shows Stop, which cancels the parked task with `CancelTask`.
+  New Chat and opening another session leave the task parked on the server.
+- A turn that ends `input-required` without a question the client reads, or `auth-required`, is reported as
+  unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
+  is told to start a new chat. Approval requests are not otherwise detected.
+- `KagentChatView(agent:session:)` is the entry point the agent's chat list opens, with `agent` a `KagentAgentSummary`
+  and an optional `KagentSessionSummary` to reopen. Its toolbar's New Chat empties it in place; it has no session list
+  of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
+  `ChatTranscriptList`, `MessageBubbleView` for its messages, `ChatComposerField` with Send and Stop, and
+  `UserQuestionView` for questions, with their own models; nothing goes through `AgentStreamUseCase`. A shell call
+  reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn and `GetTask` are not
+  implemented.
+- Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
+  the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
+  choice, and fetching it would hand that server whatever the agent put in it.
+
+## Relationship To Local Conversations
+
+- kagent conversations are remote-first for the MVP. Their content lives on the kagent server and is owned by the
+  signed-in principal.
+- The app writes nothing from a kagent session into the local `Conversation` store: not through `ConversationRepository`
+  or `ConversationStorage`, and not into drafts, folders, tags, attachments, backups, or widgets and Spotlight snapshots.
+  A kagent session therefore has no local `Conversation` and no local model selection.
+- `CloudSyncManager` does not sync kagent sessions through iCloud. A later issue decides on a local-history model with
+  its own sync design; until then, changing the sync setting has no effect on kagent.
+- Keep the visible transcript in memory in the ViewModel. Reopening a session reloads it from the server, and sign-out or
+  a server change discards it, as does a turn or a reload the server answers as unauthenticated. The Agents tab keeps
+  each agent's chat view model in memory for the kagent session, as Leaving And Returning describes; nothing of it is
+  written to disk. Do not add another cache without updating this spec.
+
+## Security Model
+
+- The app never assumes server-side authorization. Creator scoping of `Session` resources is a convenience, not a
+  security boundary, and kagent's resource-writing API (`AgentTemplateService`, `HarnessService`, `EgressPolicyService`)
+  is unauthenticated and unauthorised by default on the controller.
+- Anyone who can reach the kagent API can create or modify those resources on that deployment. The app does not present
+  the kagent account as proof that a resource belongs to the user, and does not display "only you" style assurances.
+- Treat every agent, its instructions, and its output as content chosen by whoever could reach the server. Agent system
+  prompts are not trusted configuration for the app.
+- Apply the logging rules in `security.instructions.md`: no tokens, metadata values, request or response messages,
+  stream chunks, or prompts in logs, including debug logs.
+
+## Tests
+
+- Test `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` against injected doubles under
+  `openclient-llm-test/Features/Kagent/`. `KagentAuthTestFixture` is a signed-in session with scripted discovery,
+  sign-in, refresh, and revocation; `MockKagentHTTPClient` answers Connect calls without a network. Never contact the
+  real deployment from tests.
+- `KagentAuthManagerTests` and `KagentAuthManagerSessionTests` cover the refresh race, rejection versus offline, origin
+  binding, sign-in, cold-start restore, sign-out, and the reset notification. `KagentAuthInterceptorTests` run the real
+  `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
+- `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
+  normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
+  `PendingKagentHTTPClient` holds a request open until it is cancelled or times out. `KagentRepositoryStreamTests`
+  use `MockKagentStreamHTTPClient`, which answers the first stream frame with scripted gRPC-Web frames, including a
+  frame cut short.
+- Cover token refresh races, rejection versus offline, origin binding, URL normalization, error mapping, cancellation,
+  and that a kagent session produces no local `Conversation` and no sync request.
+- `KagentRepositoryTurnTests` run the real `ProtocolClient` over `KagentTurnTransportHTTPClient`, which answers the
+  turn's stream and the unary calls around it, to cover the event mapping of recorded frames, `CancelTask`, and
+  `ListTasks` paging, `SubscribeToTask`, and that a turn's message goes out under the id the caller chose.
+  `KagentChatViewModelTests` script `KagentRepository` to cover create-then-send order, stopping a turn, partial
+  output on failure, reload without resend, sign-out, and the empty local store, and that the message it shows is the
+  message it sent. `KagentChatViewModelResumeTests` cover leaving a turn without stopping its run, catching up in the
+  foreground and after the background, attaching to a running turn, the bound on automatic catch-ups, and background
+  time, with `MockStreamingBackgroundUseCase`. `KagentChatViewModelLostTurnTests` cover a turn whose stream closed
+  before any frame named its task: a session that holds the message the chat sent shows the run and is attached to, a
+  session that holds it finished shows the stored reply, a session that does not hold it keeps the notice beside the
+  message the user sent, and background time running out on such a turn is settled the same way once the app is back.
+  `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
+  an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
+  the frames carry forward decides what the check asks for. `KagentAgentsTabViewModelTests` cover the chats the tab
+  keeps.
+  `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
+  appears; `KagentSessionSectionTests` cover its day sections and dates.

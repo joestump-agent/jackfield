@@ -10,6 +10,9 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 
 - Classify data before persisting or sharing it. Credentials, tokens, private keys, and equivalent secrets belong in
   `KeychainManager`, never `UserDefaults`, logs, source code, or plain files.
+- `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
+  `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
+  build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
 - Store app-facing non-sensitive user preferences through `SettingsManager`. App Group snapshots, cross-process signals,
   migration markers, caches, and other specialized state may use dedicated stores.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not
@@ -24,6 +27,21 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - Location capture requires explicit system authorization and a when-in-use usage description on both app targets. The
   location tool requests access only while undecided, hides itself when access is denied or restricted, and marks its
   result ephemeral so persisted and synced transcripts store a masked placeholder instead of coordinates.
+- Notification scheduling requires explicit system authorization. The reminder tool requests it only while undecided,
+  hides itself when access is denied, bounds the reminder text length, strips control characters from titles and bodies,
+  and never logs reminder text.
+- Reading Contacts requires explicit system authorization and a contacts usage description on both app targets; the
+  sandboxed macOS app enables Contacts resource access. The contact lookup tool searches only by a validated name through
+  the Contacts predicate API, bounds the number of matches and details it returns, hides itself when access is denied or
+  restricted, marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of phone
+  numbers and email addresses, and never logs contact data. Contact names, phone numbers, and email addresses are
+  folded onto one line each, so a contact card cannot add lines to the result.
+- Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
+  hides itself when access is denied or restricted, strips control characters and folds line breaks in list names,
+  titles, and notes so each reminder stays on one line, and marks its result ephemeral so persisted and synced
+  transcripts store a masked placeholder instead of reminder content.
+  The macOS app enables Calendar resource access in both Debug and Release and carries the personal-information calendars
+  entitlement.
 
 ## Logging And Diagnostics
 

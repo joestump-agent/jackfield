@@ -61,7 +61,12 @@ private extension MCPToolsSheet {
         VStack {
             Spacer()
             Label(
-                String(localized: "No MCP servers configured. Add them in your LiteLLM server's config.yaml."),
+                String(
+                    localized: """
+                    No MCP servers configured. Set them up on your LiteLLM server, or add a personal MCP \
+                    server in Settings > Tools > MCP Servers.
+                    """
+                ),
                 systemImage: "server.rack"
             )
             .foregroundStyle(.secondary)

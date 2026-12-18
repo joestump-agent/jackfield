@@ -44,6 +44,12 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
         static let personalMCPServers = "personalMCPServers"
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
+        static let kagentServerConfiguration = "kagentServerConfiguration"
+        static let kagentOAuthMetadata = "kagentOAuthMetadata"
+        static let speechServerBaseURL = "speechServerBaseURL"
+        static let speechServerTranscriptionModelId = "speechServerTranscriptionModelId"
+        static let speechServerSpeechModelId = "speechServerSpeechModelId"
+        static let speechServerVoice = "speechServerVoice"
 
         static func ttsVoiceKey(forModelId modelId: String) -> String {
             ttsVoicePrefix + LLMModel.serverWireID(for: modelId)
@@ -298,9 +304,15 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.failedMCPServerIds)
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
         defaults.removeObject(forKey: Keys.personalMCPServers)
+        defaults.removeObject(forKey: Keys.kagentServerConfiguration)
+        defaults.removeObject(forKey: Keys.kagentOAuthMetadata)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.personalMCPServerOAuthPrefix) {
             defaults.removeObject(forKey: key)
         }
+        defaults.removeObject(forKey: Keys.speechServerBaseURL)
+        defaults.removeObject(forKey: Keys.speechServerTranscriptionModelId)
+        defaults.removeObject(forKey: Keys.speechServerSpeechModelId)
+        defaults.removeObject(forKey: Keys.speechServerVoice)
         defaults.removeObject(forKey: LegacyKeys.serverBaseURL)
         defaults.removeObject(forKey: LegacyKeys.apiKey)
     }

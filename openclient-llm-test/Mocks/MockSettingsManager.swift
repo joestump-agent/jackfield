@@ -20,6 +20,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var chatIDHeaderName: String?
     var memoryCloudSyncEnabled: Bool = false
     var memoryCloudNamespace: String = ""
+    var speechServerConfiguration = SpeechServerConfiguration.empty
     var mcpAuthorizationScope: String = "test-scope"
     var selectedModelId: String?
     private(set) var requiresModelSelection = false
@@ -47,6 +48,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
+    var kagentServerConfiguration: KagentServerConfiguration = .empty
+    var kagentOAuthMetadata: KagentOAuthMetadata?
     var enabledSkillIds: [String] = []
     var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
@@ -107,6 +110,16 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     func getMCPAuthorizationScope() -> String {
         mcpAuthorizationScope
+    }
+
+    func getSpeechServerConfiguration() -> SpeechServerConfiguration {
+        speechServerConfiguration
+    }
+
+    @discardableResult
+    func setSpeechServerConfiguration(_ configuration: SpeechServerConfiguration) -> Bool {
+        speechServerConfiguration = configuration.normalized()
+        return true
     }
 
     func getSelectedModelId() -> String? {
@@ -270,6 +283,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         lastSuccessfulCloudSyncDate = nil
         acceptedCloudAccountFingerprint = nil
         ttsVoices = [:]
+        speechServerConfiguration = .empty
         enabledMCPToolIds = []
         enabledSkillIds = []
         mcpToolPermissions = [:]
@@ -286,10 +300,25 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         chatIDHeaderName = nil
         memoryCloudSyncEnabled = false
         memoryCloudNamespace = ""
+        kagentServerConfiguration = .empty
+        kagentOAuthMetadata = nil
+        speechServerConfiguration = .empty
     }
 }
 
 extension MockSettingsManager {
+    func getKagentServerConfiguration() -> KagentServerConfiguration { kagentServerConfiguration }
+
+    func setKagentServerConfiguration(_ configuration: KagentServerConfiguration) {
+        kagentServerConfiguration = configuration
+    }
+
+    func getKagentOAuthMetadata() -> KagentOAuthMetadata? { kagentOAuthMetadata }
+
+    func setKagentOAuthMetadata(_ metadata: KagentOAuthMetadata?) {
+        kagentOAuthMetadata = metadata
+    }
+
     func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
     func getChatIDHeaderName() -> String? { chatIDHeaderName }
 

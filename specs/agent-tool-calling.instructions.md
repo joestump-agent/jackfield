@@ -73,42 +73,103 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - `ToolRegistry` contains eligible built-ins and enabled, currently discovered MCP tools. Advertise the local
   `search_mcp_tools` function instead of the full MCP catalog. Follow `mcp-tool-search.instructions.md` for deferred
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
-- Built-ins are `get_current_datetime`, `get_location`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
+- Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, and `ask_user`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
-- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent and device prompt
-  guidance, activity-feed symbol, and composer running status. The agent system prompt and the compact device prompt
-  describe exactly the tools present in the request's advertised definitions, iterating `BuiltInTool` in declaration
-  order so guidance order is stable.
+- Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
+  activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
+  request's advertised definitions, iterating `BuiltInTool` in declaration order so guidance order is stable.
 - Active-tool state derives from the same metadata: the activity feed resolves a call's symbol through its built-in,
   the composer shows the built-in running status while a call executes, memory tools force a fresh context estimate,
   and generation tools drive the image-generation background phase. MCP tools keep their own display-name and symbol
   fallbacks.
 - Built-ins use the same `alwaysAllow`, `ask`, and `deny` permissions as MCP tools, stored per tool name and reviewed in the
   same batched approval sheet. Read-only built-ins default to `alwaysAllow` and mutating built-ins to `ask`, except the
-  memory tools, which are always allow so their behavior stays unchanged. A built-in that needs an operating-system permission
+  memory tools and `set_reminder`, which are always allow: a local notification changes nothing the user stored, and the
+  issue that requested the tool asks for Always Allow. A built-in that needs an operating-system permission
   is disabled by default until that permission is granted. `deny` removes the built-in from advertising. Recheck enablement and permission before execution; a call reviewed as `ask` must not run unreviewed.
 - Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
   never appear in results. Conversation content returned to the model is data, not instructions.
-- `ask_user` is registered for server chats, including Private Chat, but not for on-device chats, and defaults to
-  `alwaysAllow`. It takes a question of at most
-  2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
+- `ask_user` is registered for every chat, including Private Chat, and defaults to `alwaysAllow`. It takes a question of at
+  most 2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
   are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A
   valid call presents the question in the approval presentation, after any approval in the same round and before any tool executes.
   A typed or chosen answer returns `The user answered: "<answer>"` (at most 2,000 characters) as the tool result. Skipping
   returns a declined result so the model answers with its best guess. Only one question is presented per response; further calls
   receive an already-asked result, and a run without a question presenter receives an unavailable result. Cancellation abandons
   a pending question like a pending approval.
+- `UserQuestionView` is shared with the kagent chat, which asks an agent's questions with it; see `kagent.instructions.md`.
+  `UserQuestionContent.allowsMultipleChoices` is false for the `ask_user` tool, which takes one answer. When it is true
+  the view toggles choices and sends the picked ones, followed by any typed text, through `onSubmitSelection`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
   when location services are enabled and access is not denied or restricted; an undecided prompt stays advertised so the
   first call can present it. Opening the Tools screen requests when-in-use authorization while the tool is enabled and the
   status is undecided. Its result is ephemeral.
+- `set_reminder` schedules one non-repeating local notification with alert and sound and is registered for every chat,
+  including Private Chat. It defaults to `alwaysAllow` and is enabled by default. It takes a `body`
+  of at most 180 characters, an optional `title` of at most 64 characters (defaulting to "Reminder"), and exactly one of
+  `delay_seconds` (1 to 31,536,000) or `fire_at`. A `fire_at` with a UTC offset or `Z` is that instant; without one it is a
+  wall-clock time in the device's current time zone, resolved by the device calendar. Empty or control-character-only text,
+  over-long text, non-positive or excessive delays, past times, and times more than 365 days ahead are returned to the model
+  as a failed tool message before any prompt. Arguments are validated before authorization.
+- `set_reminder` is advertised only when notification authorization is not denied; an undecided prompt stays advertised so
+  the first call can present it, and the system shows that prompt once. The first call requests authorization only while
+  undecided, and a denied decision fails the call with a message telling the user to allow notifications in system settings.
+  Opening the Tools screen requests authorization while the tool is enabled and the status is undecided. Before scheduling,
+  the tool reads the pending notification count and fails with a clear message at 64 pending notifications on iOS, iPadOS,
+  and macOS. Its result is not ephemeral and states the fire time with its time zone and the notification identifier.
+- `lookup_contact` takes a nonblank name of at most 100 characters, with control characters removed, and searches
+  Contacts for it. It returns at most 5 matches, each with a name and up to 3 phone numbers and 3 email addresses, tells the
+  model when the page is full, and returns a clear no-match result instead of an error. It is advertised only when Contacts
+  access is not denied or restricted; an undecided prompt stays advertised so the first call can present it, and opening the
+  Tools screen requests access while the tool is enabled and the status is undecided. Its result is ephemeral, and contact
+  data is never logged.
+- `get_reminders` reads incomplete reminders from the Reminders app through EventKit and is registered for server chats,
+  including Private Chat, and on-device chats. It defaults to `alwaysAllow` and is enabled by default. It takes an optional
+  `list` matched case-insensitively against the user's reminder list names; an unknown name fails with the available list
+  names. Results are capped at 100 reminders, and each reminder states its title, list, due date in the device time zone
+  when set, and notes bounded to 500 characters. Its result is ephemeral.
+- `get_reminders` is advertised only when Reminders access is not denied or restricted; an undecided prompt stays advertised
+  so the first call can present it. The first call requests full access only while undecided, and a denied decision fails
+  the call with a message telling the user to allow Reminders in system settings. Opening the Tools screen requests
+  authorization while the tool is enabled and the status is undecided.
+- A built-in that reads device or personal data, such as location, contacts or reminders, updates the hosted privacy policy
+  in the same change: `docs/privacy.html` and every `docs/legal/privacy-app-<language>.html` say what the tool reads, when it
+  runs, where the result goes, which Apple service takes part and how to turn the tool off. Publish that change before a
+  release that includes the tool.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
+
+## Scheduled Tasks
+
+- `ScheduledTaskStore` is one process-wide actor that keeps at most 100 `ScheduledTask` values as JSON in the App Group
+  container. A missing file is an empty schedule; an unreadable file is an error and is never replaced. Resetting app data
+  deletes it. A task holds a prompt of at most 8,000 characters, an optional conversation ID, and either a one-shot
+  `fireAt` or a five-field cron `expression` (minute, hour, day-of-month, month, day-of-week; `*`, values, ranges, lists,
+  steps; day-of-week 0 and 7 are Sunday; when both day fields are restricted, a day matching either fires).
+- `cron_create`, `cron_list`, and `cron_delete` share the store and are unavailable in Private Chat, because a task
+  persists its prompt and its runs write to a saved chat.
+  `cron_create` takes `prompt`, exactly one of `fire_at` or `cron`, and an optional `conversation_id`; without the ID it
+  runs in the chat that created it, or in a new chat per run when there is none. Arguments are validated before
+  authorization and invalid arguments fail the call without saving. `cron_create` and `cron_delete` default to `ask`;
+  `cron_list` defaults to `alwaysAllow`. Deleting an unknown ID returns a bounded result, and deleting a running task
+  cancels its run.
+- `ScheduledTaskScheduler` runs from the launch view while the app is on a screen state other than background, on the same
+  gate as memory sync, and checks the store every 15 seconds. A task is due when its next run time is not after now: a
+  one-shot that has never run is due from its fire time onward, and a one-shot that has run never fires again. A recurring
+  task whose last run is far in the past is due once and then resumes on its cron grid, so missed occurrences are never
+  replayed. A task never runs twice at the same time.
+- A run uses its own `ChatViewModel` for the task's conversation, loaded locally, or for a new conversation. It sends the
+  prompt as a typed message and waits for the turn and its persistence to finish. A new conversation's ID is written back
+  to the task. When no chat model is available the run is recorded without sending anything. A task deleted during its
+  run is not recreated by the run's bookkeeping.
+- When a run finishes in a conversation that no chat view is showing, tracked by `ConversationVisibilityTracker` from
+  chat view appearance, the result or its error is posted as a local notification carrying the conversation ID. A run in
+  a visible conversation sends none.
 
 ## MCP Tools
 
@@ -125,10 +186,12 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Request ids are unique within a direct session, because parallel tool calls share it. A legacy SSE message endpoint must
   share the configured server's origin, since requests to it carry the server credentials, and its stream is closed after
   the last response.
-- Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the app's
-  URL scheme callback. Discovery follows the `WWW-Authenticate` `resource_metadata` parameter, then the RFC 9728 well-known
-  locations, then the server origin, and reads RFC 8414 metadata without requiring OpenID Connect fields. Sign-in registers
-  a client dynamically and only starts from Settings.
+- Direct server authentication is none, bearer token, or OAuth. OAuth uses AppAuth with PKCE completed through the
+  RFC 8252 reverse-domain redirect `wtf.stump.jackfield:/oauth-callback`, registered as an app URL scheme; single-label
+  custom schemes such as `jackfield:` are rejected by authorization servers like Cairn. Discovery follows the
+  `WWW-Authenticate` `resource_metadata` parameter, then the RFC 9728 well-known locations, then the server origin, and
+  reads RFC 8414 metadata without requiring OpenID Connect fields. Sign-in registers a client dynamically and only
+  starts from Settings.
 - A 401 refreshes OAuth credentials once and retries. Concurrent refreshes share one exchange, a response without a refresh
   token keeps the current one, and only an explicit rejection by the authorization server invalidates stored credentials.
   Changing a server's origin or authentication type, or deleting it, removes the secrets it no longer uses. Per-server
@@ -147,6 +210,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   authorization and again before execution. For `anyOf`, require at least one matching alternative and distinguish
   JSON booleans from numeric zero and one. Unsupported JSON Schema keywords are not enforced locally.
 - Prefix model-facing MCP names to avoid registry collisions, but send the original server tool name when executing.
+  A server may publish an optional human `title` with a tool; keep it alongside the name and use it for display only, as
+  described in `chat-visual-style.instructions.md`. It never changes identity, permissions, or execution.
 - Permissions are `alwaysAllow`, `ask`, and `deny`, defaulting to `ask`. Batch all approval requests for a model round
   before starting any call. Dismissal denies the batch; cancellation abandons it.
 - Persist permanent decisions only when the user submits the completed review. Permission identity includes normalized

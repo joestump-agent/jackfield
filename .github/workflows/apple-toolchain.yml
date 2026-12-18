@@ -1,5 +1,28 @@
 name: Resolve Apple toolchain
 
+# Apple Toolchain Resolution
+#
+# Picks the runner label and DEVELOPER_DIR for the Apple jobs by reading the
+# actions/runner-images inventory. The newest Xcode wins across all arm64
+# image families, GA or preview; the label only breaks version ties. The
+# macos-26 GA pool is heterogeneous during image rollouts: the same
+# /Applications/Xcode_26.6.app path has served both Xcode 27.2 (27B52) and
+# genuine Xcode 26.6 (17F113), and this tree only compiles on the former —
+# every 27B52 CI run is green and every 17F113 run died in SwiftCompile.
+#
+# @joestump-agent 12/15/2026 - Added, resolving to the newest Xcode 27+ on xcode-27.
+#
+# @joestump-agent 12/15/2026 - Prefer GA macos-* labels (Xcode 26.6 on macos-26)
+#   over the preview xcode-* images; drop the floor to Xcode 26 so the GA
+#   images qualify. The xcode-27 preview pool kept losing runner acquisition
+#   for the iOS and macOS jobs during peak hours.
+#
+# @joestump-agent 12/15/2026 - Newest Xcode wins across image families again.
+#   The macos-26 pool served two different Xcode builds under the same path
+#   during its rollout; the 26.6 ones failed SwiftCompile on the Kagent file
+#   batches while the 27.2 ones passed, and macos-26 also lost runner
+#   acquisition repeatedly that night. xcode-27 serves a single, honestly
+#   named Xcode 27.2, which makes the gate deterministic.
 on:
   workflow_call:
     outputs:
@@ -37,11 +60,13 @@ jobs:
                                  r"(/Applications/Xcode(?:_[\d.]+)?\.app)\s*\|", line)
                   if row:
                       version = tuple(map(int, row[1].split(".")))
-                      if version[0] >= 27:
-                          candidates.append((version, label.startswith("xcode-"), label, row[2]))
+                      if version[0] >= 26:
+                          # The newest Xcode wins across image families; the label
+                          # only breaks version ties.
+                          candidates.append((version, not label.startswith("xcode-"), label, row[2]))
           if not candidates:
-              raise SystemExit("No stable Xcode 27 or newer found in the GitHub runner inventory")
-          version, _, label, bundle = max(candidates)
+              raise SystemExit("No stable Xcode 26 or newer found in the GitHub runner inventory")
+          version, ga, label, bundle = max(candidates)
           print(f"Xcode {'.'.join(map(str, version))} on {label}: {bundle}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"runner={label}", f"developer_dir={bundle}/Contents/Developer", sep="\n", file=out)

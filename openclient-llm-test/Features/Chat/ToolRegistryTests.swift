@@ -431,6 +431,20 @@ final class ToolRegistryTests: XCTestCase {
         XCTAssertTrue(names.contains("get_location"))
     }
 
+    func test_default_alwaysIncludesSetReminderTool() {
+        let sut = ToolRegistry.default(
+            reminderTool: SetReminderTool(scheduler: MockReminderScheduler(), isAuthorized: { true })
+        )
+        let names = sut.definitions.map(\.function.name)
+        XCTAssertTrue(names.contains("set_reminder"))
+    }
+
+    func test_default_alwaysIncludesGetRemindersTool() {
+        let sut = ToolRegistry.default(getRemindersTool: GetRemindersTool(isAuthorized: { true }))
+        let names = sut.definitions.map(\.function.name)
+        XCTAssertTrue(names.contains("get_reminders"))
+    }
+
     func test_default_withMemoryToolsEnabled_includesMemoryTools() {
         let sut = ToolRegistry.default(includesMemoryTools: true)
         let names = sut.definitions.map(\.function.name)

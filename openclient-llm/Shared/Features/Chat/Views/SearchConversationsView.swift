@@ -24,6 +24,9 @@ struct SearchConversationsView: View {
     private let isSearchActive: Bool
     private let sidebarFolderHistory: ConversationListViewModel?
     private let onConversationSelected: ((Conversation) -> Void)?
+    /// Called when the user cancels the search field this screen presents, so its host can
+    /// return to what it showed before. Unused when the host supplies the search field.
+    private let onDismiss: (() -> Void)?
 
     // MARK: - Init
 
@@ -32,13 +35,15 @@ struct SearchConversationsView: View {
         showsSearchField: Bool = true,
         isSearchActive: Bool = true,
         sidebarFolderHistory: ConversationListViewModel? = nil,
-        onConversationSelected: ((Conversation) -> Void)? = nil
+        onConversationSelected: ((Conversation) -> Void)? = nil,
+        onDismiss: (() -> Void)? = nil
     ) {
         externalSearchText = searchText
         self.showsSearchField = showsSearchField
         self.isSearchActive = isSearchActive
         self.sidebarFolderHistory = sidebarFolderHistory
         self.onConversationSelected = onConversationSelected
+        self.onDismiss = onDismiss
     }
 
     // MARK: - View
@@ -89,11 +94,16 @@ private extension SearchConversationsView {
                         placement: .navigationBarDrawer(displayMode: .always),
                         prompt: String(localized: "Search") + "..."
                     )
-                    .onChange(of: isSearchActive, initial: true) { _, active in
-                        if active {
-                            isSearchPresented = true
+                    .task(id: isSearchActive) {
+                        guard isSearchActive else {
+                            isSearchFocused = false
+                            return
                         }
-                        isSearchFocused = active
+                        // A search presented before the screen is in place is refused.
+                        try? await Task.sleep(for: .milliseconds(150))
+                        guard !Task.isCancelled else { return }
+                        isSearchPresented = true
+                        isSearchFocused = true
                     }
                     .onDisappear {
                         isSearchFocused = false
@@ -133,6 +143,17 @@ private extension SearchConversationsView {
                 }
             }
             .navigationTitle(String(localized: "Search"))
+            .modifier(SearchEndObserver(onEnd: onDismiss))
+#if os(iOS)
+            .toolbar {
+                // The way back to the history while the search field is not being edited.
+                if let onDismiss, showsSearchField {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "Chats"), systemImage: "chevron.backward", action: onDismiss)
+                    }
+                }
+            }
+#endif
             .safeAreaInset(edge: .top, spacing: 0) {
                 if sidebarFolderHistory == nil {
                     ConversationFolderIssueView(viewModel: viewModel)
@@ -255,6 +276,23 @@ private extension SearchConversationsView {
             return date.formatted(.dateTime.weekday(.wide))
         } else {
             return date.formatted(date: .abbreviated, time: .omitted)
+        }
+    }
+}
+
+// MARK: - SearchEndObserver
+
+/// Tells the host when a search the user was really in ends, as Cancel does. It reads the system's
+/// own state: the `isPresented` binding also falls back when a presentation is refused, which is
+/// not the user leaving.
+private struct SearchEndObserver: ViewModifier {
+    @Environment(\.isSearching) private var isSearching
+
+    let onEnd: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isSearching) { wasSearching, isSearching in
+            if wasSearching, !isSearching { onEnd?() }
         }
     }
 }

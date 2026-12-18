@@ -249,9 +249,18 @@ struct ToolRegistry: Sendable {
         includesMemoryTools: Bool = true,
         webSearchUseCase: WebSearchUseCaseProtocol = WebSearchUseCase(),
         memoryManager: MemoryManagerProtocol? = nil,
-        locationTool: GetLocationTool = GetLocationTool()
+        locationTool: GetLocationTool = GetLocationTool(),
+        contactTool: LookupContactTool = LookupContactTool(),
+        reminderTool: SetReminderTool = SetReminderTool(),
+        getRemindersTool: GetRemindersTool = GetRemindersTool(),
+        scheduledTaskStore: ScheduledTaskStore = .shared
     ) -> ToolRegistry {
-        var tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool(), locationTool]
+        var tools: [any ChatToolProtocol] = [
+            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool,
+            CronCreateTool(store: scheduledTaskStore),
+            CronListTool(store: scheduledTaskStore),
+            CronDeleteTool(store: scheduledTaskStore)
+        ]
         if includesMemoryTools {
             let resolvedMemoryManager = memoryManager ?? MemoryManager()
             tools.append(SaveMemoryTool(memoryManager: resolvedMemoryManager))

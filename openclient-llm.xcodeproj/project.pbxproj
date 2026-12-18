@@ -13,6 +13,12 @@
 		8090B5C82F9365D7006E9DAE /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8090B5BE2F9365D6006E9DAE /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		80A17E0430CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0230CD42F10085D142 /* AppAuth */; };
 		80A17E0530CD42F10085D142 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 80A17E0330CD42F10085D142 /* AppAuth */; };
+		82A6E082000000000000001 /* Connect in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000011 /* Connect */; };
+		82A6E082000000000000002 /* Connect in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000012 /* Connect */; };
+		82A6E082000000000000003 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000013 /* SwiftProtobuf */; };
+		82A6E082000000000000004 /* SwiftProtobuf in Frameworks */ = {isa = PBXBuildFile; productRef = 82A6E082000000000000014 /* SwiftProtobuf */; };
+		A1B2C3D4E5F6071800010204 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071800010202 /* Highlightr */; };
+		A1B2C3D4E5F6071800010205 /* Highlightr in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F6071800010203 /* Highlightr */; };
 		80E687802F9A24A000AC491E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E6877F2F9A24A000AC491E /* WidgetKit.framework */; };
 		80E687822F9A24A000AC491E /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80E687812F9A24A000AC491E /* SwiftUI.framework */; };
 		80E687912F9A24A200AC491E /* WidgetsExtension-iOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 80E6877D2F9A24A000AC491E /* WidgetsExtension-iOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -98,6 +104,7 @@
 				App/JackfieldApp.swift,
 				App/SceneDelegate.swift,
 				Resources/Info.plist,
+				Shared/Features/Kagent/README.md,
 			);
 			target = 808077392F7A66EF009BC8C4 /* openclient-llm-macOS */;
 		};
@@ -188,6 +195,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resources/Info.plist,
+				Shared/Features/Kagent/README.md,
 			);
 			target = 805E798A2F79AC9B0070CBB3 /* openclient-llm */;
 		};
@@ -297,6 +305,9 @@
 			files = (
 				80FEAFD82F9D11C300ED2905 /* StoreKit.framework in Frameworks */,
 				80A17E0430CD42F10085D142 /* AppAuth in Frameworks */,
+				82A6E082000000000000001 /* Connect in Frameworks */,
+				82A6E082000000000000003 /* SwiftProtobuf in Frameworks */,
+				A1B2C3D4E5F6071800010204 /* Highlightr in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -306,6 +317,9 @@
 			files = (
 				80FEAFDA2F9D11D300ED2905 /* StoreKit.framework in Frameworks */,
 				80A17E0530CD42F10085D142 /* AppAuth in Frameworks */,
+				82A6E082000000000000002 /* Connect in Frameworks */,
+				82A6E082000000000000004 /* SwiftProtobuf in Frameworks */,
+				A1B2C3D4E5F6071800010205 /* Highlightr in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -422,6 +436,9 @@
 			name = "openclient-llm";
 			packageProductDependencies = (
 				80A17E0230CD42F10085D142 /* AppAuth */,
+				82A6E082000000000000011 /* Connect */,
+				82A6E082000000000000013 /* SwiftProtobuf */,
+				A1B2C3D4E5F6071800010202 /* Highlightr */,
 			);
 			productName = "openclient-llm";
 			productReference = 805E798B2F79AC9B0070CBB3 /* openclient-llm.app */;
@@ -449,6 +466,9 @@
 			name = "openclient-llm-macOS";
 			packageProductDependencies = (
 				80A17E0330CD42F10085D142 /* AppAuth */,
+				82A6E082000000000000012 /* Connect */,
+				82A6E082000000000000014 /* SwiftProtobuf */,
+				A1B2C3D4E5F6071800010203 /* Highlightr */,
 			);
 			productName = "openclient-llm-macOS";
 			productReference = 8080773A2F7A66EF009BC8C4 /* Jackfield.app */;
@@ -579,6 +599,9 @@
 			packageReferences = (
 				808077342F7A6664009BC8C4 /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
 				80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
+				82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */,
+				82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */,
+				A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 805E798C2F79AC9B0070CBB3 /* Products */;
@@ -783,7 +806,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.macos-widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -830,7 +853,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.macos-widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -991,10 +1014,12 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Jackfield uses the camera to capture photos for sending to the AI model.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save generated images to your photo library.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Jackfield uses your reminders to answer questions that depend on your to-dos.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1006,7 +1031,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1040,10 +1065,12 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Jackfield uses the camera to capture photos for sending to the AI model.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save generated images to your photo library.";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Jackfield uses your reminders to answer questions that depend on your to-dos.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1055,7 +1082,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -1091,9 +1118,9 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
-				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = YES;
 				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
-				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = YES;
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
 				ENABLE_RESOURCE_ACCESS_USB = NO;
@@ -1105,7 +1132,8 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
@@ -1114,7 +1142,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
 				PRODUCT_NAME = Jackfield;
 				REGISTER_APP_GROUPS = YES;
@@ -1148,9 +1176,9 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = YES;
 				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
-				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = YES;
 				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
-				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = YES;
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
 				ENABLE_RESOURCE_ACCESS_USB = NO;
@@ -1162,7 +1190,8 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Arturo Carretero Calvo. All rights reserved. Modifications © 2026 Joe Stump.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your self-hosted LiteLLM server.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Jackfield needs access to your local network to connect to your server, such as LiteLLM, Ollama or vLLM, and to your MCP servers.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Jackfield uses your contacts to find phone numbers and email addresses when you ask.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Jackfield uses your location to answer questions that depend on where you are.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Jackfield uses the microphone to record audio for transcription by the AI model.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Jackfield uses Apple speech recognition to transcribe the messages you dictate. Apple may process the audio on its servers.";
@@ -1171,7 +1200,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.6;
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield";
 				PRODUCT_NAME = Jackfield;
 				REGISTER_APP_GROUPS = YES;
@@ -1249,7 +1278,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.share-extension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1280,7 +1309,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.share-extension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1313,7 +1342,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.ios-widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1346,7 +1375,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.8.0;
+				MARKETING_VERSION = 1.9.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "wtf.stump.jackfield.ios-widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1444,6 +1473,30 @@
 				minimumVersion = 3.1.0;
 			};
 		};
+		82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/connectrpc/connect-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.2.3;
+			};
+		};
+		82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-protobuf";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.43.0;
+			};
+		};
+		A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/raspu/Highlightr";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.3.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1456,6 +1509,36 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 80A17E0130CD42F10085D142 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;
 			productName = AppAuth;
+		};
+		82A6E082000000000000011 /* Connect */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */;
+			productName = Connect;
+		};
+		82A6E082000000000000012 /* Connect */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000021 /* XCRemoteSwiftPackageReference "connect-swift" */;
+			productName = Connect;
+		};
+		82A6E082000000000000013 /* SwiftProtobuf */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */;
+			productName = SwiftProtobuf;
+		};
+		82A6E082000000000000014 /* SwiftProtobuf */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 82A6E082000000000000022 /* XCRemoteSwiftPackageReference "swift-protobuf" */;
+			productName = SwiftProtobuf;
+		};
+		A1B2C3D4E5F6071800010202 /* Highlightr */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */;
+			productName = Highlightr;
+		};
+		A1B2C3D4E5F6071800010203 /* Highlightr */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F6071800010201 /* XCRemoteSwiftPackageReference "Highlightr" */;
+			productName = Highlightr;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

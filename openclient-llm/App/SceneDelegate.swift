@@ -66,7 +66,8 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
 private extension SceneDelegate {
     func handle(url: URL) {
-        guard url.scheme?.lowercased() == "jackfield" else { return }
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "jackfield" || scheme == URLSchemeParser.oauthRedirectScheme else { return }
 
         // Legacy share action — handled by ShareManager
         if url.host?.lowercased() == "share" {
@@ -74,9 +75,7 @@ private extension SceneDelegate {
             return
         }
 
-        // All other deep-link actions — routed through URLSchemeParser
-        if let action = URLSchemeParser.parse(url) {
-            URLSchemeManager.shared.pendingAction = action
-        }
+        // All other deep-link actions, including the kagent sign-in callback
+        URLSchemeManager.shared.receive(url)
     }
 }

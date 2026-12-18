@@ -12,7 +12,6 @@ struct LLMModel: Identifiable, Equatable, Sendable {
     // MARK: - Properties
 
     private(set) var id: String
-    private var deviceName: String?
     let ownedBy: String
     var detectedCapabilities: [Capability]
     var capabilityOverride: [Capability]?
@@ -98,7 +97,6 @@ extension LLMModel {
     }
 
     nonisolated func asServerCatalogModel() -> Self {
-        guard !isOnDevice else { return self }
         var model = self
         model.id = Self.serverCatalogID(for: id)
         return model
@@ -109,42 +107,10 @@ extension LLMModel {
         return String(catalogID.dropFirst())
     }
 
-    // A reserved ID alone (for example, in an imported conversation) never grants an execution route.
-    nonisolated var isOnDevice: Bool { deviceName != nil }
-    nonisolated var displayName: String { deviceName ?? Self.serverWireID(for: id) }
+    nonisolated var displayName: String { Self.serverWireID(for: id) }
 
     nonisolated var isChatChoice: Bool {
         [.chat, .completion, .unknown, .imageGeneration].contains(mode)
-    }
-}
-
-// MARK: - On-device inference
-
-extension LLMModel {
-    static func appleDeviceModel(contextSize: Int) -> LLMModel {
-        var model = LLMModel(
-            id: appleDeviceID, ownedBy: "Apple", capabilities: [.text, .functionCalling],
-            provider: .onDevice, providerName: "Apple", maxInputTokens: contextSize
-        )
-        model.deviceName = String(localized: "Apple Intelligence")
-        return model
-    }
-
-    static func mlxDeviceModel(
-        repoID: String, name: String, declaredCapabilities: [Capability] = [],
-        contextSize: Int?, maxOutputTokens: Int? = nil, supportsTools: Bool = false
-    ) -> LLMModel {
-        var capabilities: [Capability] = [.text]
-        if declaredCapabilities.contains(.thinking) { capabilities.append(.thinking) }
-        if supportsTools && declaredCapabilities.contains(.functionCalling) { capabilities.append(.functionCalling) }
-        var model = LLMModel(
-            id: deviceID(repoID: repoID), ownedBy: repoID,
-            capabilities: capabilities,
-            provider: .onDevice, providerName: "MLX", maxInputTokens: contextSize,
-            maxOutputTokens: maxOutputTokens
-        )
-        model.deviceName = name
-        return model
     }
 }
 
@@ -177,7 +143,6 @@ extension LLMModel {
     enum Provider: Equatable, Sendable {
         case local
         case cloud
-        case onDevice
 
         // MARK: - Properties
 
@@ -185,7 +150,6 @@ extension LLMModel {
             switch self {
             case .local: String(localized: "Local")
             case .cloud: String(localized: "Cloud")
-            case .onDevice: String(localized: "On Device")
             }
         }
 
@@ -193,7 +157,6 @@ extension LLMModel {
             switch self {
             case .local: "desktopcomputer"
             case .cloud: "cloud"
-            case .onDevice: "internaldrive"
             }
         }
 
@@ -201,7 +164,6 @@ extension LLMModel {
             switch self {
             case .local: "cpu.fill"
             case .cloud: "sparkles"
-            case .onDevice: "cpu"
             }
         }
 

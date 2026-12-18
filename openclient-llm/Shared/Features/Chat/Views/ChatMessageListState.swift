@@ -12,7 +12,7 @@ struct ChatMessageListState: Equatable {
     let messages: [ChatMessage]
     let selectedModel: LLMModel?
     let canAttachImages: Bool
-    let deviceChatID: UUID?
+    let blocksRemoteImages: Bool
     let conversationStarters: [ConversationStarter]
     let isStreaming: Bool
     var speechPlayback: ChatSpeechPlayback
@@ -25,16 +25,18 @@ struct ChatMessageListState: Equatable {
     let canFork: Bool
     let canRetryInterruptedResponse: Bool
     let scrollSnapshot: ChatScrollState.Snapshot
+    /// The transcript as the shared chat transcript shows it, in order.
+    let items: [ChatTranscriptItem<ChatMessage>]
 
     init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
         let lastMessageId = loadedState.messages.last?.id
-        let mcpDisplayNames = loadedState.availableMCPTools.reduce(into: [:]) { names, tool in
-            names[tool.prefixedName] = tool.displayName
+        let mcpTools = loadedState.availableMCPTools.reduce(into: [:]) { tools, tool in
+            tools[tool.prefixedName] = tool
         }
         let builtRounds = AgentRoundCardState.rounds(
             in: loadedState.messages,
             usages: loadedState.agentRoundUsages,
-            mcpDisplayNames: mcpDisplayNames,
+            mcpTools: mcpTools,
             showsDebugDetails: loadedState.showAgentDebugDetails
         )
         let rounds = builtRounds.byMessage
@@ -43,7 +45,7 @@ struct ChatMessageListState: Equatable {
             from: loadedState.liveAgentToolCalls,
             roundIndex: builtRounds.countInLatestTurn + 1,
             usage: loadedState.pendingAgentRoundUsage,
-            mcpDisplayNames: mcpDisplayNames,
+            mcpTools: mcpTools,
             showsDebugDetails: loadedState.showAgentDebugDetails
         )
         messages = loadedState.messages.filter { message in
@@ -59,7 +61,7 @@ struct ChatMessageListState: Equatable {
         }
         selectedModel = loadedState.selectedModel
         canAttachImages = loadedState.canAttachImages
-        deviceChatID = loadedState.isDeviceChat ? loadedState.chatID : nil
+        blocksRemoteImages = loadedState.awaitingModelSelection
         conversationStarters = loadedState.conversationStarters
         isStreaming = loadedState.isStreaming
         speechPlayback = loadedState.speechPlayback
@@ -70,5 +72,51 @@ struct ChatMessageListState: Equatable {
         canFork = loadedState.conversation != nil
         canRetryInterruptedResponse = loadedState.canRetryInterruptedResponse
         scrollSnapshot = ChatScrollState.Snapshot(loadedState: loadedState)
+        items = Self.items(messages: messages, rounds: rounds, liveRound: liveAgentRound, isStreaming: isStreaming)
+    }
+
+    // MARK: - Transcript
+
+    /// The messages as transcript items, in order: the live round of the streaming reply ahead of it, a persisted
+    /// round card in place of the tool-call message it was built from, and every other message the list renders.
+    static func items(
+        messages: [ChatMessage],
+        rounds: [UUID: AgentRoundCardState],
+        liveRound: AgentRoundCardState?,
+        isStreaming: Bool
+    ) -> [ChatTranscriptItem<ChatMessage>] {
+        let lastMessageID = messages.last?.id
+        var items: [ChatTranscriptItem<ChatMessage>] = []
+        for message in messages {
+            let id = message.id.uuidString
+            let isStreamingMessage = isStreaming && message.id == lastMessageID && message.role == .assistant
+            if isStreamingMessage, let liveRound {
+                items.append(.round(id: "\(id)/live-round", liveRound))
+            }
+            if let round = rounds[message.id] {
+                items.append(.round(id: id, round))
+            } else if shouldRender(message, isStreaming: isStreamingMessage) {
+                let opensWithThinking = message.role != .user && !(message.reasoningContent ?? "").isEmpty
+                items.append(.message(id: id, message, opensWithActivity: opensWithThinking))
+            }
+        }
+        return items
+    }
+
+    /// Whether the list renders a message. An empty assistant message renders only while it streams or once it was
+    /// interrupted, so the interruption stays visible.
+    static func shouldRender(_ message: ChatMessage, isStreaming: Bool) -> Bool {
+        let isEmptyAssistant = message.role == .assistant
+            && message.content.isEmpty
+            && (message.reasoningContent ?? "").isEmpty
+            && message.attachments.isEmpty
+            && (message.toolCalls?.isEmpty ?? true)
+        return !isEmptyAssistant || isStreaming || message.isInterruptedResponse
+    }
+
+    /// The date of the first message in view, given the ids of the items in view.
+    func visibleDate(_ visibleIDs: [String]) -> Date? {
+        let visible = Set(visibleIDs)
+        return messages.first { visible.contains($0.id.uuidString) }?.timestamp
     }
 }

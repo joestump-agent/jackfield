@@ -27,6 +27,11 @@ final class SettingsViewModel {
         case customHeaderChanged(ServerHTTPHeader)
         case chatIDHeaderToggled(Bool)
         case chatIDHeaderNameChanged(String)
+        case speechServerURLChanged(String)
+        case speechServerAPIKeyChanged(String)
+        case speechServerTranscriptionModelChanged(String)
+        case speechServerSpeechModelChanged(String)
+        case speechServerVoiceChanged(String)
         case cloudSyncToggled(Bool)
         case cloudSyncConflictResolved(keepLocal: Bool)
         case cloudSyncConflictCancelled
@@ -75,6 +80,7 @@ final class SettingsViewModel {
         case loadMoreSkillHubTapped
         case skillHubSkillSelected(name: String)
         case skillHubDetailDismissed
+        case skillHubInstallRequested(name: String)
         case appIconSelected(AppIcon)
         case memoryCloudSyncToggled(Bool)
         case memoryCloudNamespaceChanged(String)
@@ -92,6 +98,9 @@ final class SettingsViewModel {
         var customHeaderDraft: [ServerHTTPHeader]?
         var chatIDHeaderName: String?
         var chatIDHeaderNameDraft: String?
+        /// The speech server as entered, before trimming. Absent values mean it is not configured.
+        var speechServer: SpeechServerConfiguration = .empty
+        var speechServerError: String?
         var connectionStatus: ConnectionStatus = .idle
         var isSaved: Bool = false
         var serverPersistenceError: String?
@@ -146,6 +155,8 @@ final class SettingsViewModel {
         var hubSkillContent: String?
         var isLoadingHubSkillContent: Bool = false
         var hubContentError: String?
+        var installingHubSkillNames: Set<String> = []
+        var hubInstallError: String?
         var selectedAppIcon: AppIcon = .defaultIcon
         var canChangeAppIcon: Bool = false
         var isChangingAppIcon: Bool = false
@@ -211,6 +222,7 @@ final class SettingsViewModel {
     var skillHubTask: Task<Void, Never>?
     var skillHubGeneration = 0
     var skillHubDetailTask: Task<Void, Never>?
+    var skillHubInstallTasks: [String: Task<Void, Never>] = [:]
     var serverConnectionTask: Task<Void, Never>?
     var serverHealthTask: Task<Void, Never>?
     var serverConfigurationRevision = 0
@@ -277,6 +289,7 @@ final class SettingsViewModel {
         skillsSettingsObservationTask?.cancel()
         skillHubTask?.cancel()
         skillHubDetailTask?.cancel()
+        skillHubInstallTasks.values.forEach { $0.cancel() }
         serverConnectionTask?.cancel()
         serverHealthTask?.cancel()
     }
@@ -298,6 +311,7 @@ extension SettingsViewModel {
             apiKey: settingsManager.getAPIKey(),
             customHeaders: settingsManager.getCustomHeaders(),
             chatIDHeaderName: settingsManager.getChatIDHeaderName(),
+            speechServer: settingsManager.getSpeechServerConfiguration(),
             isCloudSyncEnabled: settingsManager.getIsCloudSyncEnabled(),
             showTokenUsage: settingsManager.getShowTokenUsage(),
             showAgentDebugDetails: settingsManager.getShowAgentDebugDetails(),

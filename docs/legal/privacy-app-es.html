@@ -28,7 +28,7 @@
     <div class="legal-content">
       <h2>Resumen</h2>
       <p>Jackfield funciona principalmente en tu dispositivo. Según la configuración, puede comunicarse con tu
-        servidor y sus proveedores, Apple Speech, iCloud y los servidores MCP que añadas. No se comunica
+        servidor y sus proveedores, Apple Speech, Apple Maps, iCloud y los servidores MCP que añadas. No se comunica
         con ningún servicio operado por el desarrollador.</p>
 
       <h2>Servicios del desarrollador</h2>
@@ -78,8 +78,22 @@
           de búsqueda.</li>
         <li>Entradas y salidas de llamadas a herramientas cuando el modo agente está activo</li>
         <li>Las skills que subes a tu servidor LiteLLM y cuáles están activadas en tus chats</li>
+        <li>La ubicación de tu dispositivo, cuando el modelo usa la herramienta <code>get_location</code>. Consulta <em>Ubicación del dispositivo</em> más abajo</li>
       </ul>
       <p>El desarrollador no recibe esta comunicación salvo que opere el servidor o proveedor que configures.</p>
+
+      <h2>Ubicación del dispositivo</h2>
+      <p>Jackfield incluye una herramienta <code>get_location</code> para los modelos. Cuando el modelo la usa, la app lee una
+        vez la ubicación exacta de tu dispositivo y pide al servicio Mapas de Apple que convierta las coordenadas en un nombre
+        de lugar, así que Apple recibe las coordenadas. El resultado (coordenadas, precisión y nombre del lugar) entra en el
+        chat como resultado de herramienta. Llega a tu servidor y a cualquier proveedor detrás de él, y la respuesta del
+        modelo puede repetirlo.</p>
+      <p>La herramienta solo se ofrece al modelo mientras Jackfield tiene acceso a la ubicación, y la ubicación solo se lee
+        cuando el modelo la usa. Jackfield pide acceso cuando abres la pantalla Herramientas o cuando el modelo usa la
+        herramienta por primera vez, y nunca lee la ubicación en segundo plano. No conserva el resultado: en el chat guardado
+        y en la sincronización con iCloud hay un marcador en lugar de las coordenadas. Para desactivarla, abre Configuración
+        &rarr; Herramientas y desactiva <code>get_location</code> (aparece como «Current Location»), o retira el acceso de
+        Jackfield a la ubicación en los ajustes de tu dispositivo.</p>
 
       <h2>Servidores MCP personales</h2>
       <p>Si añades un servidor MCP personal, la aplicación se conecta directamente a la dirección que introduces.
@@ -131,7 +145,7 @@
         públicas, así que no publiques allí credenciales, identificadores ni datos personales.</p>
     </div>
 
-    <p class="legal-updated">Última actualización: 13 de diciembre de 2026</p>
+    <p class="legal-updated">Última actualización: 14 de diciembre de 2026</p>
   </div>
 </body>
 

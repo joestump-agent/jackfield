@@ -1,0 +1,484 @@
+//
+//  KagentChatViewModel.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Connect
+import Foundation
+import Observation
+
+// MARK: - KagentChatViewModel
+
+/// The chat with one kagent agent. The session is created on the first message, each turn is
+/// one A2A stream, and the transcript lives in memory until the view model goes away. Only Stop
+/// ends an agent's run: leaving the chat closes the stream, and the chat attaches to the run
+/// again when it is back in front.
+@Observable
+@MainActor
+final class KagentChatViewModel {
+    // MARK: - Types
+
+    enum Event {
+        case draftChanged(String)
+        case sendTapped
+        case stopTapped
+        case viewAppeared
+        case transcriptRetryTapped
+        case historyOpened
+        case historyRefreshTapped
+        case sessionSelected(KagentSessionSummary)
+        case newChatTapped
+        case signedOut
+        /// The app came back to the foreground.
+        case sceneBecameActive
+        /// The app left the foreground.
+        case sceneEnteredBackground
+    }
+
+    /// What the user does with a question the agent asked.
+    enum QuestionEvent {
+        /// The row of a waiting question asked for the question to be shown.
+        case answerTapped
+        /// The user answered the question on screen: the choices picked and what was typed.
+        case submitted([String])
+        case skipped
+    }
+
+    enum Phase: Equatable {
+        case idle
+        /// The session is being created or the stream is being opened.
+        case sending
+        case streaming
+        /// The user stopped the turn and the run is being stopped on the server.
+        case cancelling
+    }
+
+    enum TranscriptState: Equatable {
+        case notLoaded
+        case loading
+        case loaded
+        case failed(String)
+    }
+
+    // MARK: - Properties
+
+    let agent: KagentAgentSummary
+
+    /// The session the next message goes to. `nil` until the first message creates one.
+    private(set) var session: KagentSessionSummary?
+    var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
+    /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
+    private(set) var transcriptRevision = 0
+    private(set) var phase = Phase.idle
+    private(set) var draft = ""
+    /// The agent text block still receiving text, when there is one.
+    var streamingBlockID: String?
+    var transcript = TranscriptState.notLoaded
+    /// The Show Token Usage setting, read when the chat appears.
+    private(set) var showsTokenUsage: Bool
+    /// The Show Agent Debug Details setting, read when the chat appears.
+    private(set) var showsDebugDetails: Bool
+    /// The questions a parked turn waits on, when the chat can answer them.
+    var pendingQuestion: KagentQuestionRequest?
+    /// The answers given so far to the waiting questions, in their order.
+    var questionAnswers: [KagentQuestionAnswer] = []
+    /// Whether the question on screen is being asked. A question read back with its session
+    /// waits in the transcript until the user asks to answer it.
+    var isQuestionPresented = false
+
+    let repository: any KagentRepository
+    private let settingsManager: SettingsManagerProtocol
+    private let isSignedIn: @MainActor () -> Bool
+    /// Keeps a turn going for a while once the app leaves the foreground.
+    let backgroundUseCase: StreamingBackgroundUseCaseProtocol
+    private var activeTurn: KagentTurnStream?
+    var turnTask: Task<Void, Never>?
+    var transcriptTask: Task<Void, Never>?
+    var historyTask: Task<Void, Never>?
+    /// The sessions of the History sheet.
+    var historySessions: [KagentSessionSummary] = []
+    var historyState = HistoryState.idle
+    /// The A2A task the current turn runs as, known once a frame names it.
+    var taskID: String?
+    /// The A2A id the current turn's message was sent under, which the chat chooses so that it can
+    /// find that message again in a transcript. Nothing for a turn that sent no message of its own.
+    var turnMessageID: String?
+    /// A turn lost before any frame named its task, looked for by the message it sent. Nothing
+    /// once the chat has found the turn or reported how it ended.
+    var lostTurn: LostTurn?
+    var turnOutcome: KagentTurnState?
+    var turnFailure: KagentError?
+    /// The tokens the current turn used, as its latest frame that said so counted them.
+    var turnUsage: TokenUsage?
+    private var isCancelRequested = false
+    /// A turn's stream closed while its run went on: the chat catches up when it is in front.
+    var needsResume = false
+    /// Whether the app is in the foreground, as the scene last said.
+    var isInForeground = true
+    /// Catch-ups the chat started on its own since the user last came back to it, so that one
+    /// that keeps failing stops trying.
+    var automaticResumeCount = 0
+    /// The newest task status timestamp the chat has seen, from its last transcript load and from
+    /// the frames of its turns. A chat that comes back asks the server only for what is newer.
+    var latestActivityAt: Date?
+    /// Whether the cheap check of the session's activity is in flight, so the chat asks once.
+    var isCheckingActivity = false
+    /// A turn attached to again rebuilds its reply from its first frame, a snapshot of the task.
+    var rebuildsReplyOnFirstEvent = false
+    /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
+    /// count is still theirs, so a turn the user left cannot write into what came after it.
+    private(set) var turnGeneration = 0
+
+    var isTurnActive: Bool {
+        phase != .idle
+    }
+
+    var isSignedOut: Bool {
+        !isSignedIn()
+    }
+
+    var canSend: Bool {
+        // A transcript still loading would replace the turn when it arrives, and a turn that
+        // waits for an answer is not over: a new message would leave it parked for good.
+        phase == .idle && transcript != .loading && !isSignedOut && pendingQuestion == nil
+            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Whether a turn is parked on a question and nothing is streaming.
+    var isWaitingForAnswer: Bool {
+        pendingQuestion != nil && phase == .idle
+    }
+
+    // MARK: - Init
+
+    /// - parameter repository: Defaults to the live repository for the configured server. Without
+    ///   a valid server URL every call fails as unconfigured, which the transcript reports.
+    /// - parameter isSignedIn: Read while the view renders, so a sign-out or a server change that
+    ///   ends the session updates the view.
+    init(
+        agent: KagentAgentSummary,
+        session: KagentSessionSummary? = nil,
+        repository: (any KagentRepository)? = nil,
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
+        isSignedIn: @escaping @MainActor () -> Bool = { KagentAuthManager.shared.isSignedIn }
+    ) {
+        self.agent = agent
+        self.session = session
+        self.repository = repository ?? ConnectKagentRepository.liveOrUnconfigured()
+        self.settingsManager = settingsManager
+        self.backgroundUseCase = backgroundUseCase
+        showsTokenUsage = settingsManager.getShowTokenUsage()
+        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+        self.isSignedIn = isSignedIn
+    }
+
+    isolated deinit {
+        // Closing the stream leaves the agent's run going: reopening the session finds it.
+        activeTurn?.cancel()
+        turnTask?.cancel()
+        transcriptTask?.cancel()
+        historyTask?.cancel()
+        backgroundUseCase.end(success: false)
+    }
+
+    // MARK: - Input functions
+
+    func send(_ event: Event) {
+        switch event {
+        case .draftChanged(let text):
+            draft = text
+        case .sendTapped:
+            sendDraft()
+        case .stopTapped:
+            stopTurn()
+        case .viewAppeared:
+            showsTokenUsage = settingsManager.getShowTokenUsage()
+            showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+            loadTranscriptIfNeverAsked()
+            userCameBack()
+        case .transcriptRetryTapped:
+            retryTranscript()
+        case .historyOpened, .historyRefreshTapped:
+            loadHistory()
+        case .sessionSelected(let summary):
+            open(summary)
+        case .newChatTapped:
+            startNewChat()
+        case .signedOut:
+            sessionInvalidated()
+        case .sceneBecameActive, .sceneEnteredBackground:
+            sceneChanged(event)
+        }
+    }
+
+    // MARK: - Private
+
+    private func sendDraft() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend else { return }
+        draft = ""
+        automaticResumeCount = 0
+        // The chat names the message it sends: that id is what a turn whose stream closed before the
+        // server named its task is still found by in the session's transcript.
+        let messageID = UUID().uuidString
+        beginTurn(showing: text, messageID: messageID) { repository, sessionID, agentID in
+            try await repository.streamTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
+        }
+    }
+
+    /// Starts a turn: shows what the user sent, creates the session when there is none, and
+    /// applies the events of the stream `open` returns until it ends.
+    /// - parameter messageID: The A2A id to send the message under, which the chat keeps so that it
+    ///   can look its own message up in a transcript. Without one the row takes an id of its own, as
+    ///   answering a question does: the repository names that message, so it has nothing to look for.
+    /// - parameter open: Sends the turn. It receives the repository, the session id, and the agent id.
+    func beginTurn(
+        showing text: String,
+        messageID: String? = nil,
+        open: @escaping @Sendable (any KagentRepository, String, String) async throws -> KagentTurnStream
+    ) {
+        phase = .sending
+        taskID = nil
+        turnMessageID = messageID
+        lostTurn = nil
+        turnOutcome = nil
+        turnFailure = nil
+        turnUsage = nil
+        isCancelRequested = false
+        blocks.append(.userMessage(id: messageID ?? UUID().uuidString, text: text, sentAt: Date()))
+        let repository = repository
+        let agentID = agent.id
+        let existingSessionID = session?.id
+        let name = Self.sessionName(for: text)
+        turnGeneration += 1
+        let generation = turnGeneration
+        backgroundUseCase.begin { [weak self] in
+            self?.backgroundTimeExpired()
+        }
+        turnTask = Task { [weak self] in
+            do {
+                let target: String
+                if let existingSessionID {
+                    target = existingSessionID
+                } else {
+                    let created = try await repository.createSession(agentID: agentID, name: name)
+                    guard self?.adopt(created, for: generation) == true else { return }
+                    target = created.id
+                    // A stop that lost the race with the answer must not send the message.
+                    try Task.checkCancellation()
+                }
+                let turn = try await open(repository, target, agentID)
+                guard let self else {
+                    turn.cancel()
+                    return
+                }
+                await self.follow(turn, for: generation)
+            } catch {
+                self?.turnDidEnd(for: generation, failingWith: error)
+            }
+        }
+    }
+
+    /// Takes the session a turn created, unless the turn was left while it was being created.
+    private func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
+        guard turnGeneration == generation else { return false }
+        session = created
+        // It was created here, empty: there is no stored transcript to load over the turn.
+        transcript = .loaded
+        return true
+    }
+
+    private func stopTurn() {
+        guard isTurnActive else {
+            // Nothing streams, but a turn that waits for an answer is still the server's to stop.
+            stopWaitingForAnswer()
+            return
+        }
+        phase = .cancelling
+        isCancelRequested = true
+        // Close the stream now so the user is never left waiting on a run that keeps going.
+        activeTurn?.cancel()
+        let endingTurn = turnTask
+        turnTask?.cancel()
+        turnTask = nil
+        guard let taskID, let sessionID = session?.id else { return }
+        let repository = repository
+        let agentID = agent.id
+        let generation = turnGeneration
+        Task { [weak self] in
+            do {
+                // The cancelled turn cleans itself up when it resumes, and on a busy main actor
+                // that resumption can land after a fast cancel answer. Waiting for it keeps the
+                // turn's Stopped notice in place before a completed run's transcript loads over it.
+                await endingTurn?.value
+                let state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
+                // The run finished before the stop reached it: the server holds the whole reply,
+                // and what the closed stream left here is only its beginning.
+                guard state == .completed, let self, self.turnGeneration == generation else { return }
+                self.loadTranscript()
+            } catch KagentError.notFound, KagentError.failedPrecondition {
+                // The run had already ended: there is nothing left to stop.
+            } catch {
+                guard let self, self.turnGeneration == generation else { return }
+                self.appendFailure(String(localized: "The agent may still be running on the server."))
+            }
+        }
+    }
+
+    /// Ends the turn a task ran, unless the transcript has moved on from it. A turn the user
+    /// stopped ends as stopped, whatever its cancelled call threw.
+    func turnDidEnd(for generation: Int, failingWith error: (any Error)? = nil) {
+        guard turnGeneration == generation else { return }
+        turnDidEnd(failingWith: isCancelRequested || error is CancellationError ? nil : error)
+    }
+
+    private func turnDidEnd(failingWith error: (any Error)? = nil) {
+        if let error { turnFailure = error as? KagentError ?? .unknown(code: .unknown) }
+        let outcome = turnOutcome
+        let wasCancelled = isCancelRequested
+        let runningTaskID = taskID
+        let lostMessageID = runningTaskID == nil ? turnMessageID : nil
+        // The stream of a turn the user stopped can close as cancelled, which is the stop itself.
+        let failure = wasCancelled && turnFailure == .cancelled ? nil : turnFailure
+        // A stop reaches the server, and a stopped run asks nothing any more.
+        if wasCancelled { resetQuestion() }
+        clearTurn(succeeded: failure == nil && (outcome == nil || outcome == .completed))
+        // Only a turn parked on a question it can still be given leaves a call running.
+        if failure != nil || outcome != .inputRequired || pendingQuestion == nil { endOpenToolRows() }
+        // The server never said how a run it had started ended: it may still be going. A turn whose
+        // task was never named is caught up by the message it sent, which the server may have taken
+        // even though no frame ever said so.
+        let mayStillRun = !wasCancelled && session != nil
+            && (outcome == nil || outcome == .interrupted) && failure.map(Self.invalidatesSession) != true
+            && (runningTaskID != nil || lostMessageID != nil)
+        if mayStillRun, turnLostItsStream(failingWith: failure, through: lostMessageID) { return }
+        if let failure {
+            if Self.invalidatesSession(failure) {
+                discardTranscript()
+            }
+            appendFailure(failure.localizedDescription)
+        } else if outcome == .inputRequired, pendingQuestion != nil {
+            // The turn is parked on a question the chat can answer: it is asked, not reported.
+            isQuestionPresented = true
+        } else if let outcome, outcome != .completed, !(wasCancelled && outcome == .inputRequired) {
+            appendTurnEnded(outcome)
+        } else if wasCancelled {
+            appendTurnEnded(.cancelled)
+        }
+    }
+
+    private func clearTurn(succeeded: Bool) {
+        // A turn can leave several text rows behind, and none of them is still being written.
+        for index in blocks.indices {
+            if case .agentText(let id, let text, true, let sentAt, let usage) = blocks[index] {
+                blocks[index] = .agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage)
+            }
+        }
+        attachTurnUsage()
+        streamingBlockID = nil
+        activeTurn = nil
+        turnTask = nil
+        taskID = nil
+        turnMessageID = nil
+        phase = .idle
+        rebuildsReplyOnFirstEvent = false
+        backgroundUseCase.end(success: succeeded)
+    }
+}
+
+// MARK: - Turns and lifecycle
+
+extension KagentChatViewModel {
+    /// Starts tracking a new turn, already running as `taskID` when it is one attached to again.
+    /// - returns: The turn's generation, which its tasks check before they act.
+    func beginTurn(taskID: String? = nil) -> Int {
+        phase = .sending
+        self.taskID = taskID
+        turnMessageID = nil
+        turnOutcome = nil
+        turnFailure = nil
+        turnUsage = nil
+        isCancelRequested = false
+        turnGeneration += 1
+        backgroundUseCase.begin { [weak self] in
+            self?.backgroundTimeExpired()
+        }
+        return turnGeneration
+    }
+
+    /// Shows a turn's events as they arrive, until its stream ends or the chat moves on from it.
+    /// The view model stays alive for as long as the turn streams; Stop, leaving the turn, and a
+    /// turn that ends release it.
+    func follow(_ turn: KagentTurnStream, for generation: Int) async {
+        guard turnGeneration == generation, !Task.isCancelled else {
+            turn.cancel()
+            turnDidEnd(for: generation)
+            return
+        }
+        activeTurn = turn
+        phase = .streaming
+        for await event in turn.events {
+            guard turnGeneration == generation else { break }
+            rebuildReplyIfFirst(event)
+            apply(event)
+            if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
+        }
+        turnDidEnd(for: generation)
+    }
+
+    /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
+    /// on the server, where reopening the session finds it.
+    private func abandonTurn() {
+        closeTurnStream()
+        needsResume = false
+    }
+
+    /// Closes the stream of the turn in progress without stopping its run on the server.
+    func closeTurnStream() {
+        if isTurnActive {
+            activeTurn?.cancel()
+            turnTask?.cancel()
+            clearTurn(succeeded: false)
+        }
+        // Whatever the turn's tasks do from here on belongs to no transcript.
+        turnGeneration += 1
+        isCancelRequested = false
+        lostTurn = nil
+    }
+
+    private func open(_ summary: KagentSessionSummary) {
+        abandonTurn()
+        resetQuestion()
+        session = summary
+        blocks = []
+        transcript = .notLoaded
+        loadTranscript()
+    }
+
+    private func startNewChat() {
+        abandonTurn()
+        resetQuestion()
+        session = nil
+        blocks = []
+        transcript = .notLoaded
+    }
+
+    /// Signs the user out of this chat: the session and its transcript belong to a principal.
+    private func sessionInvalidated() {
+        abandonTurn()
+        discardTranscript()
+    }
+
+    func discardTranscript() {
+        resetQuestion()
+        session = nil
+        blocks = []
+        transcript = .notLoaded
+        historySessions = []
+        historyState = .idle
+    }
+}

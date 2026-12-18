@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 30/03/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Modifications copyright © 2026 Joe Stump.
 //
 
 import SwiftUI
@@ -17,6 +18,9 @@ import AppKit
 struct MessageBubbleView: View {
     // MARK: - Properties
 
+    // Footer controls sit close to the timestamp they describe; their frames, not this gap, carry the hit target.
+    static let footerSpacing: CGFloat = 2
+
     let message: ChatMessage
     var blocksRemoteImages = false
     var isStreaming: Bool = false
@@ -29,6 +33,8 @@ struct MessageBubbleView: View {
     var showsMessageActionsTip: Bool = false
     var onSpeakTapped: (() -> Void)?
     var onStopSpeakingTapped: (() -> Void)?
+    var onPauseSpeakingTapped: (() -> Void)?
+    var onResumeSpeakingTapped: (() -> Void)?
     var onEditTapped: (() -> Void)?
     var onRegenerateTapped: (() -> Void)?
     var onForkTapped: (() -> Void)?
@@ -79,7 +85,7 @@ private extension MessageBubbleView {
                             in: .rect(cornerRadius: 18)
                         )
                 }
-                HStack(spacing: 4) {
+                HStack(spacing: Self.footerSpacing) {
                     timestampLabel
                     messageActionsMenu
                 }
@@ -89,11 +95,11 @@ private extension MessageBubbleView {
     }
 
     var assistantMessageLayout: some View {
-        // Matches the spacing and leading inset of the agent round cards, so the thinking lines up with them.
+        // Matches the leading inset of the agent round cards, so the thinking lines up with them.
         VStack(alignment: .leading, spacing: 16) {
             if let reasoning = message.reasoningContent, !reasoning.isEmpty {
                 thinkingDisclosureView(reasoning)
-                    .padding(.leading, 38)
+                    .padding(.leading, ChatTranscriptLayout.avatarInset)
             }
             if showsAssistantRow {
                 assistantRow
@@ -238,7 +244,7 @@ private extension MessageBubbleView {
 
     var assistantMessageFooter: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: Self.footerSpacing) {
                 assistantTokenUsage
                 Spacer(minLength: 0)
                 assistantInlineActions
@@ -247,7 +253,7 @@ private extension MessageBubbleView {
             }
             VStack(alignment: .leading, spacing: 0) {
                 assistantTokenUsage
-                HStack(spacing: 8) {
+                HStack(spacing: Self.footerSpacing) {
                     assistantInlineActions
                     Spacer(minLength: 0)
                     timestampLabel
@@ -276,11 +282,7 @@ private extension MessageBubbleView {
                         .labelStyle(.iconOnly)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-#if os(iOS)
-                        .frame(width: 44, height: 44)
-#else
-                        .frame(width: 28, height: 28)
-#endif
+                        .messageFooterControlFrame()
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -297,11 +299,7 @@ private extension MessageBubbleView {
             Image(systemName: "ellipsis")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-#if os(iOS)
-                .frame(width: 44, height: 44)
-#else
-                .frame(width: 28, height: 28)
-#endif
+                .messageFooterControlFrame()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -410,30 +408,11 @@ private extension MessageBubbleView {
     }
 
     func thinkingDisclosureView(_ reasoning: String) -> some View {
-        DisclosureGroup(isExpanded: thinkingExpansionBinding) {
-            ScrollView {
-                Text(reasoning)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-            }
-            .frame(maxHeight: 200)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "brain")
-                    .font(.system(size: 11))
-                Text(String(localized: "Thinking"))
-                    .font(.caption)
-                    .fontWeight(.medium)
-            }
-            .foregroundStyle(isActivelyReasoning ? AnyShapeStyle(Color.appAccent) : AnyShapeStyle(.secondary))
-            .opacity(isActivelyReasoning ? (cursorVisible ? 1.0 : 0.5) : 0.7)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
+        AgentThinkingRowView(
+            reasoning: reasoning,
+            isActive: isActivelyReasoning,
+            isExpanded: thinkingExpansionBinding
+        )
     }
 
     var thinkingExpansionBinding: Binding<Bool> {
@@ -455,10 +434,17 @@ private extension MessageBubbleView {
         HStack(spacing: 4) {
             Image(systemName: "number")
                 .font(.system(size: 9))
-            Text(String(localized: "\(usage.totalTokens) tokens"))
+            Text(tokenUsageText(usage))
                 .font(.caption2)
         }
         .foregroundStyle(.secondary)
+    }
+
+    func tokenUsageText(_ usage: TokenUsage) -> String {
+        let tokens = String(localized: "\(usage.totalTokens) tokens")
+        guard let tokensPerSecond = usage.tokensPerSecond else { return tokens }
+        let rate = String(localized: "\(Int(tokensPerSecond.rounded())) tok/s")
+        return "\(tokens) · \(rate)"
     }
 
     var timestampLabel: some View {
@@ -473,5 +459,16 @@ private extension MessageBubbleView {
     @ViewBuilder
     func imageSaveContextMenu(_ attachment: ChatMessage.Attachment) -> some View {
         EmptyView() // Context menu is handled inside AttachmentImageView
+    }
+}
+
+extension View {
+    // Footer icons keep a full-height touch target on iOS but a narrow width, so the row reads as one cluster.
+    func messageFooterControlFrame() -> some View {
+#if os(iOS)
+        frame(width: 32, height: 44)
+#else
+        frame(width: 22, height: 22)
+#endif
     }
 }

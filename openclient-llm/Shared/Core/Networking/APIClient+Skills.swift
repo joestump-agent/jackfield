@@ -130,4 +130,18 @@ extension APIClient {
         }
         return content
     }
+
+    func getSkillHubSkillArchive(name: String) async throws -> Data {
+        let endpoint = "skill-hub/skills/\(name)/archive"
+        LogManager.network("→ GET /\(endpoint)")
+        let prepared = try buildRequest(endpoint: endpoint, method: .get, body: nil, timeoutInterval: 120)
+        let (data, response) = try await performRequest(prepared)
+        try validateResponse(response)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        LogManager.network("← GET /\(endpoint) [\(statusCode)] \(data.count) bytes")
+        guard data.count <= SkillArchive.maximumBytes else {
+            throw APIError.invalidResponse
+        }
+        return data
+    }
 }

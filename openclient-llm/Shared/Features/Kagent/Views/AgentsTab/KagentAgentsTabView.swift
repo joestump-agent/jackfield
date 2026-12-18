@@ -1,0 +1,80 @@
+//
+//  KagentAgentsTabView.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import SwiftUI
+
+/// The Agents tab: the list of agents, then the chats of the agent that was selected.
+struct KagentAgentsTabView: View {
+    // MARK: - Properties
+
+    /// Owned by the app's home view, so the open chat and its turn outlive this view, which the
+    /// Mac sidebar rebuilds each time it shows the tab.
+    private let viewModel: KagentAgentsTabViewModel
+
+    /// Opens the app's Settings, which hold the kagent sign-in.
+    private let onOpenSettings: (() -> Void)?
+
+    // MARK: - Init
+
+    init(viewModel: KagentAgentsTabViewModel, onOpenSettings: (() -> Void)? = nil) {
+        self.viewModel = viewModel
+        self.onOpenSettings = onOpenSettings
+    }
+
+    // MARK: - View
+
+    var body: some View {
+        NavigationStack {
+            KagentAgentsListContent(
+                state: viewModel.state,
+                isRefreshing: viewModel.isRefreshing,
+                actions: .init(
+                    send: { viewModel.send($0) },
+                    refresh: { await viewModel.refresh() },
+                    select: { viewModel.openAgent = $0 },
+                    openSettings: { onOpenSettings?() }
+                )
+            )
+            .navigationDestination(item: selectedAgent) { selection in
+                KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
+                    .id(selection.agent.id)
+            }
+        }
+    }
+
+    private var selectedAgent: Binding<SelectedAgent?> {
+        Binding(
+            get: { viewModel.openAgent.map(SelectedAgent.init) },
+            set: { viewModel.openAgent = $0?.agent }
+        )
+    }
+}
+
+// MARK: - SelectedAgent
+
+/// The agent whose chats are pushed. Identified by the agent's `namespace/name`, which is what
+/// makes it a navigation destination.
+private struct SelectedAgent: Hashable {
+    let agent: KagentAgentSummary
+
+    init(_ agent: KagentAgentSummary) {
+        self.agent = agent
+    }
+
+    static func == (lhs: SelectedAgent, rhs: SelectedAgent) -> Bool {
+        lhs.agent.id == rhs.agent.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(agent.id)
+    }
+}
+
+#Preview {
+    KagentAgentsTabView(viewModel: KagentAgentsTabViewModel())
+}

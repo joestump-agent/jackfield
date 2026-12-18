@@ -13,11 +13,19 @@ import Foundation
 /// Parses `jackfield://` deep-link URLs into `URLSchemeAction` values.
 /// Stateless — all methods are static.
 enum URLSchemeParser {
+    // MARK: - Properties
+
+    /// Reverse-domain scheme of the MCP OAuth redirect, `wtf.stump.jackfield:/oauth-callback`.
+    static let oauthRedirectScheme = "wtf.stump.jackfield"
+
     // MARK: - Public
 
     /// Returns a `URLSchemeAction` for the given URL, or `nil` if the URL is
-    /// not a recognised `jackfield://` deep link.
+    /// not a recognised `jackfield://` deep link or MCP OAuth redirect.
     static func parse(_ url: URL) -> URLSchemeAction? {
+        if url.scheme?.lowercased() == oauthRedirectScheme {
+            return url.path == "/oauth-callback" ? .oauthCallback(url: url.absoluteString) : nil
+        }
         guard url.scheme?.lowercased() == "jackfield" else { return nil }
 
         switch url.host?.lowercased() {
@@ -31,6 +39,8 @@ enum URLSchemeParser {
             return parseConversation(url)
         case "oauth-callback":
             return .oauthCallback(url: url.absoluteString)
+        case "kagent-oauth-callback":
+            return .kagentOAuthCallback(url: url.absoluteString)
         default:
             return nil
         }

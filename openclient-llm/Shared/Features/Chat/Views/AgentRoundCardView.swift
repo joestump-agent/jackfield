@@ -17,7 +17,7 @@ struct AgentRoundCardView: View {
     // MARK: - View
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: AgentActivityLayout.rowSpacing) {
             if let reasoning = state.reasoning, !reasoning.isEmpty {
                 AgentRoundThinkingView(reasoning: reasoning)
             }
@@ -33,7 +33,7 @@ struct AgentRoundCardView: View {
                 debugFooter
             }
         }
-        .padding(.leading, 38)
+        .padding(.leading, ChatTranscriptLayout.avatarInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -67,31 +67,8 @@ private struct AgentRoundThinkingView: View {
     // MARK: - View
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            ScrollView {
-                Text(reasoning)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-            }
-            .frame(maxHeight: 200)
-            .padding(.top, 4)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "brain")
-                    .font(.system(size: 11))
-                Text(String(localized: "Thinking"))
-                    .font(.caption)
-                    .fontWeight(.medium)
-            }
-            .foregroundStyle(.secondary)
-            .opacity(0.7)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: 12))
+        // A persisted round's thinking finished before its tool calls ran, so it is never active.
+        AgentThinkingRowView(reasoning: reasoning, isActive: false, isExpanded: $isExpanded)
     }
 }
 

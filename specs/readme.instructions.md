@@ -40,6 +40,8 @@ The Architecture section in `README.md` is intentionally brief — it describes 
 ## Rules
 
 - Badges use shields.io `flat-square` style and remain synchronized with active product and platform versions
+- Keep the "What it connects to" table in step with the app. List a service only when a reader can connect it today, and say
+  whether it connects directly or through LiteLLM.
 - Keep the opening product description concise, then maintain the existing feature groups as shipped behavior changes.
 - Usage must cover clone, open in Xcode, configure a server URL, and run, plus current toolchain/platform/backend
   requirements.

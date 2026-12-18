@@ -18,6 +18,22 @@ final class BuiltInToolTests: XCTestCase {
         }
     }
 
+    func test_defaultPermission_readOnlyContactLookup_startsEnabledAndAlwaysAllowed() {
+        // Given / When / Then
+        XCTAssertEqual(BuiltInTool(rawValue: "lookup_contact"), .lookupContact)
+        XCTAssertEqual(BuiltInTool.lookupContact.defaultPermission, .alwaysAllow)
+        XCTAssertTrue(BuiltInTool.lookupContact.isDefaultEnabled)
+    }
+
+    func test_runningStatus_lookupContact_searchesContacts() {
+        // Given / When / Then
+        XCTAssertEqual(
+            BuiltInTool.lookupContact.runningStatus(modelName: nil),
+            String(localized: "Searching contacts...")
+        )
+        XCTAssertEqual(BuiltInTool.lookupContact.symbolName, "person.crop.rectangle")
+    }
+
     func test_symbolName_everyTool_ownsASymbol() {
         // Given / When / Then
         XCTAssertEqual(BuiltInTool.currentDatetime.symbolName, "clock")
@@ -80,13 +96,11 @@ final class BuiltInToolTests: XCTestCase {
         }
     }
 
-    func test_guidance_everyTool_ownsModelFacingAndDeviceGuidance() {
+    func test_guidance_everyTool_ownsModelFacingGuidance() {
         // Given / When / Then
         for tool in BuiltInTool.allCases {
             XCTAssertFalse(tool.agentGuidance.isEmpty)
-            XCTAssertFalse(tool.deviceGuidance.isEmpty)
             XCTAssertTrue(tool.agentGuidance.contains(tool.rawValue))
-            XCTAssertTrue(tool.deviceGuidance.contains(tool.rawValue))
         }
     }
 }

@@ -56,6 +56,7 @@ final class ChatViewModel {
     let streamingBackgroundUseCase: StreamingBackgroundUseCaseProtocol
     let notifyStreamingCompletedUseCase: NotifyStreamingCompletedUseCaseProtocol
     let compactConversationUseCase: CompactConversationUseCaseProtocol?
+    let reminderScheduler: any ReminderScheduling
     var streamTask: Task<Void, Never>?
     @ObservationIgnored var streamingUpdateBuffer = StreamingUpdateBuffer()
     @ObservationIgnored var backgroundPersistenceObserver: NSObjectProtocol?
@@ -77,6 +78,7 @@ final class ChatViewModel {
     var transcriptionTask: Task<Void, Never>?
     @ObservationIgnored var speechTask: Task<Void, Never>?
     @ObservationIgnored var speechOperation: SpeechOperation?
+    @ObservationIgnored let speechAudioCache = SpeechAudioCache()
     var audioGeneration = 0
     var mcpSettingsObservationTask: Task<Void, Never>?
     var builtInToolSettingsObservationTask: Task<Void, Never>?
@@ -129,7 +131,8 @@ final class ChatViewModel {
         notifyStreamingCompletedUseCase: NotifyStreamingCompletedUseCaseProtocol = NotifyStreamingCompletedUseCase(),
         compactConversationUseCase: CompactConversationUseCaseProtocol? = nil,
         imageToolChatRepository: ChatRepositoryProtocol? = nil,
-        imageToolGenerationUseCase: GenerateImageUseCaseProtocol? = nil
+        imageToolGenerationUseCase: GenerateImageUseCaseProtocol? = nil,
+        reminderScheduler: any ReminderScheduling = AppleReminderScheduler()
     ) {
         self.state = state
         self.pendingConversation = conversation
@@ -177,6 +180,7 @@ final class ChatViewModel {
         self.streamingBackgroundUseCase = streamingBackgroundUseCase
         self.notifyStreamingCompletedUseCase = notifyStreamingCompletedUseCase
         self.compactConversationUseCase = compactConversationUseCase
+        self.reminderScheduler = reminderScheduler
         startObservingChanges()
     }
 
@@ -220,7 +224,6 @@ extension ChatViewModel {
             cancelAttachmentPreparation()
             stopStreaming()
             flushDraft()
-            setServerTools(nil)
             cancelMCPDiscovery()
             loadTask?.cancel()
             loadTask = nil
@@ -245,7 +248,7 @@ extension ChatViewModel {
             stopStreaming()
         case .imagesSelected(let images):
             prepareImages(images)
-        case .itemsDropped(let inputs):
+        case .itemsDropped(let inputs), .itemsPasted(let inputs):
             prepareAttachments(inputs)
         case .imageReattached(let messageId, let attachmentId):
             reattachImage(messageId: messageId, attachmentId: attachmentId)
@@ -264,10 +267,10 @@ extension ChatViewModel {
              .attachmentRemoved,
              .modelParametersChanged,
              .contextWindowChanged,
-             .modelConfigurationChanged,
-             .speakMessageTapped,
-             .stopSpeakingTapped:
+             .modelConfigurationChanged:
             handleConfigurationEvent(event)
+        case .speakMessageTapped, .stopSpeakingTapped, .pauseSpeakingTapped, .resumeSpeakingTapped:
+            handleSpeechEvent(event)
         case .startRecordingTapped, .stopRecordingTapped, .cancelRecordingTapped:
             handleRecordingEvent(event)
         case .exportConversation, .exportDataConsumed, .regenerateLastResponse, .retryInterruptedResponse,
@@ -275,8 +278,6 @@ extension ChatViewModel {
             handlePhase6Event(event)
         case .webSearchToggled:
             toggleWebSearch()
-        case .serverToolsChanged(let consent):
-            setServerTools(consent)
         case .mcpButtonTapped, .mcpToolsRefreshed, .mcpToolToggled, .mcpToolsToggled,
              .mcpToolPermissionChanged, .mcpToolsPermissionChanged,
              .mcpAuthorizationDecision, .mcpAuthorizationSubmitted, .mcpAuthorizationDismissed:
@@ -284,7 +285,7 @@ extension ChatViewModel {
         case .userQuestionSubmitted, .userQuestionDismissed:
             handleUserQuestionEvent(event)
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
-             .imagesSelected, .itemsDropped, .imageReattached:
+             .imagesSelected, .itemsDropped, .itemsPasted, .imageReattached:
             return
         }
     }
@@ -326,7 +327,11 @@ private extension ChatViewModel {
 
     func fetchAndBuildInitialState() async {
         guard !Task.isCancelled else { return }
+        // The reminder tool's cached authorization must not hold up loading; it is read alongside the catalog.
+        let scheduler = reminderScheduler
+        async let reminderAuthorization: Void = SetReminderTool.refreshAuthorization(scheduler: scheduler)
         await fetchAndBuildServerCatalog()
+        _ = await reminderAuthorization
     }
 
 }
@@ -342,21 +347,17 @@ extension ChatViewModel {
         case .modelParametersChanged(let parameters): updateModelParameters(parameters)
         case .contextWindowChanged(let tokens): updateContextWindow(tokens)
         case .modelConfigurationChanged(let configuration): updateModelConfiguration(configuration)
-        case .speakMessageTapped(let message): speakMessage(message)
-        case .stopSpeakingTapped(let id): stopSpeaking(messageID: id)
         default: break
         }
     }
 
     func selectModel(_ model: LLMModel) {
         guard case .loaded(var loadedState) = state else { return }
-        let deviceChange = model.isOnDevice || loadedState.isDeviceChat
-        if deviceChange {
-            guard !loadedState.isStreaming, !loadedState.isRecording, !loadedState.isStartingRecording,
-                  !loadedState.isTranscribing, loadedState.availableModels.contains(model) else { return }
+        let wasAwaitingSelection = loadedState.awaitingModelSelection
+        if wasAwaitingSelection {
+            guard loadedState.availableModels.contains(model) else { return }
             cancelMCPDiscovery()
-            loadedState.deviceToolConsent = nil
-            loadedState.awaitingDeviceReplacement = false
+            loadedState.awaitingModelSelection = false
             loadedState.isLoadingMCPTools = false
             clearMCPTools(scope: "", in: &loadedState)
         }
@@ -370,7 +371,7 @@ extension ChatViewModel {
             state = .loaded(loadedState)
             scheduleConversationPersistence()
         }
-        if deviceChange { refreshToolsAfterModelChange(in: loadedState) }
+        if wasAwaitingSelection { refreshToolsAfterModelChange(in: loadedState) }
     }
 
     func updateSystemPrompt(_ prompt: String) {

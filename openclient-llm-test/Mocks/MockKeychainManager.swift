@@ -20,6 +20,8 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var memoryCloudSyncEnabled: Bool = false
     var memoryCloudNamespace: String = ""
     var mcpAuthorizationScope: String?
+    var speechServerAPIKey = ""
+    var persistsSpeechServerAPIKey = true
     var persistsMCPAuthorizationScope = true
     var persistsServerConfiguration = true
     var mcpAuthorizationScopeWriteCount = 0
@@ -27,6 +29,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var mcpServerBearerTokens: [String: String] = [:]
     var mcpServerOAuthCredentials: [String: MCPServerOAuthCredentials] = [:]
     var mcpServerOAuthClients: [String: MCPServerOAuthClient] = [:]
+    var kagentCredentials: KagentCredentials?
 
     // MARK: - Public
 
@@ -85,6 +88,17 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         return true
     }
 
+    func getSpeechServerAPIKey() -> String {
+        speechServerAPIKey
+    }
+
+    @discardableResult
+    func setSpeechServerAPIKey(_ value: String) -> Bool {
+        guard persistsSpeechServerAPIKey else { return false }
+        speechServerAPIKey = value
+        return true
+    }
+
     func getMCPServerBearerToken(serverId: String) -> String? {
         mcpServerBearerTokens[serverId]
     }
@@ -133,7 +147,22 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         mcpServerOAuthClients.removeValue(forKey: serverId)
     }
 
+    func getKagentCredentials() -> KagentCredentials? {
+        kagentCredentials
+    }
+
+    @discardableResult
+    func setKagentCredentials(_ credentials: KagentCredentials) -> Bool {
+        kagentCredentials = credentials
+        return true
+    }
+
+    func deleteKagentCredentials() {
+        kagentCredentials = nil
+    }
+
     func deleteAll() {
+        kagentCredentials = nil
         serverBaseURL = ""
         apiKey = ""
         customHeaders = []
@@ -142,6 +171,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         memoryCloudNamespace = ""
         mcpAuthorizationScope = nil
         mcpAuthorizationScopeWriteCount = 0
+        speechServerAPIKey = ""
         mcpServerBearerTokens = [:]
         mcpServerOAuthCredentials = [:]
         mcpServerOAuthClients = [:]

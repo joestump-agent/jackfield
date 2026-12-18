@@ -15,6 +15,8 @@ protocol KeychainManagerProtocol: Sendable {
     func setAPIKey(_ value: String)
     func getCustomHeaders() -> [ServerHTTPHeader]
     func getChatIDHeaderName() -> String?
+    func getSpeechServerAPIKey() -> String
+    @discardableResult func setSpeechServerAPIKey(_ value: String) -> Bool
     @discardableResult func setServerConfiguration(
         serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader], chatIDHeaderName: String?
     ) -> Bool
@@ -37,6 +39,9 @@ protocol KeychainManagerProtocol: Sendable {
         clientID: String, clientSecret: String?, serverId: String
     ) -> Bool
     func deleteMCPServerOAuthClient(serverId: String)
+    func getKagentCredentials() -> KagentCredentials?
+    @discardableResult func setKagentCredentials(_ credentials: KagentCredentials) -> Bool
+    func deleteKagentCredentials()
     func deleteAll()
 }
 
@@ -71,7 +76,9 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         static let apiKey = "wtf.stump.jackfield.apiKey"
         static let serverConfiguration = "wtf.stump.jackfield.serverConfiguration"
         static let mcpAuthorizationScope = "wtf.stump.jackfield.mcpAuthorizationScope"
+        static let speechServerAPIKey = "wtf.stump.jackfield.speechServerAPIKey"
         static let mcpServerPrefix = "wtf.stump.jackfield.mcpServer."
+        static let kagentCredentials = "wtf.stump.jackfield.kagent.credentials"
 
         static func mcpServerKey(_ suffix: String, serverId: String) -> String {
             "\(mcpServerPrefix)\(serverId).\(suffix)"
@@ -140,6 +147,19 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     func getIsMemoryCloudSyncEnabled() -> Bool {
         getServerConfiguration().memoryCloudSyncEnabled ?? false
+    }
+
+    func getSpeechServerAPIKey() -> String {
+        getString(forKey: Keys.speechServerAPIKey) ?? ""
+    }
+
+    @discardableResult
+    func setSpeechServerAPIKey(_ value: String) -> Bool {
+        if value.isEmpty {
+            deleteItem(forKey: Keys.speechServerAPIKey)
+            return true
+        }
+        return setString(value, forKey: Keys.speechServerAPIKey)
     }
 
     func setIsMemoryCloudSyncEnabled(_ value: Bool) {
@@ -233,11 +253,33 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
     }
 
+    func getKagentCredentials() -> KagentCredentials? {
+        guard let data = getData(forKey: Keys.kagentCredentials) else { return nil }
+        return try? JSONDecoder().decode(KagentCredentials.self, from: data)
+    }
+
+    /// kagent tokens never migrate to another device, so the item is device-only.
+    @discardableResult
+    func setKagentCredentials(_ credentials: KagentCredentials) -> Bool {
+        guard let data = try? JSONEncoder().encode(credentials) else { return false }
+        return setData(
+            data,
+            forKey: Keys.kagentCredentials,
+            accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        )
+    }
+
+    func deleteKagentCredentials() {
+        deleteItem(forKey: Keys.kagentCredentials)
+    }
+
     func deleteAll() {
         deleteItem(forKey: Keys.serverBaseURL)
         deleteItem(forKey: Keys.apiKey)
         deleteItem(forKey: Keys.serverConfiguration)
         deleteItem(forKey: Keys.mcpAuthorizationScope)
+        deleteItem(forKey: Keys.kagentCredentials)
+        deleteItem(forKey: Keys.speechServerAPIKey)
         deleteItems(accountPrefix: Keys.mcpServerPrefix)
     }
 }
@@ -301,10 +343,18 @@ private extension KeychainManager {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 
         guard status == errSecSuccess, let data = result as? Data else {
+            if status != errSecItemNotFound { logFailure("read", status: status) }
             return nil
         }
 
         return data
+    }
+
+    /// Logs the operation and its status code only, never the account or the value.
+    /// errSecMissingEntitlement (-34018) means the build cannot use the data protection keychain.
+    func logFailure(_ operation: String, status: OSStatus) {
+        let description = SecCopyErrorMessageString(status, nil) as String? ?? "unknown"
+        LogManager.error("Keychain \(operation) failed: OSStatus \(status) (\(description))")
     }
 
     func setString(_ value: String, forKey key: String) -> Bool {
@@ -312,7 +362,9 @@ private extension KeychainManager {
         return setData(data, forKey: key)
     }
 
-    func setData(_ data: Data, forKey key: String) -> Bool {
+    func setData(
+        _ data: Data, forKey key: String, accessibility: CFString = kSecAttrAccessibleAfterFirstUnlock
+    ) -> Bool {
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -324,11 +376,19 @@ private extension KeychainManager {
             [kSecValueData as String: data] as CFDictionary
         )
         if updateStatus == errSecSuccess { return true }
-        guard updateStatus == errSecItemNotFound else { return false }
+        guard updateStatus == errSecItemNotFound else {
+            logFailure("update", status: updateStatus)
+            return false
+        }
         var addQuery = baseQuery
         addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+        addQuery[kSecAttrAccessible as String] = accessibility
+        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            logFailure("add", status: addStatus)
+            return false
+        }
+        return true
     }
 
     func deleteItem(forKey key: String) {

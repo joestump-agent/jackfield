@@ -1,0 +1,348 @@
+//
+//  ScriptedKagentRepository.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Connect
+import Foundation
+import SwiftProtobuf
+@testable import openclient_llm
+
+/// `KagentRepository` double that records calls and answers from a script. Streams are built
+/// from `KagentTurnEvent`s; one left open keeps the turn running until the view model stops it.
+///
+/// Safety: every stored property is only read or written inside `lock.withLock`, from the test's
+/// main actor and from the view model's tasks alike.
+final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
+    // MARK: - Types
+
+    struct SentTurn: Equatable {
+        let sessionID: String
+        let agentID: String
+        let text: String
+        /// The A2A id the view model chose for the message, which is what a transcript that holds it
+        /// is found by.
+        let messageID: String
+    }
+
+    struct AnsweredQuestion: Equatable {
+        let sessionID: String
+        let agentID: String
+        let request: KagentQuestionRequest
+        let answers: [KagentQuestionAnswer]
+    }
+
+    struct CancelledRun: Equatable {
+        let sessionID: String
+        let agentID: String
+        let taskID: String
+    }
+
+    private struct TurnScript {
+        var events: [KagentTurnEvent] = []
+        var keepsStreamOpen = false
+    }
+
+    // MARK: - Properties
+
+    private let lock = NSLock()
+    private var calls: [String] = []
+    private var createdNames: [String] = []
+    private var streamedTurns: [SentTurn] = []
+    private var cancelledRuns: [CancelledRun] = []
+    private var answeredQuestions: [AnsweredQuestion] = []
+    private var listedAgentIDs: [String?] = []
+    private var isStreamCancelled = false
+    private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
+    private var sessionToCreate: KagentSessionSummary?
+    private var createGate: AsyncStream<Void>?
+    private var sessions: [KagentSessionSummary] = []
+    private var listSessionsError: KagentError?
+    private var transcripts: [String: [KagentTranscriptEntry]] = [:]
+    private var transcriptActivity: [String: Date?] = [:]
+    private var transcriptError: KagentError?
+    private var activityAnswers: [(newest: Date?, error: KagentError?)] = []
+    private var activityChecks: [Date] = []
+    private var cancelError: KagentError?
+    private var cancelState = KagentTurnState.cancelled
+    private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
+    private var nextTurn = TurnScript()
+    private var subscriptions: [TurnScript] = []
+    private var subscribedTaskIDs: [String] = []
+
+    var recordedCalls: [String] {
+        lock.withLock { calls }
+    }
+
+    var recordedSessionNames: [String] {
+        lock.withLock { createdNames }
+    }
+
+    var recordedTurns: [SentTurn] {
+        lock.withLock { streamedTurns }
+    }
+
+    var recordedAnswers: [AnsweredQuestion] {
+        lock.withLock { answeredQuestions }
+    }
+
+    var recordedCancelledRuns: [CancelledRun] {
+        lock.withLock { cancelledRuns }
+    }
+
+    var recordedListedAgentIDs: [String?] {
+        lock.withLock { listedAgentIDs }
+    }
+
+    var isClientStreamCancelled: Bool {
+        lock.withLock { isStreamCancelled }
+    }
+
+    /// The tasks `subscribeToTurn` attached to, in call order.
+    var recordedSubscribedTaskIDs: [String] {
+        lock.withLock { subscribedTaskIDs }
+    }
+
+    /// The `after` the `latestTaskStatus` checks asked for, in call order.
+    var recordedActivityChecks: [Date] {
+        lock.withLock { activityChecks }
+    }
+
+    // MARK: - Script
+
+    /// The session `createSession` returns; `nil` makes it fail.
+    func willCreate(session: KagentSessionSummary?) {
+        lock.withLock { sessionToCreate = session }
+    }
+
+    /// Keeps the next `createSession` in flight until the caller is cancelled, as a slow call is.
+    func willHoldCreateSession() {
+        lock.withLock { createGate = AsyncStream { _ in } }
+    }
+
+    func willList(sessions: [KagentSessionSummary]) {
+        lock.withLock {
+            self.sessions = sessions
+            listSessionsError = nil
+        }
+    }
+
+    func willFailListSessions(with error: KagentError) {
+        lock.withLock { listSessionsError = error }
+    }
+
+    func willLoad(
+        transcript: [KagentTranscriptEntry], for sessionID: String,
+        lastActivityAt: Date? = nil
+    ) {
+        lock.withLock {
+            transcripts[sessionID] = transcript
+            transcriptActivity[sessionID] = lastActivityAt
+        }
+    }
+
+    /// What the next `latestTaskStatus` answers: the newest status timestamp it found, or `nil`
+    /// when the session has nothing newer than what the chat asked for.
+    func willFindActivity(_ newestStatus: Date?) {
+        lock.withLock { activityAnswers.append((newest: newestStatus, error: nil)) }
+    }
+
+    func willFailActivityCheck(with error: KagentError) {
+        lock.withLock { activityAnswers.append((newest: nil, error: error)) }
+    }
+
+    func willFailTranscript(with error: KagentError) {
+        lock.withLock { transcriptError = error }
+    }
+
+    func willLoadTranscriptAgain() {
+        lock.withLock { transcriptError = nil }
+    }
+
+    func willFailCancel(with error: KagentError) {
+        lock.withLock { cancelError = error }
+    }
+
+    /// The state `cancelTurn` says the server left the task in.
+    func willAnswerCancel(with state: KagentTurnState) {
+        lock.withLock { cancelState = state }
+    }
+
+    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does.
+    func willHoldCancel() {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        lock.withLock { cancelGate = (stream, continuation) }
+    }
+
+    func releaseCancel() {
+        lock.withLock { cancelGate?.release.finish() }
+    }
+
+    /// The events the next `streamTurn` delivers, and whether its stream then stays open.
+    func willStream(events: [KagentTurnEvent], keepingStreamOpen: Bool = false) {
+        lock.withLock { nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen) }
+    }
+
+    /// The events of the next `subscribeToTurn`, and whether its stream then stays open. Each call
+    /// takes the next script; the last one answers every later call.
+    func willSubscribe(events: [KagentTurnEvent], keepingStreamOpen: Bool = false) {
+        lock.withLock { subscriptions.append(TurnScript(events: events, keepsStreamOpen: keepingStreamOpen)) }
+    }
+
+    /// Fails every stream still open, as a network that drops does.
+    func dropOpenStreams(failingWith error: KagentError) {
+        let continuations = lock.withLock {
+            defer { heldContinuations = [] }
+            return heldContinuations
+        }
+        for continuation in continuations {
+            if let result = KagentTurnFixtures.result(for: .failed(error)) { continuation.yield(result) }
+            continuation.finish()
+        }
+    }
+
+    // MARK: - KagentRepository
+
+    func currentUser() async throws -> KagentUser {
+        record("currentUser")
+        return KagentUser(id: "user-1", label: "joe")
+    }
+
+    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { [] }
+
+    func getAgent(id: String) async throws -> KagentAgentDetail {
+        throw KagentError.notFound
+    }
+
+    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+        let script = lock.withLock {
+            calls.append("listSessions")
+            listedAgentIDs.append(agentID)
+            return (error: listSessionsError, sessions: sessions)
+        }
+        if let error = script.error { throw error }
+        return script.sessions
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary {
+        throw KagentError.notFound
+    }
+
+    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+        let (session, gate) = lock.withLock {
+            calls.append("createSession")
+            createdNames.append(name)
+            return (sessionToCreate, createGate)
+        }
+        if let gate {
+            // Nothing ever arrives: the wait ends when the caller's task is cancelled, and the
+            // call then fails the way the API client reports a cancelled call.
+            for await _ in gate {}
+            throw KagentError.cancelled
+        }
+        guard let session else { throw KagentError.unavailable }
+        return session
+    }
+
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream {
+        let script = lock.withLock {
+            calls.append("streamTurn")
+            streamedTurns.append(
+                SentTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
+            )
+            return nextTurn
+        }
+        return stream(for: script)
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        let script = lock.withLock {
+            calls.append("answerQuestion")
+            answeredQuestions.append(
+                AnsweredQuestion(sessionID: sessionID, agentID: agentID, request: request, answers: answers)
+            )
+            return nextTurn
+        }
+        return stream(for: script)
+    }
+
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        let script = lock.withLock {
+            calls.append("subscribeToTurn")
+            subscribedTaskIDs.append(taskID)
+            return subscriptions.count > 1 ? subscriptions.removeFirst() : subscriptions.first ?? TurnScript()
+        }
+        return stream(for: script)
+    }
+
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+        let script = lock.withLock {
+            calls.append("cancelTurn")
+            cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
+            return (error: cancelError, state: cancelState, gate: cancelGate?.stream)
+        }
+        if let gate = script.gate {
+            for await _ in gate {}
+        }
+        if let error = script.error { throw error }
+        return script.state
+    }
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
+        let script = lock.withLock {
+            calls.append("loadTranscript")
+            let activity = transcriptActivity[sessionID] ?? nil
+            return (error: transcriptError, entries: transcripts[sessionID] ?? [], activity: activity)
+        }
+        if let error = script.error { throw error }
+        return KagentTranscript(entries: script.entries, lastActivityAt: script.activity)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
+        let answer = lock.withLock {
+            calls.append("latestTaskStatus")
+            activityChecks.append(after)
+            return activityAnswers.count > 1 ? activityAnswers.removeFirst() : activityAnswers.first
+        }
+        if let error = answer?.error { throw error }
+        return answer?.newest
+    }
+
+    // MARK: - Private
+
+    private func stream(for script: TurnScript) -> KagentTurnStream {
+        let repository = self
+        return KagentTurnStream(
+            responses: AsyncStream { continuation in
+                for event in script.events {
+                    if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
+                }
+                if script.keepsStreamOpen {
+                    repository.holdOpen(continuation)
+                } else {
+                    continuation.finish()
+                }
+            },
+            cancel: { repository.noteStreamCancelled() }
+        )
+    }
+
+    private func record(_ call: String) {
+        lock.withLock { calls.append(call) }
+    }
+
+    private func holdOpen(_ continuation: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation) {
+        lock.withLock { heldContinuations.append(continuation) }
+    }
+
+    private func noteStreamCancelled() {
+        lock.withLock { isStreamCancelled = true }
+    }
+}

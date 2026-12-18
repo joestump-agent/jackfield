@@ -7,36 +7,36 @@ type Route = {id: string; label: string; title: string; text: string; link: stri
 
 const routes: Route[] = [
   {
-    id: 'device',
-    label: 'Your server',
-    title: 'Connect your server',
-    text: 'Enter one address for LiteLLM, Ollama, LM Studio or another OpenAI-compatible server, then test the connection.',
-    link: 'Getting started',
-    to: '/docs/getting-started',
-  },
-  {
-    id: 'litellm',
-    label: 'LiteLLM',
-    title: 'Chat through LiteLLM',
-    text: 'Reach local models and cloud providers through one server, with web search, MCP tools and Skills.',
-    link: 'LiteLLM setup',
-    to: '/docs/litellm',
-  },
-  {
     id: 'ollama',
     label: 'Ollama',
-    title: 'Chat with Ollama',
-    text: 'Connect straight to open models that run on your own hardware.',
+    title: 'Straight to Ollama',
+    text: 'One container and one address. Jackfield asks Ollama what each model can do.',
     link: 'Ollama setup',
     to: '/docs/ollama',
   },
   {
+    id: 'litellm',
+    label: 'LiteLLM',
+    title: 'Through LiteLLM',
+    text: 'One address for all your model servers, with SearXNG search, MCP tools, Skills and speech behind it.',
+    link: 'LiteLLM setup',
+    to: '/docs/litellm',
+  },
+  {
+    id: 'vllm',
+    label: 'vLLM',
+    title: 'Straight to vLLM',
+    text: 'Enter the address of your GPU server, then choose what the model can do in the app.',
+    link: 'Connect a server',
+    to: '/docs/getting-started#connect-your-server',
+  },
+  {
     id: 'other',
     label: 'Other',
-    title: 'Chat with another server',
-    text: 'Use LM Studio, or any server with OpenAI-compatible model list and chat endpoints.',
+    title: 'Another server',
+    text: 'llama.cpp, LM Studio, or anything with OpenAI-compatible model list and chat endpoints.',
     link: 'Connect a server',
-    to: '/docs/getting-started#chat-with-your-server',
+    to: '/docs/getting-started#connect-your-server',
   },
 ];
 
@@ -53,7 +53,7 @@ const jacks = Array.from({length: columns * rows}, (_, index) => ({
   row: Math.floor(index / columns),
 }));
 
-/** A jackfield that patches "Your chat" to the place where the model runs. */
+/** A jackfield that patches "Your chat" to a server in the reader's stack. */
 export default function Patch(): ReactNode {
   const [selected, setSelected] = useState(1);
   // The patch is complete on load and only moves in answer to a choice.
@@ -64,7 +64,7 @@ export default function Patch(): ReactNode {
   return (
     <div className={styles.patch}>
       <fieldset className={styles.field}>
-        <legend className={styles.legend}>Where your models run</legend>
+        <legend className={styles.legend}>What Jackfield connects to</legend>
         <div className={styles.labels}>
           {routes.map(({id, label}, index) => (
             <label key={id} className={styles.label}>

@@ -15,21 +15,19 @@ struct ChatView: View {
 
     @State var viewModel: ChatViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @State var scrollState = ChatScrollState()
     @State var renderedMessageRevision = 0
-    @State var frozenMessageListState: ChatMessageListState?
     @State private var showSystemPromptSheet: Bool = false
     @State var showModelParametersSheet: Bool = false
     @State private var showFavouritesSheet: Bool = false
     @State private var showMediaGallery: Bool = false
-    @State var scrollToMessageId: UUID?
+    @State var scrollToMessageId: String?
     @State private var showImagePicker: Bool = false
     @State private var showDocumentPicker: Bool = false
     @State private var showCameraPicker: Bool = false
     @State private var showImageFilePicker: Bool = false
     @State var showMCPSheet: Bool = false
     @State var showActions: Bool = false
-    @State var serverAction: ServerAction?
+    @State var pendingModelSwitch: PendingModelSwitch?
     @State var editingMessage: ChatMessage?
     @State var editingMessageText: String = ""
 
@@ -43,7 +41,6 @@ struct ChatView: View {
     var onURLSchemeTextProcessed: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
-    private let appReviewManager: AppReviewManagerProtocol
 
     // MARK: - Init
 
@@ -53,7 +50,6 @@ struct ChatView: View {
         isPrivateChat: Bool = false,
         shareItem: ShareExtensionItem? = nil,
         urlSchemeText: String? = nil,
-        appReviewManager: AppReviewManagerProtocol = AppReviewManager(),
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
@@ -71,7 +67,6 @@ struct ChatView: View {
         self.isPrivateChat = isPrivateChat
         self.shareItem = shareItem
         self.urlSchemeText = urlSchemeText
-        self.appReviewManager = appReviewManager
         self.isMenuBarPresentation = isMenuBarPresentation
         self.presentsMCPAuthorization = presentsMCPAuthorization
         self.onConversationUpdated = onConversationUpdated
@@ -158,7 +153,7 @@ private extension ChatView {
             if case .loaded(let loadedSt) = viewModel.state {
                 ChatFavouritesView(
                     messages: loadedSt.messages,
-                    onMessageSelected: { id in scrollToMessageId = id }
+                    onMessageSelected: { id in scrollToMessageId = id.uuidString }
                 )
 #if os(macOS)
                 .frame(width: 500, height: 460)
@@ -167,7 +162,7 @@ private extension ChatView {
         }
         .sheet(isPresented: $showMediaGallery) {
             if case .loaded(let loadedSt) = viewModel.state {
-                MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0 }
+                MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0.uuidString }
 #if os(macOS)
                     .frame(width: 500, height: 460)
 #endif
@@ -211,6 +206,7 @@ private extension ChatView {
                 viewModel.send(.conversationLoaded(conversation))
             }
         }
+        .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
     }
 #endif
@@ -265,13 +261,13 @@ private extension ChatView {
                 if case .loaded(let loadedSt) = viewModel.state {
                     ChatFavouritesView(
                         messages: loadedSt.messages,
-                        onMessageSelected: { id in scrollToMessageId = id }
+                        onMessageSelected: { id in scrollToMessageId = id.uuidString }
                     )
                 }
             }
             .sheet(isPresented: $showMediaGallery) {
                 if case .loaded(let loadedSt) = viewModel.state {
-                    MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0 }
+                    MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0.uuidString }
                 }
             }
             .sheet(isPresented: $showMCPSheet, content: mcpToolsSheet)
@@ -304,6 +300,7 @@ private extension ChatView {
                 viewModel.send(.conversationLoaded(conversation))
             }
         }
+        .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
         .imagePicker(isPresented: $showImagePicker) { images in
             viewModel.send(.imagesSelected(images))
@@ -334,13 +331,13 @@ private extension ChatView {
             ))
             .alert(
                 String(localized: "Allow remote processing?"),
-                isPresented: Binding(get: { serverAction != nil }, set: { if !$0 { serverAction = nil } }),
-                presenting: serverAction
-            ) { action in
-                Button(String(localized: "Continue")) { confirmServerAction(action) }
+                isPresented: Binding(get: { pendingModelSwitch != nil }, set: { if !$0 { pendingModelSwitch = nil } }),
+                presenting: pendingModelSwitch
+            ) { pending in
+                Button(String(localized: "Continue")) { confirmModelSwitch(pending) }
                 Button(String(localized: "Cancel"), role: .cancel) {}
-            } message: { action in
-                Text(action.explanation)
+            } message: { _ in
+                Text("Future messages may send earlier messages and attachments to the server.")
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active { viewModel.flushDraft() }
@@ -355,7 +352,6 @@ private extension ChatView {
     func composer(_ loadedState: ChatViewModel.LoadedState) -> some View {
         VStack(spacing: 0) {
             if isMenuBarPresentation { modelSelector(using: viewModel) }
-            deviceStatus(loadedState)
             errorBanner(loadedState.errorMessage)
             attachmentPreview(loadedState.pendingAttachments, send: { viewModel.send($0) })
             ChatInputBarView(
@@ -369,7 +365,7 @@ private extension ChatView {
                 ),
                 onSend: handleSend,
                 onStopStreaming: { viewModel.send(.stopStreamingTapped) },
-                onStartRecording: { requestRecording(in: loadedState) },
+                onStartRecording: { viewModel.send(.startRecordingTapped) },
                 onStopRecording: { viewModel.send(.stopRecordingTapped) },
                 onCancelRecording: { viewModel.send(.cancelRecordingTapped) },
                 onWebSearchToggled: { viewModel.send(.webSearchToggled) },
@@ -378,17 +374,28 @@ private extension ChatView {
                     viewModel.send(.mcpButtonTapped)
                     showActions = false
                 },
+                onItemsPasted: {
+                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
+                    viewModel.send(.itemsPasted($0))
+                },
                 showActions: $showActions,
                 showImageFilePicker: $showImageFilePicker
             )
         }
-        .frame(maxWidth: 800)
+        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
         .frame(maxWidth: .infinity)
     }
 
+    func markConversationVisible() {
+        guard let conversationID = conversationInput?.conversation.id else { return }
+        ConversationVisibilityTracker.shared.markVisible(conversationID)
+    }
+
     func handleViewDisappeared() {
+        if let conversationID = conversationInput?.conversation.id {
+            ConversationVisibilityTracker.shared.markHidden(conversationID)
+        }
         viewModel.send(.viewDisappeared)
-        appReviewManager.requestReview()
     }
 
     // MARK: - Menu Content

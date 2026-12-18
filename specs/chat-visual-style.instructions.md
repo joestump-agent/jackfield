@@ -1,6 +1,6 @@
 ---
-description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling."
-applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
+description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling, for any chat provider."
+applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/Kagent/Views/Chat/**/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
 ---
 
 # Jackfield Chat Visual Style
@@ -12,6 +12,24 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Apply `design-ui.instructions.md`. Use the Chat implementation only for concrete controls, symbols, strings, spacing, and
   navigation details not specified by either contract.
 - Keep the conversation content-first, readable, and visually stable during updates.
+- This contract covers every chat provider: the LiteLLM chat and a kagent agent's chat. `kagent.instructions.md` adds
+  only what is particular to kagent.
+
+## Shared Transcript And Composer
+
+- Every chat provider shows its conversation through the same views. A provider adapts its own transcript into
+  `ChatTranscriptItem`s (messages, round cards, thinking that stands on its own, and notices); `ChatTranscriptList`
+  lays them out and draws all but the messages, which the provider draws with `MessageBubbleView` and the message
+  actions it supports. The LiteLLM chat's adapter is `ChatMessageListState.items`; kagent's is
+  `KagentChatFeed.transcriptItems`.
+- Every transcript sits in `ChatTranscriptScrollView`, which applies Scroll Follow. A provider drives it with a
+  `ChatScrollState.Snapshot`: which transcript it is, its last item, a revision that advances when a response starts,
+  one that advances as content streams, and whether a response is under way.
+- Every composer is built from `ChatComposerField`, `ChatComposerSendButton`, `ChatComposerStopButton`, and
+  `chatComposerSurface()`. A provider adds only the controls its backend supports; it does not restyle the shared
+  ones.
+- Take the column width, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than repeating
+  their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
 
 ## History And Folders
 
@@ -27,6 +45,14 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   the manual sync and history reload finish. Automatic sync and background retries do not activate the button spinner.
 - In All Chats, show the folder icon and name after the date as secondary row metadata. Also identify filed chats in
   global search results. Omit this metadata for unfiled chats and when browsing a single folder.
+- Search has no tab of its own on iPhone or iPad: the Search screen shows in the Chats tab, over the history, which
+  stays alive underneath so an open chat and the list's position survive a search. With the iPad tab sidebar visible,
+  the sidebar's search field opens it. Without the sidebar, the history's trailing toolbar Search button opens it and
+  the Search screen presents and focuses its own field. Closing that field, opening a result, or choosing a tab or a
+  folder returns to Chats; an open search keeps its query across placement changes. The Search screen tells its host
+  the search ended from `isSearching`, not from the `isPresented` binding, which also falls back when a presentation
+  is refused. The tap gesture that takes the focus from the sidebar's field is enabled only with the sidebar: over a
+  search the screen presents itself it swallows the taps on the results.
 - The dedicated Search screen shows no results for a blank or whitespace-only query. Results use the same date and
   folder presentation as Chats, without model or tag badges.
 - Folders have one level and one optional membership per saved chat. Scope the existing tag filter, pinned group and
@@ -71,6 +97,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+- On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
+  supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
+  Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
+  capability, and every paste the composer does not attach falls through to the text field unchanged.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image
@@ -83,14 +113,19 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   hover or an undiscoverable gesture as the only route.
 - Keep destructive message or conversation actions confirmed according to the general UI specification.
 - Action feedback must not shift message content or obscure streaming state.
-- Read Aloud allows one reading per chat. The message shows preparing or playing and offers Stop in both phases.
+- Read Aloud allows one reading per chat through a single icon control in the message footer: Listen when idle, a
+  spinner while audio is prepared (tapping it stops the reading), Pause while playing, and Resume while paused. Phase
+  status is exposed to accessibility, never as visible footer text, so the metadata row does not wrap. A pause holds
+  the current clip and keeps the reading active; if a clip cannot resume, the reading ends.
+- Synthesized clips are cached in memory per message for the exact text, model, and voice, so listening again replays
+  without new synthesis. Regenerating a response discards its cached audio, and changing conversations clears the cache.
   Stopping, selecting another message, leaving the chat, or removing or changing the spoken text invalidates pending
   synthesis and playback; late results and errors cannot affect a newer reading. Sending a new turn keeps an unchanged
   message's reading active. A playback failure restores Listen and presents a localized error. On iOS, playback must
   not take over a session owned by microphone capture or deactivate a session another operation is using.
 - Read only completed responses. A segmented reply remains one reading: play its clips in order, keep Stop available
-  between clips, and show preparing if the previous clip finishes before the next audio is ready. A failure preparing
-  the next clip does not cut short the one already playing.
+  between clips through the preparing spinner, and show preparing if the previous clip finishes before the next audio
+  is ready. A failure preparing the next clip does not cut short the one already playing.
 
 ## Composer
 
@@ -153,9 +188,36 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `role: "tool"` messages as ordinary bubbles.
 - A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
   tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
-  status symbol, and a chevron. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result as
-  verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field, including
-  those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark mode.
+  status symbol, and a chevron. An MCP tool is named by the title its server publishes, when that differs from the tool
+  name; otherwise by its raw tool name in a monospaced font. The sanitized MCP description is the row's tooltip and
+  accessibility hint. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result, pretty-printed
+  when it is a JSON object or array with its key order kept, as verbatim monospaced selectable text in scrollable fields;
+  never render them as Markdown. Every such field, including those in Inspect and MCP approval, aligns short text to the
+  leading edge and stays visible in light and dark mode.
+- A call to a shell tool is a shell row. A tool is a shell tool when its name, lowercased and without a `server__`,
+  `namespace.`, or `path/` prefix, is one of `AgentShellCommand.toolNames` (`bash`, `shell`, `run_shell_command`,
+  `execute_command`, `exec_command`, `run_terminal_cmd`, and similar), and its arguments carry the command as a string
+  or an argument vector under `command`, `cmd`, `script`, `command_line`, or `commandLine`. Any other call, including a shell tool
+  without a command, keeps the generic row. A shell row shows a terminal symbol and, as its title, the call's
+  `description` or `explanation`, or else `$` and the command's first line in a monospaced font, both sanitized like an
+  MCP name; its accessibility label names the tool before the title. Expanding it shows the Command highlighted as Bash,
+  the other arguments when there are any, and the Output: the result's text unwrapped from a `result`, `output`,
+  `stdout`/`stderr`, `text`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
+  a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
+  with control characters escaped like the fields that show them.
+- A run of consecutive tool calls may be folded into one tool group row (`AgentToolGroupView`) with the row
+  presentation: a terminal symbol and "N commands" when every call is a shell call, otherwise "N tool calls", and the
+  group's status: running while any call runs, else the outcome all calls share, else failed when any failed, else
+  completed. Expanding it shows a row per call, indented by the row padding. Round cards do not fold their calls.
+- Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
+  that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
+  long text, and falls back to plain text whenever it would change a single character.
+- Thinking chips and tool rows share one row presentation: a uniform solid rounded fill (not glass) and the same
+  height, padding, and chevron. While a row is active (a call running, or the final message still reasoning) its symbol
+  is fully opaque in the accent color, its title in the primary color, and the symbol pulses gently (not under Reduce
+  Motion). When it finishes, the symbol and title fade to a lighter accent; status symbols keep full strength.
+- Adjacent activity rows keep the in-card row spacing, including across consecutive round cards and into the final
+  message's Thinking chip. Other list items keep the regular message spacing.
 - Show a spinner while a call is running. Distinguish completed, failed, denied, and skipped calls by symbol and
   accessibility label, never by color alone. Infer the outcome from the stored result text, removing the untrusted-tool
   envelope first; treat it as best effort and never change what the model receives.

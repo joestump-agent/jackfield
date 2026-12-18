@@ -92,7 +92,7 @@ final class AgentStreamUseCaseImageTests: XCTestCase {
         defer { consumer.cancel() }
 
         // When
-        await fulfillment(of: [slowStarted, fastImageEmitted], timeout: 2)
+        await fulfillment(of: [slowStarted, fastImageEmitted], timeout: 10)
         gate.continuation.yield(())
         let observed = await consumer.value
 
@@ -129,7 +129,7 @@ final class AgentStreamUseCaseImageTests: XCTestCase {
         defer { consumer.cancel() }
 
         // When
-        await fulfillment(of: [imageEmitted], timeout: 2)
+        await fulfillment(of: [imageEmitted], timeout: 10)
         gate.continuation.yield(())
         let observed = await consumer.value
 
@@ -229,11 +229,11 @@ final class AgentStreamUseCaseImageTests: XCTestCase {
         }
         defer { consumer.cancel() }
 
-        // When
-        await fulfillment(of: [pendingStarted, imageEmitted], timeout: 2)
+        // When — generous bounds: hosted CI runners stall for seconds, and a passing run returns immediately.
+        await fulfillment(of: [pendingStarted, imageEmitted], timeout: 10)
         consumer.cancel()
         let observed = await consumer.value
-        await fulfillment(of: [pendingCancelled], timeout: 2)
+        await fulfillment(of: [pendingCancelled], timeout: 10)
 
         // Then
         XCTAssertEqual(observed.images, [image])

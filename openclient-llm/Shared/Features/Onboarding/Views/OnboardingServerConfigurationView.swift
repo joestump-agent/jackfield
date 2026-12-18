@@ -96,9 +96,22 @@ private extension OnboardingServerConfigurationView {
 #endif
                 .onSubmit { focusedField = .apiKey }
 
-            Text("Use the base URL of your OpenAI-compatible server.")
+            Text(String(localized: """
+                Use the base URL of your OpenAI-compatible server. Add /v1 at the end for a model \
+                server, and leave it out for LiteLLM.
+                """))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "LiteLLM: http://your-server:4000")
+                Text(verbatim: "Ollama: http://your-server:11434/v1")
+            }
+            .font(.system(.caption, design: .monospaced))
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(String(localized: "Example addresses"))
         }
     }
 

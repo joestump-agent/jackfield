@@ -28,7 +28,7 @@
     <div class="legal-content">
       <h2>Samenvatting</h2>
       <p>Jackfield werkt voornamelijk op uw apparaat. Afhankelijk van de configuratie kan de app contact maken met
-        uw server en de bijbehorende aanbieders, Apple Speech, iCloud en MCP-servers die u toevoegt. De
+        uw server en de bijbehorende aanbieders, Apple Speech, Apple Maps, iCloud en MCP-servers die u toevoegt. De
         app maakt geen contact met diensten die door de ontwikkelaar worden beheerd.</p>
 
       <h2>Diensten van de ontwikkelaar</h2>
@@ -77,8 +77,21 @@
           zoekproviders.</li>
         <li>In- en uitvoer van gereedschapsoproepen wanneer de agentmodus actief is</li>
         <li>Skills die u naar uw LiteLLM-server uploadt en welke skills voor uw chats zijn ingeschakeld</li>
+        <li>De locatie van uw apparaat, wanneer het model de tool <code>get_location</code> gebruikt. Zie <em>Apparaatlocatie</em> hieronder</li>
       </ul>
       <p>De ontwikkelaar ontvangt deze communicatie niet, tenzij deze de ingestelde server of provider beheert.</p>
+
+      <h2>Apparaatlocatie</h2>
+      <p>Jackfield heeft een tool <code>get_location</code> voor modellen. Als het model die aanroept, leest de app eenmalig de
+        precieze locatie van uw apparaat en vraagt ze Apple's service Kaarten de coördinaten om te zetten in een plaatsnaam,
+        zodat Apple de coördinaten ontvangt. Het resultaat (coördinaten, nauwkeurigheid en plaatsnaam) komt als toolresultaat
+        in de chat. Het bereikt uw server en elke aanbieder daarachter, en het antwoord van het model kan het herhalen.</p>
+      <p>De tool wordt alleen aan het model aangeboden zolang Jackfield toegang heeft tot de locatie, en de locatie wordt
+        alleen gelezen wanneer het model de tool aanroept. Jackfield vraagt toegang wanneer u het scherm Hulpmiddelen opent of
+        wanneer het model de tool voor het eerst aanroept, en leest de locatie nooit op de achtergrond. Het resultaat wordt
+        niet bewaard: in de opgeslagen chat en de iCloud-synchronisatie staat een plaatsaanduiding in plaats van de
+        coördinaten. Zet de tool uit onder Instellingen &rarr; Hulpmiddelen door <code>get_location</code> (getoond als
+        "Current Location") uit te schakelen, of trek de locatierechten van Jackfield in bij de instellingen van uw apparaat.</p>
 
       <h2>Persoonlijke MCP-servers</h2>
       <p>Als u een persoonlijke MCP-server toevoegt, maakt de app rechtstreeks verbinding met het adres dat u
@@ -132,7 +145,7 @@
         inloggegevens, identificatiecodes of persoonsgegevens.</p>
     </div>
 
-    <p class="legal-updated">Laatst bijgewerkt: 13 december 2026</p>
+    <p class="legal-updated">Laatst bijgewerkt: 14 december 2026</p>
   </div>
 </body>
 

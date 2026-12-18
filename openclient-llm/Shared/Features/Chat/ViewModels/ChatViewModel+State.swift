@@ -23,9 +23,8 @@ extension ChatViewModel {
         var responseRevision = 0
         var streamingRevision = 0
         var selectedModel: LLMModel?
-        var awaitingDeviceReplacement = false
-        var deviceToolConsent: DeviceToolConsent?
-        var deviceImageInputAllowed = false
+        /// The user cleared the default model, so this chat has no model and no server tools until they choose one.
+        var awaitingModelSelection = false
         var availableModels: [LLMModel] = []
         var modelCatalogScope: String?
         var conversationStarters: [ConversationStarter] = []
@@ -45,7 +44,6 @@ extension ChatViewModel {
         var speakingMessageId: UUID? { speechPlayback.messageID }
         var isRecording: Bool = false
         var isStartingRecording: Bool = false
-        var recordingConsent: VoiceConsent?
         var recordingDuration: TimeInterval = 0
         var isTranscribing: Bool = false
         var showTokenUsage: Bool = true
@@ -83,27 +81,16 @@ extension ChatViewModel {
 }
 
 extension ChatViewModel.LoadedState {
-    var isDeviceChat: Bool {
-        selectedModel?.isOnDevice == true || awaitingDeviceReplacement
-    }
-
-    // New Chat may already have an ID before its first accepted turn.
-    var hasTurnToPersist: Bool { !isDeviceChat || !messages.isEmpty }
-
     var canAttachImages: Bool {
-        if isDeviceChat { return deviceImageInputAllowed }
+        guard !awaitingModelSelection else { return false }
         return selectedModel?.mode != .imageGeneration || selectedModel?.supportsNativeVision == true
-    }
-
-    var effectiveSearch: Bool {
-        isWebSearchEnabled && (!isDeviceChat || isWebSearchToolConfigured)
     }
 
     mutating func resolveSelection(preferred: String?, requiresSelection: Bool = false) {
         let saved = conversation?.modelId ?? ""
         let desired = saved.isEmpty ? preferred ?? "" : saved
-        awaitingDeviceReplacement = saved.isEmpty && requiresSelection
-        if awaitingDeviceReplacement {
+        awaitingModelSelection = saved.isEmpty && requiresSelection
+        if awaitingModelSelection {
             selectedModel = nil
             return
         }
@@ -128,6 +115,7 @@ extension ChatViewModel {
         let refreshingSameChat = loadedState.chatID == conversation.id
         if loadedState.chatID != conversation.id {
             cancelSpeech(in: &loadedState)
+            speechAudioCache.removeAll()
         }
         loadedState.conversation = conversation
         loadedState.messages = conversation.messages
@@ -135,7 +123,7 @@ extension ChatViewModel {
         loadedState.systemPrompt = conversation.systemPrompt
         loadedState.modelParameters = conversation.modelParameters
         loadedState.contextWindowTokens = conversation.contextWindowTokens
-        let wasAwaitingSelection = loadedState.isDeviceChat
+        let wasAwaitingSelection = loadedState.awaitingModelSelection
         if refreshingSameChat && !LLMModel.isDeviceID(conversation.modelId) {
             reconcilePersistedModel(in: &loadedState)
         } else if conversation.modelId.isEmpty && settingsManager.requiresModelSelection {
@@ -148,9 +136,8 @@ extension ChatViewModel {
         } else if let model = loadedState.availableModels.first(where: { $0.id == conversation.modelId }) {
             loadedState.selectedModel = model
         }
-        if wasAwaitingSelection || loadedState.isDeviceChat {
+        if wasAwaitingSelection || loadedState.awaitingModelSelection {
             cancelMCPDiscovery()
-            loadedState.deviceToolConsent = nil
             loadedState.isLoadingMCPTools = false
             clearMCPTools(scope: "", in: &loadedState)
         }
@@ -163,6 +150,6 @@ extension ChatViewModel {
         loadedState.inputRevision += 1
         refreshContextUsage(in: &loadedState)
         state = .loaded(loadedState)
-        if wasAwaitingSelection || loadedState.isDeviceChat { refreshToolsAfterModelChange(in: loadedState) }
+        if wasAwaitingSelection || loadedState.awaitingModelSelection { refreshToolsAfterModelChange(in: loadedState) }
     }
 }

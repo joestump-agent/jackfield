@@ -5,15 +5,15 @@ const sidebars: SidebarsConfig = {
     'getting-started',
     {
       type: 'category',
-      label: 'Your own server',
+      label: 'Your stack',
       collapsible: false,
-      items: ['litellm', 'ollama'],
+      items: ['litellm', 'ollama', 'kagent'],
     },
     {
       type: 'category',
       label: 'Tools and skills',
       collapsible: false,
-      items: ['mcp-servers', 'skills'],
+      items: ['mcp-servers', 'built-in-tools', 'skills'],
     },
     'build-from-source',
   ],
