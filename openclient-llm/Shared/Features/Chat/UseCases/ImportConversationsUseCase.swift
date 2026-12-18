@@ -37,6 +37,7 @@ struct ImportConversationsUseCase: ImportConversationsUseCaseProtocol {
         let context = ImportContext(
             conversationIds: conversationIds,
             organization: try restoreOrganization(in: document, conversationIds: conversationIds),
+            agentBindings: try restoreAgentBindings(in: document, conversationIds: conversationIds),
             messageIds: makeMessageIds(for: document),
             attachmentData: makeAttachmentData(for: document),
             tagColors: try await makeTagColors(for: document)
@@ -53,6 +54,7 @@ private extension ImportConversationsUseCase {
     struct ImportContext {
         let conversationIds: [UUID: UUID]
         let organization: ConversationFolderSnapshot
+        let agentBindings: [ConversationAgentBinding]
         let messageIds: [UUID: UUID]
         let attachmentData: AttachmentData
         let tagColors: [String: TagColor]
@@ -77,7 +79,7 @@ private extension ImportConversationsUseCase {
             guard document.format == ConversationExportDocument.formatIdentifier else {
                 throw ImportConversationsError.unsupportedFormat
             }
-            guard document.version == ConversationExportDocument.currentVersion else {
+            guard (1...ConversationExportDocument.currentVersion).contains(document.version) else {
                 throw ImportConversationsError.unsupportedVersion
             }
             return document
@@ -157,6 +159,26 @@ private extension ImportConversationsUseCase {
         return ConversationFolderSnapshot(folders: folders, memberships: memberships)
     }
 
+    func restoreAgentBindings(
+        in document: ConversationExportDocument,
+        conversationIds: [UUID: UUID]
+    ) throws -> [ConversationAgentBinding] {
+        let now = Date()
+        var assigned = Set<UUID>()
+        return try (document.agentBindings ?? []).map { binding in
+            guard let conversationId = conversationIds[binding.conversationId],
+                  assigned.insert(conversationId).inserted,
+                  !binding.agentID.isEmpty else { throw ImportConversationsError.invalidDocument }
+            return ConversationAgentBinding(
+                conversationId: conversationId,
+                agentID: binding.agentID,
+                sessionID: binding.sessionID,
+                lastTaskID: binding.lastTaskID,
+                updatedAt: now
+            )
+        }
+    }
+
     func makeMessageIds(for document: ConversationExportDocument) -> [UUID: UUID] {
         Dictionary(uniqueKeysWithValues: document.conversations.flatMap { exportedConversation in
             exportedConversation.conversation.messages.map { ($0.id, UUID()) }
@@ -197,7 +219,8 @@ private extension ImportConversationsUseCase {
         }
         _ = try await saveConversationUseCase.executeImportBatch(
             restoredConversations,
-            organization: context.organization
+            organization: context.organization,
+            agentBindings: context.agentBindings
         )
         return ImportConversationsResult(
             importedConversationCount: restoredConversations.count,

@@ -24,6 +24,7 @@ final class MockSaveConversationUseCase: SaveConversationUseCaseProtocol, @unche
     var executeCallCount = 0
     var importBatches: [[Conversation]] = []
     var importedOrganizations: [ConversationFolderSnapshot] = []
+    var importedAgentBindings: [[ConversationAgentBinding]] = []
 
     // MARK: - Execute
 
@@ -52,11 +53,13 @@ final class MockSaveConversationUseCase: SaveConversationUseCaseProtocol, @unche
 
     func executeImportBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot
+        organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding]
     ) async throws -> [Conversation] {
         if let error { throw error }
         importBatches.append(conversations)
         importedOrganizations.append(organization)
+        importedAgentBindings.append(agentBindings)
         savedConversations.append(contentsOf: conversations)
         return conversations
     }

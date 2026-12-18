@@ -21,7 +21,8 @@ protocol ConversationRepositoryProtocol: Sendable {
     ) async throws -> Conversation
     func importBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot
+        organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding]
     ) async throws -> [Conversation]
     func setPinned(_ isPinned: Bool, conversationId: UUID) async throws -> Conversation?
     func rename(_ conversationId: UUID, title: String) async throws -> Conversation?
@@ -35,6 +36,8 @@ protocol ConversationRepositoryProtocol: Sendable {
     func cancelSynchronizationAndDeleteAll() async throws
     func purgeLocalData(through marker: CloudPurgeMarker) async throws
     func validateLocalReset() async throws
+    func loadAgentBindings() async throws -> [ConversationAgentBinding]
+    func saveAgentBinding(_ binding: ConversationAgentBinding) async throws
 }
 
 extension ConversationRepositoryProtocol {
@@ -151,23 +154,29 @@ struct ConversationRepository: ConversationRepositoryProtocol {
 
     func importBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot
+        organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding] = []
     ) async throws -> [Conversation] {
         try await performMutation { synchronize in
-            try await importBatchSerialized(conversations, organization: organization, synchronize: synchronize)
+            try await importBatchSerialized(
+                conversations, organization: organization, agentBindings: agentBindings, synchronize: synchronize
+            )
         }
     }
 
     private func importBatchSerialized(
         _ conversations: [Conversation],
         organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding],
         synchronize: Bool
     ) async throws -> [Conversation] {
         if synchronize {
             try requireSuccessfulSynchronization(await syncCoordinator.synchronize())
             try checkCloudIntent(true)
         }
-        let saved = try await storage.importBatch(conversations, organization: organization)
+        let saved = try await storage.importBatch(
+            conversations, organization: organization, agentBindings: agentBindings
+        )
         if synchronize {
             try requireSuccessfulSynchronization(await syncCoordinator.synchronize())
         }
@@ -336,6 +345,21 @@ extension ConversationRepository {
         }
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
         return snapshot
+    }
+}
+
+// MARK: - Agent Bindings
+
+extension ConversationRepository {
+    func loadAgentBindings() async throws -> [ConversationAgentBinding] {
+        try await storage.loadAgentBindings()
+    }
+
+    func saveAgentBinding(_ binding: ConversationAgentBinding) async throws {
+        try await performMutation { synchronize in
+            try await self.storage.saveAgentBinding(binding, synchronize: synchronize)
+        }
+        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
     }
 }
 

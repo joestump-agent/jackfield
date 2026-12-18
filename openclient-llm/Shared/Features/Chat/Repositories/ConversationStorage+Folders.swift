@@ -9,8 +9,8 @@
 import Foundation
 
 extension ConversationStorage {
-    func loadBackupSnapshot() throws -> (conversations: [Conversation], organization: ConversationFolderSnapshot) {
-        (try loadLocal(), try readFolderState().snapshot)
+    func loadBackupSnapshot() throws -> ConversationBackupSnapshot {
+        (try loadLocal(), try readFolderState().snapshot, try readAgentBindings())
     }
 
     func loadFolderSnapshot() throws -> ConversationFolderSnapshot {

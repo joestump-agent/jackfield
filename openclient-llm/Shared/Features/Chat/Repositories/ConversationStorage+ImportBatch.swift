@@ -13,7 +13,8 @@ import Foundation
 extension ConversationStorage {
     func importBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot = .init(folders: [], memberships: [])
+        organization: ConversationFolderSnapshot = .init(folders: [], memberships: []),
+        agentBindings: [ConversationAgentBinding] = []
     ) throws -> [Conversation] {
         try ensureDirectoryExists()
         let existingIds = Set(try loadLocalConversations().map(\.id))
@@ -51,6 +52,10 @@ extension ConversationStorage {
                 importOrganization(organization, minimumRevision: minimumRevision),
                 conversationIDs: Set(importedIds)
             )
+            try importAgentBindings(
+                importAgentBindingsList(agentBindings, minimumRevision: minimumRevision),
+                conversationIDs: Set(importedIds)
+            )
             for item in canonical {
                 try persistLocalAttachments(item.attachmentData)
                 try saveLocal(item.conversation)
@@ -79,5 +84,21 @@ extension ConversationStorage {
             )
         }
         return ConversationFolderSnapshot(folders: folders, memberships: memberships)
+    }
+
+    private func importAgentBindingsList(
+        _ bindings: [ConversationAgentBinding],
+        minimumRevision: Date?
+    ) -> [ConversationAgentBinding] {
+        guard let minimumRevision else { return bindings }
+        return bindings.map { binding in
+            ConversationAgentBinding(
+                conversationId: binding.conversationId,
+                agentID: binding.agentID,
+                sessionID: binding.sessionID,
+                lastTaskID: binding.lastTaskID,
+                updatedAt: max(binding.updatedAt, minimumRevision)
+            )
+        }
     }
 }

@@ -9,15 +9,17 @@ applyTo: "openclient-llm/Shared/Features/Chat/**/*.swift"
 
 This specification defines the interoperable Jackfield JSON backup contract and, separately, the behavior of the current
 importer. A single-conversation export contains one entry in `conversations`; a complete backup uses the same format and
-contains every conversation and folder available at export time. Conversations and folder placement for a full backup
-are read together in one local storage snapshot.
+contains every conversation and folder available at export time. Conversations, folder placement and agent session
+bindings for a full backup are read together in one local storage snapshot.
 
-## Interoperable Version 1 Contract
+## Interoperable Contract
+
+The current document version is `2`. Version 1 documents remain importable; see Versioning.
 
 ```json
 {
   "format": "com.artcc.openclient-llm.conversations",
-  "version": 1,
+  "version": 2,
   "exportedAt": "2026-07-13T08:00:00Z",
   "conversations": [
     {
@@ -36,6 +38,15 @@ are read together in one local storage snapshot.
   ],
   "memberships": [
     { "conversationId": "Conversation UUID", "folderId": "Folder UUID", "updatedAt": "2026-07-13T08:00:00Z" }
+  ],
+  "agentBindings": [
+    {
+      "conversationId": "Conversation UUID",
+      "agentID": "default/reviewer",
+      "sessionID": "session id string",
+      "lastTaskID": "task id string",
+      "updatedAt": "2026-07-13T08:00:00Z"
+    }
   ]
 }
 ```
@@ -43,7 +54,7 @@ are read together in one local storage snapshot.
 | Field | Type | Required | Contract |
 |---|---|---|---|
 | `format` | String | Yes | Exactly `com.artcc.openclient-llm.conversations`. This names the format, not the app, so OpenClient and Jackfield exports stay interchangeable. |
-| `version` | Integer | Yes | Exactly `1`. |
+| `version` | Integer | Yes | Exactly `2` for exports; the importer also accepts `1`. |
 | `exportedAt` | ISO 8601 date | Yes | Document creation time. |
 | `conversations` | Array | Yes | Zero or more exported conversations. |
 | `conversation` | Object | Yes | A persisted `Conversation` encoded by the Version 1 model contract. |
@@ -53,18 +64,22 @@ are read together in one local storage snapshot.
 | `attachments[].data` | Base64 string | Yes | Binary attachment content. |
 | `folders` | Array | No | Live folders, including empty ones; each has `id` (UUID), `name` (string), and `updatedAt` (ISO 8601 date). |
 | `memberships` | Array | No | Placement records with `conversationId` (UUID), optional `folderId` (UUID), and `updatedAt` (ISO 8601 date). |
+| `agentBindings` | Array | No | Session bindings with `conversationId` (UUID), `agentID` (string, `namespace/name`), optional `sessionID` and `lastTaskID` (strings), and `updatedAt` (ISO 8601 date). |
 
-Version 1 rules:
+Contract rules:
 
 - Dates are ISO 8601. Required fields must decode; unknown JSON keys are ignored.
-- `folders` and `memberships` are independent, additive Version 1 fields. Missing arrays mean no records. Older
-  Version 1 readers restore conversations and ignore both fields. Single-conversation exports always omit both;
+- `folders`, `memberships` and `agentBindings` are independent, additive fields. Missing arrays mean no records. Older
+  readers restore conversations and ignore all three fields. Single-conversation exports always omit all three;
   complete backups omit empty arrays and can contain only empty folders, or no conversations or folders at all.
 - Folder IDs must be unique. Names must be non-empty after trimming whitespace and newlines. Names need not be unique.
   Each membership references a conversation in the document, at most once; a non-null `folderId` references a folder
   in the same document. A missing/null `folderId` or absent membership means unfiled. Complete exports exclude
   memberships for unavailable conversations and represent assignments to a deleted folder as unfiled. Deletion markers
   and internal synchronization records are never exported.
+- Each binding references a conversation in the document, at most once, and its `agentID` is non-empty. A binding whose
+  conversation has a reserved `kagent:` `modelId` names the same agent in its `agentID`. Complete exports exclude
+  bindings for conversations that are not exported.
 - A conversation requires `id`, `title`, `modelId`, `messages`, `createdAt`, and `updatedAt`. Each message requires `id`,
   `role`, `content`, and `timestamp`. Attachment metadata requires `id`, `type`, and `fileName`. Their decoders supply the
   compatible defaults for fields added during Version 1.
@@ -98,7 +113,8 @@ Version 1 rules:
 
 - The importer decodes the complete document with ISO 8601 dates, then validates `format`, `version`, identifiers,
   attachment references, and context metadata before persisting anything. Malformed UUIDs, dates, or required fields
-  invalidate the document; unsupported format or version is rejected explicitly after decoding.
+  invalidate the document; the importer accepts document versions 1 and 2 and rejects any other version explicitly
+  after decoding.
 - Imported conversations, messages, and attachments receive new UUIDs. Existing conversations are never overwritten.
   Parent-conversation and branched-message references are remapped independently when their UUID exists in the imported
   document; references without a mapped UUID are removed. Summary cursors use the message UUID map.
@@ -109,6 +125,9 @@ Version 1 rules:
   dates are preserved. This also applies to backups containing only folders.
   Existing same-named folders are not reused. Invalid organization rejects the whole document
   before persistence. The import result includes the count of restored folders, even when the conversation count is zero.
+- Imported agent bindings are rewritten with the imported conversation IDs and use the import time for their revision;
+  a binding without a mapped conversation invalidates the document. Version 1 documents carry no bindings, so their
+  import restores conversations only.
 - Attachment payloads are decoded and written to new local paths; exported paths are ignored. Missing or invalid base64
   for declared attachment metadata skips that attachment and increments `skippedAttachmentCount`; a missing required
   `data` field or an invalid payload reference invalidates the document.
