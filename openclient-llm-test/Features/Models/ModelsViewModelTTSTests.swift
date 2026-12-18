@@ -425,4 +425,52 @@ final class ModelsViewModelTTSTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertFalse(sut.isPlayingVoicePreview)
     }
+
+    func test_send_voiceSelectedTwice_replacedPreviewKeepsIndicatorForLatestVoice() async throws {
+        // Given
+        mockFetchModels.result = .success([LLMModel(id: "tts-1", mode: .audioSpeech)])
+        let firstGate = TestAsyncGate()
+        let secondGate = TestAsyncGate()
+        mockPlayAudio.playHandler = { _, onStarted in
+            onStarted()
+            if self.mockPlayAudio.playedData.count == 1 {
+                await firstGate.wait()
+            } else {
+                await secondGate.wait()
+            }
+        }
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+        sut.send(.voiceSelected("shimmer", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+        await firstGate.open()
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertTrue(sut.isPlayingVoicePreview)
+        await secondGate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(sut.isPlayingVoicePreview)
+    }
+
+    func test_send_voiceSelected_tracksPreviewModel() async throws {
+        // Given
+        mockFetchModels.result = .success([
+            LLMModel(id: "tts-1", mode: .audioSpeech),
+            LLMModel(id: "tts-2", mode: .audioSpeech),
+        ])
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertEqual(sut.voicePreviewModelId, "tts-1")
+    }
 }
