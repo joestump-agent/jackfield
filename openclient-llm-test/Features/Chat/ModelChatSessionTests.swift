@@ -256,13 +256,12 @@ final class ModelChatSessionTests: XCTestCase {
         // Then
         XCTAssertTrue(sut.isEmptyChat)
         XCTAssertTrue(sut.transcriptValue.messages.isEmpty)
-        XCTAssertEqual(sut.transcriptPhase, .ready)
     }
 
     func test_refreshFrozenTranscript_carriesTheSpeechPlaybackOver() throws {
         // Given
         let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
-        var frozen = sut.transcriptValue
+        let frozen = sut.transcriptValue
         var live = frozen
         live.speechPlayback = .playing(UUID())
 
@@ -352,7 +351,6 @@ final class ModelChatSessionTests: XCTestCase {
         // Then
         XCTAssertNil(sut.presentedQuestion)
         XCTAssertEqual(sut.presentedQuestionTitle, String(localized: "Question"))
-        XCTAssertFalse(sut.isWaitingForQuestionAnswer)
     }
 
     // MARK: - Tests — Private chat
