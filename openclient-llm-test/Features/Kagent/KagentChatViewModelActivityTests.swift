@@ -200,6 +200,52 @@ final class KagentChatViewModelActivityTests: XCTestCase {
         XCTAssertEqual(sut.latestActivityAt, changedAt)
     }
 
+    func test_connectionMayHaveDropped_sessionChangedElsewhere_loadsTheTranscriptAgain() async throws {
+        // Given: an idle chat whose transcript is on screen.
+        repository.willLoad(
+            transcript: [.message(id: "a", role: .agent, text: "Found it")],
+            for: session.id, lastActivityAt: loadedAt
+        )
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        await waitUntil { sut.transcript == .loaded }
+
+        // When: a Mac wake or a path handoff the scene never reported, and the session did change.
+        repository.willFindActivity(changedAt)
+        repository.willLoad(
+            transcript: [
+                .message(id: "a", role: .agent, text: "Found it"),
+                .message(id: "b", role: .agent, text: "While away")
+            ],
+            for: session.id, lastActivityAt: changedAt
+        )
+        sut.send(.connectionMayHaveDropped)
+        await waitUntil { sut.blocks.count == 2 }
+
+        // Then
+        XCTAssertEqual(repository.recordedActivityChecks, [loadedAt])
+    }
+
+    func test_connectionMayHaveDropped_twiceInOneBreath_checksOnce() async throws {
+        // Given
+        repository.willLoad(
+            transcript: [.message(id: "a", role: .agent, text: "Found it")],
+            for: session.id, lastActivityAt: loadedAt
+        )
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        await waitUntil { sut.transcript == .loaded }
+
+        // When: a wake and the handoff it causes reach the chat while the first check is in flight.
+        repository.willFindActivity(nil)
+        sut.send(.connectionMayHaveDropped)
+        sut.send(.connectionMayHaveDropped)
+        await settle()
+
+        // Then
+        XCTAssertEqual(repository.recordedActivityChecks, [loadedAt])
+    }
+
     // MARK: - Private
 
     private func makeSUT() -> KagentChatViewModel {

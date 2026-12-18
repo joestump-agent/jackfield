@@ -336,6 +336,46 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         XCTAssertEqual(sut.phase, .streaming)
     }
 
+    // MARK: - Wake and network changes
+
+    func test_connectionMayHaveDropped_withoutTheBackground_reattachesTheTurnStillStreaming() async throws {
+        // Given: a turn streaming with the scene never leaving the foreground, as when a Mac
+        // sleeps and wakes or a network path moves while the app sits in front.
+        let sut = try await streamingSUT()
+
+        // When
+        repository.willSubscribe(
+            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
+            keepingStreamOpen: true
+        )
+        sut.send(.connectionMayHaveDropped)
+        await waitUntil { sut.streamingBlockID == "a" }
+
+        // Then: unlike the scene's return without a background, this replaces the connection the
+        // chat kept, without stopping the run, and the snapshot rebuilds the reply.
+        XCTAssertTrue(repository.isClientStreamCancelled)
+        XCTAssertEqual(repository.recordedCancelledRuns, [])
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedSubscribedTaskIDs, ["task-9"])
+        XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
+        XCTAssertEqual(sut.phase, .streaming)
+    }
+
+    func test_connectionMayHaveDropped_whileTheSceneIsInBackground_waitsForItsReturn() async throws {
+        // Given: a chat streaming while the app is away, and the scene already said so.
+        let sut = try await streamingSUT()
+        sut.send(.sceneEnteredBackground)
+
+        // When
+        sut.send(.connectionMayHaveDropped)
+        await settle()
+
+        // Then: the scene's return runs this same catch-up, so nothing is asked early.
+        XCTAssertFalse(repository.isClientStreamCancelled)
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(sut.phase, .streaming)
+    }
+
     // MARK: - Private
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {

@@ -400,8 +400,8 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
                     isSignedIn: { true }
                 )
             },
-            isSignedIn: { isSignedIn },
-            activeSessionsInterval: activeSessionsInterval
+            isSignedIn: { isSignedIn }, activeSessionsInterval: activeSessionsInterval,
+            connectivity: MockKagentConnectivityMonitor()
         )
     }
 

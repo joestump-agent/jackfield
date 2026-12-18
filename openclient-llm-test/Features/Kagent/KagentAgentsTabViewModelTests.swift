@@ -160,7 +160,10 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         let previous = StubKagentRepository(result: .success(Self.agents))
         let current = StubKagentRepository(result: .success(other))
         var repositories: [any KagentRepository] = [previous, current]
-        let sut = KagentAgentsTabViewModel(makeRepository: { repositories.removeFirst() }, isSignedIn: { true })
+        let sut = KagentAgentsTabViewModel(
+            makeRepository: { repositories.removeFirst() }, isSignedIn: { true },
+            connectivity: MockKagentConnectivityMonitor()
+        )
         sut.send(.viewAppeared)
         await waitUntil { sut.state == .loaded(Self.agents) }
 
@@ -203,7 +206,8 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
                 builds += 1
                 return repository
             },
-            isSignedIn: { true }
+            isSignedIn: { true },
+            connectivity: MockKagentConnectivityMonitor()
         )
         sut.send(.viewAppeared)
         await waitUntil { sut.state == .loaded(Self.agents) }
@@ -264,7 +268,8 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
                     backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
                 )
             },
-            isSignedIn: { true }
+            isSignedIn: { true },
+            connectivity: MockKagentConnectivityMonitor()
         )
         let chat = sut.chat(for: Self.agents[0])
         chat.send(.draftChanged("Hello"))
@@ -309,7 +314,10 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         repository: any KagentRepository,
         isSignedIn: Bool = true
     ) -> KagentAgentsTabViewModel {
-        KagentAgentsTabViewModel(makeRepository: { repository }, makeChat: Self.makeChat, isSignedIn: { isSignedIn })
+        KagentAgentsTabViewModel(
+            makeRepository: { repository }, makeChat: Self.makeChat, isSignedIn: { isSignedIn },
+            connectivity: MockKagentConnectivityMonitor()
+        )
     }
 
     /// A chat over a scripted repository, so no test builds a client for a real server.
@@ -324,7 +332,10 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         repository: any KagentRepository,
         signedInFlag: SignedInFlag
     ) -> KagentAgentsTabViewModel {
-        KagentAgentsTabViewModel(makeRepository: { repository }, isSignedIn: { signedInFlag.value })
+        KagentAgentsTabViewModel(
+            makeRepository: { repository }, isSignedIn: { signedInFlag.value },
+            connectivity: MockKagentConnectivityMonitor()
+        )
     }
 
     private func waitUntil(_ condition: @MainActor () -> Bool) async {

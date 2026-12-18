@@ -47,6 +47,9 @@ final class KagentAgentsTabViewModel {
         case sceneBecameActive
         /// The app left the foreground.
         case sceneEnteredBackground
+        /// The Mac woke from sleep, or a satisfied network path moved to other interfaces. No
+        /// scene event follows either, yet the streams the chats kept may have died with them.
+        case connectionMayHaveDropped
     }
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
@@ -87,6 +90,12 @@ final class KagentAgentsTabViewModel {
     /// so creating it is not a change anything observes.
     @ObservationIgnored private var chats: [String: KagentChatViewModel] = [:]
 
+    /// The system's wake and path changes, which move no scene phase the chats could catch the
+    /// dropped streams through. Watched for as long as the tab lives, because its chats keep
+    /// streaming when the scene stays exactly as it was.
+    private let connectivity: any KagentConnectivityMonitoring
+    private var connectivityTask: Task<Void, Never>?
+
     /// How long the beat waits between reads. A run started elsewhere shows up within this long.
     /// Injectable, so a test does not have to wait it out.
     nonisolated static let defaultActiveSessionsInterval: Duration = .seconds(15)
@@ -114,19 +123,33 @@ final class KagentAgentsTabViewModel {
     ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
     /// - parameter makeChat: Builds an agent's chat the first time the tab opens it, for the
     ///   server of the session at hand.
+    /// - parameter connectivity: The wake and network-path events no scene change announces.
+    ///   The tab hands each one to every open chat, which catches up the way it does on return
+    ///   from the background.
     init(
         makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
         makeChat: @escaping MakeChat = { KagentChatViewModel(agent: $0) },
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
-        activeSessionsInterval: Duration = KagentAgentsTabViewModel.defaultActiveSessionsInterval
+        activeSessionsInterval: Duration = KagentAgentsTabViewModel.defaultActiveSessionsInterval,
+        connectivity: any KagentConnectivityMonitoring = KagentConnectivityManager()
     ) {
         self.makeRepository = makeRepository
         self.makeChat = makeChat
         self.isSignedIn = isSignedIn
         self.activeSessionsInterval = activeSessionsInterval
+        self.connectivity = connectivity
+        let events = connectivity.events
+        connectivityTask = Task { [weak self] in
+            for await _ in events {
+                self?.send(.connectionMayHaveDropped)
+            }
+        }
+        connectivity.start()
     }
 
     isolated deinit {
+        connectivityTask?.cancel()
+        connectivity.stop()
         loadTask?.cancel()
         activeSessionsTask?.cancel()
         activeSessionReadTask?.cancel()
@@ -178,6 +201,11 @@ final class KagentAgentsTabViewModel {
             chats.values.forEach { $0.send(.sceneEnteredBackground) }
             // Nothing is on screen while the app is away, so nothing is asked.
             stopActiveSessionsPolling()
+        case .connectionMayHaveDropped:
+            // A sleep or a handoff the scene never reported: the streams the chats kept are not
+            // to be trusted, so every open chat catches up as it would on the scene's return.
+            // What is running is left to the beat, which goes on asking once the system is back.
+            chats.values.forEach { $0.send(.connectionMayHaveDropped) }
         }
     }
 

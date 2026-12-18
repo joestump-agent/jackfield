@@ -27,8 +27,9 @@ yet stay in those issues; record each one here, not in the issue, in the change 
 ## Feature Home And Target Ownership
 
 - The feature lives in `openclient-llm/Shared/Features/Kagent/`. Create only the folders it needs: `Auth/`,
-  `Generated/`, `Models/`, `Repositories/`, `UseCases/`, `ViewModels/`, and `Views/`. `Auth/` holds sign-in, token
-  storage, the Connect interceptor that attaches the bearer token, and the HTTP client kagent calls go through.
+  `Generated/`, `Models/`, `Repositories/`, `Services/`, `UseCases/`, `ViewModels/`, and `Views/`. `Auth/` holds
+  sign-in, token storage, the Connect interceptor that attaches the bearer token, and the HTTP client kagent calls
+  go through. `Services/` holds the system monitors the feature listens to.
 - `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` belong to this feature, not to `Core/`. Promote a piece
   to `Core/` only when a second feature owns it.
 - Protobuf and Connect sources generated from the kagent protos are checked in under
@@ -272,6 +273,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   stopping the run and attaches to the task again, and the snapshot rebuilds the reply. A scene that only passed
   through inactive, as Control Center and the app switcher make it, keeps the stream, and so does a turn being
   stopped or one whose task the server has not named yet.
+- The scene's phase moves neither for a Mac's sleep and wake nor for a network handoff, on any platform, so a chat
+  can go on waiting for a stream whose connection the system threw away, for the stream's whole idle hour. The tab
+  therefore watches a `KagentConnectivityMonitoring` beside its chats (live: `KagentConnectivityManager`, which is
+  `NWPathMonitor` on every platform and, on macOS, `NSWorkspace.didWakeNotification` on top), and hands each event
+  to every open chat as `connectionMayHaveDropped`, on screen or not. A chat in front catches up exactly the way it
+  does on return from the background, re-attaching an active turn and checking an idle one's session; a chat the
+  scene left behind asks nothing, since its next scene in front runs the same catch-up. The monitor publishes a
+  change only once the system has been quiet for a short window, so one wake and the path changes it causes, or a
+  handoff that reports itself several times, are a single catch-up.
 - A chat whose transcript is loaded and whose turn is idle checks the session when it comes back in front, whether
   the chat appeared again or the app left the background: one `latestTaskStatus` ask for what is newer than the
   newest task status timestamp the chat has seen, which its last load and the frames of its turns keep current. A
@@ -510,7 +520,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   message the user sent, and background time running out on such a turn is settled the same way once the app is back.
   `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
   an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
-  the frames carry forward decides what the check asks for. `KagentAgentsTabViewModelTests` cover the chats the tab
+  the frames carry forward decides what the check asks for. `KagentConnectivityManagerTests` cover the wake and path
+  triggers with the system left alone: the first path is a baseline, a satisfied path that moved publishes, a burst
+  of changes is one event, a path that fell over waits for its return, and a stop drops what had not been published.
+  `KagentAgentsTabViewModelTests+Connectivity` drive a `MockKagentConnectivityMonitor` through the tab: every open chat
+  catches up on a wake and on a network change, a streaming turn re-attaches, an idle chat runs the activity check, and
+  a chat whose scene went to the background waits for its return.
+  `KagentAgentsTabViewModelTests` cover the chats the tab
   keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
   the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight
   landing nothing over the newer answer, a read that failed keeping the answer it had, the bound on how many agents
