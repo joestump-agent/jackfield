@@ -38,15 +38,6 @@ final class KagentChatViewModel {
         case sceneEnteredBackground
     }
 
-    /// What the user does with a question the agent asked.
-    enum QuestionEvent {
-        /// The row of a waiting question asked for the question to be shown.
-        case answerTapped
-        /// The user answered the question on screen: the choices picked and what was typed.
-        case submitted([String])
-        case skipped
-    }
-
     enum Phase: Equatable {
         case idle
         /// The session is being created or the stream is being opened.
@@ -124,6 +115,14 @@ final class KagentChatViewModel {
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
     private var isCancelRequested = false
+    /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
+    var streamWatchdogTask: Task<Void, Never>?
+    /// How many events of the current turn's stream arrived, which the silence watch compares with
+    /// what it last saw, so that frames arriving postpone its ask of the server.
+    var streamFrameCount = 0
+    /// The newest status timestamp this turn's stream delivered, `nil` until a frame carried one.
+    /// The silence watch asks from it, falling back to the chat's wider watermark.
+    var streamStatusAt: Date?
     /// A turn's stream closed while its run went on: the chat catches up when it is in front.
     var needsResume = false
     /// Whether the app is in the foreground, as the scene last said.
@@ -136,6 +135,10 @@ final class KagentChatViewModel {
     var latestActivityAt: Date?
     /// Whether the cheap check of the session's activity is in flight, so the chat asks once.
     var isCheckingActivity = false
+    /// How long a foreground stream may deliver nothing before the silence watch asks the server
+    /// about its task. kagent sends no heartbeat and the stream's idle timeout is an hour, so
+    /// without this a connection dropped without an error is waited out for that long.
+    var streamSilenceInterval: Duration = .seconds(60)
     /// A turn attached to again rebuilds its reply from its first frame, a snapshot of the task.
     var rebuildsReplyOnFirstEvent = false
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
@@ -193,6 +196,7 @@ final class KagentChatViewModel {
         // Closing the stream leaves the agent's run going: reopening the session finds it.
         activeTurn?.cancel()
         turnTask?.cancel()
+        streamWatchdogTask?.cancel()
         transcriptTask?.cancel()
         historyTask?.cancel()
         backgroundUseCase.end(success: false)
@@ -425,10 +429,13 @@ extension KagentChatViewModel {
         }
         activeTurn = turn
         phase = .streaming
+        startStreamWatchdog(for: generation)
         for await event in turn.events {
             guard turnGeneration == generation else { break }
             rebuildReplyIfFirst(event)
             apply(event)
+            streamFrameCount += 1
+            if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
         }
         turnDidEnd(for: generation)
