@@ -35,6 +35,18 @@ nonisolated enum KagentTurnState: Equatable, Sendable {
         self == .inputRequired || self == .authRequired
     }
 
+    /// Whether the agent has the task, or holds it queued: the run is going on. This is what a
+    /// running indicator reads, in a chat and across the app's session lists alike.
+    var isRunning: Bool {
+        self == .submitted || self == .working
+    }
+
+    /// Whether anything is going on that the user has not seen the end of: the run is going, or it
+    /// waits on them. A state this build does not know is not treated as activity.
+    var isActive: Bool {
+        isRunning || isWaitingForUser
+    }
+
     /// Whether nothing more will arrive for the turn.
     var isTerminal: Bool {
         switch self {
