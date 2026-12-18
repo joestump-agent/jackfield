@@ -283,7 +283,10 @@ private extension HomeView {
                 onShowFolders: canOpenFolderDrawer ? { showsFolderDrawer = true } : nil,
                 onNewConversation: openNewConversation,
                 onConversationSelected: openConversation,
-                onPrivateChatSelected: { isPrivateChatActive = true }
+                onPrivateChatSelected: { isPrivateChatActive = true },
+                kagentActivity: { agentID, sessionID in
+                    kagentAgentsTab.activity(agentID: agentID, session: sessionID)
+                }
             )
             .toolbar {
                 // The iPad sidebar has its own search field; the history offers search without it.
@@ -409,6 +412,9 @@ private extension HomeView {
                     onPrivateChatSelected: {
                         openConversation(nil)
                         isPrivateChatActive = true
+                    },
+                    kagentActivity: { agentID, sessionID in
+                        kagentAgentsTab.activity(agentID: agentID, session: sessionID)
                     }
                 )
                 .navigationDestination(item: $selectedConversation, destination: chatDestination)

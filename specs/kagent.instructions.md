@@ -530,6 +530,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Agent chats reach the same places model chats do: iCloud sync carries the binding as one more record category;
   complete backups carry them in `agentBindings` under backup version 2; drafts, folders, tags and attachments work as
   for model chats; and widgets and Spotlight snapshots include agent conversations.
+- The Chats history lists agent chats beside model chats. Every row names its target and date; an agent row carries
+  the session's running, waiting and lifecycle state, read with the list: `listSessions` gives the sessions' states,
+  and `activeSessions(agentID:)` is asked only for the agents the list holds chats with. A row's mark comes from the
+  open chat when the tab holds one. Deleting an agent chat sends `deleteSession(id:)` before the local delete, as the
+  agent's session list does, and a session already gone counts as deleted.
 - Keep the visible transcript in the ViewModel while the chat is open. Reopening a session reloads it from the server,
   which stays the source of truth, and the reload replaces the local copy. After each finished turn the chat writes
   itself into the conversation's messages: the user's text, the reply, reasoning, tool calls and results, and token
@@ -630,4 +635,6 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   badge giving way to each other; `KagentSessionSectionTests` cover its day sections and dates.
   `KagentSessionSummaryTests` cover the lifecycle badge, notice, refusal, and bounded failure reason;
   `KagentChatViewModelLifecycleTests` cover what the chat shows and withholds its send and its answer on for each
-  lifecycle state.
+  lifecycle state. `ConversationListAgentChatTests` cover the agent chats in the Chats history: the sessions and the
+  running state read with the list for the agents it holds chats with, the delete that sends `deleteSession(id:)`
+  before the local delete, and the row's target line and lifecycle badge.

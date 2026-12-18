@@ -14,6 +14,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A model chat can be turned private from a lock toggle in its toolbar before the first message is sent; the toggle locks once that first message decides whether the chat is saved.
 - Kagent agent chats now land in the app's chat history: every finished turn and every reopened session writes its transcript into a local conversation that feeds recents, search, and offline reading, and a session started in the kagent UI or on another device gets one after sign-in.
 - The Agents tab now keeps one chat per session, plus one unsaved new chat per agent, so switching sessions or starting a new chat leaves the previous chat as it was; when more than three chats stream at once, the oldest stream closes without stopping its run.
+- Chats history rows now name their target: every row shows the title, then the model or agent name and the date, and agent rows carry the running, waiting and lifecycle marks the Agents tab shows. Deleting an agent chat from history also deletes its session on the kagent server.
 
 ## [1.9.0-build-154] - 2026-12-18
 

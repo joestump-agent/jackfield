@@ -63,6 +63,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   the manual sync and history reload finish. Automatic sync and background retries do not activate the button spinner.
 - In All Chats, show the folder icon and name after the date as secondary row metadata. Also identify filed chats in
   global search results. Omit this metadata for unfiled chats and when browsing a single folder.
+- Every history row shows the title, then one secondary line with the model or agent name and the date; the
+  last-message preview is gone, and search still matches message text. Agent rows carry the running and waiting marks
+  and the lifecycle badge the agent's session list shows: a run going on spins, a word instead under Reduce Motion,
+  and a session that is not plainly ready gets its state or its operation's name as a badge. Running state is asked
+  only for the agents the history holds chats with, and a row's mark comes from the open chat when the Agents tab
+  holds one.
 - Search has no tab of its own on iPhone or iPad: the Search screen shows in the Chats tab, over the history, which
   stays alive underneath so an open chat and the list's position survive a search. With the iPad tab sidebar visible,
   the sidebar's search field opens it. Without the sidebar, the history's trailing toolbar Search button opens it and

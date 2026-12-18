@@ -1,0 +1,241 @@
+//
+//  ConversationListAgentChatTests.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 18/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import SwiftUI
+import XCTest
+@testable import openclient_llm
+
+@MainActor
+final class ConversationListAgentChatTests: XCTestCase {
+    // MARK: - Properties
+
+    private var loadConversations: MockLoadConversationsUseCase!
+    private var deleteConversation: MockDeleteConversationUseCase!
+    private var pinConversation: MockPinConversationUseCase!
+    private var updateTags: MockUpdateConversationTagsUseCase!
+    private var renameConversation: MockRenameConversationUseCase!
+    private var fetchModels: MockFetchModelsUseCase!
+    private var syncConversations: MockSyncConversationsUseCase!
+    private var exportBackup: MockExportBackupUseCase!
+    private var importConversations: MockImportConversationsUseCase!
+    private var folders: ListFolderStoreDouble!
+    private var kagentRepository: ScriptedKagentRepository!
+    private var conversationsRepository: MockConversationRepository!
+
+    // MARK: - Setup
+
+    override func setUp() async throws {
+        try await super.setUp()
+        loadConversations = MockLoadConversationsUseCase()
+        deleteConversation = MockDeleteConversationUseCase()
+        pinConversation = MockPinConversationUseCase()
+        updateTags = MockUpdateConversationTagsUseCase()
+        renameConversation = MockRenameConversationUseCase()
+        fetchModels = MockFetchModelsUseCase()
+        syncConversations = MockSyncConversationsUseCase()
+        exportBackup = MockExportBackupUseCase()
+        importConversations = MockImportConversationsUseCase()
+        folders = ListFolderStoreDouble()
+        kagentRepository = ScriptedKagentRepository()
+        conversationsRepository = MockConversationRepository()
+    }
+
+    override func tearDown() async throws {
+        loadConversations = nil
+        deleteConversation = nil
+        pinConversation = nil
+        updateTags = nil
+        renameConversation = nil
+        fetchModels = nil
+        syncConversations = nil
+        exportBackup = nil
+        importConversations = nil
+        folders = nil
+        kagentRepository = nil
+        conversationsRepository = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Running state
+
+    func test_reload_asksRunningStateOnlyForTheAgentsTheListHoldsChatsWith() async throws {
+        // Given: two agents' chats in recents, and one model chat beside them.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        let otherAgentChat = Conversation(title: "Other agent chat", modelId: "kagent:other/reviewer")
+        let modelChat = Conversation(title: "Model chat", modelId: "gpt-5")
+        loadConversations.result = .success([agentChat, otherAgentChat, modelChat])
+        syncConversations.result = .synchronized
+        kagentRepository.willList(sessions: [
+            KagentSessionSummary(
+                id: "s1", agentID: "kagent/coder", name: "Agent chat", state: .creating,
+                updatedAt: nil, failureMessage: nil
+            ),
+            KagentSessionSummary(
+                id: "s2", agentID: "other/reviewer", name: "Other agent chat", state: .ready,
+                updatedAt: nil, failureMessage: nil
+            )
+        ])
+        kagentRepository.willReport(
+            activeSessions: [KagentActiveSession(sessionID: "s1", state: .working, taskIDs: ["t1"])],
+            for: "kagent/coder"
+        )
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1"),
+            ConversationAgentBinding(conversationId: otherAgentChat.id, agentID: "other/reviewer", sessionID: "s2")
+        ]
+        let sut = makeSUT()
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { !sut.agentSessions.isEmpty && sut.agentActivity.count == 2 }
+
+        // Then: each chat knows its session, and running state was asked per agent in the list.
+        XCTAssertEqual(sut.agentBindings[agentChat.id]?.sessionID, "s1")
+        XCTAssertEqual(sut.agentSession(for: agentChat)?.id, "s1")
+        XCTAssertEqual(sut.agentSession(for: otherAgentChat)?.id, "s2")
+        XCTAssertEqual(sut.agentSession(for: modelChat), nil)
+        XCTAssertEqual(Set(kagentRepository.recordedActiveSessionAgentIDs), ["kagent/coder", "other/reviewer"])
+        XCTAssertEqual(sut.agentActivity(for: agentChat)?.sessionID, "s1")
+        XCTAssertEqual(sut.agentActivity["kagent/coder"]?.first?.state, .working)
+        XCTAssertEqual(sut.agentSession(for: agentChat)?.lifecycleBadge, KagentSessionState.creating.displayName)
+    }
+
+    func test_reload_withoutAgentChats_clearsTheAgentState() async throws {
+        // Given
+        loadConversations.result = .success([Conversation(modelId: "gpt-5")])
+        syncConversations.result = .synchronized
+        let sut = makeSUT()
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.agentBindings.isEmpty && !kagentRepository.recordedCalls.contains("listSessions") }
+
+        // Then: nothing was asked of the kagent server for a list with no agent chats.
+        XCTAssertTrue(sut.agentSessions.isEmpty)
+        XCTAssertTrue(sut.agentActivity.isEmpty)
+    }
+
+    // MARK: - Delete
+
+    func test_delete_agentChat_sendsDeleteSessionBeforeTheLocalDelete() async throws {
+        // Given
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1")
+        ]
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        await waitUntil { sut.agentBindings[agentChat.id] != nil }
+
+        // When
+        sut.send(.deleteConversation(agentChat.id))
+        await waitUntil { deleteConversation.deletedIds == [agentChat.id] }
+
+        // Then: the server's session goes with the chat, as the agent's session list does.
+        XCTAssertEqual(kagentRepository.recordedDeletedSessionIDs, ["s1"])
+        guard case .loaded(let loaded) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertTrue(loaded.conversations.isEmpty)
+        XCTAssertNil(sut.agentBindings[agentChat.id])
+    }
+
+    func test_delete_agentChat_sessionAlreadyGone_countsAsDeleted() async throws {
+        // Given: the server no longer holds the session.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        kagentRepository.willFailDeleteSession(with: KagentError.notFound)
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1")
+        ]
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        await waitUntil { sut.agentBindings[agentChat.id] != nil }
+
+        // When
+        sut.send(.deleteConversation(agentChat.id))
+        await waitUntil { deleteConversation.deletedIds == [agentChat.id] }
+
+        // Then
+        guard case .loaded(let loaded) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertTrue(loaded.conversations.isEmpty)
+        XCTAssertNil(loaded.errorMessage)
+    }
+
+    // MARK: - Row content
+
+    func test_row_namesItsTarget_andDatesIt() {
+        // Given
+        let sut = ConversationListView(
+            viewModel: ConversationListViewModel(),
+            folderScope: .constant(.all),
+            onConversationSelected: { _ in },
+            onPrivateChatSelected: {}
+        )
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
+        let modelChat = Conversation(title: "Model chat", modelId: "provider/gpt-5")
+
+        // When / Then: the target by its last segment, then the date, on one line.
+        XCTAssertTrue(sut.rowTargetLine(agentChat).hasPrefix("reviewer · "))
+        XCTAssertTrue(sut.rowTargetLine(modelChat).hasPrefix("gpt-5 · "))
+    }
+
+    func test_agentRow_carriesTheLifecycleBadgeWhileNothingRuns() {
+        // Given: a session that is still creating, with nothing running in it.
+        let sut = ConversationListView(
+            viewModel: ConversationListViewModel(),
+            folderScope: .constant(.all),
+            onConversationSelected: { _ in },
+            onPrivateChatSelected: {}
+        )
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
+        sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
+            conversationId: agentChat.id, agentID: "default/reviewer", sessionID: "s1"
+        )
+        sut.viewModel.agentSessions["s1"] = KagentSessionSummary(
+            id: "s1", agentID: "default/reviewer", name: "Agent chat", state: .creating,
+            updatedAt: nil, failureMessage: nil
+        )
+
+        // When / Then
+        XCTAssertEqual(sut.lifecycleBadge(for: agentChat), KagentSessionState.creating.displayName)
+    }
+
+    // MARK: - Helpers
+
+    private func makeSUT() -> ConversationListViewModel {
+        ConversationListViewModel(
+            loadConversationsUseCase: loadConversations,
+            deleteConversationUseCase: deleteConversation,
+            pinConversationUseCase: pinConversation,
+            updateConversationTagsUseCase: updateTags,
+            renameConversationUseCase: renameConversation,
+            fetchModelsUseCase: fetchModels,
+            syncConversationsUseCase: syncConversations,
+            exportBackupUseCase: exportBackup,
+            importConversationsUseCase: importConversations,
+            settingsManager: MockSettingsManager(),
+            folderRepository: folders,
+            makeKagentRepository: { self.kagentRepository },
+            agentConversationRepository: conversationsRepository,
+            cloudRetryDelays: [.zero]
+        )
+    }
+
+    private func waitUntil(
+        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while !condition(), clock.now < deadline {
+            await Task.yield()
+        }
+        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
+    }
+}
