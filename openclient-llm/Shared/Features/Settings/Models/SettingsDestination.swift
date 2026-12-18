@@ -54,7 +54,7 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .modelsChat: SettingsModelsRow.chat.systemImage
         case .modelsImages: SettingsModelsRow.images.systemImage
         case .modelsSpeech: SettingsModelsRow.speech.systemImage
-        case .agents: "person.2"
+        case .agents: "cpu"
         case .personalization: "wand.and.stars"
         case .tools: "wrench.and.screwdriver"
         case .webSearch: "magnifyingglass"
