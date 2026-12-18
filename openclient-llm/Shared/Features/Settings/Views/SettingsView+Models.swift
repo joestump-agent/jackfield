@@ -98,7 +98,9 @@ extension SettingsView {
         ModelsPage(
             sendEvent: modelsViewModel.send,
             presentation: modelsPresentation,
-            isPlayingVoicePreview: { modelsViewModel.isPlayingVoicePreview }
+            isPlayingVoicePreview: { modelId in
+                modelsViewModel.isPlayingVoicePreview && modelsViewModel.voicePreviewModelId == modelId
+            }
         )
     }
 

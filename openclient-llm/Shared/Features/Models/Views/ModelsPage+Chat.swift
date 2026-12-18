@@ -65,7 +65,7 @@ private extension ModelsPage {
     ) { loadedState in
         if let loadedState {
             let modelsPage = ModelsPage(
-                sendEvent: { _ in }, presentation: .init(), isPlayingVoicePreview: { false }
+                sendEvent: { _ in }, presentation: .init(), isPlayingVoicePreview: { _ in false }
             )
             modelsPage.chatSections(loadedState)
         }
