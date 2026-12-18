@@ -61,6 +61,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var createGate: AsyncStream<Void>?
     private var sessions: [KagentSessionSummary] = []
     private var listSessionsError: KagentError?
+    private var deletedSessionIDs: [String] = []
+    private var deleteError: KagentError?
     private var listedAgents: [KagentAgentSummary] = []
     private var activeSessionsScript: [String: [KagentActiveSession]] = [:]
     private var activeSessionsErrors: [String: KagentError] = [:]
@@ -76,6 +78,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var cancelError: KagentError?
     private var cancelState = KagentTurnState.cancelled
     private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
+    /// The release of a held cancel a call already took, which `releaseCancel()` ends.
+    private var takenCancelRelease: AsyncStream<Void>.Continuation?
     private var nextTurn = TurnScript()
     private var subscriptions: [TurnScript] = []
     private var subscribedTaskIDs: [String] = []
@@ -98,6 +102,11 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     var recordedCancelledRuns: [CancelledRun] {
         lock.withLock { cancelledRuns }
+    }
+
+    /// The sessions `deleteSession` was asked to delete, in call order.
+    var recordedDeletedSessionIDs: [String] {
+        lock.withLock { deletedSessionIDs }
     }
 
     var recordedListedAgentIDs: [String?] {
@@ -141,6 +150,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { listSessionsError = error }
     }
 
+    func willFailDeleteSession(with error: KagentError) {
+        lock.withLock { deleteError = error }
+    }
+
     func willLoad(
         transcript: [KagentTranscriptEntry], for sessionID: String,
         lastActivityAt: Date? = nil
@@ -178,14 +191,19 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { cancelState = state }
     }
 
-    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does.
+    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does. Only
+    /// that call waits: a later one is answered at once.
     func willHoldCancel() {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         lock.withLock { cancelGate = (stream, continuation) }
     }
 
     func releaseCancel() {
-        lock.withLock { cancelGate?.release.finish() }
+        lock.withLock {
+            (takenCancelRelease ?? cancelGate?.release)?.finish()
+            takenCancelRelease = nil
+            cancelGate = nil
+        }
     }
 
     /// The events the next `streamTurn` delivers, and whether its stream then stays open.
@@ -239,6 +257,12 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     func getSession(id: String) async throws -> KagentSessionSummary {
         throw KagentError.notFound
+    }
+
+    func deleteSession(id: String) async throws {
+        record("deleteSession")
+        lock.withLock { deletedSessionIDs.append(id) }
+        if let error = lock.withLock({ deleteError }) { throw error }
     }
 
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
@@ -296,7 +320,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let script = lock.withLock {
             calls.append("cancelTurn")
             cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
-            return (error: cancelError, state: cancelState, gate: cancelGate?.stream)
+            let held = cancelGate
+            cancelGate = nil
+            takenCancelRelease = held?.release
+            return (error: cancelError, state: cancelState, gate: held?.stream)
         }
         if let gate = script.gate {
             for await _ in gate {}
