@@ -70,7 +70,9 @@ struct ChatView: View {
         onURLSchemeTextProcessed: (() -> Void)? = nil
     ) {
         if let agent {
-            let chat = kagentViewModel ?? KagentChatViewModel(agent: agent, session: agentSession)
+            let chat = kagentViewModel ?? KagentChatViewModel(
+                agent: agent, session: agentSession, conversation: conversation
+            )
             _session = State(initialValue: .agent(KagentChatSession(chat)))
             ChatLastTargetStore.shared.save(.agent(agent))
         } else if let kagentViewModel {

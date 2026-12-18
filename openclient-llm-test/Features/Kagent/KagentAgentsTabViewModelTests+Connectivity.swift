@@ -24,7 +24,7 @@ extension KagentAgentsTabViewModelTests {
         let secondRepository = Self.streamingRepository()
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in
+            makeChat: { agent, _ in
                 Self.makeChat(
                     agent: agent, repository: agent.id == Self.firstAgent.id ? firstRepository : secondRepository
                 )
@@ -64,7 +64,7 @@ extension KagentAgentsTabViewModelTests {
         repository.willFindActivity(nil)
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
             connectivity: monitor
         )
@@ -94,7 +94,7 @@ extension KagentAgentsTabViewModelTests {
         )
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
             connectivity: monitor
         )
@@ -119,7 +119,7 @@ extension KagentAgentsTabViewModelTests {
         let repository = Self.streamingRepository()
         let sut = KagentAgentsTabViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
             connectivity: monitor
         )
@@ -151,7 +151,7 @@ extension KagentAgentsTabViewModelTests {
         repository.willList(agents: [Self.firstAgent])
         let sut = KagentAgentsTabViewModel(
             makeRepository: { repository },
-            makeChat: { agent in Self.makeChat(agent: agent, repository: ScriptedKagentRepository()) },
+            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: ScriptedKagentRepository()) },
             isSignedIn: { true },
             connectivity: monitor
         )

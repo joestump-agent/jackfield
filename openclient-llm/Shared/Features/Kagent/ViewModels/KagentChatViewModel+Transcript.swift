@@ -107,6 +107,7 @@ extension KagentChatViewModel {
         }
         // Nothing runs in a transcript just read, except the turn that waits for an answer.
         endOpenToolRows(before: pendingQuestion == nil ? nil : lastUserMessageIndex ?? 0)
+        scheduleMirrorPersistence()
     }
 
     /// Marks the calls that never got a result as over, because their turn is. `end` leaves the

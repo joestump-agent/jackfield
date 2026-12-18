@@ -44,8 +44,12 @@ struct KagentAgentsTabView: View {
                 )
             )
             .navigationDestination(item: selectedAgent) { selection in
-                KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
-                    .id(selection.agent.id)
+                KagentAgentSessionsView(
+                    agent: selection.agent,
+                    onOpenSettings: onOpenSettings,
+                    chat: { session in viewModel.chat(for: selection.agent, session: session) }
+                )
+                .id(selection.agent.id)
             }
         }
         .task {

@@ -262,7 +262,7 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         )
         let sut = KagentAgentsTabViewModel(
             makeRepository: { StubKagentRepository(result: .success(Self.agents)) },
-            makeChat: { agent in
+            makeChat: { agent, _ in
                 KagentChatViewModel(
                     agent: agent, session: session, repository: chatRepository, settingsManager: MockSettingsManager(),
                     backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
@@ -321,7 +321,7 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
     }
 
     /// A chat over a scripted repository, so no test builds a client for a real server.
-    private static func makeChat(_ agent: KagentAgentSummary) -> KagentChatViewModel {
+    private static func makeChat(_ agent: KagentAgentSummary, _ session: KagentSessionSummary?) -> KagentChatViewModel {
         KagentChatViewModel(
             agent: agent, repository: ScriptedKagentRepository(), settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }

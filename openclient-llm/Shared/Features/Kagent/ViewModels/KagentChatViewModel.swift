@@ -15,7 +15,9 @@ import Observation
 /// The chat with one kagent agent. The session is created on the first message, each turn is
 /// one A2A stream, and the transcript lives in memory until the view model goes away. Only Stop
 /// ends an agent's run: leaving the chat closes the stream, and the chat attaches to the run
-/// again when it is back in front.
+/// again when it is back in front. Every finished turn and every transcript reload is also
+/// written into the chat's local `Conversation`, which feeds recents, search, and offline
+/// reading; the kagent server stays the source of truth.
 @Observable
 @MainActor
 final class KagentChatViewModel {
@@ -147,6 +149,25 @@ final class KagentChatViewModel {
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
     /// count is still theirs, so a turn the user left cannot write into what came after it.
     private(set) var turnGeneration = 0
+    /// The local conversation this chat mirrors its transcript into. Its id is stable for the
+    /// life of the chat: a chat opened from a recents row keeps the row's conversation, a chat
+    /// opened with a session adopts the conversation bound to that session, and a new chat
+    /// creates its own.
+    var conversationID: UUID
+    /// The task of the last turn that settled, kept after the turn's own task id resets, so the
+    /// binding can name what the session last ran.
+    private(set) var settledTaskID: String?
+    /// The last durable state of the mirrored conversation, which the next save uses as its base.
+    var mirroredConversation: Conversation?
+    /// Coalesces mirror writes, so a fast turn does not write twice at once.
+    var mirrorTask: Task<Void, Never>?
+    /// Connects the chat to its session when it was opened from a recents row.
+    private var resolveSessionTask: Task<Void, Never>?
+    /// Writes the transcript into the local conversation store.
+    let conversationRepository: ConversationRepositoryProtocol
+    /// Called when a turn starts streaming, which the Agents tab uses to cap how many chats
+    /// stream at once across the app.
+    var onTurnBeganStreaming: (@MainActor () -> Void)?
 
     var isTurnActive: Bool {
         phase != .idle
@@ -180,13 +201,18 @@ final class KagentChatViewModel {
     init(
         agent: KagentAgentSummary,
         session: KagentSessionSummary? = nil,
+        conversation: Conversation? = nil,
         repository: (any KagentRepository)? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
+        conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         isSignedIn: @escaping @MainActor () -> Bool = { KagentAuthManager.shared.isSignedIn }
     ) {
         self.agent = agent
         self.session = session
+        conversationID = conversation?.id ?? UUID()
+        mirroredConversation = conversation
+        self.conversationRepository = conversationRepository
         self.repository = repository ?? ConnectKagentRepository.liveOrUnconfigured()
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
@@ -202,6 +228,8 @@ final class KagentChatViewModel {
         streamWatchdogTask?.cancel()
         transcriptTask?.cancel()
         historyTask?.cancel()
+        mirrorTask?.cancel()
+        resolveSessionTask?.cancel()
         backgroundUseCase.end(success: false)
     }
 
@@ -218,6 +246,7 @@ final class KagentChatViewModel {
         case .viewAppeared:
             showsTokenUsage = settingsManager.getShowTokenUsage()
             showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+            resolveBindingSession()
             loadTranscriptIfNeverAsked()
             userCameBack()
         case .transcriptRetryTapped:
@@ -398,6 +427,8 @@ final class KagentChatViewModel {
         } else if wasCancelled {
             appendTurnEnded(.cancelled)
         }
+        if let runningTaskID { settledTaskID = runningTaskID }
+        if !blocks.isEmpty { scheduleMirrorPersistence() }
     }
 }
 
@@ -432,6 +463,7 @@ extension KagentChatViewModel {
         }
         activeTurn = turn
         phase = .streaming
+        onTurnBeganStreaming?()
         startStreamWatchdog(for: generation)
         for await event in turn.events {
             guard turnGeneration == generation else { break }
@@ -494,5 +526,42 @@ extension KagentChatViewModel {
         transcript = .notLoaded
         historySessions = []
         historyState = .idle
+    }
+
+    /// Connects the chat to its local conversation and the conversation to its session: a chat
+    /// opened with a session adopts the conversation bound to that session, and a chat opened
+    /// from recents adopts the session its conversation is bound to. Runs when the chat appears.
+    /// A binding the server or the device does not hold simply leaves the chat as it was.
+    func resolveBindingSession() {
+        resolveSessionTask?.cancel()
+        let repository = repository
+        let conversationRepository = conversationRepository
+        let knownSessionID = session?.id
+        let knownConversationID = session == nil ? conversationID : nil
+        resolveSessionTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let bindings = try await conversationRepository.loadAgentBindings()
+                if let knownSessionID, self.mirroredConversation == nil,
+                   let binding = bindings.first(where: { $0.sessionID == knownSessionID }) {
+                    let conversations = try await conversationRepository.loadLocal()
+                    guard let conversation = conversations.first(where: { $0.id == binding.conversationId }) else {
+                        return
+                    }
+                    guard self.mirroredConversation == nil else { return }
+                    self.mirroredConversation = conversation
+                    self.conversationID = conversation.id
+                    return
+                }
+                guard knownSessionID == nil,
+                      let sessionID = bindings.first(where: { $0.conversationId == knownConversationID })?.sessionID
+                else { return }
+                let summary = try await repository.getSession(id: sessionID)
+                guard self.session == nil else { return }
+                self.open(summary)
+            } catch {
+                // Leaving the chat without a resolved binding is the normal state of a new chat.
+            }
+        }
     }
 }

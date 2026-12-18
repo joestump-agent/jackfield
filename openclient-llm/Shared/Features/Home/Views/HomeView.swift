@@ -446,11 +446,21 @@ private extension HomeView {
 
     func chatDestination(_ conversation: Conversation) -> some View {
         Group {
-            if let agent = newChatAgent {
+            if let agent = newChatAgent ?? conversation.agentID.flatMap(Self.kagentAgent(for:)) {
                 ChatView(
+                    conversation: conversation,
+                    initialFolderID: newChatPlacement?.conversationID == conversation.id
+                        ? newChatPlacement?.folderID : nil,
                     shareItem: viewModel.pendingShareItem,
                     urlSchemeText: viewModel.pendingURLSchemeText,
                     agent: agent,
+                    onForkCreated: { fork in
+                        guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
+#if os(iOS)
+                        guard selectedTab == .chats, !isSearchActive else { return }
+#endif
+                        openConversation(fork)
+                    },
                     onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
                     onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
                 )
@@ -474,6 +484,19 @@ private extension HomeView {
             }
         }
         .id(conversation.id)
+    }
+
+    /// The agent a conversation's reserved `kagent:` model id names, for opening it as an agent
+    /// chat. The id is the agent's `namespace/name`.
+    static func kagentAgent(for agentID: String) -> KagentAgentSummary? {
+        guard !agentID.isEmpty else { return nil }
+        guard let slash = agentID.firstIndex(of: "/") else {
+            return KagentAgentSummary(id: agentID, namespace: agentID, name: agentID)
+        }
+        let namespace = String(agentID[..<slash])
+        let name = String(agentID[agentID.index(after: slash)...])
+        guard !namespace.isEmpty, !name.isEmpty else { return nil }
+        return KagentAgentSummary(id: agentID, namespace: namespace, name: name)
     }
 }
 

@@ -394,7 +394,7 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
     ) -> KagentAgentsTabViewModel {
         KagentAgentsTabViewModel(
             makeRepository: { repository },
-            makeChat: { agent in
+            makeChat: { agent, _ in
                 KagentChatViewModel(
                     agent: agent, session: self.session, repository: chatRepository ?? ScriptedKagentRepository(),
                     settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
