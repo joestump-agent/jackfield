@@ -125,6 +125,7 @@ nonisolated enum KagentTransportFixtures {
         agentName: String = "coder",
         name: String = "Drafting",
         state: Kagent_Api_V1_RuntimeState = .ready,
+        operation: Kagent_Api_V1_RuntimeOperation = .none,
         updatedAt: Date = Date(timeIntervalSince1970: 1_700_000_000),
         failureMessage: String = ""
     ) -> Kagent_Api_V1_Session {
@@ -136,6 +137,7 @@ nonisolated enum KagentTransportFixtures {
         session.agent.uid = "uid-1"
         session.name = name
         session.state = state
+        session.operation = operation
         session.updatedAt = Google_Protobuf_Timestamp(date: updatedAt)
         if !failureMessage.isEmpty {
             session.failure.reason = "RuntimeFailed"

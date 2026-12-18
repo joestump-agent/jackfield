@@ -220,6 +220,35 @@ final class KagentRepositoryTests: XCTestCase {
         )
     }
 
+    func test_listSessions_mapsEveryLifecycleStateAndOperation() async throws {
+        // Given: one session in every state the protocol names, each with an operation in progress,
+        // plus an unspecified one, and one whose failure carries a reason.
+        var page = Kagent_Api_V1_ListSessionsResponse()
+        page.sessions = [
+            KagentTransportFixtures.session(id: "creating", state: .creating, operation: .create),
+            KagentTransportFixtures.session(id: "ready", state: .ready, operation: .none),
+            KagentTransportFixtures.session(id: "suspended", state: .suspended, operation: .resume),
+            KagentTransportFixtures.session(id: "failed", state: .failed, operation: .revert, failureMessage: "X"),
+            KagentTransportFixtures.session(id: "deleting", state: .deleting, operation: .delete),
+            KagentTransportFixtures.session(id: "deleted", state: .deleted, operation: .unspecified)
+        ]
+        let sessionsPage = page
+        let http = MockKagentHTTPClient([{ _ in MockKagentHTTPClient.grpcWebOK(sessionsPage) }])
+        let repository = try makeRepository(http: http)
+
+        // When
+        let sessions = try await repository.listSessions(agentID: "kagent/coder")
+
+        // Then: an unspecified operation reads the same as none.
+        XCTAssertEqual(sessions.map(\.state), [
+            .creating, .ready, .suspended, .failed, .deleting, .deleted
+        ])
+        XCTAssertEqual(sessions.map(\.operation), [
+            .create, .noOperation, .resume, .revert, .delete, .noOperation
+        ])
+        XCTAssertEqual(sessions.first(where: { $0.id == "failed" })?.failureMessage, "X")
+    }
+
     func test_createSession_sendsTheAgentARequestIdAndTheName_andDecodesTheSession() async throws {
         // Given
         var response = Kagent_Api_V1_CreateSessionResponse()

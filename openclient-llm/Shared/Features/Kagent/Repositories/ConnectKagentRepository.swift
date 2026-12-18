@@ -306,33 +306,6 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         )
     }
 
-    private static func summary(from session: Kagent_Api_V1_Session) -> KagentSessionSummary {
-        KagentSessionSummary(
-            id: session.id,
-            agentID: session.hasAgent && !session.agent.ref.name.isEmpty
-                ? agentID(namespace: session.agent.ref.namespace, name: session.agent.ref.name)
-                : nil,
-            name: session.name,
-            state: state(from: session.state),
-            updatedAt: session.hasUpdatedAt ? session.updatedAt.date : nil,
-            failureMessage: session.hasFailure && !session.failure.message.isEmpty
-                ? session.failure.message
-                : nil
-        )
-    }
-
-    private static func state(from state: Kagent_Api_V1_RuntimeState) -> KagentSessionState {
-        switch state {
-        case .creating: .creating
-        case .ready: .ready
-        case .suspended: .suspended
-        case .failed: .failed
-        case .deleting: .deleting
-        case .deleted: .deleted
-        case .unspecified, .UNRECOGNIZED: .unknown
-        }
-    }
-
     // MARK: - StructuredObject readers
 
     /// An agent's template description and model exist only when the template is inline.
@@ -371,5 +344,52 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     private static func nextToken(_ next: String, after current: String) throws -> String {
         guard next.isEmpty || next != current else { throw KagentError.invalidResponse }
         return next
+    }
+}
+
+private extension ConnectKagentRepository {
+    // MARK: - Session mapping
+
+    private static func summary(from session: Kagent_Api_V1_Session) -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: session.id,
+            agentID: session.hasAgent && !session.agent.ref.name.isEmpty
+                ? agentID(namespace: session.agent.ref.namespace, name: session.agent.ref.name)
+                : nil,
+            name: session.name,
+            state: state(from: session.state),
+            operation: operation(from: session.operation),
+            updatedAt: session.hasUpdatedAt ? session.updatedAt.date : nil,
+            failureMessage: session.hasFailure && !session.failure.message.isEmpty
+                ? session.failure.message
+                : nil
+        )
+    }
+
+    private static func state(from state: Kagent_Api_V1_RuntimeState) -> KagentSessionState {
+        switch state {
+        case .creating: .creating
+        case .ready: .ready
+        case .suspended: .suspended
+        case .failed: .failed
+        case .deleting: .deleting
+        case .deleted: .deleted
+        case .unspecified, .UNRECOGNIZED: .unknown
+        }
+    }
+
+    /// An unspecified operation means the server announced none, which reads the same as none.
+    private static func operation(
+        from operation: Kagent_Api_V1_RuntimeOperation
+    ) -> KagentSessionOperation {
+        switch operation {
+        case .create: .create
+        case .suspend: .suspend
+        case .resume: .resume
+        case .delete: .delete
+        case .revert: .revert
+        case .none, .unspecified: .noOperation
+        case .UNRECOGNIZED: .unknown
+        }
     }
 }
