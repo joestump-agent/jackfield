@@ -14,11 +14,6 @@ supported behavior and invariants, not pending improvements.
 
 ## Chat Providers
 
-- Put the LiteLLM chat and kagent behind one chat-provider interface: one chat screen and ViewModel whose backend is
-  an adapter (LiteLLM chat completions, kagent A2A), with the toolbar and the composer offering what the provider
-  supports. Today the providers share the transcript, its scrolling, and the composer field, but each keeps its own
-  screen, ViewModel, and waiting row.
-
 - Merge agent sessions into the chat history, so a row names the agent where a chat names its model. This needs the
   local-history model for kagent sessions that `kagent.instructions.md` leaves to a later decision: storage, sync,
   backups, and widgets.

@@ -17,11 +17,16 @@ final class ChatViewModel {
 
     var onConversationUpdated: (() -> Void)?
     var onForkCreated: ((Conversation) -> Void)?
-    let isPrivateChat: Bool
+    /// Whether the chat saves nothing. It can change until the first message is sent; after that
+    /// the first message decides whether the chat was saved or withheld.
+    private(set) var isPrivateChat: Bool
     let draftStore: ChatDraftStore
     var editingText: String?
     @ObservationIgnored var pendingDrafts: [UUID: PendingDraft] = [:]
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
+    /// The folder the chat would have been filed into before it was turned private, so turning
+    /// the private state back off restores it.
+    @ObservationIgnored private var folderIDBeforePrivateChat: UUID?
 
     let fetchModelsUseCase: FetchModelsUseCaseProtocol
     let prepareImageAttachmentUseCase: PrepareImageAttachmentUseCaseProtocol
@@ -303,6 +308,28 @@ extension ChatViewModel {
         initialFolderID = nil
         pendingConversation = nil
         loadInitialData()
+    }
+
+    /// Whether the private state can still change: the chat holds no message yet, so the first
+    /// message has not been saved or withheld by it.
+    var canTogglePrivateChat: Bool {
+        guard case .loaded(let loadedState) = state else { return false }
+        return loadedState.messages.isEmpty
+    }
+
+    /// Toggles the private state before the first message is sent. Turning it on forgets the
+    /// folder the chat would have been filed into, as a chat started private does, and turning it
+    /// back off restores that folder.
+    func setPrivateChat(_ isPrivate: Bool) {
+        guard canTogglePrivateChat, isPrivate != isPrivateChat else { return }
+        isPrivateChat = isPrivate
+        if isPrivate {
+            folderIDBeforePrivateChat = initialFolderID
+            initialFolderID = nil
+        } else {
+            initialFolderID = folderIDBeforePrivateChat
+            folderIDBeforePrivateChat = nil
+        }
     }
 }
 

@@ -13,7 +13,7 @@ import Foundation
 /// kagent's `Agent` carries no description or model of its own: both live on its template. They
 /// are present only when the agent defines its template inline; an agent that references a
 /// shared `AgentTemplate` by name reports nothing here.
-nonisolated struct KagentAgentSummary: Equatable, Identifiable, Sendable {
+nonisolated struct KagentAgentSummary: Equatable, Identifiable, Sendable, Codable {
     /// `namespace/name`, the identifier every call refers to the agent by.
     let id: String
     let namespace: String

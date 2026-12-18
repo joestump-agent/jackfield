@@ -468,9 +468,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A turn that ends `input-required` without a question the client reads, or `auth-required`, is reported as
   unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
   is told to start a new chat. Approval requests are not otherwise detected.
-- `KagentChatView(agent:session:)` is the entry point the agent's chat list opens, with `agent` a `KagentAgentSummary`
-  and an optional `KagentSessionSummary` to reopen. Its toolbar's New Chat empties it in place; it has no session list
-  of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
+- `ChatView(agent:agentSession:)` is the entry point the agent's chat list opens, with `agent` a `KagentAgentSummary`
+  and an optional `KagentSessionSummary` to reopen. It renders through the `KagentChatSession` adapter, the agent side
+  of the `ChatSession` protocol the unified chat shell renders. Its toolbar's New Chat empties it in place; it has no
+  session list of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
   `ChatTranscriptList`, `MessageBubbleView` for its messages, `ChatComposerField` with Send and Stop, and
   `UserQuestionView` for questions, with their own models; nothing goes through `AgentStreamUseCase`. A shell call
   reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn is not implemented,

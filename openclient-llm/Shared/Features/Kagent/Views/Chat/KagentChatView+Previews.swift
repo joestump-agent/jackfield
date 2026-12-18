@@ -90,20 +90,20 @@ private func previewQuestionViewModel() -> KagentChatViewModel {
 
 #Preview("Kagent chat") {
     NavigationStack {
-        KagentChatView(viewModel: previewViewModel())
+        ChatView(kagentViewModel: previewViewModel())
     }
 }
 
 #Preview("Kagent chat, wide") {
     NavigationStack {
-        KagentChatView(viewModel: previewViewModel())
+        ChatView(kagentViewModel: previewViewModel())
     }
     .frame(width: 900, height: 700)
 }
 
 #Preview("Kagent chat, question waiting") {
     NavigationStack {
-        KagentChatView(viewModel: previewQuestionViewModel())
+        ChatView(kagentViewModel: previewQuestionViewModel())
     }
 }
 
@@ -137,7 +137,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, new") {
     NavigationStack {
-        KagentChatView(viewModel: KagentChatViewModel(
+        ChatView(kagentViewModel: KagentChatViewModel(
             agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
             repository: PreviewKagentRepository(),
             isSignedIn: { true }
@@ -147,7 +147,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session failed") {
     NavigationStack {
-        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
             "s-failed", name: "Incident review", state: .failed,
             failureMessage: "the runtime pod was evicted after the node ran out of memory, and its "
                 + "last snapshot was lost after the model call had streamed half of its reply back"
@@ -157,7 +157,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session restoring") {
     NavigationStack {
-        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
             "s-restoring", name: "Crashed once", state: .failed, operation: .revert,
             failureMessage: "the runtime exited with code 137"
         )))
@@ -166,7 +166,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session deleting") {
     NavigationStack {
-        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
             "s-deleting", name: "Old notes", state: .deleting, operation: .delete
         )))
     }
@@ -174,7 +174,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session deleted") {
     NavigationStack {
-        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
             "s-deleted", name: "Gone", state: .deleted
         )))
     }
@@ -182,7 +182,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session state unknown keeps its composer") {
     NavigationStack {
-        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
             "s-unknown", name: "Unreadable state", state: .unknown
         )))
     }
@@ -190,7 +190,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session suspended keeps its composer") {
     NavigationStack {
-        KagentChatView(viewModel: previewLifecycleViewModel(previewSession(
+        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
             "s-suspended", name: "Quiet thread", state: .suspended
         )))
     }
