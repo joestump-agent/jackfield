@@ -7,12 +7,16 @@
 //
 
 import SwiftUI
+import TipKit
 
 extension ChatView {
+    @ViewBuilder
     func mcpToolsSheet() -> some View {
-        MCPToolsSheet(viewModel: viewModel, isPresented: $showMCPSheet)
-            #if os(macOS)
-            .frame(minWidth: 500, maxWidth: 500, minHeight: 460, maxHeight: 460)
-            #endif
+        if let modelViewModel = session.modelViewModel {
+            MCPToolsSheet(viewModel: modelViewModel, isPresented: $showMCPSheet)
+                #if os(macOS)
+                .frame(minWidth: 500, maxWidth: 500, minHeight: 460, maxHeight: 460)
+                #endif
+        }
     }
 }

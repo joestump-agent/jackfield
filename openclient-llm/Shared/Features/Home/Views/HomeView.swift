@@ -24,6 +24,9 @@ struct HomeView: View {
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
+    /// The agent a new chat opens with, when the last target used was an agent. It is read when
+    /// New Chat is tapped and cleared when a chat is opened from the history.
+    @State private var newChatAgent: KagentAgentSummary?
 
 #if os(macOS)
     @State private var macHistory = ConversationListViewModel()
@@ -431,25 +434,45 @@ private extension HomeView {
         } else {
             newChatPlacement = nil
         }
+        // A new chat opens with the last target used: an agent chat when the last one was with an
+        // agent, and a model chat otherwise, which picks up the saved model of its own.
+        if case .agent(let agent) = ChatLastTargetStore.shared.load() {
+            newChatAgent = agent
+        } else {
+            newChatAgent = nil
+        }
         selectedConversation = conversation
     }
 
     func chatDestination(_ conversation: Conversation) -> some View {
-        ChatView(
-            conversation: conversation,
-            initialFolderID: newChatPlacement?.conversationID == conversation.id ? newChatPlacement?.folderID : nil,
-            shareItem: viewModel.pendingShareItem,
-            urlSchemeText: viewModel.pendingURLSchemeText,
-            onForkCreated: { fork in
-                guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
+        Group {
+            if let agent = newChatAgent {
+                ChatView(
+                    shareItem: viewModel.pendingShareItem,
+                    urlSchemeText: viewModel.pendingURLSchemeText,
+                    agent: agent,
+                    onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
+                    onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
+                )
+            } else {
+                ChatView(
+                    conversation: conversation,
+                    initialFolderID: newChatPlacement?.conversationID == conversation.id
+                        ? newChatPlacement?.folderID : nil,
+                    shareItem: viewModel.pendingShareItem,
+                    urlSchemeText: viewModel.pendingURLSchemeText,
+                    onForkCreated: { fork in
+                        guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
 #if os(iOS)
-                guard selectedTab == .chats, !isSearchActive else { return }
+                        guard selectedTab == .chats, !isSearchActive else { return }
 #endif
-                openConversation(fork)
-            },
-            onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
-            onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
-        )
+                        openConversation(fork)
+                    },
+                    onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
+                    onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
+                )
+            }
+        }
         .id(conversation.id)
     }
 }
@@ -457,6 +480,7 @@ private extension HomeView {
 extension HomeView {
     func openConversation(_ conversation: Conversation?) {
         newChatPlacement = nil
+        newChatAgent = nil
         selectedConversation = conversation
     }
 }

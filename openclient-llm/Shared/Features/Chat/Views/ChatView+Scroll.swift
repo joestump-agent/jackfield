@@ -6,33 +6,103 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
+import Combine
 import SwiftUI
+import TipKit
 
+// MARK: - Screen scaffolding
+
+/// The loaded chat: the shared transcript scroll view over the session's transcript, with the
+/// session's composer under it.
 extension ChatView {
-    func messagesScrollView(_ messageListState: ChatMessageListState) -> some View {
+    func sessionLoadedView<S: ChatSession>(_ session: S) -> some View {
         ChatTranscriptScrollView(
-            value: messageListState,
-            snapshot: messageListState.scrollSnapshot,
+            value: session.transcriptValue,
+            snapshot: session.scrollSnapshot,
             scrollToItemID: $scrollToMessageId,
-            renderedRevision: renderedMessageRevision,
-            visibleDate: { state, visibleIDs in state.visibleDate(visibleIDs) },
-            refreshFrozen: { frozen, live in
-                var state = frozen
-                state.speechPlayback = live.speechPlayback
-                return state
-            },
-            content: { state in
-                if state.messages.isEmpty {
-                    ChatEmptyStateView(
-                        selectedModel: state.selectedModel,
-                        conversationStarters: state.conversationStarters,
-                        isPrivateChat: isPrivateChat,
-                        onSuggestionTapped: { viewModel.send(.suggestionTapped($0)) }
-                    )
-                } else {
-                    messagesList(state)
-                }
-            }
+            renderedRevision: session.renderedMessageRevision,
+            visibleDate: { value, visibleIDs in session.visibleDate(in: value, visibleIDs: visibleIDs) },
+            refreshFrozen: { frozen, live in session.refreshFrozenTranscript(frozen: frozen, live: live) },
+            content: { value in session.transcriptContent(value) }
         )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            sessionComposer(session)
+        }
+        .modifier(ChatDropModifier(onItems: { items in
+            AppTips.chatAttachments.invalidate(reason: .actionPerformed)
+            session.modelViewModel?.send(.itemsDropped(items))
+        }))
+        .alert(
+            String(localized: "Allow remote processing?"),
+            isPresented: Binding(get: { pendingModelSwitch != nil }, set: { if !$0 { pendingModelSwitch = nil } }),
+            presenting: pendingModelSwitch
+        ) { pending in
+            Button(String(localized: "Continue")) { confirmModelSwitch(pending) }
+            Button(String(localized: "Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text("Future messages may send earlier messages and attachments to the server.")
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { session.flushDraftIfNeeded() }
+            switch phase {
+            case .active: session.screenBecameActive()
+            case .background: session.screenEnteredBackground()
+            default: break
+            }
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .chatDraftsDidChange).receive(on: DispatchQueue.main)
+        ) { notification in
+            session.refreshDraft(for: notification.object as? UUID)
+        }
+    }
+
+    /// The composer scaffold: the menu-bar picker where there is no toolbar, the chat's error
+    /// banner, and either the notice that takes the composer's place or the session's controls.
+    @ViewBuilder
+    func sessionComposer<S: ChatSession>(_ session: S) -> some View {
+        VStack(spacing: 0) {
+            if isMenuBarPresentation, session.capabilities.supportsModelSettings {
+                targetPicker()
+            }
+            if let errorText = session.composerErrorText {
+                errorBanner(errorText)
+            }
+            if let notice = session.composerNotice {
+                composerNoticeView(notice)
+            } else {
+                session.composerControls(
+                    showImagePicker: $showImagePicker,
+                    showDocumentPicker: $showDocumentPicker,
+                    showCameraPicker: $showCameraPicker,
+                    showImageFilePicker: $showImageFilePicker,
+                    showActions: $showActions,
+                    showMCPSheet: $showMCPSheet,
+                    isFocused: $composerIsFocused
+                )
+            }
+        }
+        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// A notice that takes the composer's place when the chat cannot offer one.
+    @ViewBuilder
+    func composerNoticeView(_ notice: ChatComposerNotice) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(notice.text, systemImage: notice.symbolName)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let reason = notice.failureReason {
+                Text(verbatim: reason)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding()
+        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }

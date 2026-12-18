@@ -120,7 +120,7 @@ struct KagentAgentSessionsView: View {
                 }
             }
             .navigationDestination(item: $openChat) { route in
-                KagentChatView(agent: viewModel.agent, session: route.session)
+                ChatView(agent: viewModel.agent, agentSession: route.session)
             }
             .task {
                 guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
