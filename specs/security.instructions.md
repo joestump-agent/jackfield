@@ -81,7 +81,11 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   include them in conversation backups or iCloud data. Store the optional automatic chat-ID header name in that same record;
   its value comes only from explicitly captured chat context. Requests carrying static or automatic server headers refuse
   cross-origin redirects; requests without them retain the session's existing redirect behavior. External downloads and provider-enrichment
-  requests do not inherit these headers.
+  requests do not inherit these headers. MCP server icons use the same rule: only the lowercased server or icon name
+  travels to `cdn.simpleicons.org` or the selfh.st icons CDN on jsDelivr, over HTTPS, through a cookieless ephemeral
+  session with finite timeouts and a size cap. Simple Icons SVG is reduced to path outlines by `SVGPathParser`; it is
+  never handed to a web view or interpreted as markup. Icon slugs are restricted to letters, digits, and hyphens before
+  they become part of a URL.
 
 ## Authorization And External Actions
 

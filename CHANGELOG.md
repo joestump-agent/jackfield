@@ -15,6 +15,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [1.9.0-build-153] - 2026-12-17
 
 ### Added
+- MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
+- Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
 - A new kagent section in Settings signs you in to a kagent server with OpenID Connect, using the server URL, sign-in provider and OAuth client ID you enter, and shows who is signed in.
 - A new Agents tab in the iPhone and iPad tab bar and in the Mac sidebar lists the agents of the kagent server you are signed in to, with pull to refresh and empty, error and signed-out states; it appears only after kagent sign-in.
 - Chat with a kagent agent from the Agents tab: the session is created on the first message, each turn streams over A2A with text, tool calls and results shown like any chat, Stop also cancels the run on the server, and a button returns to the latest reply once you scroll away.

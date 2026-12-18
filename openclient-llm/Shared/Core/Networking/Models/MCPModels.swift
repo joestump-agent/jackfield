@@ -30,6 +30,9 @@ nonisolated struct MCPServerInfo: Codable, Equatable, Identifiable, Sendable {
             MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 500)
         }
     }
+    var iconReference: MCPServerIconReference? {
+        MCPServerIconReference(source: .automatic, name: displayName)
+    }
 }
 
 // MARK: - MCP list responses
