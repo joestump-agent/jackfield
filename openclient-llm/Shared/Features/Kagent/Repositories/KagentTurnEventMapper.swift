@@ -34,6 +34,8 @@ nonisolated enum KagentTurnEventMapper {
         private var thoughtBlockIDs: Set<String> = []
         private var hasTask = false
         private var hasTaskUsage = false
+        /// When kagent created the turn's task, from the first frame that said.
+        private var createdAt: Date?
         private var reportedUsage: TokenUsage?
         /// The newest status timestamp a frame of this stream has carried, so that the same one
         /// is not said twice.
@@ -66,8 +68,14 @@ nonisolated enum KagentTurnEventMapper {
             switch response.payload {
             case .task(let task):
                 events += started(task.id)
+                noteCreatedAt(in: task.metadata)
                 events += usageEvents(
-                    task: KagentTurnEventMapper.taskUsage(in: task.metadata),
+                    task: KagentTurnEventMapper.timed(
+                        KagentTurnEventMapper.taskUsage(in: task.metadata),
+                        by: KagentTurnEventMapper.turnSeconds(
+                            from: createdAt, to: KagentTurnEventMapper.date(task.status.timestamp)
+                        )
+                    ),
                     latestCall: KagentTurnEventMapper.latestArtifactUsage(in: task.artifacts)
                 )
                 if task.hasStatus {
@@ -77,8 +85,14 @@ nonisolated enum KagentTurnEventMapper {
             case .statusUpdate(let update):
                 events += started(update.taskID)
                 // The update that ends an execution carries the task's total.
+                noteCreatedAt(in: update.metadata)
                 events += usageEvents(
-                    task: KagentTurnEventMapper.taskUsage(in: update.metadata),
+                    task: KagentTurnEventMapper.timed(
+                        KagentTurnEventMapper.taskUsage(in: update.metadata),
+                        by: KagentTurnEventMapper.turnSeconds(
+                            from: createdAt, to: KagentTurnEventMapper.date(update.status.timestamp)
+                        )
+                    ),
                     latestCall: KagentTurnEventMapper.artifactUsage(in: update.metadata)
                 )
                 if update.hasStatus {
@@ -102,6 +116,11 @@ nonisolated enum KagentTurnEventMapper {
             return events
         }
 
+        /// When kagent created the task, from the first frame that carries it.
+        private mutating func noteCreatedAt(in metadata: Google_Protobuf_Struct) {
+            createdAt = createdAt ?? KagentTurnEventMapper.date(metadata.fields[KagentTurnEventMapper.taskCreatedAtKey])
+        }
+
         private mutating func started(_ id: String) -> [KagentTurnEvent] {
             // A turn runs as one task; frames after the first only name it again.
             guard !id.isEmpty, taskID == nil else { return [] }
@@ -110,8 +129,9 @@ nonisolated enum KagentTurnEventMapper {
             return [.taskStarted(id: id)]
         }
 
-        /// The task's own count is the turn's total. An artifact's count is one model call: it is
-        /// what the turn used until the total arrives, and never replaces it.
+        /// The task's own count is the turn's total, with the time the turn took when kagent said.
+        /// An artifact's count is one model call: it is what the turn used until the total arrives,
+        /// never replaces it, and states no time.
         private mutating func usageEvents(task: TokenUsage?, latestCall: TokenUsage?) -> [KagentTurnEvent] {
             if task != nil { hasTaskUsage = true }
             guard let usage = task ?? (hasTaskUsage ? nil : latestCall), usage != reportedUsage else { return [] }

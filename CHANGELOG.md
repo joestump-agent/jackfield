@@ -12,6 +12,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 - MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
 - Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
+- An agent chat shows a reply's tokens per second, like any chat: the time is the span from when the kagent server created the turn to when it reported the turn's tokens.
 
 ## [1.9.0-build-154] - Unreleased
 

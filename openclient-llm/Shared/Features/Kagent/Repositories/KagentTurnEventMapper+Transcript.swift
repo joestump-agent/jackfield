@@ -27,8 +27,15 @@ nonisolated extension KagentTurnEventMapper {
     static func entries(for task: Lf_A2a_V1_Task) -> [KagentTranscriptEntry] {
         let request = task.hasStatus ? questionRequest(in: task.status, taskID: task.id) : nil
         let placed = inTimelineOrder(userEntries(of: task) + replyEntries(of: task, asksQuestion: request != nil))
+        // The turn took as long as its task did, when kagent said when it began and reached its state.
         var entries = withUsage(
-            taskUsage(in: task.metadata) ?? latestArtifactUsage(in: task.artifacts),
+            timed(
+                taskUsage(in: task.metadata) ?? latestArtifactUsage(in: task.artifacts),
+                by: turnSeconds(
+                    from: date(task.metadata.fields[taskCreatedAtKey]),
+                    to: task.hasStatus ? date(task.status.timestamp) : nil
+                )
+            ),
             on: placed.flatMap(\.entries)
         )
         if let request {
