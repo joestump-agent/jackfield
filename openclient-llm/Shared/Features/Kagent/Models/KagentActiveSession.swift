@@ -18,6 +18,9 @@ nonisolated struct KagentActiveSession: Equatable, Identifiable, Sendable {
     let sessionID: String
     /// `submitted` or `working` while the run goes on, or a state that waits for the user.
     let state: KagentTurnState
+    /// The A2A ids of the session's unfinished tasks, which are what a stop cancels. Empty when
+    /// nothing unfinished is known by its id.
+    var taskIDs: [String] = []
 
     var id: String { sessionID }
 

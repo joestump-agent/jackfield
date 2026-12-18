@@ -12,6 +12,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 - MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
 - Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
+- An agent's chat list now deletes a chat when you swipe its row and confirm, which also ends any turn still running in it, and offers Stop on a chat the agent is still working in or waiting for an answer from.
+- The `KagentRepository` protocol gains `deleteSession(id:)`, with a default that fails as unimplemented, and `KagentActiveSession` carries the ids of the unfinished tasks its session holds.
 
 ## [1.9.0-build-154] - Unreleased
 

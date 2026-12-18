@@ -170,6 +170,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `getAgent(id:)` | `kagent.api.v1.AgentService/GetAgent` | `ref` with the agent's namespace and name. |
 | `listSessions(agentID:)` | `kagent.api.v1.SessionService/ListSessions` | Optional `agent` reference; the caller's sessions only. |
 | `getSession(id:)` | `kagent.api.v1.SessionService/GetSession` | `session_id`, a UUID. |
+| `deleteSession(id:)` | `kagent.api.v1.SessionService/DeleteSession` | `session_id` and `force: true`. |
 | `createSession(agentID:name:)` | `kagent.api.v1.SessionService/CreateSession` | `agent`, a fresh `request_id` as the idempotency key, and `name`. |
 | `streamTurn(sessionID:agentID:text:messageID:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | `tenant` is the agent's `namespace/name`; the message's `context_id` is the session ID, and its `message_id` an id the chat chose. |
 | `answerQuestion(sessionID:agentID:request:answers:)` | `lf.a2a.v1.A2AService/SendStreamingMessage` | As `streamTurn`, with the message's `task_id` the task that waits, the answer in its metadata, and a message id the repository names. |
@@ -218,6 +219,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   whole reply and the closed stream left only its beginning. The chat then reloads the session's transcript in place
   of the cut-off text and its stopped notice, unless the transcript has moved on from that turn. A task the server
   did cancel is stored without its partial reply, so the chat keeps what arrived and reloads nothing.
+- `deleteSession(id:)` always sends `force`, so the server ends the turns still going in a session instead of
+  refusing the deletion while one is active: deleting a chat is how a run that got away is got rid of. A session the
+  server answers as not found was already gone, which counts as deleted.
 - Only Stop sends `CancelTask`. New Chat, opening another session, sign-out, and a chat view model going away close
   the turn's stream and leave its run going on the server, where reopening the session finds it.
 - A turn's tasks act only on the transcript that started them. New Chat, opening another session, and sign-out end the
@@ -247,7 +251,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   before it ran asks nothing. A read that fails leaves the answer it had, so a run is not reported stopped only
   because the server did not answer, and it says nothing: the failure the tab shows is the agent list's own. Agents
   are asked a few at a time, because one ask pages through every session the caller holds with an agent.
-  `KagentTurnState` is the one model of what a task's state means, and `KagentActiveSession` reports a session by it.
+  `KagentTurnState` is the one model of what a task's state means, and `KagentActiveSession` reports a session by it,
+  with the ids of every unfinished task the session holds, since a stop cancels tasks by id.
+- An agent's chat list offers Stop on a row the server marks running or waiting, as its swipe action and its context
+  menu. It sends `CancelTask` for each task the session holds; not-found and failed-precondition mean the turn had
+  already ended, and any other failure is reported once, since the run may still be going. What is running is read
+  again afterwards. Delete, as a row's destructive swipe action and context menu, is confirmed first because the
+  server's copy is the only one: it sends `deleteSession(id:)`, and the row leaves the list once the server agrees.
+  A refusal keeps the row and is reported. Both are `KagentAgentSessionsViewModel` events, and a chat on the list
+  that this device streams is not stopped from here, since the list knows only the server's answer.
   A view reads the tab's `activity(agentID:session:)`, which puts the chat the tab holds for that agent over the
   server's answer: a turn this device streams reads as running, and one parked on a question reads as waiting, both
   before any read of the server can name them.
@@ -498,7 +510,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentRepositoryTurnTests` run the real `ProtocolClient` over `KagentTurnTransportHTTPClient`, which answers the
   turn's stream and the unary calls around it, to cover the event mapping of recorded frames, `CancelTask`, and
   `ListTasks` paging, `SubscribeToTask`, and that a turn's message goes out under the id the caller chose.
-  `KagentRepositoryActiveSessionsTests` run the same client to cover the
+  `KagentRepositoryTests` cover that `deleteSession(id:)` sends `force` and maps a refusal.
+  `KagentRepositoryActiveSessionsTests` run the same client to cover the task ids each session's answer carries and
   state `activeSessions` asks for, the pages of every one of those asks, and the task states that become its answer.
   `KagentChatViewModelTests` script `KagentRepository` to cover create-then-send order, stopping a turn, partial
   output on failure, reload without resend, sign-out, and the empty local store, and that the message it shows is the
@@ -519,7 +532,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `+Sidebar` part covers the count the Mac sidebar shows and the beat kept for it while the tab is away, until the
   sidebar stops watching. `KagentAgentsTabViewTests` show the tab in a window to cover that pushing an agent's chats
   keeps the beat, which only the tab going away stops. `KagentAgentActivityTests` cover the mark's counts and its
-  waiting priority, and `KagentAgentRowTests` cover the row's label. `KagentAgentSessionsViewModelTests` script it
+  waiting priority, and `KagentAgentRowTests` cover the row's label. `KagentAgentSessionsViewModelTests` script it to cover delete and stop, the delete removing the row
+  only once the server agrees and a refusal keeping it, a stop cancelling every task the session holds, and both
+  failures. They also script it
   to cover the chat list's order, states, and its reading again when it appears; `KagentChatListActivityTests` cover
   what the chat list reads as running or waiting with its list, on refresh, when that read fails or is held, sign-out
   clearing a mark that was read, and a session both running and waiting reading as running;

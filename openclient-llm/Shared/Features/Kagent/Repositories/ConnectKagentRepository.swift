@@ -88,6 +88,12 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         Self.summary(from: try await apiClient.getSession(id: id))
     }
 
+    func deleteSession(id: String) async throws {
+        // A chat deleted while its agent is still working in it is the way to end a run that got
+        // away, so the server is asked to end the turns rather than to refuse the deletion.
+        try await apiClient.deleteSession(id: id, force: true)
+    }
+
     func createSession(agentID: String, name: String = "") async throws -> KagentSessionSummary {
         let agent = try Self.reference(fromAgentID: agentID)
         let session = try await apiClient.createSession(
@@ -218,6 +224,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         // One state per ask, each paged like the transcript's, so a caller with many sessions is
         // not cut off at one page.
         var newestState: [String: KagentTurnState] = [:]
+        var taskIDs: [String: [String]] = [:]
         for status in Self.activeTaskStates {
             var pageToken = ""
             repeat {
@@ -230,7 +237,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
                 request.pageToken = pageToken
                 let response = try await apiClient.listTasks(request: request)
                 for task in response.tasks {
-                    Self.note(task, in: &newestState)
+                    Self.note(task, in: &newestState, tasks: &taskIDs)
                 }
                 pageToken = try Self.nextToken(response.nextPageToken, after: pageToken)
             } while !pageToken.isEmpty
@@ -238,18 +245,24 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         // The asks run state by state, whose order carries no meaning; the sessions are named in
         // one order so that a test and the tab see the same answer twice.
         return newestState
-            .map { KagentActiveSession(sessionID: $0.key, state: $0.value) }
+            .map { KagentActiveSession(sessionID: $0.key, state: $0.value, taskIDs: taskIDs[$0.key] ?? []) }
             .sorted { $0.sessionID < $1.sessionID }
     }
 
     /// One task's claim on its session, keyed by the session the task's `context_id` names. A
-    /// session can hold more than one unfinished task, and the run going on is the claim kept: it
-    /// is what the user is waiting for, while a task parked on the user says less.
-    private static func note(_ task: Lf_A2a_V1_Task, in sessions: inout [String: KagentTurnState]) {
+    /// session can hold more than one unfinished task: each one's id is kept, since a stop
+    /// cancels tasks by id, and the run going on is the claim kept, because it is what the user is
+    /// waiting for while a task parked on the user says less.
+    private static func note(
+        _ task: Lf_A2a_V1_Task, in sessions: inout [String: KagentTurnState], tasks: inout [String: [String]]
+    ) {
         let state = KagentTurnEventMapper.state(task.status.state)
         // A task without a context names no session, and a state that neither runs nor waits says
         // nothing to show, whatever the server did with the filter.
         guard !task.contextID.isEmpty, state.isActive else { return }
+        if !task.id.isEmpty, !(tasks[task.contextID] ?? []).contains(task.id) {
+            tasks[task.contextID, default: []].append(task.id)
+        }
         if let held = sessions[task.contextID], held.isRunning, !state.isRunning { return }
         sessions[task.contextID] = state
     }

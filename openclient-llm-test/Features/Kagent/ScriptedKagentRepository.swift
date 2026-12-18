@@ -61,6 +61,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var createGate: AsyncStream<Void>?
     private var sessions: [KagentSessionSummary] = []
     private var listSessionsError: KagentError?
+    private var deletedSessionIDs: [String] = []
+    private var deleteError: KagentError?
     private var listedAgents: [KagentAgentSummary] = []
     private var activeSessionsScript: [String: [KagentActiveSession]] = [:]
     private var activeSessionsErrors: [String: KagentError] = [:]
@@ -98,6 +100,11 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     var recordedCancelledRuns: [CancelledRun] {
         lock.withLock { cancelledRuns }
+    }
+
+    /// The sessions `deleteSession` was asked to delete, in call order.
+    var recordedDeletedSessionIDs: [String] {
+        lock.withLock { deletedSessionIDs }
     }
 
     var recordedListedAgentIDs: [String?] {
@@ -139,6 +146,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     func willFailListSessions(with error: KagentError) {
         lock.withLock { listSessionsError = error }
+    }
+
+    func willFailDeleteSession(with error: KagentError) {
+        lock.withLock { deleteError = error }
     }
 
     func willLoad(
@@ -239,6 +250,12 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     func getSession(id: String) async throws -> KagentSessionSummary {
         throw KagentError.notFound
+    }
+
+    func deleteSession(id: String) async throws {
+        record("deleteSession")
+        lock.withLock { deletedSessionIDs.append(id) }
+        if let error = lock.withLock({ deleteError }) { throw error }
     }
 
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
