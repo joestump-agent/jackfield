@@ -31,11 +31,29 @@ final class KagentTurnMetadataTests: XCTestCase {
         ])
     }
 
+    /// The turn's usage, timed from the moment its task was created to the moment its state was stamped.
+    private var timedTaskUsage: TokenUsage {
+        TokenUsage(promptTokens: 2900, completionTokens: 20, totalTokens: 2920, generationSeconds: 11)
+    }
+
     private var taskUsageMetadata: Google_Protobuf_Struct {
         KagentTurnFixtures.metadata([
             KagentTurnEventMapper.taskUsageKey: KagentTurnFixtures.taskUsage(input: 2900, output: 20, total: 2920)
         ])
     }
+
+    /// 2026-12-15T19:36:58Z, as kagent writes when it created a task.
+    private static let createdAt = KagentTransportFixtures.text("2026-12-15T19:36:58Z")
+
+    /// A usage metadata with the task's creation time added.
+    private func withCreatedAt(_ metadata: Google_Protobuf_Struct) -> Google_Protobuf_Struct {
+        var value = metadata
+        value.fields[KagentTurnEventMapper.taskCreatedAtKey] = Self.createdAt
+        return value
+    }
+
+    /// 2026-12-15T19:37:09Z: eleven seconds after the task was created.
+    private static let reportedAt = Date(timeIntervalSince1970: 1_797_363_429)
 
     // MARK: - Times
 
@@ -108,6 +126,25 @@ final class KagentTurnMetadataTests: XCTestCase {
         }
     }
 
+    // MARK: - Generation time
+
+    func test_turnSeconds_needsBothTimes_inOrder() {
+        XCTAssertEqual(
+            KagentTurnEventMapper.turnSeconds(from: instant, to: Self.reportedAt) ?? 0, 5, accuracy: 0.001
+        )
+        XCTAssertNil(KagentTurnEventMapper.turnSeconds(from: instant, to: instant), "a turn of no time has no rate")
+        XCTAssertNil(KagentTurnEventMapper.turnSeconds(from: nil, to: instant))
+        XCTAssertNil(KagentTurnEventMapper.turnSeconds(from: instant, to: nil))
+        XCTAssertNil(KagentTurnEventMapper.turnSeconds(from: Self.reportedAt, to: instant))
+    }
+
+    func test_timed_usageWithoutATime_isTheUsageUntimed() {
+        // When / Then
+        XCTAssertEqual(KagentTurnEventMapper.timed(taskUsage, by: 11), timedTaskUsage)
+        XCTAssertEqual(KagentTurnEventMapper.timed(taskUsage, by: nil), taskUsage)
+        XCTAssertNil(KagentTurnEventMapper.timed(nil, by: 11))
+    }
+
     // MARK: - Stream frames
 
     func test_stream_usageOfACall_isReportedOnce_andTheTaskTotalReplacesIt() throws {
@@ -165,6 +202,56 @@ final class KagentTurnMetadataTests: XCTestCase {
         let total = try XCTUnwrap(events.firstIndex(of: .usageReported(taskUsage)))
         let end = try XCTUnwrap(events.firstIndex(of: .finished(.completed)))
         XCTAssertLessThan(total, end)
+    }
+
+    func test_stream_taskUsage_isTimedByTheTurn() throws {
+        // Given: the task says when it was created, and the update that ends it stamps its state.
+        var turn = KagentTurnEventMapper.Turn()
+        var response = KagentTurnFixtures.statusUpdate(.completed, timestamp: Self.reportedAt)
+        guard case .statusUpdate(var update)? = response.payload else { return XCTFail("Expected an update") }
+        update.metadata = withCreatedAt(taskUsageMetadata)
+        response.payload = .statusUpdate(update)
+
+        // When
+        _ = turn.events(for: .message(KagentTurnFixtures.taskSnapshot(state: .working, metadata: withCreatedAt(
+            KagentTurnFixtures.metadata([:])
+        ))))
+        let events = turn.events(for: .message(response))
+
+        // Then
+        XCTAssertEqual(events.first { Self.isUsage($0) }, .usageReported(timedTaskUsage))
+        XCTAssertEqual(timedTaskUsage.tokensPerSecond ?? 0, Double(20) / 11, accuracy: 0.001)
+    }
+
+    func test_stream_taskUsage_withoutACreationTime_isReportedUntimed() {
+        // Given: the stream never said when the task was created.
+        var turn = KagentTurnEventMapper.Turn()
+        var response = KagentTurnFixtures.statusUpdate(.completed, timestamp: Self.reportedAt)
+        guard case .statusUpdate(var update)? = response.payload else { return XCTFail("Expected an update") }
+        update.metadata = taskUsageMetadata
+        response.payload = .statusUpdate(update)
+
+        // When
+        let events = turn.events(for: .message(response))
+
+        // Then
+        XCTAssertEqual(events.first { Self.isUsage($0) }, .usageReported(taskUsage))
+    }
+
+    func test_stream_usageOfACall_isNeverTimed() {
+        // Given: a call's count arrives in a turn that already knows when it began.
+        var turn = KagentTurnEventMapper.Turn()
+        _ = turn.events(for: .message(KagentTurnFixtures.taskSnapshot(
+            state: .working, metadata: withCreatedAt(KagentTurnFixtures.metadata([:]))
+        )))
+
+        // When
+        let events = turn.events(for: .message(KagentTurnFixtures.artifactUpdate(
+            [KagentTurnFixtures.textPart("Hello")], metadata: callUsageMetadata
+        )))
+
+        // Then: a call's span is not the turn's.
+        XCTAssertEqual(events.first { Self.isUsage($0) }, .usageReported(callUsage))
     }
 
     // MARK: - Stored tasks
@@ -228,14 +315,55 @@ final class KagentTurnMetadataTests: XCTestCase {
         // When
         let entries = KagentTurnEventMapper.entries(for: task)
 
-        // Then: without a task total, the reply shows what its own call used.
+        // Then: without a task total, the reply shows what its own call used, in the 11 seconds
+        // the task took.
         XCTAssertEqual(entries, [
             .message(id: "user-1", role: .user, text: "Find it", sentAt: Date(timeIntervalSince1970: 1_797_363_418)),
             .message(
                 id: "reply", role: .agent, text: "Found it",
-                sentAt: Date(timeIntervalSince1970: 1_797_363_429), usage: callUsage
+                sentAt: Date(timeIntervalSince1970: 1_797_363_429),
+                usage: TokenUsage(promptTokens: 1428, completionTokens: 8, totalTokens: 1436, generationSeconds: 11)
             )
         ])
+    }
+
+    func test_entries_taskUsage_isTimedByTheTurn() throws {
+        // Given: a task total, and when the task was created and completed.
+        let task = KagentTurnFixtures.task(
+            state: .completed,
+            artifacts: [KagentTurnFixtures.artifact([KagentTurnFixtures.textPart("Found it")], id: "reply")],
+            history: [KagentTurnFixtures.message(role: .user, id: "user-1", text: "Find it")],
+            metadata: withCreatedAt(taskUsageMetadata),
+            statusTimestamp: Self.reportedAt
+        )
+
+        // When
+        let entries = KagentTurnEventMapper.entries(for: task)
+
+        // Then
+        guard case .message("reply", .agent, "Found it", _, let usage)? = entries.last else {
+            return XCTFail("Expected the reply last, got \(String(describing: entries.last))")
+        }
+        XCTAssertEqual(usage, timedTaskUsage)
+    }
+
+    func test_entries_stillRunningTask_usageIsUntimed() {
+        // Given: the task is running, so no status time has been stamped yet.
+        let task = KagentTurnFixtures.task(
+            state: .working,
+            artifacts: [KagentTurnFixtures.artifact(
+                [KagentTurnFixtures.textPart("Found it")], id: "reply", metadata: callUsageMetadata
+            )],
+            history: [KagentTurnFixtures.message(role: .user, id: "user-1", text: "Find it")],
+            metadata: withCreatedAt(KagentTurnFixtures.metadata([:]))
+        )
+
+        // When
+        let entries = KagentTurnEventMapper.entries(for: task)
+
+        // Then
+        XCTAssertEqual(entries.last, .turnRunning(taskID: KagentTurnFixtures.taskID))
+        XCTAssertEqual(entries.dropLast().last, .message(id: "reply", role: .agent, text: "Found it", usage: callUsage))
     }
 
     func test_entries_withNoTimesAtAll_areUndated() {

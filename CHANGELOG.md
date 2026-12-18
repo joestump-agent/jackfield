@@ -14,6 +14,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
 - An agent's chat list now deletes a chat when you swipe its row and confirm, which also ends any turn still running in it, and offers Stop on a chat the agent is still working in or waiting for an answer from.
 - The `KagentRepository` protocol gains `deleteSession(id:)`, with a default that fails as unimplemented, and `KagentActiveSession` carries the ids of the unfinished tasks its session holds.
+- An agent chat shows a reply's tokens per second, like any chat: the time is the span from when the kagent server created the turn to when it reported the turn's tokens.
+
+### Fixed
+- A kagent chat no longer waits out a dropped reply stream in silence: when a reply streaming while the app is in the foreground stops delivering events, the chat asks the server about the run within about a minute and, when the run moved on without the stream saying so, attaches to it again and shows the rest of the reply.
 
 ## [1.9.0-build-154] - Unreleased
 

@@ -153,7 +153,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `kagent.api.v1.SystemService` | `GetCurrentUser`: resolve the signed-in principal and verify the configuration. |
 | `kagent.api.v1.AgentService` | `ListAgents`, `GetAgent`, and `CreateAgent` for the create-an-agent form. |
 | `kagent.api.v1.SessionService` | `CreateSession`, `ListSessions`, `GetSession`, and `DeleteSession`: the conversations the principal has with an agent. |
-| `A2AService` (`proto/a2a.proto`, package `lf.a2a.v1`) | `SendStreamingMessage` for a turn, `CancelTask` to stop it, `SubscribeToTask` and `GetTask` to reattach to a running or finished one. |
+| `A2AService` (`proto/a2a.proto`, package `lf.a2a.v1`) | `SendStreamingMessage` for a turn, `CancelTask` to stop it, and `SubscribeToTask` to reattach to a running or finished one. `GetTask` is not called: what a chat wants to know of a task, whether its status moved past what its stream said, `ListTasks` narrowed by `status_timestamp_after` answers for the whole session at once. |
 
 - `AgentTemplateService`, `HarnessService`, `ModelService`, `ToolService`, and `EgressPolicyService` are not written by the
   MVP. Read-only calls that a form needs, such as `ModelService` for the model picker, are in scope only when the form
@@ -177,7 +177,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `subscribeToTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/SubscribeToTask` | `tenant`, and `id` is the A2A task whose run is still going. |
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
-| `latestTaskStatus(sessionID:agentID:after:)` | `lf.a2a.v1.A2AService/ListTasks` | The same narrowing with `status_timestamp_after` set to `after` and `include_artifacts` false; every page is followed. It answers with the newest status timestamp it found, or nothing when no task changed since. |
+| `latestTaskStatus(sessionID:agentID:after:)` | `lf.a2a.v1.A2AService/ListTasks` | The same narrowing with `status_timestamp_after` set to `after` and `include_artifacts` false; every page is followed. It answers with the newest status timestamp it found, or nothing when no task changed since. A returning chat and the watch of a stream gone quiet both make this their one cheap ask. |
 | `activeSessions(agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant` with no `context_id`, which asks across every session of the agent; the `status` filter takes one state, so this is one paged ask per unfinished state — `submitted`, `working`, `input_required` — with `page_size` 100, `include_artifacts` false, and `history_length` 0. Every page of every state is followed, and a task's `context_id` is what maps it back to the session the tab lists. Each session is reported once: when it holds a run and a question both unfinished, the run going on is kept. |
 
 - An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
@@ -284,6 +284,18 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   stopping the run and attaches to the task again, and the snapshot rebuilds the reply. A scene that only passed
   through inactive, as Control Center and the app switcher make it, keeps the stream, and so does a turn being
   stopped or one whose task the server has not named yet.
+- A turn streaming in the foreground is watched for silence, because kagent sends no heartbeat and the stream's own
+  idle timeout is an hour: a connection dropped without an error, by a proxy's idle timeout or a NAT rebinding, is
+  otherwise waited out for that hour while the agent goes on working. Once `KagentChatViewModel.streamSilenceInterval`
+  (about a minute) passes with no event arriving, one `latestTaskStatus` ask checks the session for a task status newer
+  than the newest one this stream's frames carried, falling back to the chat's wider watermark while no frame said one.
+  An answer newer than that means the stream missed it, the run moving on or ending or parking alike: the chat closes
+  the stream without stopping the run and attaches to the task again, the snapshot rebuilds the reply, and the
+  watermark moves so the next ask looks only for what is newer still. A stream whose task has not moved on, a long
+  tool call among them, keeps its connection; an answer no newer than the watermark is not missed progress; a failed
+  ask says nothing and the next beat tries again. Events arriving reset the beat, and a watch stops when the turn
+  ends, its stream closes, or the scene leaves the foreground; what a backgrounded chat missed belongs to the return,
+  and a stream that died before any frame named its task is still caught up through the message the chat sent.
 - A chat whose transcript is loaded and whose turn is idle checks the session when it comes back in front, whether
   the chat appeared again or the app left the background: one `latestTaskStatus` ask for what is newer than the
   newest task status timestamp the chat has seen, which its last load and the frames of its turns keep current. A
@@ -352,8 +364,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   earlier. The per-event `kagent.dev/a2a/usage` entry (`promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`)
   on a status or artifact update, or on an artifact, counts one model response, and stands in until the task's count
   arrives, never after. A count of nothing, a negative one, and a value that is not a number are absent. The chat
-  puts the turn's usage on the last text row of the turn, under the Show Token Usage setting, and shows no rate: it
-  measures no generation time for a kagent turn.
+  puts the turn's usage on the last text row of the turn, under the Show Token Usage setting. The task's own count
+  also shows a rate: its generation time is the span from the task's `kagent.dev/a2a/task-created-at` to the time of
+  the status that carries the count, in a stream or on a stored task. kagent states no generation time, so that span,
+  which also holds the turn's waiting and tool runs, stands in and understates the rate. Without either time, or when
+  the end does not follow the start, the count shows no rate; a model call's count never shows one.
 - A stored message is dated by its `kagent.dev/a2a/timeline-position` metadata, an RFC 3339 time. Without one, a user
   message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
   message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn
@@ -429,8 +444,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
   `ChatTranscriptList`, `MessageBubbleView` for its messages, `ChatComposerField` with Send and Stop, and
   `UserQuestionView` for questions, with their own models; nothing goes through `AgentStreamUseCase`. A shell call
-  reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn and `GetTask` are not
-  implemented.
+  reads as the command it ran and its output, as the regular chat's do. Retrying a failed turn is not implemented,
+  and the watch of a stream gone quiet asks `latestTaskStatus` rather than `GetTask`, which the repository still does
+  not call.
 - Render streamed text as data under the rules in `security.instructions.md`. Tool results and agent-authored content,
   the text and choices of a question among them, are untrusted and cannot change app permissions. A remote image a row names is never fetched: its address is the agent's
   choice, and fetching it would hand that server whatever the agent put in it.
@@ -523,7 +539,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   message the user sent, and background time running out on such a turn is settled the same way once the app is back.
   `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
   an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
-  the frames carry forward decides what the check asks for. `KagentAgentsTabViewModelTests` cover the chats the tab
+  the frames carry forward decides what the check asks for. `KagentChatViewModelStreamWatchdogTests` cover the watch
+  of a streaming turn gone quiet: a task the server says moved on is attached to again over a stream closed without
+  stopping the run, one that did not move on keeps its stream, an answer no newer than the stream's watermark keeps
+  it too, a failed ask says nothing, a run already finished is read back through the lost stream's catch-up, the beat
+  keeps asking while silence holds and stops with the turn or the scene, and the ask narrows by the timestamp the
+  stream's own frames carried before the wider watermark. The suite drives beats through an injected interval and
+  single ticks rather than sleeping. `KagentAgentsTabViewModelTests` cover the chats the tab
   keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
   the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight
   landing nothing over the newer answer, a read that failed keeping the answer it had, the bound on how many agents

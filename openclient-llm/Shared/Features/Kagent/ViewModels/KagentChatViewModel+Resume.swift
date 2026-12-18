@@ -88,16 +88,20 @@ extension KagentChatViewModel {
 
     // MARK: - Catching up
 
-    /// The app came to the foreground, where a turn that lost its stream catches up, or left it.
+    /// The app came to the foreground, where a turn that lost its stream catches up, or left it,
+    /// where a streaming turn's silence watch stops: what an app away from the front missed is what
+    /// this return reads, not what the watch would ask.
     func sceneChanged(_ event: Event) {
         guard case .sceneBecameActive = event else {
             isInForeground = false
+            stopStreamWatchdog()
             return
         }
         let wasInBackground = !isInForeground
         isInForeground = true
         if wasInBackground { reattachAfterBackground() }
         userCameBack()
+        restartStreamWatchdogIfNeeded()
     }
 
     /// The app is back from the background, where an open stream may have died without an error.
