@@ -44,6 +44,7 @@ extension SettingsViewModel {
              .personalMCPServerDisplayNameChanged, .personalMCPServerURLChanged,
              .personalMCPServerTransportChanged, .personalMCPServerAuthTypeChanged,
              .personalMCPServerBearerTokenChanged, .personalMCPServerSaved,
+             .personalMCPServerIconSourceChanged, .personalMCPServerIconNameChanged,
              .personalMCPServerDeleted, .personalMCPServerTestConnectionTapped,
              .personalMCPServerOAuthSignInTapped, .personalMCPServerOAuthSignOutTapped:
             handlePersonalMCPServerEvent(event)
