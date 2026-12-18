@@ -483,14 +483,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentChatViewModelActivityTests` cover the cheap check of a returning chat: a session that changed is read again,
   an unchanged one keeps its rows, a failed check waits quietly, a streaming turn checks nothing, and the watermark
   the frames carry forward decides what the check asks for. `KagentAgentsTabViewModelTests` cover the chats the tab
-  keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when the tab
-  appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight landing
-  nothing over the newer answer, a read that failed keeping the answer it had,
-  the bound on how many agents it asks at once, and its own chats counted as running or waiting before the server's
-  answer says so.
+  keeps. `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
+  the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight
+  landing nothing over the newer answer, a read that failed keeping the answer it had, the bound on how many agents
+  it asks at once, and its own chats counted as running or waiting before the server's answer says so.
   `KagentAgentsTabViewTests` show the tab in a window to cover that pushing an agent's chats keeps the beat, which
-  only the tab going away stops. `KagentAgentSessionsViewModelTests` script it to cover the chat list's order, states, and its reading again when it
-  appears; `KagentSessionSectionTests` cover its day sections and dates.
-  `KagentSessionSummaryTests` cover the
-  lifecycle badge, notice, refusal, and bounded failure reason; `KagentChatViewModelLifecycleTests` cover what the
-  chat shows and withholds its send and its answer on for each lifecycle state.
+  only the tab going away stops. `KagentAgentSessionsViewModelTests` script it to cover the chat list's order,
+  states, and its reading again when it appears; `KagentSessionSectionTests` cover its day sections and dates.
+  `KagentSessionSummaryTests` cover the lifecycle badge, notice, refusal, and bounded failure reason;
+  `KagentChatViewModelLifecycleTests` cover what the chat shows and withholds its send and its answer on for each
+  lifecycle state.
