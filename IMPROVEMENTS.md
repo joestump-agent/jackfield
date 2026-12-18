@@ -75,6 +75,11 @@ supported behavior and invariants, not pending improvements.
   `activeSessions(agentID:)` ask pages every session the caller holds with that agent, so many agents cost many asks
   on every beat even when few chats are open.
 
+- Leave a failed or going-away kagent session out of what the Agents tab counts as running. The tab reads only
+  `activeSessions(agentID:)`, which knows tasks and not session lifecycle, so an agent whose only unfinished task sits
+  in a `failed` or `deleting` session shows a spinner and is counted on the Mac sidebar's Agents row, while that
+  agent's chat list shows the session's lifecycle badge and no mark.
+
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
 
 ## Testing
