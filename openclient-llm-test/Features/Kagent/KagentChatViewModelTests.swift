@@ -52,6 +52,8 @@ final class KagentChatViewModelTests: XCTestCase {
         XCTAssertEqual(repository.recordedTurns.first?.sessionID, session.id)
         XCTAssertEqual(repository.recordedTurns.first?.agentID, agent.id)
         XCTAssertEqual(repository.recordedTurns.first?.text, "Hi there")
+        // The row the chat shows is the message it sent, which is what the turn is found by again.
+        XCTAssertEqual(repository.recordedTurns.first?.messageID, sut.blocks[0].id)
         XCTAssertEqual(sut.session, session)
         XCTAssertEqual(sut.draft, "")
         XCTAssertEqual(sut.blocks, [

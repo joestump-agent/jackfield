@@ -225,7 +225,9 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
         )
     }
 
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream {
         let keepsOpen = keepsStreamOpen
         return KagentTurnStream(
             responses: AsyncStream { continuation in

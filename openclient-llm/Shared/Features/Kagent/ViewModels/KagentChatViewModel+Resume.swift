@@ -16,7 +16,28 @@ extension KagentChatViewModel {
     /// that a server that keeps closing the stream is not asked again and again.
     static let maximumAutomaticResumes = 3
 
+    /// A turn whose stream closed before any frame named the task it runs as, which the chat looks
+    /// for in the session's transcript by the message it sent. A transcript that holds that message
+    /// shows the turn; one that does not is the server's answer that it never took the message,
+    /// which is what `failure` then says.
+    struct LostTurn: Equatable {
+        /// The A2A id the chat sent the turn's message under.
+        let messageID: String
+        /// The error the stream failed with, when it failed with one. Nothing means the run simply
+        /// went quiet, which the chat reports as an interrupted turn.
+        let failure: KagentError?
+    }
+
     // MARK: - Stored transcripts
+
+    /// A stored session's transcript loads once, the first time its chat appears.
+    func loadTranscriptIfNeverAsked() {
+        if session != nil, transcript == .notLoaded { loadTranscript() }
+    }
+
+    func retryTranscript() {
+        if case .failed = transcript { loadTranscript() }
+    }
 
     /// Replaces the transcript with the server's, and attaches to the session's last turn when its
     /// run is still going.
@@ -33,6 +54,17 @@ extension KagentChatViewModel {
                 let loaded = try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
                 guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
                 self.noteActivity(at: loaded.lastActivityAt)
+                // A turn that never named its task is only the server's when its transcript holds
+                // the message the chat sent for it. Without that message the server has nothing of
+                // the turn, and the rows the chat holds are what the user has to go on.
+                if let lostTurn = self.lostTurn {
+                    self.lostTurn = nil
+                    guard loaded.holds(messageID: lostTurn.messageID) else {
+                        self.transcript = .loaded
+                        self.appendLostTurn(lostTurn)
+                        return
+                    }
+                }
                 self.load(loaded.entries)
                 self.transcript = .loaded
                 if case .turnRunning(let taskID)? = loaded.entries.last { self.reattach(to: taskID) }
@@ -131,15 +163,39 @@ extension KagentChatViewModel {
 
     /// A turn's stream closed while its run may still be going: the server had not said how it
     /// ended. The chat reloads the session now when it is in front, or when it next is.
+    /// - parameter failure: What the turn's stream ended with, which the chat reports when the
+    ///   session's transcript turns out not to hold the message it was looking for.
+    /// - parameter messageID: The message of a turn no frame ever named a task for. `nil` is a turn
+    ///   the server did name, whose reload finds the run by its task and needs no such search.
     /// - returns: Whether the chat took the turn over, so it needs no notice. It has not once it
     ///   gave up catching up on its own, and the notice then says why the turn ended.
-    func turnLostItsStream() -> Bool {
+    func turnLostItsStream(failingWith failure: KagentError?, through messageID: String?) -> Bool {
         needsResume = true
+        // A turn the server never named a task for is only found again through its message, so its
+        // notice waits for what the session's transcript says about that message.
+        lostTurn = messageID.map { LostTurn(messageID: $0, failure: failure) }
         guard isInForeground else { return true }
-        guard automaticResumeCount < Self.maximumAutomaticResumes else { return false }
+        guard automaticResumeCount < Self.maximumAutomaticResumes else {
+            // Out of catch-ups of its own, so the caller reports the turn now. A turn looked for by
+            // its message is not reloaded later either: a transcript without that message would take
+            // the user's row away, and the notice they are given says what happened.
+            lostTurn = nil
+            if messageID != nil { needsResume = false }
+            return false
+        }
         automaticResumeCount += 1
         resumeIfNeeded()
         return true
+    }
+
+    /// Says what became of a turn the server has no message for, beside the message the user sent,
+    /// which stays on screen so that it can be sent again.
+    func appendLostTurn(_ lostTurn: LostTurn) {
+        guard let failure = lostTurn.failure else {
+            appendTurnEnded(.interrupted)
+            return
+        }
+        appendFailure(failure.localizedDescription)
     }
 
     func resumeIfNeeded() {
@@ -199,12 +255,19 @@ extension KagentChatViewModel {
     /// agent's run goes on, and the chat catches up once it is in front again.
     func backgroundTimeExpired() {
         guard isTurnActive else { return }
-        let knowsTheRun = taskID != nil && session != nil
+        let runningTaskID = taskID
+        let sentMessageID = turnMessageID
+        let knowsTheSession = session != nil
         closeTurnStream()
-        if knowsTheRun {
+        if knowsTheSession, runningTaskID != nil {
             needsResume = true
+        } else if knowsTheSession, let sentMessageID {
+            // The server may have taken the message without ever naming a task for it, which the
+            // session's transcript says when the chat is next in front.
+            needsResume = true
+            lostTurn = LostTurn(messageID: sentMessageID, failure: nil)
         } else {
-            // Without a task the server may never have received the message: there is nothing to find.
+            // No session, or a message the chat did not name: there is nothing for the server to have.
             appendTurnEnded(.interrupted)
         }
     }

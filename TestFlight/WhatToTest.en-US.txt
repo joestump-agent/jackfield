@@ -1,5 +1,17 @@
 Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
+• Sign in to a kagent server under Agents in Settings, then chat with its agents from the new Agents tab on iPhone, iPad and Mac. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
+• When you come back to a kagent chat, it catches up on everything the agent did while you were away.
+• Tool calls now appear as an activity feed in the chat: a card for each round with the model's thinking and one row for each tool, with arguments and results when you expand a row.
+• When a request is unclear, the assistant can ask you a question, with choices or a typed answer. Skip it and the assistant answers with its best guess.
+• The model picker in a chat lets you choose a model for that conversation or set it as the default for new chats.
+• Chats can use the date, time and memory tools, schedule a prompt to run once or on a repeating schedule, and set reminders.
+• The assistant can read your incomplete Reminders, look up a contact, and use your current location, each only after you grant permission.
+• Add your own speech server in Settings for dictation and read aloud, with its own API key, models and voice.
+• Browse the Skill Hub in Settings > Skills to find a skill, read what it does, and install it to your LiteLLM server.
+• Sent messages now show Markdown formatting, and code, tool arguments and results are highlighted in a light and dark theme.
+• Settings is now split into pages, such as Server, Agents, Tools and Skills, so each setting is easier to find. Conversation search has moved into Chats.
+• On Mac, paste an image or PDF into the message field with Command-V, and press Shift-Return for a line break.
 • Jackfield has a new logo, launch animation, and menu bar icon. The logo stays still when Reduce Motion is on.
 • Choose from five app icons in Settings: Default, Midnight, Mono, Ocean, and Terminal.
 • Tips, subscriptions, and the feedback board are gone. Every feature is free, and the app no longer contacts those services.
@@ -8,11 +20,11 @@ Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new ma
 • On Mac, server setup now fits in a compact card that keeps the buttons in view, even in small windows.
 • Open Models to see the models your server reports. You can pick one for a chat or set it as your default for new chats.
 • Jackfield asks for confirmation before a chat sends its earlier messages and attachments to a server when you choose a model.
-• Models can check the date and time and use memory tools.
 • If your LiteLLM server has Skills, turn them on in Settings to use them in your chats.
 • Compatible models now find and load MCP tools as needed, leaving more room for your chat history.
 • Add your own MCP servers under Personal MCPs in Settings. Jackfield connects to them directly, with a bearer token or OAuth sign-in if they need one.
 • If your server runs LiteLLM, Jackfield now enables the Send Chat ID header automatically with x-litellm-session-id, so each conversation keeps a stable identity on the server.
+• Server addresses that end in /v1 no longer repeat /v1 in the app's requests.
 • We’ve also fixed bugs and refined a few details to make the app more reliable in everyday use.
 
 Thanks for using Jackfield. It is based on OpenClient by Arturo Carretero Calvo.

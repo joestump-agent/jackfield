@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-## [1.8.0-build-153] - Unreleased
+## [1.9.0-build-153] - 2026-12-17
 
 ### Added
 - A new kagent section in Settings signs you in to a kagent server with OpenID Connect, using the server URL, sign-in provider and OAuth client ID you enter, and shows who is signed in.
@@ -23,6 +23,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A kagent chat whose stream closed while the agent kept working, such as when the app went to the background, reloads the session once it is back in front and follows the run with A2A `SubscribeToTask` if it is still going; reopening a session from the agent's chat list follows its running turn the same way.
 - On iPhone and iPad a kagent reply keeps streaming for a while after the app leaves the foreground, as a LiteLLM reply does.
 - The `KagentRepository` protocol gains `subscribeToTurn(sessionID:agentID:taskID:)`, with a default that fails as unimplemented, and a loaded transcript ends with `turnRunning(taskID:)` when the session's last task is still running.
+- The `KagentRepository` protocol gains `activeSessions(agentID:)`, with a default that fails as unimplemented, which asks kagent's `ListTasks` across every session the signed-in user holds with an agent rather than one session at a time.
+- The Agents tab now knows which kagent chats have a run going or are waiting for an answer, including turns started on another device, the Mac, or the kagent UI: it reads that when the tab appears, when the app comes back, and about every 15 seconds while the tab is on screen, keeping what it last read when a read fails.
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
 - A kagent chat list now badges a session whose lifecycle keeps it from working, naming the operation in progress when the server reports one and showing a failed session's reason as one bounded line of plain text; a chat opened on a session that failed, is being deleted, or is gone says so in place of its composer instead of offering a message the server would refuse.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
@@ -102,6 +104,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The server tools button now has a glass background and more space above the message field for easier reading while scrolling.
 - A kagent chat that returns from the background attaches to its running turn again, so the tool calls and text the agent produced while the app was away appear instead of the chat waiting on a connection that died.
 - A kagent chat that comes back asks the server whether its session changed while the chat was away, and shows the turns another device, the Mac, or the kagent UI added, instead of the transcript as it last read it.
+- A kagent turn whose stream failed or whose background time ran out before the server named its task is now looked for in the session by the message it sent, so a run the server did take shows and keeps streaming instead of being reported as interrupted; the notice stays when the server never received the message, and the message is still there to send again.
 
 ### Security
 - Choosing a model for a chat requires confirmation that earlier messages and attachments may be sent to the server.

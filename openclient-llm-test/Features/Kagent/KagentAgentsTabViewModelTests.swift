@@ -377,7 +377,9 @@ private actor StubKagentRepository: KagentRepository {
         throw StubError.unexpectedCall
     }
 
-    func streamTurn(sessionID: String, agentID: String, text: String) async throws -> KagentTurnStream {
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream {
         throw StubError.unexpectedCall
     }
 }

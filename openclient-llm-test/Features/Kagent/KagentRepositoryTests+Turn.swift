@@ -32,7 +32,7 @@ final class KagentRepositoryTurnTests: XCTestCase {
         let events = await events(of: try await repository.streamTurn(
             sessionID: KagentTurnFixtures.sessionID,
             agentID: KagentTurnFixtures.agentID,
-            text: "Say exactly: alpha beta gamma"
+            text: "Say exactly: alpha beta gamma", messageID: KagentTurnFixtures.messageID
         ))
 
         // Then
@@ -64,7 +64,8 @@ final class KagentRepositoryTurnTests: XCTestCase {
 
         // When
         let events = await events(of: try await repository.streamTurn(
-            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID, text: "Weather in Oslo?"
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID,
+            text: "Weather in Oslo?", messageID: KagentTurnFixtures.messageID
         ))
 
         // Then
@@ -93,7 +94,8 @@ final class KagentRepositoryTurnTests: XCTestCase {
 
         // When
         let events = await events(of: try await repository.streamTurn(
-            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID, text: "Answer?"
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID,
+            text: "Answer?", messageID: KagentTurnFixtures.messageID
         ))
 
         // Then: one block, under the status message's id.
@@ -112,7 +114,8 @@ final class KagentRepositoryTurnTests: XCTestCase {
 
         // When
         let events = await events(of: try await repository.streamTurn(
-            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID, text: "Book a flight"
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID,
+            text: "Book a flight", messageID: KagentTurnFixtures.messageID
         ))
 
         // Then
@@ -128,7 +131,8 @@ final class KagentRepositoryTurnTests: XCTestCase {
 
         // When
         let events = await events(of: try await repository.streamTurn(
-            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID, text: "Hello"
+            sessionID: KagentTurnFixtures.sessionID, agentID: KagentTurnFixtures.agentID,
+            text: "Hello", messageID: KagentTurnFixtures.messageID
         ))
 
         // Then

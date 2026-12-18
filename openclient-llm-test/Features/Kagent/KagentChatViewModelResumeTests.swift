@@ -129,22 +129,6 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
     }
 
-    func test_streamDrops_beforeTheServerNamedATask_keepsTheFailureNotice() async throws {
-        // Given: nothing says the server took the message, so there is no run to find.
-        repository.willStream(events: [.failed(.unavailable)])
-        let sut = makeSUT(session: session)
-
-        // When
-        sut.send(.draftChanged("Hello"))
-        sut.send(.sendTapped)
-        await waitUntil { sut.phase == .idle && !sut.blocks.isEmpty }
-        await settle()
-
-        // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
-    }
-
     func test_streamDrops_inTheBackground_catchesUpWhenTheAppIsBack() async throws {
         // Given
         let sut = try await streamingSUT()

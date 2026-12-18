@@ -103,6 +103,12 @@ final class KagentChatViewModel {
     var historyState = HistoryState.idle
     /// The A2A task the current turn runs as, known once a frame names it.
     var taskID: String?
+    /// The A2A id the current turn's message was sent under, which the chat chooses so that it can
+    /// find that message again in a transcript. Nothing for a turn that sent no message of its own.
+    var turnMessageID: String?
+    /// A turn lost before any frame named its task, looked for by the message it sent. Nothing
+    /// once the chat has found the turn or reported how it ended.
+    var lostTurn: LostTurn?
     var turnOutcome: KagentTurnState?
     var turnFailure: KagentError?
     /// The tokens the current turn used, as its latest frame that said so counted them.
@@ -219,26 +225,34 @@ final class KagentChatViewModel {
         guard canSend else { return }
         draft = ""
         automaticResumeCount = 0
-        beginTurn(showing: text) { repository, sessionID, agentID in
-            try await repository.streamTurn(sessionID: sessionID, agentID: agentID, text: text)
+        // The chat names the message it sends: that id is what a turn whose stream closed before the
+        // server named its task is still found by in the session's transcript.
+        let messageID = UUID().uuidString
+        beginTurn(showing: text, messageID: messageID) { repository, sessionID, agentID in
+            try await repository.streamTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
         }
     }
 
     /// Starts a turn: shows what the user sent, creates the session when there is none, and
     /// applies the events of the stream `open` returns until it ends.
-    /// - parameter open: Sends the turn. It receives the repository, the session id, and the
-    ///   agent id.
+    /// - parameter messageID: The A2A id to send the message under, which the chat keeps so that it
+    ///   can look its own message up in a transcript. Without one the row takes an id of its own, as
+    ///   answering a question does: the repository names that message, so it has nothing to look for.
+    /// - parameter open: Sends the turn. It receives the repository, the session id, and the agent id.
     func beginTurn(
         showing text: String,
+        messageID: String? = nil,
         open: @escaping @Sendable (any KagentRepository, String, String) async throws -> KagentTurnStream
     ) {
         phase = .sending
         taskID = nil
+        turnMessageID = messageID
+        lostTurn = nil
         turnOutcome = nil
         turnFailure = nil
         turnUsage = nil
         isCancelRequested = false
-        blocks.append(.userMessage(id: UUID().uuidString, text: text, sentAt: Date()))
+        blocks.append(.userMessage(id: messageID ?? UUID().uuidString, text: text, sentAt: Date()))
         let repository = repository
         let agentID = agent.id
         let existingSessionID = session?.id
@@ -330,6 +344,7 @@ final class KagentChatViewModel {
         let outcome = turnOutcome
         let wasCancelled = isCancelRequested
         let runningTaskID = taskID
+        let lostMessageID = runningTaskID == nil ? turnMessageID : nil
         // The stream of a turn the user stopped can close as cancelled, which is the stop itself.
         let failure = wasCancelled && turnFailure == .cancelled ? nil : turnFailure
         // A stop reaches the server, and a stopped run asks nothing any more.
@@ -337,10 +352,13 @@ final class KagentChatViewModel {
         clearTurn(succeeded: failure == nil && (outcome == nil || outcome == .completed))
         // Only a turn parked on a question it can still be given leaves a call running.
         if failure != nil || outcome != .inputRequired || pendingQuestion == nil { endOpenToolRows() }
-        // The server never said how a run it had started ended: it may still be going.
-        let mayStillRun = !wasCancelled && runningTaskID != nil && session != nil
+        // The server never said how a run it had started ended: it may still be going. A turn whose
+        // task was never named is caught up by the message it sent, which the server may have taken
+        // even though no frame ever said so.
+        let mayStillRun = !wasCancelled && session != nil
             && (outcome == nil || outcome == .interrupted) && failure.map(Self.invalidatesSession) != true
-        if mayStillRun, turnLostItsStream() { return }
+            && (runningTaskID != nil || lostMessageID != nil)
+        if mayStillRun, turnLostItsStream(failingWith: failure, through: lostMessageID) { return }
         if let failure {
             if Self.invalidatesSession(failure) {
                 discardTranscript()
@@ -368,6 +386,7 @@ final class KagentChatViewModel {
         activeTurn = nil
         turnTask = nil
         taskID = nil
+        turnMessageID = nil
         phase = .idle
         rebuildsReplyOnFirstEvent = false
         backgroundUseCase.end(success: succeeded)
@@ -382,6 +401,7 @@ extension KagentChatViewModel {
     func beginTurn(taskID: String? = nil) -> Int {
         phase = .sending
         self.taskID = taskID
+        turnMessageID = nil
         turnOutcome = nil
         turnFailure = nil
         turnUsage = nil
@@ -413,14 +433,6 @@ extension KagentChatViewModel {
         turnDidEnd(for: generation)
     }
 
-    func appendTurnEnded(_ state: KagentTurnState) {
-        blocks.append(.notice(.turnEnded(id: UUID().uuidString, state: state)))
-    }
-
-    func appendFailure(_ message: String) {
-        blocks.append(.notice(.failure(id: UUID().uuidString, message: message)))
-    }
-
     /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
     /// on the server, where reopening the session finds it.
     private func abandonTurn() {
@@ -438,6 +450,7 @@ extension KagentChatViewModel {
         // Whatever the turn's tasks do from here on belongs to no transcript.
         turnGeneration += 1
         isCancelRequested = false
+        lostTurn = nil
     }
 
     private func open(_ summary: KagentSessionSummary) {
@@ -471,18 +484,4 @@ extension KagentChatViewModel {
         historySessions = []
         historyState = .idle
     }
-}
-
-// MARK: - Stored transcripts
-
-extension KagentChatViewModel {
-    /// A stored session's transcript loads once, the first time its chat appears.
-    private func loadTranscriptIfNeverAsked() {
-        if session != nil, transcript == .notLoaded { loadTranscript() }
-    }
-
-    private func retryTranscript() {
-        if case .failed = transcript { loadTranscript() }
-    }
-
 }
