@@ -185,6 +185,177 @@ final class KagentAgentSessionsViewModelTests: XCTestCase {
         )
     }
 
+    // MARK: - Deleting
+
+    func test_deleteRequested_deletesTheSessionOnTheServer_andItsRowLeavesTheList() async {
+        // Given
+        repository.willList(sessions: [session("gone", updatedAt: nil), session("kept", updatedAt: nil)])
+        repository.willReport(
+            activeSessions: [KagentActiveSession(sessionID: "gone", state: .working, taskIDs: ["task-1"])],
+            for: agent.id
+        )
+        let sut = makeSUT()
+        await sut.refresh()
+        XCTAssertEqual(sut.activity(sessionID: "gone")?.state, .working)
+
+        // When
+        sut.send(.deleteRequested(sessionID: "gone"))
+        XCTAssertTrue(sut.isDeleting(sessionID: "gone"))
+
+        // Then: the row and what ran in it leave once the server agrees.
+        await waitUntil { !sut.isDeleting(sessionID: "gone") }
+        XCTAssertEqual(repository.recordedDeletedSessionIDs, ["gone"])
+        XCTAssertEqual(loadedIDs(sut), ["kept"])
+        XCTAssertNil(sut.activity(sessionID: "gone"))
+        XCTAssertNil(sut.actionFailure)
+    }
+
+    func test_deleteRequested_lastSession_showsEmpty() async {
+        // Given
+        repository.willList(sessions: [session("only", updatedAt: nil)])
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        sut.send(.deleteRequested(sessionID: "only"))
+        await waitUntil { sut.state == .empty }
+
+        // Then
+        XCTAssertTrue(sut.sections.isEmpty)
+    }
+
+    func test_deleteRequested_serverRefuses_keepsTheRowAndReportsTheFailure() async {
+        // Given
+        repository.willList(sessions: [session("kept", updatedAt: nil)])
+        repository.willFailDeleteSession(with: .permissionDenied)
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        sut.send(.deleteRequested(sessionID: "kept"))
+
+        // Then: the chat is still on the server, so it is still listed, and the refusal is shown.
+        await waitUntil { sut.actionFailure != nil }
+        XCTAssertEqual(sut.actionFailure, .delete(KagentError.permissionDenied.localizedDescription))
+        XCTAssertEqual(loadedIDs(sut), ["kept"])
+        sut.actionFailure = nil
+        XCTAssertNil(sut.actionFailure)
+    }
+
+    func test_deleteRequested_sessionAlreadyGoneOnTheServer_isNotAFailure() async {
+        // Given
+        repository.willList(sessions: [session("kept", updatedAt: nil)])
+        repository.willFailDeleteSession(with: .notFound)
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        sut.send(.deleteRequested(sessionID: "kept"))
+        await waitUntil { sut.state == .empty }
+
+        // Then
+        XCTAssertNil(sut.actionFailure)
+    }
+
+    func test_deleteRequested_sessionNotListed_asksNothing() {
+        // Given
+        repository.willList(sessions: [session("kept", updatedAt: nil)])
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+
+        // When: nothing is on screen yet
+        sut.send(.deleteRequested(sessionID: "kept"))
+
+        // Then
+        XCTAssertEqual(repository.recordedDeletedSessionIDs, [])
+    }
+
+    // MARK: - Stopping
+
+    func test_stopRequested_cancelsEveryTurnTheSessionHolds_andReadsAgainWhatIsRunning() async {
+        // Given: the server says the chat holds a running turn and one parked on a question.
+        repository.willList(sessions: [session("busy", updatedAt: nil)])
+        let unfinished = [
+            KagentActiveSession(sessionID: "busy", state: .working, taskIDs: ["task-1", "task-2"])
+        ]
+        repository.willReport(activeSessions: unfinished, for: agent.id)
+        // The server takes its time over the first cancel, so the list reads what runs only afterwards.
+        repository.willHoldCancel()
+        let sut = makeSUT()
+        await sut.refresh()
+        XCTAssertEqual(repository.recordedCalls, ["listSessions", "activeSessions"])
+
+        // When
+        sut.send(.stopRequested(sessionID: "busy"))
+        XCTAssertTrue(sut.isStopping(sessionID: "busy"))
+        await waitUntil { repository.recordedCancelledRuns.count == 1 }
+        repository.willReport(activeSessions: [], for: agent.id)
+        repository.releaseCancel()
+
+        // Then: each task is cancelled, and the row's mark follows what the server says next.
+        await waitUntil { !sut.isStopping(sessionID: "busy") }
+        // The tasks are cancelled in no particular order.
+        XCTAssertEqual(Set(repository.recordedCancelledRuns.map(\.taskID)), ["task-1", "task-2"])
+        XCTAssertEqual(Set(repository.recordedCancelledRuns.map(\.sessionID)), ["busy"])
+        XCTAssertNil(sut.activity(sessionID: "busy"))
+        XCTAssertEqual(loadedIDs(sut), ["busy"])
+        XCTAssertNil(sut.actionFailure)
+    }
+
+    func test_stopRequested_serverDidNotConfirmTheStop_reportsThatTheRunMayGoOn() async {
+        // Given
+        repository.willList(sessions: [session("busy", updatedAt: nil)])
+        repository.willReport(
+            activeSessions: [KagentActiveSession(sessionID: "busy", state: .working, taskIDs: ["task-1"])],
+            for: agent.id
+        )
+        repository.willFailCancel(with: .unavailable)
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        sut.send(.stopRequested(sessionID: "busy"))
+        await waitUntil { sut.actionFailure != nil }
+
+        // Then
+        XCTAssertEqual(sut.actionFailure, .stop(String(localized: "The agent may still be running on the server.")))
+    }
+
+    func test_stopRequested_turnEndedBeforeTheStop_isNotAFailure() async {
+        // Given
+        repository.willList(sessions: [session("busy", updatedAt: nil)])
+        repository.willReport(
+            activeSessions: [KagentActiveSession(sessionID: "busy", state: .inputRequired, taskIDs: ["task-1"])],
+            for: agent.id
+        )
+        repository.willAnswerCancel(with: .completed)
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        sut.send(.stopRequested(sessionID: "busy"))
+        await waitUntil { !sut.isStopping(sessionID: "busy") }
+
+        // Then
+        XCTAssertEqual(repository.recordedCancelledRuns.count, 1)
+        XCTAssertNil(sut.actionFailure)
+    }
+
+    func test_stopRequested_sessionWithNoTaskKnown_cancelsNothing() {
+        // Given
+        repository.willList(sessions: [session("idle", updatedAt: nil)])
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        repository.willReport(activeSessions: [], for: agent.id)
+        sut.send(.refreshTapped)
+
+        // When
+        sut.send(.stopRequested(sessionID: "idle"))
+
+        // Then
+        XCTAssertEqual(repository.recordedCancelledRuns, [])
+    }
+
     // MARK: - Private
 
     private func makeSUT(isSignedIn: Bool = true) -> KagentAgentSessionsViewModel {

@@ -311,11 +311,12 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
         // Then: the chat's own turn is what the tab shows, and it is added to the agent's list.
         XCTAssertEqual(
             sut.activity(agentID: Self.agents[0].id, session: Self.sessionID),
-            KagentActiveSession(sessionID: Self.sessionID, state: .working)
+            // The turn's task is named by its id, so a stop can cancel it.
+            KagentActiveSession(sessionID: Self.sessionID, state: .working, taskIDs: ["task-1"])
         )
         XCTAssertEqual(
             sut.activity(agentID: Self.agents[0].id),
-            [KagentActiveSession(sessionID: Self.sessionID, state: .working)]
+            [KagentActiveSession(sessionID: Self.sessionID, state: .working, taskIDs: ["task-1"])]
         )
     }
 
