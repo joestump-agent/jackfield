@@ -36,6 +36,9 @@ final class KagentChatViewModel {
         case sceneBecameActive
         /// The app left the foreground.
         case sceneEnteredBackground
+        /// The Mac woke from sleep, or a satisfied network path moved to other interfaces. The
+        /// scene never moved, yet the chat's stream may have died with the old connection.
+        case connectionMayHaveDropped
     }
 
     enum Phase: Equatable {
@@ -227,7 +230,7 @@ final class KagentChatViewModel {
             startNewChat()
         case .signedOut:
             sessionInvalidated()
-        case .sceneBecameActive, .sceneEnteredBackground:
+        case .sceneBecameActive, .sceneEnteredBackground, .connectionMayHaveDropped:
             sceneChanged(event)
         }
     }
