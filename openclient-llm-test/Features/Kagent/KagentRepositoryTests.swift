@@ -284,6 +284,32 @@ final class KagentRepositoryTests: XCTestCase {
         await assertThrows(.invalidResponse) { _ = try await repository.createSession(agentID: "kagent/coder") }
     }
 
+    func test_deleteSession_sendsTheSessionIDWithForce_andMapsTheAnswerToNoSession() async throws {
+        // Given: an empty answer, as the server gives for a session it deleted.
+        let answer = MockKagentHTTPClient.grpcWebOK(Kagent_Api_V1_DeleteSessionResponse())
+        let http = MockKagentHTTPClient([{ _ in answer }])
+        let repository = try makeRepository(http: http)
+
+        // When
+        try await repository.deleteSession(id: "s-1")
+
+        // Then: the server is asked to end the session's ongoing turns rather than refuse.
+        let request = try XCTUnwrap(http.recordedRequests.first)
+        XCTAssertEqual(request.url.absoluteString, "https://kagent.test/api/kagent.api.v1.SessionService/DeleteSession")
+        let sent = try KagentTransportFixtures.requestMessage(request, as: Kagent_Api_V1_DeleteSessionRequest.self)
+        XCTAssertEqual(sent.sessionID, "s-1")
+        XCTAssertTrue(sent.force)
+    }
+
+    func test_deleteSession_serverRefuses_throwsTheMappedError() async throws {
+        // Given
+        let http = MockKagentHTTPClient([{ _ in KagentTransportFixtures.grpcWebFailure(status: 5) }])
+        let repository = try makeRepository(http: http)
+
+        // When / Then
+        await assertThrows(.notFound) { try await repository.deleteSession(id: "gone") }
+    }
+
     // MARK: - Private
 
     private func makeRepository(

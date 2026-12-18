@@ -272,6 +272,7 @@ final class KagentAPIClientTests: XCTestCase {
         let errors: [KagentError] = [
             .unauthenticated, .permissionDenied, .notFound, .failedPrecondition, .unavailable, .deadlineExceeded,
             .cancelled, .invalidResponse, .unknown(code: .internalError),
+            .sendNotAccepted(retryAfter: nil), .sendNotAccepted(retryAfter: 0.1),
             .invalidConfiguration(.missingServerURL), .invalidConfiguration(.invalidServerURL),
             .invalidConfiguration(.signedOut)
         ]
@@ -283,9 +284,10 @@ final class KagentAPIClientTests: XCTestCase {
         }
     }
 
-    func test_isRetryable_onlyForUnavailableAndDeadlineExceeded() {
+    func test_isRetryable_forTransientFailuresAndRefusedSends() {
         XCTAssertTrue(KagentError.unavailable.isRetryable)
         XCTAssertTrue(KagentError.deadlineExceeded.isRetryable)
+        XCTAssertTrue(KagentError.sendNotAccepted(retryAfter: nil).isRetryable)
         XCTAssertFalse(KagentError.unauthenticated.isRetryable)
         XCTAssertFalse(KagentError.notFound.isRetryable)
         XCTAssertFalse(KagentError.invalidResponse.isRetryable)

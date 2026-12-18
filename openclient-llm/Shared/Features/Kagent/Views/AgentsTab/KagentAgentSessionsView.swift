@@ -16,6 +16,8 @@ struct KagentAgentSessionsView: View {
 
     @State private var viewModel: KagentAgentSessionsViewModel
     @State private var openChat: KagentChatRoute?
+    /// The chat a swipe on its row asked to delete, which is confirmed before anything is sent.
+    @State private var sessionToDelete: KagentSessionSummary?
 
     /// Opens the app's Settings, which hold the kagent sign-in.
     private let onOpenSettings: (() -> Void)?
@@ -60,6 +62,62 @@ struct KagentAgentSessionsView: View {
                     .disabled(viewModel.state == .loading || viewModel.isRefreshing)
                 }
 #endif
+            }
+            .alert(
+                String(localized: "Delete Chat?"),
+                isPresented: Binding(
+                    get: { sessionToDelete != nil },
+                    set: { if !$0 { sessionToDelete = nil } }
+                ),
+                presenting: sessionToDelete
+            ) { session in
+                Button(String(localized: "Cancel"), role: .cancel) {
+                    sessionToDelete = nil
+                }
+                Button(String(localized: "Delete"), role: .destructive) {
+                    viewModel.send(.deleteRequested(sessionID: session.id))
+                    sessionToDelete = nil
+                }
+            } message: { session in
+                if viewModel.activity(sessionID: session.id) != nil {
+                    Text(String(
+                        localized: "This also stops the agent working in this chat. This action cannot be undone."
+                    ))
+                } else {
+                    Text(String(localized: "Are you sure you want to delete this chat? This action cannot be undone."))
+                }
+            }
+            .alert(
+                String(localized: "Couldn't Delete Chat"),
+                isPresented: Binding(
+                    get: {
+                        if case .delete = viewModel.actionFailure { return true }
+                        return false
+                    },
+                    set: { if !$0, case .delete = viewModel.actionFailure { viewModel.actionFailure = nil } }
+                )
+            ) {
+                Button(String(localized: "OK")) { viewModel.actionFailure = nil }
+            } message: {
+                if case .delete(let message) = viewModel.actionFailure {
+                    Text(verbatim: message)
+                }
+            }
+            .alert(
+                String(localized: "Couldn't Stop Chat"),
+                isPresented: Binding(
+                    get: {
+                        if case .stop = viewModel.actionFailure { return true }
+                        return false
+                    },
+                    set: { if !$0, case .stop = viewModel.actionFailure { viewModel.actionFailure = nil } }
+                )
+            ) {
+                Button(String(localized: "OK")) { viewModel.actionFailure = nil }
+            } message: {
+                if case .stop(let message) = viewModel.actionFailure {
+                    Text(verbatim: message)
+                }
             }
             .navigationDestination(item: $openChat) { route in
                 KagentChatView(agent: viewModel.agent, session: route.session)
@@ -120,7 +178,14 @@ private extension KagentAgentSessionsView {
                             KagentSessionRow(session: session, activity: viewModel.activity(sessionID: session.id))
                         }
                         .buttonStyle(.plain)
+                        .disabled(viewModel.isDeleting(sessionID: session.id))
                         .accessibilityHint(String(localized: "Opens this chat"))
+                        .contextMenu {
+                            rowActions(session)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            rowActions(session)
+                        }
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2))
                     }
@@ -156,6 +221,29 @@ private extension KagentAgentSessionsView {
             .padding(.top, 15)
             .padding(.horizontal)
         }
+    }
+
+    /// Stop and Delete, as the row's swipe actions and as its context menu: Stop cancels the turns
+    /// the agent still has in the chat, on a row marked running or waiting; Delete removes the chat
+    /// from the server after a confirmation, since it cannot be undone.
+    @ViewBuilder
+    func rowActions(_ session: KagentSessionSummary) -> some View {
+        if viewModel.activity(sessionID: session.id) != nil {
+            Button {
+                viewModel.send(.stopRequested(sessionID: session.id))
+            } label: {
+                Label(String(localized: "Stop"), systemImage: "stop.fill")
+            }
+            .tint(.orange)
+            .disabled(viewModel.isStopping(sessionID: session.id))
+            .accessibilityLabel(String(localized: "Stop the agent in this chat"))
+        }
+        Button(role: .destructive) {
+            sessionToDelete = session
+        } label: {
+            Label(String(localized: "Delete"), systemImage: "trash")
+        }
+        .disabled(viewModel.isDeleting(sessionID: session.id))
     }
 
     func startNewChat() {

@@ -84,6 +84,11 @@ nonisolated protocol KagentRepository: Sendable {
 
     func getSession(id: String) async throws -> KagentSessionSummary
 
+    /// Deletes a session on the server, ending any turn still going in it rather than refusing
+    /// while one is active: `kagent.api.v1.SessionService/DeleteSession` with `force`. A session
+    /// that is already gone fails as not found.
+    func deleteSession(id: String) async throws
+
     /// Creates a session with an agent. An empty `name` leaves it untitled.
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary
 
@@ -122,7 +127,8 @@ nonisolated protocol KagentRepository: Sendable {
 
     /// The newest task status timestamp the session holds after `after`, or `nil` when nothing
     /// changed since: `lf.a2a.v1.A2AService/ListTasks` narrowed to `status_timestamp_after` and
-    /// read without artifacts. This is the cheap check a chat that comes back makes.
+    /// read without artifacts. This is the cheap check a chat that comes back makes, and the one
+    /// its watch of a stream gone quiet makes while the chat is in the foreground.
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date?
 
     /// The sessions of an agent that hold a task which has not finished: one that is running, or
@@ -145,6 +151,10 @@ extension KagentRepository {
     }
 
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
+    func deleteSession(id: String) async throws {
         throw KagentError.unknown(code: .unimplemented)
     }
 

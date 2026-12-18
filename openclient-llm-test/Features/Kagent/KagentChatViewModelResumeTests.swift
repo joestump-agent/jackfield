@@ -223,6 +223,29 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         XCTAssertEqual(Array(retry), ["loadTranscript", "subscribeToTurn"])
     }
 
+    func test_attachRefusedAsEnded_isNotReportedAsAnUnsentMessage() async throws {
+        // Given: every attach is refused the way a2a-go refuses one to a run that already ended,
+        // which has the shape of a refused send, and the send itself was never refused.
+        repository.willLoad(transcript: runningTranscript, for: session.id)
+        repository.willSubscribe(events: [.failed(.sendNotAccepted(retryAfter: nil))])
+        repository.willStream(events: [
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+        ])
+        let sut = makeSUT(session: session)
+
+        // When
+        sut.send(.draftChanged("Hello"))
+        sut.send(.sendTapped)
+        await waitUntil { !self.failureNotices(in: sut).isEmpty }
+        await settle()
+
+        // Then: the message is sent once, its row stays, and the notice is no unsent-message one.
+        XCTAssertEqual(repository.recordedTurns.count, 1)
+        XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
+        XCTAssertEqual(failureNotices(in: sut), [KagentError.failedPrecondition.localizedDescription])
+        XCTAssertEqual(sut.draft, "")
+    }
+
     func test_reopen_sessionWhoseRunIsStillGoing_attachesToIt_andStopCancelsIt() async throws {
         // Given
         repository.willLoad(transcript: runningTranscript, for: session.id)
@@ -333,6 +356,46 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         XCTAssertFalse(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
         XCTAssertEqual(sut.streamingBlockID, "a")
+        XCTAssertEqual(sut.phase, .streaming)
+    }
+
+    // MARK: - Wake and network changes
+
+    func test_connectionMayHaveDropped_withoutTheBackground_reattachesTheTurnStillStreaming() async throws {
+        // Given: a turn streaming with the scene never leaving the foreground, as when a Mac
+        // sleeps and wakes or a network path moves while the app sits in front.
+        let sut = try await streamingSUT()
+
+        // When
+        repository.willSubscribe(
+            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
+            keepingStreamOpen: true
+        )
+        sut.send(.connectionMayHaveDropped)
+        await waitUntil { sut.streamingBlockID == "a" }
+
+        // Then: unlike the scene's return without a background, this replaces the connection the
+        // chat kept, without stopping the run, and the snapshot rebuilds the reply.
+        XCTAssertTrue(repository.isClientStreamCancelled)
+        XCTAssertEqual(repository.recordedCancelledRuns, [])
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedSubscribedTaskIDs, ["task-9"])
+        XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
+        XCTAssertEqual(sut.phase, .streaming)
+    }
+
+    func test_connectionMayHaveDropped_whileTheSceneIsInBackground_waitsForItsReturn() async throws {
+        // Given: a chat streaming while the app is away, and the scene already said so.
+        let sut = try await streamingSUT()
+        sut.send(.sceneEnteredBackground)
+
+        // When
+        sut.send(.connectionMayHaveDropped)
+        await settle()
+
+        // Then: the scene's return runs this same catch-up, so nothing is asked early.
+        XCTAssertFalse(repository.isClientStreamCancelled)
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
         XCTAssertEqual(sut.phase, .streaming)
     }
 
