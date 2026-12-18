@@ -9,11 +9,15 @@
 import SwiftUI
 
 /// One chat in an agent's chat list, drawn like a row of the Chats history: the icon, the title,
-/// and the time it was last updated. kagent stores no message on a session, so there is no preview.
+/// the time it was last updated, and a mark when the agent is still working in the chat or is
+/// waiting there for an answer. kagent stores no message on a session, so there is no preview.
 struct KagentSessionRow: View {
     // MARK: - Properties
 
     let session: KagentSessionSummary
+    /// The unfinished task the session holds, or `nil` when none is known to.
+    var activity: KagentActiveSession?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - View
 
@@ -29,6 +33,10 @@ struct KagentSessionRow: View {
                 metadata
             }
             .multilineTextAlignment(.leading)
+            if let mark = session.activityMark(for: activity) {
+                activityMark(mark)
+                    .padding(.top, 3)
+            }
         }
         .padding(.horizontal, 12)
 #if os(macOS)
@@ -37,6 +45,8 @@ struct KagentSessionRow: View {
         .padding(.vertical, 8)
 #endif
         .contentShape(RoundedRectangle(cornerRadius: 14))
+        // The row is a button's label: read as one, so the state comes with the title and the time.
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Date
@@ -84,7 +94,8 @@ private extension KagentSessionRow {
                         .frame(maxWidth: 180, alignment: .leading)
                         .padding(.vertical, 2)
                 }
-                if let stateLabel {
+                // A session that is running or waiting shows that in the mark instead.
+                if session.activityMark(for: activity) == nil, let stateLabel {
                     Text(verbatim: stateLabel)
                         .font(.caption2)
                         .fontWeight(.medium)
@@ -111,6 +122,31 @@ private extension KagentSessionRow {
     /// operation in progress that explains it.
     var stateLabel: String? {
         session.lifecycleBadge
+    }
+
+    /// A run going on spins; under Reduce Motion it is a word instead, since the spinner is
+    /// animation the system does not stop for that setting. A run waiting for the user is a word
+    /// the whole time, so it is never told apart by motion alone.
+    @ViewBuilder
+    func activityMark(_ mark: KagentSessionActivityMark) -> some View {
+        if mark == .running && !reduceMotion {
+            ProgressView()
+                .controlSize(.small)
+                .accessibilityLabel(mark.label)
+        } else {
+            badge(mark.label)
+        }
+    }
+
+    func badge(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.caption2)
+            .fontWeight(.medium)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.secondary.opacity(0.12), in: .capsule)
     }
 }
 
@@ -144,4 +180,46 @@ private extension KagentSessionRow {
         ))
     }
     .listStyle(.plain)
+}
+
+#Preview("Running and waiting") {
+    activityPreviewList
+}
+
+private var activityPreviewList: some View {
+    List(activityPreviewRows.indices, id: \.self) { index in
+        let row = activityPreviewRows[index]
+        KagentSessionRow(session: row.session, activity: row.activity)
+    }
+    .listStyle(.plain)
+}
+
+/// A session that is running, one whose lifecycle badge gives way to a run, one waiting for an
+/// answer, and a failed one whose badge wins over both.
+private let activityPreviewRows: [(session: KagentSessionSummary, activity: KagentActiveSession?)] = [
+    (
+        runningSession("s-1", "Weather in Oslo"),
+        KagentActiveSession(sessionID: "s-1", state: .working)
+    ),
+    (
+        runningSession("s-2", "Draft the release", state: .suspended, operation: .resume),
+        KagentActiveSession(sessionID: "s-2", state: .working)
+    ),
+    (
+        runningSession("s-3", "Refactor the store"),
+        KagentActiveSession(sessionID: "s-3", state: .inputRequired)
+    ),
+    (
+        runningSession("s-4", "Crashed once", state: .failed),
+        KagentActiveSession(sessionID: "s-4", state: .working)
+    )
+]
+
+private func runningSession(
+    _ id: String, _ name: String, state: KagentSessionState = .ready, operation: KagentSessionOperation = .noOperation
+) -> KagentSessionSummary {
+    KagentSessionSummary(
+        id: id, agentID: "kagent/coder", name: name, state: state, operation: operation,
+        updatedAt: Date(), failureMessage: nil
+    )
 }

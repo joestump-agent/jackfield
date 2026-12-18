@@ -43,6 +43,11 @@ final class KagentAgentSessionsViewModel {
     private(set) var state: State = .loading
     /// A later load is in flight over a list that is already on screen.
     private(set) var isRefreshing = false
+    /// The unfinished tasks the server last said each session holds, running or waiting for an
+    /// answer, by the session's id. It is read with the list, and a read that failed leaves the
+    /// answer the list had, so a run is not reported stopped only because the server did not
+    /// answer. `activity(sessionID:)` is what the rows read.
+    private(set) var activeSessions: [String: [KagentActiveSession]] = [:]
 
     /// The day sections of the loaded sessions.
     var sections: [KagentSessionSection] {
@@ -82,7 +87,16 @@ final class KagentAgentSessionsViewModel {
         }
     }
 
-    /// Reloads and returns once that load has settled, for pull to refresh.
+    /// What a row shows for a session: `nil` when nothing is known to be unfinished. When a
+    /// session holds more than one unfinished task, the run going on comes before a question, as
+    /// `activeSessions(agentID:)` keeps it and the Agents tab reads it.
+    func activity(sessionID: String) -> KagentActiveSession? {
+        let unfinished = activeSessions[sessionID] ?? []
+        return unfinished.first { $0.isRunning } ?? unfinished.first
+    }
+
+    /// Reloads the list and what is running, and returns once both have settled, for pull to
+    /// refresh.
     func refresh() async {
         load()
         await loadTask?.value
@@ -112,6 +126,7 @@ private extension KagentAgentSessionsViewModel {
         let generation = loadGeneration
         guard isSignedIn() else {
             state = .signedOut
+            activeSessions = [:]
             isRefreshing = false
             loadTask = nil
             return
@@ -131,11 +146,19 @@ private extension KagentAgentSessionsViewModel {
                 let sessions = try await repository.listSessions(agentID: agentID)
                 guard !Task.isCancelled else { return }
                 state = sessions.isEmpty ? .empty : .loaded(Self.newestFirst(sessions))
+                await readActiveSessions(repository, agentID: agentID)
             } catch {
                 guard !Task.isCancelled else { return }
                 state = Self.state(for: error)
             }
         }
+    }
+
+    /// Asks which of the listed sessions are running or waiting, as the tab does for every
+    /// agent. The list is on screen while this is read, and a read that fails says nothing.
+    func readActiveSessions(_ repository: any KagentRepository, agentID: String) async {
+        guard let unfinished = try? await repository.activeSessions(agentID: agentID), !Task.isCancelled else { return }
+        activeSessions = Dictionary(grouping: unfinished, by: \.sessionID)
     }
 
     func finish(_ generation: Int) {
