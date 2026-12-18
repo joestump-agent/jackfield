@@ -90,21 +90,31 @@ final class ModelsViewModel {
 
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     private let settingsManager: SettingsManagerProtocol
+    private let synthesizeSpeechUseCase: any SynthesizeSpeechUseCaseProtocol
+    private let playAudioUseCase: any PlayAudioUseCaseProtocol
     private var loadingSelection: String?
     @ObservationIgnored private var serverTask: Task<Void, Never>?
+    @ObservationIgnored private var voicePreviewTask: Task<Void, Never>?
     @ObservationIgnored private var configurationChanges: AnyCancellable?
     private var hasStartedInitialLoad = false
+    private(set) var isPlayingVoicePreview = false
+
+    static let voicePreviewText = String(localized: "Hello! This is how I sound.")
 
     // MARK: - Init
 
     init(
         state: State = .loading,
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
-        settingsManager: SettingsManagerProtocol = SettingsManager()
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        synthesizeSpeechUseCase: any SynthesizeSpeechUseCaseProtocol = SynthesizeSpeechUseCase(),
+        playAudioUseCase: any PlayAudioUseCaseProtocol = PlayAudioUseCase()
     ) {
         self.state = state
         self.fetchModelsUseCase = fetchModelsUseCase
         self.settingsManager = settingsManager
+        self.synthesizeSpeechUseCase = synthesizeSpeechUseCase
+        self.playAudioUseCase = playAudioUseCase
         configurationChanges = NotificationCenter.default.publisher(for: .serverConfigurationDidChange)
             .merge(with: NotificationCenter.default.publisher(for: .appDataDidReset))
             .receive(on: DispatchQueue.main)
@@ -116,6 +126,7 @@ final class ModelsViewModel {
 
     isolated deinit {
         serverTask?.cancel()
+        voicePreviewTask?.cancel()
     }
 
     // MARK: - Input functions
@@ -246,6 +257,7 @@ private extension ModelsViewModel {
         loadedState.selectedTTSVoices[modelId] = voiceId
         state = .loaded(loadedState)
         settingsManager.setSelectedTTSVoice(voiceId, forModelId: modelId)
+        playVoicePreview(voice: voiceId, forModelId: modelId)
     }
 
     func selectVisionModel(_ modelId: String?) {
@@ -348,5 +360,28 @@ private extension ModelsViewModel {
             voices[model.id] = settingsManager.getSelectedTTSVoice(forModelId: model.id)
         }
         return voices
+    }
+
+    func playVoicePreview(voice: String, forModelId modelId: String) {
+        voicePreviewTask?.cancel()
+        isPlayingVoicePreview = false
+        voicePreviewTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let audio = try await self.synthesizeSpeechUseCase.execute(
+                    text: Self.voicePreviewText, model: modelId, voice: voice
+                )
+                try Task.checkCancellation()
+                self.isPlayingVoicePreview = true
+                try await self.playAudioUseCase.play(data: audio, messageId: UUID()) {}
+                self.isPlayingVoicePreview = false
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.isPlayingVoicePreview = false
+                LogManager.error("Voice preview failed: \(error.localizedDescription)")
+            }
+        }
     }
 }
