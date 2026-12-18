@@ -78,6 +78,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var cancelError: KagentError?
     private var cancelState = KagentTurnState.cancelled
     private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
+    /// The release of a held cancel a call already took, which `releaseCancel()` ends.
+    private var takenCancelRelease: AsyncStream<Void>.Continuation?
     private var nextTurn = TurnScript()
     private var subscriptions: [TurnScript] = []
     private var subscribedTaskIDs: [String] = []
@@ -189,14 +191,19 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { cancelState = state }
     }
 
-    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does.
+    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does. Only
+    /// that call waits: a later one is answered at once.
     func willHoldCancel() {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         lock.withLock { cancelGate = (stream, continuation) }
     }
 
     func releaseCancel() {
-        lock.withLock { cancelGate?.release.finish() }
+        lock.withLock {
+            (takenCancelRelease ?? cancelGate?.release)?.finish()
+            takenCancelRelease = nil
+            cancelGate = nil
+        }
     }
 
     /// The events the next `streamTurn` delivers, and whether its stream then stays open.
@@ -313,7 +320,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let script = lock.withLock {
             calls.append("cancelTurn")
             cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
-            return (error: cancelError, state: cancelState, gate: cancelGate?.stream)
+            let held = cancelGate
+            cancelGate = nil
+            takenCancelRelease = held?.release
+            return (error: cancelError, state: cancelState, gate: held?.stream)
         }
         if let gate = script.gate {
             for await _ in gate {}

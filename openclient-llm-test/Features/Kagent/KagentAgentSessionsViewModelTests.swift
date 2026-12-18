@@ -294,8 +294,9 @@ final class KagentAgentSessionsViewModelTests: XCTestCase {
 
         // Then: each task is cancelled, and the row's mark follows what the server says next.
         await waitUntil { !sut.isStopping(sessionID: "busy") }
-        XCTAssertEqual(repository.recordedCancelledRuns.map(\.taskID), ["task-1", "task-2"])
-        XCTAssertEqual(repository.recordedCancelledRuns.map(\.sessionID), ["busy", "busy"])
+        // The tasks are cancelled in no particular order.
+        XCTAssertEqual(Set(repository.recordedCancelledRuns.map(\.taskID)), ["task-1", "task-2"])
+        XCTAssertEqual(Set(repository.recordedCancelledRuns.map(\.sessionID)), ["busy"])
         XCTAssertNil(sut.activity(sessionID: "busy"))
         XCTAssertEqual(loadedIDs(sut), ["busy"])
         XCTAssertNil(sut.actionFailure)
