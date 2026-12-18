@@ -124,6 +124,13 @@ nonisolated protocol KagentRepository: Sendable {
     /// changed since: `lf.a2a.v1.A2AService/ListTasks` narrowed to `status_timestamp_after` and
     /// read without artifacts. This is the cheap check a chat that comes back makes.
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date?
+
+    /// The sessions of an agent that hold a task which has not finished: one that is running, or
+    /// one that waits for the user. `lf.a2a.v1.A2AService/ListTasks` filtered by one status and by
+    /// no context, which is what asks across every session of the agent; the filter takes one
+    /// state, so this is a paged read per unfinished state, and no artifacts or history come back
+    /// because only how the tasks stand is wanted.
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession]
 }
 
 // MARK: - Defaults
@@ -146,6 +153,10 @@ extension KagentRepository {
     }
 
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
         throw KagentError.unknown(code: .unimplemented)
     }
 

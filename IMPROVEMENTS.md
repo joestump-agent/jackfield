@@ -63,6 +63,13 @@ supported behavior and invariants, not pending improvements.
 - Answer an agent that parks `input-required` or `auth-required` (questions and tool approvals) instead of telling the
   user to start a new chat.
 
+- Draw the running marks the Agents tab already keeps. The tab tracks which sessions of each agent are running or
+  waiting for an answer and reads them while its views are on screen, but no row shows that yet.
+
+- Bound the Agents tab's reads by the chats a user actually has rather than by the agents listed. One
+  `activeSessions(agentID:)` ask pages every session the caller holds with that agent, so many agents cost many asks
+  on every beat even when few chats are open.
+
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
 
 ## Testing
