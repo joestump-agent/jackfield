@@ -22,6 +22,8 @@ nonisolated final class MockKagentStreamHTTPClient: HTTPClientInterface, @unchec
     /// Raw `StreamResponse` bytes, each already enveloped as a gRPC-Web data frame.
     private let scriptedFrames: [Data]
     private let closeCode: Code
+    /// The error the stream closes with, carrying its status details when the test scripts any.
+    private let closeError: ConnectError?
     private let lock = NSLock()
     private var requests: [HTTPRequest<Data?>] = []
     private var sentFrames: [Data] = []
@@ -51,9 +53,13 @@ nonisolated final class MockKagentStreamHTTPClient: HTTPClientInterface, @unchec
 
     /// - parameter frames: The enveloped data frames the server sends, as recorded.
     /// - parameter closeCode: The status the stream closes with.
-    init(frames: [Data], closeCode: Code = .ok) {
+    /// - parameter closeError: The error to close with, whose code and details arrive in the
+    ///   completion frame as the server sent them. Unscripted, a failed close carries a plain
+    ///   error of its code, with no details.
+    init(frames: [Data], closeCode: Code = .ok, closeError: ConnectError? = nil) {
         scriptedFrames = frames
         self.closeCode = closeCode
+        self.closeError = closeError ?? (closeCode == .ok ? nil : ConnectError(code: closeCode, message: "fixture"))
     }
 
     convenience init(responses: [Lf_A2a_V1_StreamResponse] = [], closeCode: Code = .ok) {
@@ -116,7 +122,6 @@ nonisolated final class MockKagentStreamHTTPClient: HTTPClientInterface, @unchec
         for scripted in scriptedFrames {
             callbacks.receiveResponseData(scripted)
         }
-        let closeError: ConnectError? = closeCode == .ok ? nil : ConnectError(code: closeCode, message: "fixture")
         callbacks.receiveClose(closeCode, [:], closeError)
     }
 

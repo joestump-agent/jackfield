@@ -33,6 +33,38 @@ nonisolated enum KagentTransportFixtures {
         return MockKagentHTTPClient.response(status: 200, message: body.prefix(body.count - 3))
     }
 
+    // MARK: - Send refusals
+
+    /// The gRPC-Web failure a refused send closes the stream with: a failed precondition carrying
+    /// kagent's `ErrorInfo`. A busy session names the pause it asked for; a session that is not
+    /// ready refuses with the same status and reason, and asks for no particular pause.
+    static func sendRefusalConnectError(retryAfter: TimeInterval?) -> ConnectError {
+        ConnectError(
+            code: .failedPrecondition,
+            message: "server detail",
+            details: [sendRefusalDetail(retryAfter: retryAfter)]
+        )
+    }
+
+    /// The error details a scripted refusal repeats, so the double's stream ends with the same
+    /// `ErrorInfo` the server attaches to a refused send. Other failures name nothing.
+    static func errorDetails(for error: KagentError) -> [ConnectError.Detail] {
+        guard case .sendNotAccepted(let retryAfter) = error else { return [] }
+        return [sendRefusalDetail(retryAfter: retryAfter)]
+    }
+
+    /// The `ErrorInfo` detail of a refused send, as kagent sends it.
+    static func sendRefusalDetail(retryAfter: TimeInterval?) -> ConnectError.Detail {
+        var info = KagentErrorInfo()
+        info.reason = KagentErrorInfo.unsupportedOperationReason
+        info.domain = KagentErrorInfo.a2aProtocolDomain
+        if let retryAfter {
+            info.metadata[KagentErrorInfo.reasonKey] = KagentErrorInfo.sendNotAcceptedReason
+            info.metadata[KagentErrorInfo.retryAfterKey] = String(Int(retryAfter * 1000))
+        }
+        return ConnectError.Detail(type: KagentErrorInfo.protoMessageName, payload: try? info.serializedData())
+    }
+
     // MARK: - Clients
 
     /// A Connect client over a double, configured the way `KagentConnectClientFactory` configures the

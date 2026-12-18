@@ -340,7 +340,13 @@ nonisolated enum KagentTurnFixtures {
             response = statusUpdate(a2aState(state))
         case .failed(let error):
             let code = failureCode(for: error)
-            return .complete(code: code, error: ConnectError(code: code, message: "scripted"), trailers: [:])
+            // A refused send arrives with its `ErrorInfo`, the way the server sends it.
+            let details = KagentTransportFixtures.errorDetails(for: error)
+            return .complete(
+                code: code,
+                error: ConnectError(code: code, message: "scripted", details: details),
+                trailers: [:]
+            )
         }
         return response.map { .message($0) }
     }
@@ -365,6 +371,7 @@ nonisolated enum KagentTurnFixtures {
         switch error {
         case .unavailable: .unavailable
         case .unauthenticated, .invalidConfiguration: .unauthenticated
+        case .sendNotAccepted: .failedPrecondition
         default: .unknown
         }
     }

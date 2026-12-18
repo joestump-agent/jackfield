@@ -13,6 +13,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
 - Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
 
+### Fixed
+- A kagent message sent while its session is still settling, or not ready, is retried for a bounded time under the same message id; when the server still refuses, the text returns to the composer and the transcript drops the row instead of showing an unsent message as sent.
+
 ## [1.9.0-build-154] - Unreleased
 
 ### Added
