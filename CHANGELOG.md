@@ -12,6 +12,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 - MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
 - Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
+- MCP tool calls now show the server's icon in the chat activity feed and in the approval sheet, in place of the generic tool symbol.
 
 ## [1.9.0-build-154] - Unreleased
 

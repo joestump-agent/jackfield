@@ -391,6 +391,7 @@ extension ChatViewModel {
             repository: repository,
             inputSchema: tool.inputSchema,
             serverName: tool.serverName,
+            serverIconReference: tool.serverIconReference,
             permissionKey: permissionKey,
             permission: permission,
             permissionProvider: { [settingsManager] in

@@ -27,6 +27,8 @@ struct AgentActivityRowHeader<Status: View>: View {
     let symbolName: String
     let title: String
     var titleFont: Font = .caption
+    /// An MCP server's brand icon, which replaces the system symbol once it has loaded.
+    var serverIconReference: MCPServerIconReference? = nil
     let isActive: Bool
     let isExpanded: Bool
     @ViewBuilder let status: Status
@@ -37,10 +39,9 @@ struct AgentActivityRowHeader<Status: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: symbolName)
+                rowSymbol
                     .font(.system(size: 12))
                     .foregroundStyle(Color.appAccent)
-                    .symbolEffect(.pulse, options: .repeat(.continuous), isActive: isActive && !reduceMotion)
                     .frame(width: 16)
                 Text(title)
                     .font(titleFont)
@@ -62,11 +63,35 @@ struct AgentActivityRowHeader<Status: View>: View {
         .contentShape(.rect)
         .animation(.easeInOut(duration: 0.4), value: isActive)
     }
+    // MARK: - Private
+
+    /// The server's brand icon, falling back to the system symbol while it loads and when none matches.
+    @ViewBuilder
+    private var rowSymbol: some View {
+        if let serverIconReference {
+            MCPServerIconView(reference: serverIconReference, fallbackSystemImage: symbolName, size: 16)
+        } else {
+            Image(systemName: symbolName)
+                .symbolEffect(.pulse, options: .repeat(.continuous), isActive: isActive && !reduceMotion)
+        }
+    }
 }
 
 extension AgentActivityRowHeader where Status == EmptyView {
-    init(symbolName: String, title: String, isActive: Bool, isExpanded: Bool) {
-        self.init(symbolName: symbolName, title: title, isActive: isActive, isExpanded: isExpanded) {
+    init(
+        symbolName: String,
+        title: String,
+        serverIconReference: MCPServerIconReference? = nil,
+        isActive: Bool,
+        isExpanded: Bool
+    ) {
+        self.init(
+            symbolName: symbolName,
+            title: title,
+            serverIconReference: serverIconReference,
+            isActive: isActive,
+            isExpanded: isExpanded
+        ) {
             EmptyView()
         }
     }
