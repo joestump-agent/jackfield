@@ -59,6 +59,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Settings gains a Models page with Chat, Images and Speech pages, replacing the Models tab: Chat lists the local and cloud chat models and Model Parameters, which leaves General; Images holds the image generation and vision delegates; Speech holds the speech models and the speech server, which leaves Server.
+- Each Models row shows the current choice once the model catalog has loaded: the selected chat model, and the selected generation and vision models.
 - Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
 - The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
@@ -82,6 +84,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Message footer controls, including Read Aloud, Regenerate, the timestamp, and the actions menu, now sit closer together.
 
 ### Removed
+- The Models tab is gone from the iPhone and iPad tab bar and the Mac sidebar; its models are in Settings > Models.
 - The Tip Jar, RevenueCat, Votice feedback, and confetti are gone, along with their network requests.
 - Remote Config is gone, including remote banners, What’s New cards, forced updates, and update prompts.
 - The Rate the App row and links to the original author’s App Store listing, website, and social accounts are gone.

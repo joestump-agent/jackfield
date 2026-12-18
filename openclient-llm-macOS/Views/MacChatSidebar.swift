@@ -11,7 +11,6 @@ import SwiftUI
 struct MacChatSidebar: View {
     enum Destination: Hashable {
         case history(ConversationFolderScope)
-        case models
         case agents
         case settings
     }
@@ -39,7 +38,6 @@ struct MacChatSidebar: View {
             Section {
                 Label("Chats", systemImage: "bubble.left.and.bubble.right")
                     .tag(Destination.history(.all))
-                Label("Models", systemImage: "brain.head.profile").tag(Destination.models)
                 if showsAgents {
                     Label(KagentAgentsTabVisibility.title, systemImage: KagentAgentsTabVisibility.symbol)
                         .tag(Destination.agents)

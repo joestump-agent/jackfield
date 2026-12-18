@@ -12,6 +12,10 @@ import Foundation
 nonisolated enum SettingsDestination: Hashable, CaseIterable {
     case server
     case cloudSync
+    case models
+    case modelsChat
+    case modelsImages
+    case modelsSpeech
     case agents
     case personalization
     case tools
@@ -27,6 +31,10 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         switch self {
         case .server: String(localized: "Server")
         case .cloudSync: String(localized: "iCloud Sync")
+        case .models: String(localized: "Models")
+        case .modelsChat: SettingsModelsRow.chat.title
+        case .modelsImages: SettingsModelsRow.images.title
+        case .modelsSpeech: SettingsModelsRow.speech.title
         case .agents: String(localized: "Agents")
         case .personalization: String(localized: "Personalization")
         case .tools: String(localized: "Tools")
@@ -42,6 +50,10 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         switch self {
         case .server: "server.rack"
         case .cloudSync: "icloud"
+        case .models: "brain.head.profile"
+        case .modelsChat: SettingsModelsRow.chat.systemImage
+        case .modelsImages: SettingsModelsRow.images.systemImage
+        case .modelsSpeech: SettingsModelsRow.speech.systemImage
         case .agents: "person.2"
         case .personalization: "wand.and.stars"
         case .tools: "wrench.and.screwdriver"
@@ -58,9 +70,51 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
     static var rootGroups: [[SettingsDestination]] {
         [
             [.server, .cloudSync],
-            [.agents, .personalization, .tools, .skills],
+            [.models, .agents, .personalization, .tools, .skills],
             [.general, .supportAbout]
         ]
+    }
+
+    /// Whether the destination is the Models page or one of the three pages it pushes, which share
+    /// one model catalog.
+    var isModelsPage: Bool {
+        switch self {
+        case .models, .modelsChat, .modelsImages, .modelsSpeech: true
+        default: false
+        }
+    }
+}
+
+/// The rows of the Models page. Each pushes a page and shows the current choice.
+nonisolated enum SettingsModelsRow: CaseIterable {
+    case chat
+    case images
+    case speech
+
+    // MARK: - Properties
+
+    var title: String {
+        switch self {
+        case .chat: String(localized: "Chat")
+        case .images: String(localized: "Images")
+        case .speech: String(localized: "Speech")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .chat: "text.bubble"
+        case .images: "photo.on.rectangle"
+        case .speech: "waveform"
+        }
+    }
+
+    var destination: SettingsDestination {
+        switch self {
+        case .chat: .modelsChat
+        case .images: .modelsImages
+        case .speech: .modelsSpeech
+        }
     }
 }
 

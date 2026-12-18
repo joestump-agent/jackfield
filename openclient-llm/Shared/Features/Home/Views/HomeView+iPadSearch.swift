@@ -12,7 +12,6 @@ import SwiftUI
 extension HomeView {
     enum AppTab: Hashable {
         case chats
-        case models
         case settings
         case agents
     }

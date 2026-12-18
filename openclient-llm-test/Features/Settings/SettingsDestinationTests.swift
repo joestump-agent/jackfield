@@ -13,30 +13,46 @@ import XCTest
 final class SettingsDestinationTests: XCTestCase {
     // MARK: - Tests
 
-    func test_rootGroups_noAppIcon_listsTheEightRowsInTheirGroups() {
+    func test_rootGroups_noAppIcon_listsTheNineRowsInTheirGroups() {
         // When
         let groups = SettingsDestination.rootGroups
 
         // Then
         XCTAssertEqual(groups.count, 3)
         XCTAssertEqual(groups[0], [.server, .cloudSync])
-        XCTAssertEqual(groups[1], [.agents, .personalization, .tools, .skills])
+        XCTAssertEqual(groups[1], [.models, .agents, .personalization, .tools, .skills])
         XCTAssertEqual(groups[2], [.general, .supportAbout])
     }
 
-    func test_rootGroups_everyDestinationIsPushedFromARootRowOrTheToolsPage() {
+    func test_rootGroups_everyDestinationIsPushedFromARootRowOrAPage() {
         // Given
         let rootRows = SettingsDestination.rootGroups.flatMap { $0 }
-        let toolsRows: [SettingsDestination] = SettingsToolsRow.allCases.compactMap {
+        let pushedRows: [SettingsDestination] = SettingsToolsRow.allCases.compactMap {
             switch $0 {
             case .webSearch: .webSearch
             case .mcpServers: .mcpServers
             case .builtIn: nil
             }
-        }
+        } + SettingsModelsRow.allCases.map(\.destination)
 
         // Then
         XCTAssertEqual(Set(rootRows).count, rootRows.count)
-        XCTAssertEqual(Set(rootRows).union(toolsRows), Set(SettingsDestination.allCases))
+        XCTAssertEqual(Set(rootRows).union(pushedRows), Set(SettingsDestination.allCases))
+    }
+
+    func test_isModelsPage_isTrueForModelsAndItsThreePages() {
+        // Then
+        XCTAssertEqual(
+            SettingsDestination.allCases.filter(\.isModelsPage),
+            [.models, .modelsChat, .modelsImages, .modelsSpeech]
+        )
+    }
+
+    func test_modelsRows_pushChatImagesAndSpeechInOrder() {
+        // Then
+        XCTAssertEqual(
+            SettingsModelsRow.allCases.map(\.destination),
+            [.modelsChat, .modelsImages, .modelsSpeech]
+        )
     }
 }
