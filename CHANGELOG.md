@@ -13,6 +13,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
 - Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
 
+### Fixed
+- A kagent chat no longer waits out a dropped reply stream in silence: when a reply streaming while the app is in the foreground stops delivering events, the chat asks the server about the run within about a minute and, when the run moved on without the stream saying so, attaches to it again and shows the rest of the reply.
+
 ## [1.9.0-build-154] - Unreleased
 
 ### Added

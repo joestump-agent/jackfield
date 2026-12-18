@@ -12,6 +12,17 @@ import Foundation
 /// server and its stream has ended, so a question can wait for as long as the session exists.
 /// The questions of one request are asked one at a time and answered together.
 extension KagentChatViewModel {
+    // MARK: - Types
+
+    /// What the user does with a question the agent asked.
+    enum QuestionEvent {
+        /// The row of a waiting question asked for the question to be shown.
+        case answerTapped
+        /// The user answered the question on screen: the choices picked and what was typed.
+        case submitted([String])
+        case skipped
+    }
+
     // MARK: - State
 
     /// The question on screen: the first one of the waiting request without an answer.
