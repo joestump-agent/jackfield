@@ -350,9 +350,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   holds the undated ones. There is no Pinned section, because kagent pins nothing. A row is drawn like a Chats row and
   reads the session's title, or Untitled, and its time, dated as the Chats history dates a conversation, with a badge
   when the session is not ready (see Session Lifecycle), and with a mark when the agent is still working in the
-  chat or is waiting there for the user: a spinner while it runs, and Waiting for you when it has stopped for an
-  answer, which under Reduce Motion is a word too, since the spinner is the one animation that setting does not stop.
-  A task in a state this build does not know shows nothing.
+  chat or is waiting there for the user: a spinner while it runs, which under Reduce Motion is the word Running,
+  since the spinner is the one animation that setting does not stop, and Waiting for you when it has stopped for an
+  answer. A task in a state this build does not know shows nothing.
   The row reads as one element, so the mark comes with the title and the time. It shows no message preview, because a
   session stores no message.
 - Which of the list's sessions are running or waiting is read with the list, by the same `activeSessions(agentID:)`
