@@ -374,7 +374,7 @@ private extension ModelsView {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                if viewModel.isPlayingVoicePreview {
+                if viewModel.isPlayingVoicePreview && viewModel.voicePreviewModelId == model.id {
                     Image(systemName: "speaker.wave.2.fill")
                         .font(.subheadline)
                         .foregroundStyle(Color.appAccent)
