@@ -9,6 +9,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ## [Unreleased]
 
+### Added
+- Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
+- A model chat can be turned private from a lock toggle in its toolbar before the first message is sent; the toggle locks once that first message decides whether the chat is saved.
+
 ## [1.9.0-build-154] - 2026-12-18
 
 ### Added
@@ -19,8 +23,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - An agent's chat list now deletes a chat when you swipe its row and confirm, which also ends any turn still running in it, and offers Stop on a chat the agent is still working in or waiting for an answer from.
 - The `KagentRepository` protocol gains `deleteSession(id:)`, with a default that fails as unimplemented, and `KagentActiveSession` carries the ids of the unfinished tasks its session holds.
 - An agent chat shows a reply's tokens per second, like any chat: the time is the span from when the kagent server created the turn to when it reported the turn's tokens.
-- Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
-- A model chat can be turned private from a lock toggle in its toolbar before the first message is sent; the toggle locks once that first message decides whether the chat is saved.
 
 ### Fixed
 - A kagent chat no longer waits out a dropped reply stream in silence: when a reply streaming while the app is in the foreground stops delivering events, the chat asks the server about the run within about a minute and, when the run moved on without the stream saying so, attaches to it again and shows the rest of the reply.
