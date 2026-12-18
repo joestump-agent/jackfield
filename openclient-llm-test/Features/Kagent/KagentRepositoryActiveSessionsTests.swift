@@ -73,8 +73,8 @@ final class KagentRepositoryActiveSessionsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sessions, [
-            KagentActiveSession(sessionID: "session-1", state: .submitted),
-            KagentActiveSession(sessionID: "session-2", state: .submitted)
+            KagentActiveSession(sessionID: "session-1", state: .submitted, taskIDs: ["task-1"]),
+            KagentActiveSession(sessionID: "session-2", state: .submitted, taskIDs: ["task-2"])
         ])
         let requests = try requests(of: http)
         XCTAssertEqual(requests.count, 4)
@@ -106,10 +106,13 @@ final class KagentRepositoryActiveSessionsTests: XCTestCase {
         // When
         let sessions = try await repository.activeSessions(agentID: KagentTurnFixtures.agentID)
 
-        // Then
+        // Then: one session answers once, with the id of each unfinished task it holds, so a stop
+        // can cancel them all.
         XCTAssertEqual(sessions, [
-            KagentActiveSession(sessionID: KagentTurnFixtures.sessionID, state: .working),
-            KagentActiveSession(sessionID: "session-9", state: .inputRequired)
+            KagentActiveSession(
+                sessionID: KagentTurnFixtures.sessionID, state: .working, taskIDs: ["task-1", "task-2"]
+            ),
+            KagentActiveSession(sessionID: "session-9", state: .inputRequired, taskIDs: ["task-3"])
         ])
     }
 

@@ -84,6 +84,11 @@ nonisolated protocol KagentRepository: Sendable {
 
     func getSession(id: String) async throws -> KagentSessionSummary
 
+    /// Deletes a session on the server, ending any turn still going in it rather than refusing
+    /// while one is active: `kagent.api.v1.SessionService/DeleteSession` with `force`. A session
+    /// that is already gone fails as not found.
+    func deleteSession(id: String) async throws
+
     /// Creates a session with an agent. An empty `name` leaves it untitled.
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary
 
@@ -146,6 +151,10 @@ extension KagentRepository {
     }
 
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+        throw KagentError.unknown(code: .unimplemented)
+    }
+
+    func deleteSession(id: String) async throws {
         throw KagentError.unknown(code: .unimplemented)
     }
 

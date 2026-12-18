@@ -273,7 +273,8 @@ extension KagentAgentsTabViewModel {
     func activity(agentID: String, session sessionID: String) -> KagentActiveSession? {
         if let chat = chats[agentID], chat.session?.id == sessionID {
             if chat.isTurnActive {
-                return KagentActiveSession(sessionID: sessionID, state: .working)
+                let taskIDs = chat.taskID.map { [$0] } ?? []
+                return KagentActiveSession(sessionID: sessionID, state: .working, taskIDs: taskIDs)
             }
             if chat.isWaitingForAnswer {
                 return KagentActiveSession(sessionID: sessionID, state: .inputRequired)
