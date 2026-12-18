@@ -30,7 +30,7 @@ extension ModelsPage {
         presentation: ModelsPagePresentation()
     ) { loadedState in
         if let loadedState {
-            ModelsPage(sendEvent: { _ in }, presentation: .init()).imageSections(loadedState)
+            ModelsPage(sendEvent: { _ in }, presentation: .init(), isPlayingVoicePreview: { false }).imageSections(loadedState)
         }
     }
 }

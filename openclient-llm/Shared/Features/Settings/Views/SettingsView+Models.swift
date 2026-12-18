@@ -95,7 +95,11 @@ extension SettingsView {
     }
 
     var modelsSections: ModelsPage {
-        ModelsPage(sendEvent: modelsViewModel.send, presentation: modelsPresentation)
+        ModelsPage(
+            sendEvent: modelsViewModel.send,
+            presentation: modelsPresentation,
+            isPlayingVoicePreview: { modelsViewModel.isPlayingVoicePreview }
+        )
     }
 
     /// Opens the global Model Parameters sheet from Settings > Models > Chat.

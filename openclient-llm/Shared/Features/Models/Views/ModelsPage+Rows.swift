@@ -16,6 +16,8 @@ struct ModelsPage {
 
     let sendEvent: (ModelsViewModel.Event) -> Void
     let presentation: ModelsPagePresentation
+    /// Reads whether a TTS voice preview is playing, shown beside the voice menu.
+    let isPlayingVoicePreview: () -> Bool
 
     // MARK: - Rows
 
@@ -197,7 +199,7 @@ struct ModelsPage {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
-                if viewModel.isPlayingVoicePreview {
+                if isPlayingVoicePreview() {
                     Image(systemName: "speaker.wave.2.fill")
                         .font(.subheadline)
                         .foregroundStyle(Color.appAccent)

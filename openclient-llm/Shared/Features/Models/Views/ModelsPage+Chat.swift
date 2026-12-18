@@ -64,7 +64,7 @@ private extension ModelsPage {
         presentation: ModelsPagePresentation()
     ) { loadedState in
         if let loadedState {
-            ModelsPage(sendEvent: { _ in }, presentation: .init()).chatSections(loadedState)
+            ModelsPage(sendEvent: { _ in }, presentation: .init(), isPlayingVoicePreview: { false }).chatSections(loadedState)
         }
     }
 }
