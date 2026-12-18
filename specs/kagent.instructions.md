@@ -340,8 +340,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   earlier. The per-event `kagent.dev/a2a/usage` entry (`promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`)
   on a status or artifact update, or on an artifact, counts one model response, and stands in until the task's count
   arrives, never after. A count of nothing, a negative one, and a value that is not a number are absent. The chat
-  puts the turn's usage on the last text row of the turn, under the Show Token Usage setting, and shows no rate: it
-  measures no generation time for a kagent turn.
+  puts the turn's usage on the last text row of the turn, under the Show Token Usage setting. The task's own count
+  also shows a rate: its generation time is the span from the task's `kagent.dev/a2a/task-created-at` to the time of
+  the status that carries the count, in a stream or on a stored task. kagent states no generation time, so that span,
+  which also holds the turn's waiting and tool runs, stands in and understates the rate. Without either time, or when
+  the end does not follow the start, the count shows no rate; a model call's count never shows one.
 - A stored message is dated by its `kagent.dev/a2a/timeline-position` metadata, an RFC 3339 time. Without one, a user
   message takes the task's `kagent.dev/a2a/task-created-at` and a reply takes the task's status timestamp; a user
   message with none of them is dated when it is read, and a reply when it is first shown, as the rows of a live turn

@@ -56,6 +56,26 @@ nonisolated extension KagentTurnEventMapper {
         timestamp.seconds > 0 ? timestamp.date : nil
     }
 
+    /// How long a turn took: from when kagent created its task to the time of the status that
+    /// reports what the turn used. kagent states no generation time, so this stands in for one. It
+    /// also holds the time the turn waited and ran its tools, which makes the rate an understatement.
+    static func turnSeconds(from createdAt: Date?, to reportedAt: Date?) -> Double? {
+        guard let createdAt, let reportedAt else { return nil }
+        let seconds = reportedAt.timeIntervalSince(createdAt)
+        return seconds > 0 ? seconds : nil
+    }
+
+    /// A turn's usage with the time it took, when kagent said when the turn began and was reported.
+    static func timed(_ usage: TokenUsage?, by seconds: Double?) -> TokenUsage? {
+        guard let usage, let seconds else { return usage }
+        return TokenUsage(
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            totalTokens: usage.totalTokens,
+            generationSeconds: seconds
+        )
+    }
+
     // MARK: - Thinking
 
     static func isThought(_ part: Lf_A2a_V1_Part) -> Bool {
