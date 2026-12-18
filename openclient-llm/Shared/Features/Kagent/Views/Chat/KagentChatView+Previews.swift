@@ -221,7 +221,15 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
                 "s-4", name: "", state: .failed,
                 failureMessage: "the runtime exited with code 137 after the node ran out of memory"
             ),
-            previewSession("s-5", name: "Old notes", state: .deleting, operation: .delete)
+            previewSession("s-5", name: "Old notes", state: .deleting, operation: .delete),
+            previewSession("s-6", name: "Order a pizza", state: .ready)
+        ]
+    }
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
+        [
+            KagentActiveSession(sessionID: "s-1", state: .working),
+            KagentActiveSession(sessionID: "s-6", state: .inputRequired)
         ]
     }
 

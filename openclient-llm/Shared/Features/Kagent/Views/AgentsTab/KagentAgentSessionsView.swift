@@ -117,7 +117,7 @@ private extension KagentAgentSessionsView {
                         Button {
                             openChat = KagentChatRoute(session: session)
                         } label: {
-                            KagentSessionRow(session: session)
+                            KagentSessionRow(session: session, activity: viewModel.activity(sessionID: session.id))
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint(String(localized: "Opens this chat"))
