@@ -68,8 +68,11 @@ extension ChatViewModelImageToolsTests {
             XCTAssertNil(analysis.function.parameters.properties["attachment_ids"]?.items?.enum)
             XCTAssertTrue(inventory.function.parameters.required.isEmpty)
             let encoded = try encoder.encode(definitions.sorted { $0.function.name < $1.function.name })
-            let encodedText = try XCTUnwrap(String(data: encoded, encoding: .utf8))
-            XCTAssertTrue(encodedText.contains(#""enum":["pending","in_progress","completed"]"#))
+            let imageDefinitions = definitions.filter {
+                $0.function.name == "analyze_images" || $0.function.name == "list_image_attachments"
+            }
+            let encodedImageText = try XCTUnwrap(String(data: encoder.encode(imageDefinitions), encoding: .utf8))
+            XCTAssertFalse(encodedImageText.contains("\"enum\""))
             XCTAssertEqual(encoded, try encoder.encode(estimatedDefinitions.sorted {
                 $0.function.name < $1.function.name
             }))

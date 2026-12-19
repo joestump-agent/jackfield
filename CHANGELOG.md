@@ -11,6 +11,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Added
 - Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
+- A new Track Tasks built-in tool lets the assistant keep a checklist while it works through several steps; the chat's activity feed shows the checklist as rows, with the collapsed row naming how many items are done.
 - A model chat can be turned private from a lock toggle in its toolbar before the first message is sent; the toggle locks once that first message decides whether the chat is saved.
 - Kagent agent chats now land in the app's chat history: every finished turn and every reopened session writes its transcript into a local conversation that feeds recents, search, and offline reading, and a session started in the kagent UI or on another device gets one after sign-in.
 - The Agents tab now keeps one chat per session, plus one unsaved new chat per agent, so switching sessions or starting a new chat leaves the previous chat as it was; when more than three chats stream at once, the oldest stream closes without stopping its run, and that chat catches up when you return to it.

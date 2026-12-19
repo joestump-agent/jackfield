@@ -72,12 +72,11 @@ struct AgentToolCallState: Equatable, Identifiable {
     }
 
     /// The checklist a `todos` call carries, or `nil` for any other call, an empty list, or
-    /// arguments that do not decode.
+    /// arguments the tool refuses. A refused call shows its arguments and error result like any
+    /// other failed call, so the row never shows a checklist the tool did not accept.
     var todosChecklist: [TodoChecklistItem]? {
         guard BuiltInTool(rawValue: name) == .todos,
-              let data = arguments.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(TodosArguments.self, from: data),
-              let todos = decoded.todos, !todos.isEmpty else {
+              let todos = try? TodosTool.items(from: arguments), !todos.isEmpty else {
             return nil
         }
         return todos
