@@ -53,7 +53,11 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
     ) async throws -> Conversation {
         if refusedSaves > 0 {
             refusedSaves -= 1
-            throw saveError ?? CloudSyncError.staleConversationRevision
+            let error = saveError ?? CloudSyncError.staleConversationRevision
+            // The refusals were counted: once they are spent the store takes a save again, as a
+            // store does once its writer has taken the stored conversation as its base.
+            if refusedSaves == 0 { saveError = nil }
+            throw error
         }
         if let saveError { throw saveError }
         savedConversations.append(conversation)
