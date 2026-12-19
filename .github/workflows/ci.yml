@@ -84,6 +84,13 @@ jobs:
       # runner sat idle. Restarting its listener changed nothing. Back this out once the hosted pool
       # serves this label again: delete the `jackfield` line under `runs-on` and restore the single
       # `runs-on: ${{ needs.toolchain.outputs.runner }}` line.
+      #
+      # @joestump-agent 12/19/2026 - Added -skipPackagePluginValidation. The A2UI package ships the
+      # A2UISchemaGeneratorPlugin build-tool plugin, and Xcode refuses to use a package plugin on a
+      # machine that has not trusted it; the trust record lives in
+      # ~/Library/org.swift.swiftpm/security/plugins.json, which a fresh runner does not have.
+      # Skipping the gate still runs the plugin while the package targets compile. Bumping the A2UI
+      # package changes its pinned revision, so revisit this if plugin validation starts failing.
       - name: Build & Test
         run: |
           xcodebuild test \
@@ -93,6 +100,7 @@ jobs:
             -resultBundlePath TestResults.xcresult \
             -test-timeouts-enabled YES \
             -maximum-test-execution-time-allowance 120 \
+            -skipPackagePluginValidation \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee xcodebuild.log | xcpretty

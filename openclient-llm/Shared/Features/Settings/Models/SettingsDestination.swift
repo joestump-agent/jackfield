@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -24,6 +25,9 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
     case skills
     case general
     case supportAbout
+#if DEBUG
+    case a2uiSamples
+#endif
 
     // MARK: - Properties
 
@@ -43,6 +47,9 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .skills: String(localized: "Skills")
         case .general: String(localized: "General")
         case .supportAbout: String(localized: "Support & About")
+#if DEBUG
+        case .a2uiSamples: String(localized: "A2UI Samples")
+#endif
         }
     }
 
@@ -62,17 +69,28 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .skills: "sparkles"
         case .general: "switch.2"
         case .supportAbout: "questionmark.circle"
+#if DEBUG
+        case .a2uiSamples: "sparkles.rectangle.stack"
+#endif
         }
     }
 
     /// The rows of the root list, one array per group and in display order. The App Icon section
     /// is not a destination; it comes first, on iOS and iPadOS only.
     static var rootGroups: [[SettingsDestination]] {
+#if DEBUG
+        [
+            [.server, .cloudSync],
+            [.models, .agents, .personalization, .tools, .skills],
+            [.general, .supportAbout, .a2uiSamples]
+        ]
+#else
         [
             [.server, .cloudSync],
             [.models, .agents, .personalization, .tools, .skills],
             [.general, .supportAbout]
         ]
+#endif
     }
 
     /// Whether the destination is the Models page or one of the three pages it pushes, which share
