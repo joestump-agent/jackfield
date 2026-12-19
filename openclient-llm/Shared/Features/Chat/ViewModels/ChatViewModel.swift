@@ -49,6 +49,25 @@ final class ChatViewModel {
     let settingsManager: SettingsManagerProtocol
     let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
     let userQuestionCoordinator = UserQuestionCoordinator()
+    /// Builds the chat API clients and repositories this chat's flows run through. It is a
+    /// stateless factory rebuilt per access.
+    var repositoryFactory: ChatRepositoryFactory {
+        ChatRepositoryFactory(settingsManager: settingsManager, attachmentRepository: attachmentRepository)
+    }
+    /// The engine driving this chat's turns. It defaults to the chat-completions engine built
+    /// from the chat's collaborators; a stateless engine is rebuilt per access.
+    @ObservationIgnored
+    private var injectedTurnEngine: (any ChatTurnEngine)?
+    var turnEngine: any ChatTurnEngine {
+        injectedTurnEngine ?? ChatCompletionsTurnEngine(
+            agentStreamUseCase: agentStreamUseCase, streamMessageUseCase: streamMessageUseCase,
+            generateImageUseCase: generateImageUseCase, compactConversationUseCase: compactConversationUseCase,
+            settingsManager: settingsManager, attachmentRepository: attachmentRepository,
+            getUserProfileContextUseCase: getUserProfileContextUseCase,
+            getMemoryContextUseCase: getMemoryContextUseCase,
+            mcpAuthorizationCoordinator: mcpAuthorizationCoordinator, userQuestionCoordinator: userQuestionCoordinator
+        )
+    }
     let resolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol
     let getUserProfileContextUseCase: GetUserProfileContextUseCaseProtocol?
     let getMemoryContextUseCase: GetMemoryContextUseCaseProtocol?
@@ -137,7 +156,8 @@ final class ChatViewModel {
         compactConversationUseCase: CompactConversationUseCaseProtocol? = nil,
         imageToolChatRepository: ChatRepositoryProtocol? = nil,
         imageToolGenerationUseCase: GenerateImageUseCaseProtocol? = nil,
-        reminderScheduler: any ReminderScheduling = AppleReminderScheduler()
+        reminderScheduler: any ReminderScheduling = AppleReminderScheduler(),
+        turnEngine: (any ChatTurnEngine)? = nil
     ) {
         self.state = state
         self.pendingConversation = conversation
@@ -186,6 +206,7 @@ final class ChatViewModel {
         self.notifyStreamingCompletedUseCase = notifyStreamingCompletedUseCase
         self.compactConversationUseCase = compactConversationUseCase
         self.reminderScheduler = reminderScheduler
+        self.injectedTurnEngine = turnEngine
         startObservingChanges()
     }
 

@@ -19,45 +19,6 @@ struct PendingPreflightCompaction {
 // MARK: - Compaction
 
 extension ChatViewModel {
-    func prepareRequestContext(
-        for sendContext: SendMessageContext,
-        systemPrompt: String,
-        tools: [ToolDefinition]
-    ) async throws -> ContextWindowBuilder.Context {
-        let messages = sendContext.messages
-        var summary = (text: sendContext.contextSummary, cursorMessageId: sendContext.contextSummaryCursorMessageId)
-        var requestContext = try makeRequestContext(
-            sendContext,
-            messages: messages,
-            systemPrompt: systemPrompt,
-            tools: tools,
-            summary: summary
-        )
-        guard !isPrivateChat,
-              (sendContext.contextWindowTokens ?? sendContext.selectedModel.maxInputTokens ?? 0) > 0 else {
-            return requestContext
-        }
-
-        while !requestContext.excludedMessages.isEmpty {
-            let compacted = try await compactBeforeSending(
-                sendContext,
-                messages: messages,
-                systemPrompt: systemPrompt,
-                tools: tools,
-                summary: summary
-            )
-            summary = (compacted.summary, compacted.cursorMessageId)
-            requestContext = try makeRequestContext(
-                sendContext,
-                messages: messages,
-                systemPrompt: systemPrompt,
-                tools: tools,
-                summary: summary
-            )
-        }
-        return requestContext
-    }
-
     func rollbackPendingPreflightCompaction(for assistantMessageId: UUID) {
         guard let pending = pendingPreflightCompaction,
               pending.assistantMessageId == assistantMessageId else { return }
@@ -67,97 +28,7 @@ extension ChatViewModel {
 
 // MARK: - Private
 
-private extension ChatViewModel {
-    func makeRequestContext(
-        _ sendContext: SendMessageContext,
-        messages: [ChatMessage],
-        systemPrompt: String,
-        tools: [ToolDefinition],
-        summary: (text: String?, cursorMessageId: UUID?)
-    ) throws -> ContextWindowBuilder.Context {
-        try buildRequestContext(
-            messages: messages,
-            systemPrompt: systemPrompt,
-            configuration: RequestContextConfiguration(
-                selectedModel: sendContext.selectedModel,
-                contextWindowTokens: sendContext.contextWindowTokens,
-                summary: summary.text,
-                summaryCursorMessageId: summary.cursorMessageId,
-                tools: tools
-            )
-        )
-    }
-
-    func compactBeforeSending(
-        _ sendContext: SendMessageContext,
-        messages: [ChatMessage],
-        systemPrompt: String,
-        tools: [ToolDefinition],
-        summary: (text: String?, cursorMessageId: UUID?)
-    ) async throws -> CompactedConversation {
-        try Task.checkCancellation()
-        guard isActiveStream(sendContext.assistantId) else { throw CancellationError() }
-        let configuration = makeCompactionConfiguration(
-            summary: summary,
-            model: sendContext.selectedModel,
-            contextWindowTokens: sendContext.contextWindowTokens,
-            systemPrompt: systemPrompt,
-            tools: tools
-        )
-        guard let compacted = try await makeCompactionUseCase(for: sendContext).execute(
-            messages: ImageAttachmentContext.messagesForModel(messages, model: sendContext.selectedModel),
-            configuration: configuration
-        ), compactionCursorAdvanced(
-            from: summary.cursorMessageId,
-            to: compacted.cursorMessageId,
-            in: sendContext.messages
-        ) else {
-            throw ChatContextError.automaticCompactionFailed
-        }
-        try Task.checkCancellation()
-        try await persistPreflightCompaction(
-            compacted,
-            expectedSummary: summary.text,
-            expectedCursorMessageId: summary.cursorMessageId,
-            sendContext: sendContext
-        )
-        return compacted
-    }
-
-    func makeCompactionConfiguration(
-        summary: (text: String?, cursorMessageId: UUID?),
-        model: LLMModel,
-        contextWindowTokens: Int?,
-        systemPrompt: String,
-        tools: [ToolDefinition]
-    ) -> CompactionConfiguration {
-        let effectiveSystemPrompt = buildEffectiveSystemPrompt(
-            profileContext: getUserProfileContextUseCase?.execute() ?? "",
-            memoryContext: getMemoryContextUseCase?.execute() ?? "",
-            conversationSystemPrompt: systemPrompt
-        )
-        return CompactionConfiguration(
-            existingSummary: summary.text,
-            summaryCursorMessageId: summary.cursorMessageId,
-            model: model.id,
-            contextWindowTokens: contextWindowTokens ?? model.maxInputTokens,
-            maxOutputTokens: model.maxOutputTokens,
-            systemPrompt: effectiveSystemPrompt,
-            tools: tools
-        )
-    }
-
-    func compactionCursorAdvanced(
-        from currentCursorMessageId: UUID?,
-        to newCursorMessageId: UUID,
-        in messages: [ChatMessage]
-    ) -> Bool {
-        guard let newIndex = messages.firstIndex(where: { $0.id == newCursorMessageId }) else { return false }
-        guard let currentCursorMessageId else { return true }
-        guard let currentIndex = messages.firstIndex(where: { $0.id == currentCursorMessageId }) else { return false }
-        return newIndex > currentIndex
-    }
-
+extension ChatViewModel {
     func persistPreflightCompaction(
         _ compacted: CompactedConversation,
         expectedSummary: String?,

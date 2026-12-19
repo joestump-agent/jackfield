@@ -11,7 +11,7 @@ extension ChatViewModel {
     func handleUserQuestionEvent(_ event: Event) {
         switch event {
         case .userQuestionSubmitted(let questionId, let text):
-            userQuestionCoordinator.submit(text: text, questionId: questionId)
+            turnEngine.answer(questionID: questionId, text: text)
         case .userQuestionDismissed(let questionId):
             userQuestionCoordinator.dismiss(questionId: questionId)
         default:
