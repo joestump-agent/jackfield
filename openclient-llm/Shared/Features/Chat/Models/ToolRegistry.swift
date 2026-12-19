@@ -256,7 +256,7 @@ struct ToolRegistry: Sendable {
         scheduledTaskStore: ScheduledTaskStore = .shared
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
-            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool,
+            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool, TodosTool(),
             CronCreateTool(store: scheduledTaskStore),
             CronListTool(store: scheduledTaskStore),
             CronDeleteTool(store: scheduledTaskStore)

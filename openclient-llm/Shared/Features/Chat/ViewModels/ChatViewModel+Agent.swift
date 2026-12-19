@@ -290,7 +290,7 @@ private extension ChatViewModel {
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
             GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
-            AskUserTool()
+            AskUserTool(), TodosTool()
         ]
         if isPrivateChat == false {
             // Scheduled tasks persist their prompt and write their runs to a saved chat, so they

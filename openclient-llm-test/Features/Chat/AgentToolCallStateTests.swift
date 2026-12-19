@@ -232,6 +232,39 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertEqual(makeCall(result: nil, name: "mcp_custom_tool").symbolName, "hammer")
     }
 
+    func test_todosChecklist_todosCallWithList_parsesChecklist() throws {
+        // Given
+        let call = makeCall(
+            result: nil,
+            arguments: #"{"todos":[{"content":"Draft","status":"completed"},{"content":"Write","status":"in_progress"}]}"#,
+            name: "todos"
+        )
+
+        // When / Then
+        let checklist = try XCTUnwrap(call.todosChecklist)
+        XCTAssertEqual(checklist.map(\.content), ["Draft", "Write"])
+        XCTAssertEqual(checklist.map(\.status), [TodoStatus.completed, .inProgress])
+    }
+
+    func test_todosChecklist_otherToolOrEmptyList_isNil() throws {
+        // Given / When / Then
+        XCTAssertNil(makeCall(result: nil, arguments: #"{"todos":[]}"#, name: "web_search").todosChecklist)
+        XCTAssertNil(makeCall(result: nil, arguments: #"{"todos":[]}"#, name: "todos").todosChecklist)
+        XCTAssertNil(makeCall(result: nil, arguments: "{not json", name: "todos").todosChecklist)
+    }
+
+    func test_title_todosCallWithList_showsCompletionProgress() throws {
+        // Given
+        let call = makeCall(
+            result: nil,
+            arguments: #"{"todos":[{"content":"Draft","status":"completed"},{"content":"Write","status":"pending"}]}"#,
+            name: "todos"
+        )
+
+        // When / Then
+        XCTAssertEqual(call.title, "\(call.displayName) · 1/2")
+    }
+
     // MARK: - Private
 
     private func makeCall(
