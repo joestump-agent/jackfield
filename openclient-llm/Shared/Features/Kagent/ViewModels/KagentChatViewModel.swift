@@ -248,6 +248,7 @@ final class KagentChatViewModel {
             showsDebugDetails = settingsManager.getShowAgentDebugDetails()
             resolveBindingSession()
             loadTranscriptIfNeverAsked()
+            seedBlocksFromMirror()
             userCameBack()
         case .transcriptRetryTapped:
             retryTranscript()

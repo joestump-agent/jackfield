@@ -536,9 +536,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   open chat when the tab holds one. Deleting an agent chat sends `deleteSession(id:)` before the local delete, as the
   agent's session list does, and a session already gone counts as deleted.
 - Keep the visible transcript in the ViewModel while the chat is open. Reopening a session reloads it from the server,
-  which stays the source of truth, and the reload replaces the local copy. After each finished turn the chat writes
-  itself into the conversation's messages: the user's text, the reply, reasoning, tool calls and results, and token
-  usage. Message ids hash the kagent block ids, so the same block maps to the same message across reloads.
+  which stays the source of truth, and the reload replaces the local copy. A chat that opens before the server answers
+  — offline, or a load that failed — shows the local copy's rows: the user's text, the reply with its reasoning and
+  token usage, and the tool calls with their results, with consecutive calls of one response as one round. After each
+  finished turn the chat writes itself into the conversation's messages: the user's text, the reply, reasoning, tool
+  calls and results, and token usage. Message ids hash the kagent block ids, so the same block maps to the same
+  message across reloads.
 - Sign-out or a server change discards the in-memory transcript, as does a turn or a reload the server answers as
   unauthenticated, but the local conversation and its binding stay on the device. Reconciling `listSessions` after
   sign-in gives a session started in the kagent UI or on another device its conversation, and a session deleted on the
@@ -614,7 +617,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   keeps. `KagentChatMirrorTests` script a repository to cover the local mirror: a finished turn writes the transcript
   into the conversation with its reasoning, tool calls and results, and token usage, and the binding names the
   session and its last task; a second turn and a transcript reload replace the copy; a chat opened from recents
-  adopts the session its conversation is bound to. `KagentAgentsTabHistoryTests` cover the reconciliation of the
+  adopts the session its conversation is bound to; a chat opened offline shows the mirror's rows until the
+  server's transcript replaces them. `KagentAgentsTabHistoryTests` cover the reconciliation of the
   server's sessions into conversations and bindings on load, the chats the tab keeps per session and per agent, and
   the cap of three streaming chats closing the oldest stream without stopping its run.
   `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when

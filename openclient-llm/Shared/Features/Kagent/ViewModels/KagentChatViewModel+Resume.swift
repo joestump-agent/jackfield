@@ -81,6 +81,9 @@ extension KagentChatViewModel {
                     self.appendFailure(failure.localizedDescription)
                 } else {
                     self.transcript = .failed(failure.localizedDescription)
+                    // The rows the local mirror holds are what the user has to go on until the
+                    // server answers.
+                    self.seedBlocksFromMirror()
                 }
             }
         }

@@ -157,6 +157,89 @@ final class KagentChatMirrorTests: XCTestCase {
         XCTAssertEqual(saved.modelId, "kagent:kagent/coder")
     }
 
+    func test_openedOffline_showsTheMirroredTranscript() async throws {
+        // Given: a chat opened from recents whose binding names a session the server does not answer for.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [
+            ChatMessage(role: .user, content: "Hi there", timestamp: .now),
+            ChatMessage(
+                role: .assistant, content: "Here is the answer", reasoningContent: "Thinking it over",
+                timestamp: .now, tokenUsage: TokenUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15)
+            ),
+            ChatMessage(
+                role: .assistant, content: "", timestamp: .now,
+                toolCalls: [ToolCall(
+                    id: "call-1", type: "function", function: ToolCallFunction(name: "search", arguments: "{}")
+                )]
+            ),
+            ChatMessage(role: .tool, content: "found it", timestamp: .now, toolCallId: "call-1", toolName: "search")
+        ]
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
+        ]
+        let sut = KagentChatViewModel(
+            agent: agent, session: nil, conversation: chat, repository: repository,
+            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: self.conversations, isSignedIn: { true }
+        )
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.blocks.count == 4 }
+
+        // Then: the rows come from the local mirror until the server answers.
+        guard case .userMessage(_, let userText, _) = sut.blocks[0] else {
+            return XCTFail("The first row is the user's message")
+        }
+        XCTAssertEqual(userText, "Hi there")
+        guard case .thought(_, let thoughtText) = sut.blocks[1] else {
+            return XCTFail("The reply's reasoning is a thought row")
+        }
+        XCTAssertEqual(thoughtText, "Thinking it over")
+        guard case .agentText(_, let answerText, _, _, let usage) = sut.blocks[2] else {
+            return XCTFail("The reply is a text row")
+        }
+        XCTAssertEqual(answerText, "Here is the answer")
+        XCTAssertEqual(usage, TokenUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15))
+        guard case .tool(let row) = sut.blocks[3] else {
+            return XCTFail("The tool call is a row")
+        }
+        XCTAssertEqual(row.activity.name, "search")
+        XCTAssertEqual(row.activity.arguments, "{}")
+        XCTAssertEqual(row.activity.response, "found it")
+    }
+
+    func test_serverTranscript_replacesTheSeededRows() async throws {
+        // Given: a chat with a mirror and a server transcript, opened with its session.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [ChatMessage(role: .user, content: "Old mirror text")]
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
+        ]
+        repository.willLoad(
+            transcript: [
+                .message(id: "m1", role: .user, text: "Stored question"),
+                .message(id: "m2", role: .agent, text: "Stored answer")
+            ],
+            for: session.id
+        )
+        let resolver = SessionResolvingKagentRepository(inner: repository, session: session)
+        let sut = KagentChatViewModel(
+            agent: agent, session: session, conversation: chat, repository: resolver,
+            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: self.conversations, isSignedIn: { true }
+        )
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.transcript == .loaded && sut.blocks.count == 2 }
+
+        // Then: the server's rows replace the mirror's.
+        XCTAssertEqual(sut.blocks.map(\.text), ["Stored question", "Stored answer"])
+    }
+
     // MARK: - Helpers
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {

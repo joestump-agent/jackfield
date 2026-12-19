@@ -131,4 +131,61 @@ extension KagentChatViewModel {
         }
         return messages
     }
+
+    /// Rebuilds the visible rows from the local mirror for a chat that opens before the server
+    /// answers: the rows an offline chat reads, and the rows a failed load leaves behind. A
+    /// transcript the server holds replaces them when a load succeeds.
+    func seedBlocksFromMirror() {
+        guard blocks.isEmpty, let messages = mirroredConversation?.messages, !messages.isEmpty else { return }
+        var seeded: [KagentChatBlock] = []
+        // Consecutive tool calls of one response share a round; a user message or the reply that
+        // ends the turn starts the next.
+        var roundArtifactID: String?
+        var roundIndex = 0
+        var awaitingResultIndex: Int?
+        for message in messages {
+            switch message.role {
+            case .user:
+                roundArtifactID = nil
+                awaitingResultIndex = nil
+                seeded.append(.userMessage(id: message.id.uuidString, text: message.content, sentAt: message.timestamp))
+            case .assistant:
+                if let reasoning = message.reasoningContent?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !reasoning.isEmpty {
+                    seeded.append(.thought(id: "\(message.id.uuidString)/thought", text: reasoning))
+                }
+                if let toolCall = message.toolCalls?.first {
+                    let artifactID = roundArtifactID ?? "seeded/\(message.id.uuidString)"
+                    roundArtifactID = artifactID
+                    roundIndex += 1
+                    seeded.append(.tool(KagentChatToolRow(
+                        id: "\(artifactID)/\(roundIndex)",
+                        activity: KagentToolActivity(
+                            id: "\(artifactID)/\(roundIndex)", callID: toolCall.id, name: toolCall.function.name,
+                            arguments: toolCall.function.arguments, response: nil, usage: nil
+                        )
+                    )))
+                    awaitingResultIndex = seeded.count - 1
+                } else {
+                    roundArtifactID = nil
+                    awaitingResultIndex = nil
+                    seeded.append(.agentText(
+                        id: message.id.uuidString, text: message.content, isStreaming: false,
+                        sentAt: message.timestamp, usage: message.tokenUsage
+                    ))
+                }
+            case .tool:
+                guard let index = awaitingResultIndex, case .tool(var row) = seeded[index] else { continue }
+                row.activity.response = message.content
+                row.resultID = message.id.uuidString
+                seeded[index] = .tool(row)
+            case .system:
+                break
+            }
+        }
+        blocks = seeded
+        // The mirror holds a transcript whose turn is over, so a call without a result is one
+        // whose turn ended before it returned.
+        endOpenToolRows()
+    }
 }
