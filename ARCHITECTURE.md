@@ -15,6 +15,9 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 ├── App/
 ├── Shared/                        # Both app targets
 │   ├── Features/
+│   │   ├── A2UI/
+│   │   │   ├── ViewModels/
+│   │   │   └── Views/
 │   │   ├── AudioTranscription/
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
@@ -85,7 +88,7 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   ├── Tips/
 │   │   ├── Utils/
 │   │   └── Views/
-│   └── Resources/                 # Shared assets, localization and app privacy manifest
+│   └── Resources/                 # Shared assets, localization, A2UI samples and app privacy manifest
 └── Resources/
 
 openclient-llm-macOS/              # macOS target

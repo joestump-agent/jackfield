@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
@@ -13,7 +14,7 @@ import XCTest
 final class SettingsDestinationTests: XCTestCase {
     // MARK: - Tests
 
-    func test_rootGroups_noAppIcon_listsTheNineRowsInTheirGroups() {
+    func test_rootGroups_noAppIcon_listsTheRowsInTheirGroups() {
         // When
         let groups = SettingsDestination.rootGroups
 
@@ -21,7 +22,11 @@ final class SettingsDestinationTests: XCTestCase {
         XCTAssertEqual(groups.count, 3)
         XCTAssertEqual(groups[0], [.server, .cloudSync])
         XCTAssertEqual(groups[1], [.models, .agents, .personalization, .tools, .skills])
+#if DEBUG
+        XCTAssertEqual(groups[2], [.general, .supportAbout, .a2uiSamples])
+#else
         XCTAssertEqual(groups[2], [.general, .supportAbout])
+#endif
     }
 
     func test_rootGroups_everyDestinationIsPushedFromARootRowOrAPage() {

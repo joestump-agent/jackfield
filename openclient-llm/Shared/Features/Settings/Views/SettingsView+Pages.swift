@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -39,6 +40,21 @@ extension SettingsView {
         switch destination {
         case .models, .modelsChat, .modelsImages, .modelsSpeech:
             modelsDestinationPage(destination, settingsLoadedState: loadedState)
+        case .server, .cloudSync, .agents, .personalization:
+            serverAndPersonalizationSections(destination, loadedState: loadedState)
+        case .tools, .webSearch, .mcpServers, .skills:
+            toolsSections(destination, loadedState: loadedState)
+        default:
+            generalAndSupportSections(destination, settingsLoadedState: loadedState)
+        }
+    }
+
+    @ViewBuilder
+    private func serverAndPersonalizationSections(
+        _ destination: SettingsDestination,
+        loadedState: SettingsViewModel.LoadedState
+    ) -> some View {
+        switch destination {
         case .server:
             settingsForm {
                 serverSection(loadedState)
@@ -51,11 +67,20 @@ extension SettingsView {
             settingsForm {
                 kagentSection()
             }
-        case .personalization:
+        default:
             settingsForm {
                 personalizationSection()
                 memoryCloudSection(loadedState)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func toolsSections(
+        _ destination: SettingsDestination,
+        loadedState: SettingsViewModel.LoadedState
+    ) -> some View {
+        switch destination {
         case .tools:
             toolsPage
         case .webSearch:
@@ -67,12 +92,10 @@ extension SettingsView {
                 mcpSection(loadedState)
                 personalMCPServersSection(loadedState)
             }
-        case .skills:
+        default:
             settingsForm {
                 skillsSection(loadedState)
             }
-        case .general, .supportAbout:
-            generalAndSupportSections(destination, settingsLoadedState: loadedState)
         }
     }
 
@@ -86,6 +109,10 @@ extension SettingsView {
             settingsForm {
                 chatSection(loadedState)
             }
+#if DEBUG
+        case .a2uiSamples:
+            A2UISamplesView()
+#endif
         default:
             settingsForm {
                 supportSection
