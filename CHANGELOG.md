@@ -31,6 +31,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Kagent sign-in accepts a sign-in provider URL whose scheme or host differs only in case from the issuer the provider publishes, treats an explicit default port (`:443` for https, `:80` for http) as the same issuer, and no longer treats repeated trailing slashes as one.
 - The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.
 - Reset App Data during a kagent sign-in now ends that sign-in as cancelled, so the kagent Settings section returns to signed-out with no error instead of staying stuck on a spinner that Cancel cannot clear.
+- Hundreds of strings added since the last string-catalog batch — the kagent sign-in and error messages, session-state labels, the chat drawer's Projects controls, tool-call and user-question UI, speech-server settings and the memory cloud statuses — now carry their translations in all ten catalog languages instead of falling back to English.
 
 ## [1.9.0-build-154] - 2026-12-18
 
