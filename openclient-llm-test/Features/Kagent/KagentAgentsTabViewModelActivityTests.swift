@@ -401,8 +401,8 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
                     conversationRepository: MockConversationRepository(), isSignedIn: { true }
                 )
             },
-            isSignedIn: { isSignedIn }, activeSessionsInterval: activeSessionsInterval,
-            conversationRepository: MockConversationRepository(), signInID: { nil },
+            isSignedIn: { isSignedIn }, signInID: { nil }, activeSessionsInterval: activeSessionsInterval,
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
     }
