@@ -305,6 +305,30 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertEqual(sut.lifecycleBadge(for: agentChat), KagentSessionState.creating.displayName)
     }
 
+    // MARK: - Opening
+
+    func test_agentChatTarget_namesTheAgentAResultOpensWith() {
+        // Given: the chats a search can list.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
+        let wholeName = Conversation(title: "Whole name", modelId: "kagent:reviewer")
+        let malformed = Conversation(title: "No agent", modelId: "kagent:")
+        let modelChat = Conversation(title: "Model chat", modelId: "provider/gpt-5")
+
+        // Then: an agent chat opens with its agent, a model chat with none, and an id that names
+        // no agent with none either, so neither is opened as a model chat.
+        XCTAssertEqual(
+            agentChat.agentChatTarget,
+            KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "reviewer")
+        )
+        XCTAssertEqual(
+            wholeName.agentChatTarget,
+            KagentAgentSummary(id: "reviewer", namespace: "reviewer", name: "reviewer")
+        )
+        XCTAssertNil(malformed.agentChatTarget)
+        XCTAssertTrue(malformed.isAgentChat)
+        XCTAssertNil(modelChat.agentChatTarget)
+    }
+
     // MARK: - Helpers
 
     private func makeSUT() -> ConversationListViewModel {

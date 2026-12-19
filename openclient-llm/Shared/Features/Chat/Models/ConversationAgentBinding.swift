@@ -71,6 +71,21 @@ extension Conversation {
         return agentID.isEmpty ? nil : String(agentID)
     }
 
+    /// The agent an agent chat opens with, or nil for a model chat. The id is the agent's
+    /// `namespace/name`; one that does not split into both still names an agent, as a whole, so
+    /// the chat opens with that agent rather than as a model chat, which would send to the chat
+    /// server under the reserved id and rewrite it with a real model.
+    var agentChatTarget: KagentAgentSummary? {
+        guard let agentID else { return nil }
+        guard let slash = agentID.firstIndex(of: "/"),
+              !agentID[..<slash].isEmpty, !agentID[agentID.index(after: slash)...].isEmpty else {
+            return KagentAgentSummary(id: agentID, namespace: agentID, name: agentID)
+        }
+        let namespace = String(agentID[..<slash])
+        let name = String(agentID[agentID.index(after: slash)...])
+        return KagentAgentSummary(id: agentID, namespace: namespace, name: name)
+    }
+
     /// The bound agent's name, the last segment of its `namespace/name`, for the places that name a
     /// chat's target without the Agents tab's agents: the widgets.
     var agentName: String? {

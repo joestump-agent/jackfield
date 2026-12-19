@@ -539,7 +539,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   for model chats; widgets include agent conversations, naming the agent where a model chat names its model and
   previewing the last message that says something rather than a tool's result; and every mirror write refreshes the
   conversation's Spotlight item.
-- The Chats history lists agent chats beside model chats. Every row names its target and date; an agent row carries
+- The Chats history lists agent chats beside model chats, and so does Search, which hands a result to its host to
+  open: an agent chat found there opens as the history opens it, under the Agents tab and its stream cap. A reserved
+  id that names no agent is not opened as a model chat, which would send the transcript to the chat server.
+- Every row names its target and date; an agent row carries
   the session's running, waiting and lifecycle state, read with the list: `listSessions` gives the sessions' states,
   and `activeSessions(agentID:)` is asked only for the agents the list holds chats with. A row's mark comes from the
   open chat when the tab holds one. The bindings are read from the device and published before the server is asked

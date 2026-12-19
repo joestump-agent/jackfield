@@ -452,7 +452,15 @@ private extension HomeView {
 
     func chatDestination(_ conversation: Conversation) -> some View {
         Group {
-            if let agent = newChatAgent ?? conversation.agentID.flatMap(Self.kagentAgent(for:)) {
+            if conversation.isAgentChat, newChatAgent == nil, conversation.agentChatTarget == nil {
+                // A reserved id that names no agent cannot be opened: as a model chat it would
+                // send the transcript to the chat server and have its id rewritten.
+                ContentUnavailableView {
+                    Label("Agent Chat", systemImage: "sparkles")
+                } description: {
+                    Text("This chat names no agent, so it can't be opened.")
+                }
+            } else if let agent = newChatAgent ?? conversation.agentChatTarget {
                 ChatView(
                     conversation: conversation,
                     initialFolderID: newChatPlacement?.conversationID == conversation.id
@@ -495,20 +503,6 @@ private extension HomeView {
         .id(conversation.id)
     }
 
-    /// The agent a conversation's reserved `kagent:` model id names, for opening it as an agent
-    /// chat. The id is the agent's `namespace/name`. An id that does not split into both still
-    /// names an agent, as a whole: the chat opens with that agent rather than as a model chat,
-    /// which would send to the chat server under the id and rewrite it with a real model.
-    static func kagentAgent(for agentID: String) -> KagentAgentSummary? {
-        guard !agentID.isEmpty else { return nil }
-        guard let slash = agentID.firstIndex(of: "/"),
-              !agentID[..<slash].isEmpty, !agentID[agentID.index(after: slash)...].isEmpty else {
-            return KagentAgentSummary(id: agentID, namespace: agentID, name: agentID)
-        }
-        let namespace = String(agentID[..<slash])
-        let name = String(agentID[agentID.index(after: slash)...])
-        return KagentAgentSummary(id: agentID, namespace: namespace, name: name)
-    }
 }
 
 extension HomeView {

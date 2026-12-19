@@ -15,7 +15,6 @@ struct SearchConversationsView: View {
 
     @State private var viewModel = ConversationListViewModel()
     @State private var localSearchText = ""
-    @State private var selectedConversation: Conversation?
     @State private var isSearchPresented = false
     @FocusState private var isSearchFocused: Bool
 
@@ -23,7 +22,9 @@ struct SearchConversationsView: View {
     private let showsSearchField: Bool
     private let isSearchActive: Bool
     private let sidebarFolderHistory: ConversationListViewModel?
-    private let onConversationSelected: ((Conversation) -> Void)?
+    /// Opens a result. The host owns opening, so an agent chat found here opens the way the
+    /// history opens it, as an agent chat, and never as a model chat.
+    private let onConversationSelected: (Conversation) -> Void
     /// Called when the user cancels the search field this screen presents, so its host can
     /// return to what it showed before. Unused when the host supplies the search field.
     private let onDismiss: (() -> Void)?
@@ -35,7 +36,7 @@ struct SearchConversationsView: View {
         showsSearchField: Bool = true,
         isSearchActive: Bool = true,
         sidebarFolderHistory: ConversationListViewModel? = nil,
-        onConversationSelected: ((Conversation) -> Void)? = nil,
+        onConversationSelected: @escaping (Conversation) -> Void,
         onDismiss: (() -> Void)? = nil
     ) {
         externalSearchText = searchText
@@ -160,11 +161,6 @@ private extension SearchConversationsView {
                         .padding(.horizontal)
                 }
             }
-            .navigationDestination(item: $selectedConversation) { conversation in
-                ChatView(conversation: conversation) {
-                    viewModel.refresh()
-                }
-            }
         }
     }
 
@@ -184,12 +180,8 @@ private extension SearchConversationsView {
         List {
             ForEach(conversations) { conversation in
                 Button {
-                    if let onConversationSelected {
-                        isSearchFocused = false
-                        onConversationSelected(conversation)
-                    } else {
-                        selectedConversation = conversation
-                    }
+                    isSearchFocused = false
+                    onConversationSelected(conversation)
                 } label: {
                     conversationRow(conversation, folderName: loadedState.folderName(for: conversation.id))
                 }
@@ -298,15 +290,17 @@ private struct SearchEndObserver: ViewModifier {
 }
 
 #Preview {
-    SearchConversationsView()
+    SearchConversationsView(onConversationSelected: { _ in })
 }
 
 #Preview("Sidebar search without a query") {
-    SearchConversationsView(searchText: .constant(""), showsSearchField: false)
+    SearchConversationsView(
+        searchText: .constant(""), showsSearchField: false, onConversationSelected: { _ in }
+    )
 }
 
 #Preview("Search result with large text") {
-    SearchConversationsView()
+    SearchConversationsView(onConversationSelected: { _ in })
         .conversationRow(Conversation(
             title: "Review the interface across iPhone, iPad, and Mac",
             modelId: "Preview",
