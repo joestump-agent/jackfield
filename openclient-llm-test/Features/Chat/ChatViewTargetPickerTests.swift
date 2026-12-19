@@ -202,7 +202,8 @@ final class ChatViewTargetPickerTests: XCTestCase {
 
     func test_selectModel_fromAgentChat_startsANewModelChat() throws {
         // Given
-        let agentSession = AnyChatSession.agent(KagentChatSession(KagentChatViewModel(agent: agent)))
+        let isolatedChat = KagentChatViewModel(agent: agent, conversationRepository: MockConversationRepository())
+        let agentSession = AnyChatSession.agent(KagentChatSession(isolatedChat))
 
         // When
         let selection = ChatTargetSwitch.selectModel(from: agentSession, model)

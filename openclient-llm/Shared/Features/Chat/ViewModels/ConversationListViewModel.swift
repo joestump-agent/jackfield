@@ -353,8 +353,20 @@ private extension ConversationListViewModel {
         do {
             // An agent chat's server session goes with it: DeleteSession first, so a run still
             // going ends and the session leaves the server's lists, as the agent's session list
-            // does. A session already gone counts as deleted.
-            if let sessionID = agentBindings[id]?.sessionID {
+            // does. A session already gone counts as deleted. The binding is read from the device
+            // when the list has not read it yet, as when the chat was bound after the list's last
+            // read: left to the device alone, the delete would come back with the next reconcile.
+            let binding: ConversationAgentBinding?
+            if let known = agentBindings[id] {
+                binding = known
+            } else if case .loaded(let loaded) = state,
+                      loaded.conversations.contains(where: { $0.id == id && $0.isAgentChat }) {
+                binding = (try? await agentConversationRepository.loadAgentBindings())?
+                    .first { $0.conversationId == id }
+            } else {
+                binding = nil
+            }
+            if let sessionID = binding?.sessionID {
                 do {
                     try await makeKagentRepository().deleteSession(id: sessionID)
                 } catch let error as KagentError {

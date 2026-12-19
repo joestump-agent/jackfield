@@ -266,7 +266,8 @@ final class KagentChatViewModelTurnTests: XCTestCase {
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
         KagentChatViewModel(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 

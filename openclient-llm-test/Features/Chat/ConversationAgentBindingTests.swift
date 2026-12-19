@@ -208,4 +208,104 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertEqual(snapshot.conversations.first?.modelId, "kagent:default/reviewer")
         XCTAssertTrue(snapshot.agentBindings.isEmpty)
     }
+
+    func test_saveAgentBinding_withoutASignIn_keepsTheOneTheBindingHad() async throws {
+        // Given
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = ConversationStorage(cloudSyncManager: MockCloudSyncManager(), baseDirectory: directory)
+        let repository = ConversationRepository(settingsManager: MockSettingsManager(), storage: storage)
+        let chat = try await repository.save(Conversation(modelId: "kagent:default/reviewer"))
+        try await repository.saveAgentBinding(
+            ConversationAgentBinding(
+                conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1",
+                signInID: "https://kagent.example|user-1"
+            )
+        )
+
+        // When: a chat writes the binding again, naming no sign-in.
+        try await repository.saveAgentBinding(
+            ConversationAgentBinding(
+                conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1", lastTaskID: "task-1"
+            )
+        )
+
+        // Then
+        let bindings = try await repository.loadAgentBindings()
+        let binding = try XCTUnwrap(bindings.first)
+        XCTAssertEqual(binding.lastTaskID, "task-1")
+        XCTAssertEqual(binding.signInID, "https://kagent.example|user-1")
+    }
+
+    func test_backup_leavesTheSignInOut() async throws {
+        // Given
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = ConversationStorage(cloudSyncManager: MockCloudSyncManager(), baseDirectory: directory)
+        let repository = ConversationRepository(settingsManager: MockSettingsManager(), storage: storage)
+        let chat = try await repository.save(Conversation(modelId: "kagent:default/reviewer"))
+        try await repository.saveAgentBinding(
+            ConversationAgentBinding(
+                conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1",
+                signInID: "https://kagent.example|user-1"
+            )
+        )
+
+        // When
+        let backup = try await ExportBackupUseCase(
+            loadConversationsUseCase: LoadConversationsUseCase(repository: repository)
+        ).execute()
+
+        // Then: the document is version 2 and carries the session, and no account to match it to.
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let document = try decoder.decode(ConversationExportDocument.self, from: backup)
+        XCTAssertEqual(document.version, 2)
+        XCTAssertEqual(document.agentBindings?.first?.sessionID, "session-1")
+        XCTAssertNil(document.agentBindings?.first?.signInID)
+    }
+
+    func test_singleConversationExport_carriesTheConversationsBinding() throws {
+        // Given
+        let chat = Conversation(modelId: "kagent:default/reviewer")
+        let binding = ConversationAgentBinding(
+            conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1"
+        )
+
+        // When
+        let data = try ExportConversationUseCase().execute(chat, agentBindings: [binding])
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let document = try decoder.decode(ConversationExportDocument.self, from: data)
+
+        // Then: an agent chat keeps its session through an export of its own.
+        XCTAssertEqual(document.version, 2)
+        XCTAssertEqual(document.agentBindings?.map(\.sessionID), ["session-1"])
+        XCTAssertNil(document.folders)
+        XCTAssertNil(document.memberships)
+    }
+
+    func test_localTransactionRollback_restoresTheBindings() async throws {
+        // Given
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = ConversationStorage(cloudSyncManager: MockCloudSyncManager(), baseDirectory: directory)
+        let chat = Conversation(modelId: "kagent:default/reviewer")
+        try await storage.saveAgentBinding(
+            ConversationAgentBinding(conversationId: chat.id, agentID: "default/reviewer"), synchronize: false
+        )
+        let fileURL = directory.appendingPathComponent(ConversationAgentBinding.fileName)
+        let before = try String(contentsOf: fileURL, encoding: .utf8)
+        let transaction = try ConversationLocalTransaction(fileManager: .default, documentsURL: directory)
+
+        // When: a write lands inside the transaction, and the transaction is rolled back.
+        try await storage.saveAgentBinding(
+            ConversationAgentBinding(conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1"),
+            synchronize: false
+        )
+        try transaction.rollback()
+
+        // Then
+        XCTAssertEqual(try String(contentsOf: fileURL, encoding: .utf8), before)
+    }
 }

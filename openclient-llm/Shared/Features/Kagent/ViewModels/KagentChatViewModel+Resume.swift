@@ -137,11 +137,14 @@ extension KagentChatViewModel {
     }
 
     /// The user is back, in front of the chat or of the app. A turn that lost its stream in the
-    /// meantime catches up now, and a session that changed while the chat was away is read again.
+    /// meantime catches up now, a session that changed while the chat was away is read again, and
+    /// the session a recents row's conversation is bound to is looked for again when the server
+    /// could not answer before.
     func userCameBack() {
         automaticResumeCount = 0
         resumeIfNeeded()
         checkSessionActivity()
+        if awaitsBoundSession, !isResolvingBoundSession { resolveBindingSession() }
     }
 
     /// The chat asks the server, with one cheap request, whether any task of the session changed
@@ -296,6 +299,29 @@ extension KagentChatViewModel {
             // No session, or a message the chat did not name: there is nothing for the server to have.
             appendTurnEnded(.interrupted)
         }
+    }
+
+    /// The Agents tab follows as many chats at once as it streams, and this chat is over that
+    /// number. The stream closes the way it does when the background takes its time back: the
+    /// agent's run goes on, the chat catches up when it is next in front, and what the stream
+    /// delivered so far is written into the local conversation.
+    func yieldTurnStream() {
+        guard isTurnActive else { return }
+        let runningTaskID = taskID
+        let sentMessageID = turnMessageID
+        let knowsTheSession = session != nil
+        closeTurnStream()
+        if knowsTheSession, runningTaskID != nil {
+            needsResume = true
+        } else if knowsTheSession, let sentMessageID {
+            // The transcript says what became of the message when the chat is next in front.
+            needsResume = true
+            lostTurn = LostTurn(messageID: sentMessageID, failure: nil)
+        } else {
+            appendTurnEnded(.interrupted)
+        }
+        endOpenToolRows()
+        if !blocks.isEmpty { scheduleMirrorPersistence() }
     }
 
     /// What a turn's event tells the system the app is still doing in the background.

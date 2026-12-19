@@ -460,6 +460,9 @@ private extension HomeView {
                     shareItem: viewModel.pendingShareItem,
                     urlSchemeText: viewModel.pendingURLSchemeText,
                     agent: agent,
+                    // The Agents tab keeps this chat as it keeps the ones it opens itself: one chat
+                    // per session, under the stream cap.
+                    kagentViewModel: kagentAgentsTab.chat(for: agent, conversation: conversation),
                     onForkCreated: { fork in
                         guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
 #if os(iOS)
@@ -493,15 +496,17 @@ private extension HomeView {
     }
 
     /// The agent a conversation's reserved `kagent:` model id names, for opening it as an agent
-    /// chat. The id is the agent's `namespace/name`.
+    /// chat. The id is the agent's `namespace/name`. An id that does not split into both still
+    /// names an agent, as a whole: the chat opens with that agent rather than as a model chat,
+    /// which would send to the chat server under the id and rewrite it with a real model.
     static func kagentAgent(for agentID: String) -> KagentAgentSummary? {
         guard !agentID.isEmpty else { return nil }
-        guard let slash = agentID.firstIndex(of: "/") else {
+        guard let slash = agentID.firstIndex(of: "/"),
+              !agentID[..<slash].isEmpty, !agentID[agentID.index(after: slash)...].isEmpty else {
             return KagentAgentSummary(id: agentID, namespace: agentID, name: agentID)
         }
         let namespace = String(agentID[..<slash])
         let name = String(agentID[agentID.index(after: slash)...])
-        guard !namespace.isEmpty, !name.isEmpty else { return nil }
         return KagentAgentSummary(id: agentID, namespace: namespace, name: name)
     }
 }

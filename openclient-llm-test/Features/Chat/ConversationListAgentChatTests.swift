@@ -120,6 +120,83 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertTrue(sut.agentActivity.isEmpty)
     }
 
+    func test_reload_theServerDoesNotAnswer_stillPublishesTheBindings() async throws {
+        // Given: an agent chat whose binding is on the device, and a server that cannot be reached.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1")
+        ]
+        kagentRepository.willFailListSessions(with: .unavailable)
+        let sut = makeSUT()
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.agentBindings[agentChat.id] != nil }
+
+        // Then: a delete knows the session to delete, and no mark claims a session's state.
+        XCTAssertEqual(sut.agentBindings[agentChat.id]?.sessionID, "s1")
+        XCTAssertTrue(sut.agentSessions.isEmpty)
+        XCTAssertTrue(sut.agentActivity.isEmpty)
+    }
+
+    func test_reload_aRunningStateReadThatFails_keepsTheLastAnswer() async throws {
+        // Given: a first read that finds a session working.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1")
+        ]
+        kagentRepository.willList(sessions: [
+            KagentSessionSummary(
+                id: "s1", agentID: "kagent/coder", name: "Agent chat", state: .ready, updatedAt: nil,
+                failureMessage: nil
+            )
+        ])
+        kagentRepository.willReport(
+            activeSessions: [KagentActiveSession(sessionID: "s1", state: .working, taskIDs: ["t1"])],
+            for: "kagent/coder"
+        )
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        await waitUntil { sut.agentActivity(for: agentChat)?.state == .working }
+
+        // When: the next read of what is running fails.
+        kagentRepository.willFailActiveSessions(agentID: "kagent/coder", with: .unavailable)
+        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+        await waitUntil { kagentRepository.recordedActiveSessionAgentIDs.count == 2 }
+        await settle()
+
+        // Then: the badge stays at the last answer the server gave, rather than saying nothing runs.
+        XCTAssertEqual(sut.agentActivity(for: agentChat)?.state, .working)
+    }
+
+    func test_reload_aSessionListThatNamesASessionTwice_keepsItOnce() async throws {
+        // Given: a session list that names one session twice.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1")
+        ]
+        let session = KagentSessionSummary(
+            id: "s1", agentID: "kagent/coder", name: "Agent chat", state: .ready, updatedAt: nil,
+            failureMessage: nil
+        )
+        kagentRepository.willList(sessions: [session, session])
+        let sut = makeSUT()
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { sut.agentBindings[agentChat.id] != nil && !sut.agentSessions.isEmpty }
+
+        // Then: the list keeps the session once, and the row shows it.
+        XCTAssertEqual(sut.agentSessions.count, 1)
+        XCTAssertEqual(sut.agentSession(for: agentChat)?.id, "s1")
+    }
+
     // MARK: - Delete
 
     func test_delete_agentChat_sendsDeleteSessionBeforeTheLocalDelete() async throws {
@@ -166,6 +243,27 @@ final class ConversationListAgentChatTests: XCTestCase {
         guard case .loaded(let loaded) = sut.state else { return XCTFail("Expected loaded state") }
         XCTAssertTrue(loaded.conversations.isEmpty)
         XCTAssertNil(loaded.errorMessage)
+    }
+
+    func test_delete_agentChat_theListHasNotReadItsBinding_readsItFromTheDevice() async throws {
+        // Given: the list read its bindings before the chat's was written, and a delete finds it.
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        let sut = makeSUT()
+        sut.send(.viewAppeared)
+        await waitUntil { kagentRepository.recordedCalls.contains("listSessions") }
+        XCTAssertNil(sut.agentBindings[agentChat.id])
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1")
+        ]
+
+        // When
+        sut.send(.deleteConversation(agentChat.id))
+        await waitUntil { deleteConversation.deletedIds == [agentChat.id] }
+
+        // Then: the server's session goes with the chat all the same.
+        XCTAssertEqual(kagentRepository.recordedDeletedSessionIDs, ["s1"])
     }
 
     // MARK: - Row content
@@ -237,5 +335,10 @@ final class ConversationListAgentChatTests: XCTestCase {
             await Task.yield()
         }
         XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
+    }
+
+    /// Lets what a notification started finish before the test reads the list again.
+    private func settle() async {
+        for _ in 0..<50 { await Task.yield() }
     }
 }

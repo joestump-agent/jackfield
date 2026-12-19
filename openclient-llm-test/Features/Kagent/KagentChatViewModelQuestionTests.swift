@@ -356,7 +356,7 @@ final class KagentChatViewModelQuestionTests: XCTestCase {
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
         KagentChatViewModel(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
-            isSignedIn: { true }
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 

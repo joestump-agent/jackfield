@@ -25,7 +25,11 @@ extension ConversationListView {
     }
 
     func exportURL(for conversation: Conversation) -> URL? {
-        guard let data = try? ExportConversationUseCase().execute(conversation) else { return nil }
+        // An agent chat's session binding goes with it, as the history list last read it.
+        let bindings = viewModel.agentBindings[conversation.id].map { [$0] } ?? []
+        guard let data = try? ExportConversationUseCase().execute(conversation, agentBindings: bindings) else {
+            return nil
+        }
         let raw = conversationTitle(conversation)
         let sanitized = raw
             .replacingOccurrences(of: "[\\\\/:*?\"<>|]", with: "_", options: .regularExpression)

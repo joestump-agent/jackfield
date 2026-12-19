@@ -30,6 +30,7 @@ extension KagentAgentsTabViewModelTests {
                 )
             },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
         let firstChat = sut.chat(for: Self.firstAgent)
@@ -66,6 +67,7 @@ extension KagentAgentsTabViewModelTests {
             makeRepository: { ScriptedKagentRepository() },
             makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
         let chat = sut.chat(for: Self.firstAgent)
@@ -96,6 +98,7 @@ extension KagentAgentsTabViewModelTests {
             makeRepository: { ScriptedKagentRepository() },
             makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
         let chat = sut.chat(for: Self.firstAgent)
@@ -121,6 +124,7 @@ extension KagentAgentsTabViewModelTests {
             makeRepository: { ScriptedKagentRepository() },
             makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
         let chat = sut.chat(for: Self.firstAgent)
@@ -153,6 +157,7 @@ extension KagentAgentsTabViewModelTests {
             makeRepository: { repository },
             makeChat: { agent, _ in Self.makeChat(agent: agent, repository: ScriptedKagentRepository()) },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
         XCTAssertTrue(monitor.isWatching)
@@ -190,7 +195,7 @@ extension KagentAgentsTabViewModelTests {
         KagentChatViewModel(
             agent: agent, session: session(for: agent.id), repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-            isSignedIn: { true }
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 

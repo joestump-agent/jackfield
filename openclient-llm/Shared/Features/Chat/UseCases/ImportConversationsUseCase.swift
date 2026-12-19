@@ -159,6 +159,8 @@ private extension ImportConversationsUseCase {
         return ConversationFolderSnapshot(folders: folders, memberships: memberships)
     }
 
+    /// The document's bindings under the conversations' new ids. A backup carries no sign-in: the
+    /// reconcile records the device's own the first time it sees each session.
     func restoreAgentBindings(
         in document: ConversationExportDocument,
         conversationIds: [UUID: UUID]

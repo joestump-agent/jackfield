@@ -23,6 +23,12 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
     let sessionID: String?
     /// The A2A task of the turn this chat last saw, when it named one.
     let lastTaskID: String?
+    /// The sign-in the binding belongs to: the kagent server's address and the principal's
+    /// subject, as `KagentAuthManager.signInID` writes them. The reconcile removes a chat whose
+    /// session the server no longer holds only for the sign-in its binding names, so a device signed
+    /// into another account or server leaves it alone. nil until a reconcile under the chat's own
+    /// sign-in has seen the session.
+    let signInID: String?
     let updatedAt: Date
 
     init(
@@ -30,12 +36,14 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
         agentID: String,
         sessionID: String? = nil,
         lastTaskID: String? = nil,
+        signInID: String? = nil,
         updatedAt: Date = Date()
     ) {
         self.conversationId = conversationId
         self.agentID = agentID
         self.sessionID = sessionID
         self.lastTaskID = lastTaskID
+        self.signInID = signInID
         self.updatedAt = updatedAt
     }
 }
@@ -61,5 +69,11 @@ extension Conversation {
         guard isAgentChat else { return nil }
         let agentID = modelId.dropFirst(Self.agentModelIDPrefix.count)
         return agentID.isEmpty ? nil : String(agentID)
+    }
+
+    /// The bound agent's name, the last segment of its `namespace/name`, for the places that name a
+    /// chat's target without the Agents tab's agents: the widgets.
+    var agentName: String? {
+        agentID?.split(separator: "/").last.map(String.init)
     }
 }

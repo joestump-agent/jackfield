@@ -89,7 +89,7 @@ final class KagentChatScrollSnapshotTests: XCTestCase {
         KagentChatViewModel(
             agent: agent, session: session, repository: ScriptedKagentRepository(),
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-            isSignedIn: { true }
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 }

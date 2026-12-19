@@ -32,4 +32,12 @@ struct ExportConversationUseCase: ExportConversationUseCaseProtocol {
     func execute(_ conversation: Conversation) throws -> Data {
         try exportConversationsUseCase.execute([conversation], organization: nil, agentBindings: nil)
     }
+
+    /// Exports one conversation with its agent session binding, so that an agent chat keeps its
+    /// session when the document is imported.
+    func execute(_ conversation: Conversation, agentBindings: [ConversationAgentBinding]) throws -> Data {
+        try exportConversationsUseCase.execute(
+            [conversation], organization: nil, agentBindings: agentBindings
+        )
+    }
 }

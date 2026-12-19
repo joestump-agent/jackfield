@@ -174,22 +174,6 @@ extension ConversationListView {
         loaded.hasLoadedFolders && (loaded.folderScope == .all || loaded.searchesAllFolders)
     }
 
-    func modelBadge(_ modelId: String) -> some View {
-        let name = modelId == LLMModel.appleDeviceID
-            ? String(localized: "Apple Intelligence")
-            : LLMModel.serverWireID(for: modelId).split(separator: "/").last.map(String.init) ?? modelId
-        return Text(name)
-            .font(.caption2)
-            .fontWeight(.medium)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(maxWidth: 180, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(.secondary.opacity(0.12), in: .capsule)
-    }
-
     func tagBadge(_ tag: ConversationTag) -> some View {
         HStack(spacing: 3) {
             Image(systemName: "tag.fill")

@@ -63,6 +63,7 @@ final class KagentChatSessionTests: XCTestCase {
             agent: agent,
             session: nil,
             repository: repository,
+            conversationRepository: MockConversationRepository(),
             isSignedIn: isSignedIn
         )
         return KagentChatSession(

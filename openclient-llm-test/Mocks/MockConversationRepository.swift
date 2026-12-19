@@ -16,6 +16,9 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
     var conversations: [Conversation] = []
     var agentBindings: [ConversationAgentBinding] = []
     var saveError: Error?
+    /// How many saves to refuse with `saveError` before saving again, for a writer that
+    /// another one got ahead of.
+    var refusedSaves = 0
     var deleteError: Error?
     var deleteAllError: Error?
     var loadError: Error?
@@ -48,6 +51,10 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
         expectedBase: Conversation?,
         creationPlacement: ConversationCreationPlacement?
     ) async throws -> Conversation {
+        if refusedSaves > 0 {
+            refusedSaves -= 1
+            throw saveError ?? CloudSyncError.staleConversationRevision
+        }
         if let saveError { throw saveError }
         savedConversations.append(conversation)
         if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {

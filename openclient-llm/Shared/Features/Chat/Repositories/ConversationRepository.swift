@@ -355,11 +355,13 @@ extension ConversationRepository {
         try await storage.loadAgentBindings()
     }
 
+    /// Says nothing on the notification center: a binding changes with the conversation it belongs
+    /// to, and whoever wrote the two posts `.conversationDidUpdate` once for both. A reconcile that
+    /// binds many sessions would otherwise reload the history once per binding.
     func saveAgentBinding(_ binding: ConversationAgentBinding) async throws {
         try await performMutation { synchronize in
             try await self.storage.saveAgentBinding(binding, synchronize: synchronize)
         }
-        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
     }
 }
 
@@ -431,14 +433,21 @@ private extension ConversationRepository {
         }
     }
 
+    /// An agent chat names its agent where a model chat names its model, and previews its last
+    /// message that says something: the agent's reply or the user's words, not the tool result a
+    /// mirrored transcript often ends on.
     func makeWidgetConversations(from conversations: [Conversation]) -> [WidgetConversation] {
         conversations.map { conversation in
-            WidgetConversation(
+            let previewMessage = conversation.isAgentChat
+                ? conversation.messages.last(where: { message in
+                    message.role != .tool && !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                })
+                : conversation.messages.last
+            return WidgetConversation(
                 id: conversation.id,
                 title: conversation.title.isEmpty ? String(localized: "New Chat") : conversation.title,
-                modelId: LLMModel.serverWireID(for: conversation.modelId),
-                lastMessagePreview: conversation.messages.last?.content
-                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                modelId: conversation.agentName ?? LLMModel.serverWireID(for: conversation.modelId),
+                lastMessagePreview: previewMessage?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                 updatedAt: conversation.updatedAt,
                 isPinned: conversation.isPinned,
                 tags: conversation.tags.map(\.name)

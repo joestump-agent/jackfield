@@ -261,7 +261,7 @@ extension ImportConversationsImageReferencesTests {
         let data = try exporter.execute(conversations)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        XCTAssertEqual(try decoder.decode(ConversationExportDocument.self, from: data).version, 2)
+        XCTAssertEqual(try decoder.decode(ConversationExportDocument.self, from: data).version, 1)
         let save = MockSaveConversationUseCase()
         let sut = ImportConversationsUseCase(
             saveConversationUseCase: save, loadConversationsUseCase: MockLoadConversationsUseCase()

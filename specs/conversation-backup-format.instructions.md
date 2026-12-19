@@ -14,7 +14,9 @@ bindings for a full backup are read together in one local storage snapshot.
 
 ## Interoperable Contract
 
-The current document version is `2`. Version 1 documents remain importable; see Versioning.
+The current document version is `2`, which a document takes when it carries `agentBindings`. Every other document
+is written as version `1`, which older builds and OpenClient read. Version 1 documents remain importable; see
+Versioning.
 
 ```json
 {
@@ -54,7 +56,7 @@ The current document version is `2`. Version 1 documents remain importable; see 
 | Field | Type | Required | Contract |
 |---|---|---|---|
 | `format` | String | Yes | Exactly `com.artcc.openclient-llm.conversations`. This names the format, not the app, so OpenClient and Jackfield exports stay interchangeable. |
-| `version` | Integer | Yes | Exactly `2` for exports; the importer also accepts `1`. |
+| `version` | Integer | Yes | `2` for a document that carries `agentBindings`, otherwise `1`; the importer also accepts `1`. |
 | `exportedAt` | ISO 8601 date | Yes | Document creation time. |
 | `conversations` | Array | Yes | Zero or more exported conversations. |
 | `conversation` | Object | Yes | A persisted `Conversation` encoded by the Version 1 model contract. |
@@ -64,13 +66,15 @@ The current document version is `2`. Version 1 documents remain importable; see 
 | `attachments[].data` | Base64 string | Yes | Binary attachment content. |
 | `folders` | Array | No | Live folders, including empty ones; each has `id` (UUID), `name` (string), and `updatedAt` (ISO 8601 date). |
 | `memberships` | Array | No | Placement records with `conversationId` (UUID), optional `folderId` (UUID), and `updatedAt` (ISO 8601 date). |
-| `agentBindings` | Array | No | Session bindings with `conversationId` (UUID), `agentID` (string, `namespace/name`), optional `sessionID` and `lastTaskID` (strings), and `updatedAt` (ISO 8601 date). |
+| `agentBindings` | Array | No | Session bindings with `conversationId` (UUID), `agentID` (string, `namespace/name`), optional `sessionID` and `lastTaskID` (strings), and `updatedAt` (ISO 8601 date). No sign-in is exported: the device that imports the document records its own. |
 
 Contract rules:
 
 - Dates are ISO 8601. Required fields must decode; unknown JSON keys are ignored.
-- `folders`, `memberships` and `agentBindings` are independent, additive fields. Missing arrays mean no records. Older
-  readers restore conversations and ignore all three fields. Single-conversation exports always omit all three;
+- `folders`, `memberships` and `agentBindings` are independent, additive fields. Missing arrays mean no records. A
+  reader that predates a field ignores it; a version 1 reader also ignores `folders` and `memberships` but rejects a
+  version 2 document, so only a document that carries bindings is written as version 2. A single-conversation
+  export carries its own conversation's `agentBindings` when it has one and omits the other two fields;
   complete backups omit empty arrays and can contain only empty folders, or no conversations or folders at all.
 - Folder IDs must be unique. Names must be non-empty after trimming whitespace and newlines. Names need not be unique.
   Each membership references a conversation in the document, at most once; a non-null `folderId` references a folder

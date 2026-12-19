@@ -16,10 +16,9 @@ extension ConversationListViewModel {
     /// Running state is asked only for the agents the list holds chats with.
     func reloadAgentChatsState() {
         guard case .loaded(let loaded) = state else { return }
-        let hasAgentChats = loaded.conversations.contains { $0.isAgentChat }
         let conversations = loaded.conversations
         agentReconcileTask?.cancel()
-        guard hasAgentChats else {
+        guard conversations.contains(where: { $0.isAgentChat }) else {
             agentReconcileTask = Task { [weak self] in
                 self?.agentBindings = [:]
                 self?.agentSessions = [:]
@@ -29,25 +28,36 @@ extension ConversationListViewModel {
         }
         agentReconcileTask = Task { [weak self] in
             guard let self else { return }
+            // The bindings are the device's own and are published whether or not the server
+            // answers: a delete needs the session id to send `deleteSession` for, offline or not,
+            // and a delete that only reaches the device comes back with the next reconcile.
+            guard let bindings = try? await self.agentConversationRepository.loadAgentBindings(),
+                  !Task.isCancelled else { return }
+            let conversationIDs = Set(conversations.map(\.id))
+            var bindingsByConversation: [UUID: ConversationAgentBinding] = [:]
+            for binding in bindings where conversationIDs.contains(binding.conversationId) {
+                bindingsByConversation[binding.conversationId] = binding
+            }
+            self.agentBindings = bindingsByConversation
+            var agentIDs = Set(bindingsByConversation.values.map(\.agentID))
+            for conversation in conversations {
+                if let agentID = conversation.agentID { agentIDs.insert(agentID) }
+            }
             do {
-                let bindings = try await self.agentConversationRepository.loadAgentBindings()
-                let sessions = try await self.makeKagentRepository().listSessions(agentID: nil)
-                let conversationsByID = Set(conversations.map(\.id))
-                var bindingsByConversation: [UUID: ConversationAgentBinding] = [:]
-                for binding in bindings where conversationsByID.contains(binding.conversationId) {
-                    bindingsByConversation[binding.conversationId] = binding
-                }
-                var agentIDs = Set(bindingsByConversation.values.map(\.agentID))
-                for conversation in conversations {
-                    if let agentID = conversation.agentID { agentIDs.insert(agentID) }
-                }
-                var activity: [String: [KagentActiveSession]] = [:]
+                let repository = self.makeKagentRepository()
+                let sessions = try await repository.listSessions(agentID: nil)
+                // What the server answers replaces what the list had, and what it does not answer
+                // leaves it, so a dropped read does not report a run stopped.
+                var activity = self.agentActivity.filter { agentIDs.contains($0.key) }
                 for agentID in agentIDs {
-                    activity[agentID] = (try? await self.makeKagentRepository().activeSessions(agentID: agentID)) ?? []
+                    if let answer = try? await repository.activeSessions(agentID: agentID) {
+                        activity[agentID] = answer
+                    }
                 }
                 guard !Task.isCancelled else { return }
-                self.agentBindings = bindingsByConversation
-                self.agentSessions = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+                self.agentSessions = Dictionary(
+                    sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+                )
                 self.agentActivity = activity
             } catch {
                 // A failed read leaves the rows what they had: the marks and badges stay until

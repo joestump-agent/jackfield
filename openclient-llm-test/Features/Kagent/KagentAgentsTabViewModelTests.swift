@@ -162,6 +162,7 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
         var repositories: [any KagentRepository] = [previous, current]
         let sut = KagentAgentsTabViewModel(
             makeRepository: { repositories.removeFirst() }, isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
         sut.send(.viewAppeared)
@@ -207,6 +208,7 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
                 return repository
             },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
         sut.send(.viewAppeared)
@@ -265,10 +267,12 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
             makeChat: { agent, _ in
                 KagentChatViewModel(
                     agent: agent, session: session, repository: chatRepository, settingsManager: MockSettingsManager(),
-                    backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+                    backgroundUseCase: MockStreamingBackgroundUseCase(),
+                    conversationRepository: MockConversationRepository(), isSignedIn: { true }
                 )
             },
             isSignedIn: { true },
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
         let chat = sut.chat(for: Self.agents[0])
@@ -316,6 +320,7 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
     ) -> KagentAgentsTabViewModel {
         KagentAgentsTabViewModel(
             makeRepository: { repository }, makeChat: Self.makeChat, isSignedIn: { isSignedIn },
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
     }
@@ -324,7 +329,8 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
     private static func makeChat(_ agent: KagentAgentSummary, _ session: KagentSessionSummary?) -> KagentChatViewModel {
         KagentChatViewModel(
             agent: agent, repository: ScriptedKagentRepository(), settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
@@ -334,6 +340,7 @@ final class KagentAgentsTabViewModelTests: XCTestCase {
     ) -> KagentAgentsTabViewModel {
         KagentAgentsTabViewModel(
             makeRepository: { repository }, isSignedIn: { signedInFlag.value },
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
     }

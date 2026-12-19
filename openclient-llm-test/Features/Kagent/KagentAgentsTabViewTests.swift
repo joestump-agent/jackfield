@@ -24,6 +24,7 @@ final class KagentAgentsTabViewTests: XCTestCase {
             makeRepository: { repository },
             isSignedIn: { true },
             activeSessionsInterval: .milliseconds(20),
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
         let window = show(sut)

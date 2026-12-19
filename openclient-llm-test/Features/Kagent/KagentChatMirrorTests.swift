@@ -21,6 +21,10 @@ final class KagentChatMirrorTests: XCTestCase {
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready,
         updatedAt: nil, failureMessage: nil
     )
+    private let otherSession = KagentSessionSummary(
+        id: "8A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D", agentID: "kagent/coder", name: "Earlier", state: .ready,
+        updatedAt: nil, failureMessage: nil
+    )
 
     // MARK: - Setup
 
@@ -59,7 +63,7 @@ final class KagentChatMirrorTests: XCTestCase {
         // When
         sut.send(.draftChanged("Hi there"))
         sut.send(.sendTapped)
-        await waitUntil { !conversations.conversations.isEmpty }
+        await waitUntil { conversations.conversations.first?.messages.count == 4 }
 
         // Then
         let conversation = try XCTUnwrap(conversations.conversations.first)
@@ -92,7 +96,7 @@ final class KagentChatMirrorTests: XCTestCase {
         let sut = makeSUT()
         sut.send(.draftChanged("First"))
         sut.send(.sendTapped)
-        await waitUntil { !conversations.conversations.isEmpty }
+        await waitUntil { conversations.conversations.first?.messages.count == 2 }
         let firstMirror = try XCTUnwrap(conversations.conversations.first)
         XCTAssertEqual(firstMirror.messages.map(\.content), ["First", "One"])
 
@@ -100,7 +104,7 @@ final class KagentChatMirrorTests: XCTestCase {
         repository.willStream(events: [.textAppended(id: "b", text: "Two"), .finished(.completed)])
         sut.send(.draftChanged("Second"))
         sut.send(.sendTapped)
-        await waitUntil { sut.blocks.count == 4 && conversations.savedConversations.count >= 2 }
+        await waitUntil { sut.blocks.count == 4 && conversations.conversations.first?.messages.count == 4 }
 
         // Then: the copy holds the whole transcript, under the same conversation.
         let mirror = try XCTUnwrap(conversations.conversations.first)
@@ -121,7 +125,7 @@ final class KagentChatMirrorTests: XCTestCase {
 
         // When
         sut.send(.viewAppeared)
-        await waitUntil { !conversations.conversations.isEmpty }
+        await waitUntil { conversations.conversations.first?.messages.count == 2 }
 
         // Then
         let conversation = try XCTUnwrap(conversations.conversations.first)
@@ -139,11 +143,7 @@ final class KagentChatMirrorTests: XCTestCase {
             ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
         ]
         let resolver = SessionResolvingKagentRepository(inner: repository, session: session)
-        let sut = KagentChatViewModel(
-            agent: agent, session: nil, conversation: chat, repository: resolver,
-            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-            conversationRepository: self.conversations, isSignedIn: { true }
-        )
+        let sut = makeRecentsChat(on: chat, repository: resolver)
 
         // When
         sut.send(.viewAppeared)
@@ -152,6 +152,7 @@ final class KagentChatMirrorTests: XCTestCase {
         // Then: the chat shows the bound session under the recents conversation.
         XCTAssertEqual(sut.session, session)
         XCTAssertEqual(sut.conversationID, chat.id)
+        XCTAssertFalse(sut.awaitsBoundSession)
         await waitUntil { conversations.savedConversations.contains { $0.id == chat.id } }
         let saved = try XCTUnwrap(conversations.conversations.first(where: { $0.id == chat.id }))
         XCTAssertEqual(saved.modelId, "kagent:kagent/coder")
@@ -178,15 +179,13 @@ final class KagentChatMirrorTests: XCTestCase {
         conversations.agentBindings = [
             ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
         ]
-        let sut = KagentChatViewModel(
-            agent: agent, session: nil, conversation: chat, repository: repository,
-            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-            conversationRepository: self.conversations, isSignedIn: { true }
-        )
+        let resolver = SessionResolvingKagentRepository(inner: repository, session: session)
+        resolver.answers = false
+        let sut = makeRecentsChat(on: chat, repository: resolver)
 
         // When
         sut.send(.viewAppeared)
-        await waitUntil { sut.blocks.count == 4 }
+        await waitUntil { sut.blocks.count == 4 && !sut.isResolvingBoundSession }
 
         // Then: the rows come from the local mirror until the server answers.
         guard case .userMessage(_, let userText, _) = sut.blocks[0] else {
@@ -226,11 +225,7 @@ final class KagentChatMirrorTests: XCTestCase {
             for: session.id
         )
         let resolver = SessionResolvingKagentRepository(inner: repository, session: session)
-        let sut = KagentChatViewModel(
-            agent: agent, session: session, conversation: chat, repository: resolver,
-            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-            conversationRepository: self.conversations, isSignedIn: { true }
-        )
+        let sut = makeRecentsChat(on: chat, repository: resolver, session: session)
 
         // When
         sut.send(.viewAppeared)
@@ -240,6 +235,188 @@ final class KagentChatMirrorTests: XCTestCase {
         XCTAssertEqual(sut.blocks.map(\.text), ["Stored question", "Stored answer"])
     }
 
+    // MARK: - One conversation per session
+
+    func test_newChatInPlace_leavesTheOldConversationWithTheOldSession() async throws {
+        // Given: a chat that finished a turn, so that it has a conversation bound to its session.
+        repository.willStream(events: [.textAppended(id: "a", text: "One"), .finished(.completed)])
+        let sut = makeSUT()
+        sut.send(.draftChanged("First"))
+        sut.send(.sendTapped)
+        await waitUntil { conversations.conversations.first?.messages.count == 2 }
+        let firstConversation = try XCTUnwrap(conversations.conversations.first)
+
+        // When: New Chat in place, then a turn under a session the server makes for it.
+        sut.send(.newChatTapped)
+        XCTAssertNotEqual(sut.conversationID, firstConversation.id)
+        repository.willCreate(session: otherSession)
+        repository.willStream(events: [.textAppended(id: "b", text: "Two"), .finished(.completed)])
+        sut.send(.draftChanged("Second"))
+        sut.send(.sendTapped)
+        await waitUntil {
+            conversations.conversations.first { $0.id == sut.conversationID }?.messages.count == 2
+        }
+
+        // Then: the old conversation keeps its transcript and its session, and the new chat has its own.
+        let old = try XCTUnwrap(conversations.conversations.first { $0.id == firstConversation.id })
+        XCTAssertEqual(old.messages.map(\.content), ["First", "One"])
+        let new = try XCTUnwrap(conversations.conversations.first { $0.id != firstConversation.id })
+        XCTAssertEqual(new.messages.map(\.content), ["Second", "Two"])
+        XCTAssertEqual(new.id, sut.conversationID)
+        XCTAssertEqual(
+            Set(conversations.agentBindings.compactMap(\.sessionID)), [session.id, otherSession.id]
+        )
+    }
+
+    func test_selectingAnotherSession_writesIntoThatSessionsOwnConversation() async throws {
+        // Given: a chat with a conversation bound to one session.
+        repository.willStream(events: [.textAppended(id: "a", text: "One"), .finished(.completed)])
+        let sut = makeSUT()
+        sut.send(.draftChanged("First"))
+        sut.send(.sendTapped)
+        await waitUntil { conversations.conversations.first?.messages.count == 2 }
+        let firstConversation = try XCTUnwrap(conversations.conversations.first)
+
+        // When: the History sheet opens another session in the same chat.
+        repository.willLoad(transcript: [.message(id: "m-1", role: .agent, text: "Earlier")], for: otherSession.id)
+        sut.send(.sessionSelected(otherSession))
+        await waitUntil { conversations.conversations.count == 2 }
+
+        // Then: that session's transcript goes into a conversation of its own.
+        let earlier = try XCTUnwrap(conversations.conversations.first { $0.id != firstConversation.id })
+        XCTAssertEqual(earlier.id, sut.conversationID)
+        XCTAssertEqual(earlier.messages.map(\.content), ["Earlier"])
+        let old = try XCTUnwrap(conversations.conversations.first { $0.id == firstConversation.id })
+        XCTAssertEqual(old.messages.map(\.content), ["First", "One"])
+        let bound = Dictionary(conversations.agentBindings.compactMap { binding in
+            binding.sessionID.map { ($0, binding.conversationId) }
+        }, uniquingKeysWith: { first, _ in first })
+        XCTAssertEqual(bound[session.id], firstConversation.id)
+        XCTAssertEqual(bound[otherSession.id], earlier.id)
+    }
+
+    // MARK: - A bound session that cannot be read
+
+    func test_recentsChat_whoseBoundSessionIsNotRead_cannotSendUntilTheServerAnswers() async throws {
+        // Given: a recents row whose binding names a session the server does not answer for.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [ChatMessage(role: .user, content: "Hi there", timestamp: .now)]
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
+        ]
+        let resolver = SessionResolvingKagentRepository(inner: repository, session: session)
+        resolver.answers = false
+        let sut = makeRecentsChat(on: chat, repository: resolver)
+
+        // When: the user writes before the lookup, and sends after it failed.
+        sut.send(.draftChanged("Still there?"))
+        XCTAssertFalse(sut.canSend)
+        sut.send(.viewAppeared)
+        await waitUntil { sut.blocks.count == 1 && !sut.isResolvingBoundSession }
+        sut.send(.sendTapped)
+
+        // Then: the send waits, and no session is made under the old transcript.
+        XCTAssertTrue(sut.awaitsBoundSession)
+        XCTAssertFalse(sut.canSend)
+        XCTAssertNil(sut.session)
+        XCTAssertFalse(repository.recordedCalls.contains("createSession"))
+
+        // When: the server answers the next time the chat is in front.
+        resolver.answers = true
+        sut.send(.viewAppeared)
+        await waitUntil { sut.session != nil }
+
+        // Then
+        XCTAssertFalse(sut.awaitsBoundSession)
+        XCTAssertEqual(sut.conversationID, chat.id)
+    }
+
+    func test_recentsChat_whoseBoundSessionIsGone_sendsIntoANewSessionUnderTheConversation() async throws {
+        // Given: a recents row bound to a session the server no longer holds.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [ChatMessage(role: .user, content: "Hi", timestamp: .now)]
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: "gone-session")
+        ]
+        repository.willStream(events: [.textAppended(id: "a", text: "One"), .finished(.completed)])
+        let sut = makeRecentsChat(on: chat, repository: repository)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { !sut.isResolvingBoundSession }
+        XCTAssertFalse(sut.awaitsBoundSession)
+        sut.send(.draftChanged("Again"))
+        XCTAssertTrue(sut.canSend)
+        sut.send(.sendTapped)
+        await waitUntil { sut.mirroredConversation?.messages.count == 3 }
+
+        // Then: the conversation keeps its transcript and names the session the send made.
+        XCTAssertEqual(sut.conversationID, chat.id)
+        XCTAssertEqual(sut.mirroredConversation?.messages.map(\.content), ["Hi", "Again", "One"])
+        XCTAssertEqual(conversations.agentBindings.first?.sessionID, session.id)
+    }
+
+    // MARK: - The mirror's base
+
+    func test_mirrorSave_anotherWriterGotThereFirst_isWrittenOverTheStoredConversation() async throws {
+        // Given: a chat whose stored conversation another writer changed after the chat's base.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [ChatMessage(role: .user, content: "Hi", timestamp: .now)]
+        var stored = chat
+        stored.isPinned = true
+        conversations.conversations = [stored]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
+        ]
+        conversations.saveError = CloudSyncError.staleConversationRevision
+        conversations.refusedSaves = 1
+        repository.willLoad(
+            transcript: [.message(id: "m1", role: .user, text: "Hi"), .message(id: "m2", role: .agent, text: "Hello")],
+            for: session.id
+        )
+        let sut = makeRecentsChat(on: chat, repository: repository, session: session)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { conversations.conversations.first?.messages.count == 2 }
+
+        // Then: what the store holds is the base, so the other writer's pin stays and the transcript lands.
+        let saved = try XCTUnwrap(conversations.conversations.first)
+        XCTAssertTrue(saved.isPinned)
+        XCTAssertEqual(saved.messages.map(\.content), ["Hi", "Hello"])
+        XCTAssertEqual(conversations.savedConversations.count, 1)
+    }
+
+    func test_writingTheSameTranscriptAgain_keepsTheTimesOfTheToolMessages() async throws {
+        // Given: a turn with a tool call, which the server gives no time of its own.
+        repository.willStream(events: [
+            .taskStarted(id: "task-1"),
+            .toolCall(KagentToolActivity(
+                id: "art-2/0", callID: "call-1", name: "search", arguments: "{}", response: nil
+            )),
+            .toolResult(KagentToolActivity(
+                id: "art-2/1", callID: "call-1", name: "search", arguments: "{}", response: "found it"
+            )),
+            .finished(.completed)
+        ])
+        let sut = makeSUT()
+        sut.send(.draftChanged("Look"))
+        sut.send(.sendTapped)
+        await waitUntil {
+            sut.mirroredConversation?.messages.count == 3 && conversations.conversations.count == 1
+        }
+        let written = try XCTUnwrap(conversations.conversations.first)
+        XCTAssertEqual(written.messages.filter { $0.role == .tool }.count, 1)
+
+        // When: the same transcript is written again from what was written before.
+        let again = sut.mirroredMessages()
+
+        // Then: every message is as it was, tool messages included.
+        XCTAssertEqual(again, written.messages)
+    }
+
     // MARK: - Helpers
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
@@ -247,6 +424,19 @@ final class KagentChatMirrorTests: XCTestCase {
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(), conversationRepository: conversations,
             isSignedIn: { true }
+        )
+    }
+
+    /// A chat the Chats history opened: the row's conversation, and no session until its binding says one.
+    private func makeRecentsChat(
+        on conversation: Conversation,
+        repository: any KagentRepository,
+        session: KagentSessionSummary? = nil
+    ) -> KagentChatViewModel {
+        KagentChatViewModel(
+            agent: agent, session: session, conversation: conversation, repository: repository,
+            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: conversations, isSignedIn: { true }
         )
     }
 
@@ -267,6 +457,8 @@ final class KagentChatMirrorTests: XCTestCase {
 private final class SessionResolvingKagentRepository: KagentRepository, @unchecked Sendable {
     private let inner: ScriptedKagentRepository
     private let session: KagentSessionSummary
+    /// Whether `getSession` answers. A test clears it for a server that cannot be reached.
+    var answers = true
 
     init(inner: ScriptedKagentRepository, session: KagentSessionSummary) {
         self.inner = inner
@@ -281,7 +473,10 @@ private final class SessionResolvingKagentRepository: KagentRepository, @uncheck
     func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
         try await inner.listSessions(agentID: agentID)
     }
-    func getSession(id: String) async throws -> KagentSessionSummary { session }
+    func getSession(id: String) async throws -> KagentSessionSummary {
+        guard answers else { throw KagentError.unavailable }
+        return session
+    }
     func deleteSession(id: String) async throws { try await inner.deleteSession(id: id) }
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
         try await inner.createSession(agentID: agentID, name: name)
@@ -310,201 +505,5 @@ private final class SessionResolvingKagentRepository: KagentRepository, @uncheck
     }
     func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
         try await inner.activeSessions(agentID: agentID)
-    }
-}
-
-@MainActor
-final class KagentAgentsTabHistoryTests: XCTestCase {
-    // MARK: - Properties
-
-    private var repository: ScriptedKagentRepository!
-    private var conversations: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-
-    // MARK: - Setup
-
-    override func setUp() async throws {
-        try await super.setUp()
-        repository = ScriptedKagentRepository()
-        repository.willList(agents: [agent])
-        conversations = MockConversationRepository()
-    }
-
-    override func tearDown() async throws {
-        repository = nil
-        conversations = nil
-        try await super.tearDown()
-    }
-
-    // MARK: - Reconciliation
-
-    func test_load_givesEveryServerSessionAConversationAndBinding() async throws {
-        // Given
-        repository.willList(sessions: [
-            KagentSessionSummary(
-                id: "s1", agentID: agent.id, name: "First", state: .ready, updatedAt: nil, failureMessage: nil
-            ),
-            KagentSessionSummary(
-                id: "s2", agentID: agent.id, name: "Second", state: .ready, updatedAt: nil, failureMessage: nil
-            )
-        ])
-        let sut = makeSUT()
-
-        // When
-        sut.send(.viewAppeared)
-        await waitUntil { conversations.conversations.count == 2 }
-        await sut.settleHistoryReconciliation()
-
-        // Then
-        XCTAssertEqual(Set(conversations.conversations.map(\.title)), ["First", "Second"])
-        XCTAssertTrue(conversations.conversations.allSatisfy { $0.modelId == "kagent:kagent/coder" })
-        XCTAssertEqual(Set(conversations.agentBindings.map(\.sessionID)), ["s1", "s2"])
-        XCTAssertEqual(
-            Set(conversations.agentBindings.map(\.conversationId)),
-            Set(conversations.conversations.map(\.id))
-        )
-        XCTAssertEqual(conversations.agentBindings.allSatisfy { $0.agentID == agent.id }, true)
-    }
-
-    func test_reconcile_dropsTheConversationOfASessionTheServerNoLongerHolds() async throws {
-        // Given: a conversation bound to a session that is gone from the server.
-        repository.willList(sessions: [])
-        let chat = Conversation(title: "Gone", modelId: "kagent:kagent/coder")
-        conversations.conversations = [chat]
-        conversations.agentBindings = [
-            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: "gone-session")
-        ]
-        let sut = makeSUT()
-
-        // When
-        sut.send(.viewAppeared)
-        await waitUntil { !conversations.deletedIds.isEmpty }
-
-        // Then
-        XCTAssertEqual(conversations.deletedIds, [chat.id])
-    }
-
-    func test_reconcile_updatesTheBindingWhenTheServerNamesTheAgentsAgent() async throws {
-        // Given: a binding that predates the server naming the session's agent.
-        repository.willList(sessions: [
-            KagentSessionSummary(
-                id: "s1", agentID: agent.id, name: "First", state: .ready, updatedAt: nil, failureMessage: nil
-            )
-        ])
-        let chat = Conversation(title: "First", modelId: "kagent:old/agent")
-        conversations.conversations = [chat]
-        conversations.agentBindings = [
-            ConversationAgentBinding(conversationId: chat.id, agentID: "old/agent", sessionID: "s1")
-        ]
-        let sut = makeSUT()
-
-        // When
-        sut.send(.viewAppeared)
-        await waitUntil { conversations.agentBindings.first?.agentID == agent.id }
-
-        // Then: the binding names the server's agent, and no second conversation is made.
-        XCTAssertEqual(conversations.agentBindings.first?.agentID, agent.id)
-        XCTAssertEqual(conversations.conversations.count, 1)
-    }
-
-    // MARK: - Chats per session
-
-    func test_chat_keepsOneChatPerSessionAndOneUnsavedNewChatPerAgent() {
-        // Given
-        let sut = makeSUT()
-        let firstSession = KagentSessionSummary(
-            id: "s1", agentID: agent.id, name: "First", state: .ready, updatedAt: nil, failureMessage: nil
-        )
-        let secondSession = KagentSessionSummary(
-            id: "s2", agentID: agent.id, name: "Second", state: .ready, updatedAt: nil, failureMessage: nil
-        )
-
-        // When
-        let first = sut.chat(for: agent, session: firstSession)
-        let firstAgain = sut.chat(for: agent, session: firstSession)
-        let second = sut.chat(for: agent, session: secondSession)
-        let fresh = sut.chat(for: agent)
-
-        // Then
-        XCTAssertTrue(first === firstAgain)
-        XCTAssertFalse(first === second)
-        XCTAssertFalse(fresh === first)
-        XCTAssertNil(fresh.session)
-    }
-
-    func test_streamCap_fourChatsStream_closesTheOldestWithoutStoppingItsRun() async throws {
-        // Given: four sessions of one agent, each chat streaming over a held-open stream.
-        let repositories = (0..<4).map { _ in ScriptedKagentRepository() }
-        let sut = KagentAgentsTabViewModel(
-            makeRepository: { repositories[0] },
-            makeChat: { agent, session in
-                let index = (Int(session?.id ?? "") ?? 1) - 1
-                let chatRepository = repositories[index]
-                chatRepository.willCreate(session: session)
-                chatRepository.willStream(
-                    events: [.textAppended(id: "a", text: "streaming"), .finished(.completed)],
-                    keepingStreamOpen: true
-                )
-                return KagentChatViewModel(
-                    agent: agent, session: session, repository: chatRepository,
-                    settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-                    isSignedIn: { true }
-                )
-            },
-            isSignedIn: { true },
-            connectivity: MockKagentConnectivityMonitor()
-        )
-        let sessions = (1...4).map { number in
-            KagentSessionSummary(
-                id: "\(number)", agentID: agent.id, name: "Chat \(number)", state: .ready, updatedAt: nil,
-                failureMessage: nil
-            )
-        }
-        let chats = sessions.map { session in
-            let chat = sut.chat(for: agent, session: session)
-            chat.send(.draftChanged("go"))
-            chat.send(.sendTapped)
-            return chat
-        }
-
-        // When: all four begin streaming, over the cap of three.
-        await waitUntil { chats.filter({ $0.isTurnActive }).count == 3 }
-
-        // Then: exactly one chat had its stream closed, and its run was not stopped.
-        let closed = chats.filter { !$0.isTurnActive }
-        XCTAssertEqual(closed.count, 1)
-        let closedChat = try XCTUnwrap(closed.first)
-        let closedRepository = repositories[(Int(closedChat.session?.id ?? "") ?? 1) - 1]
-        XCTAssertTrue(closedRepository.recordedCancelledRuns.isEmpty)
-        XCTAssertTrue(closedRepository.isClientStreamCancelled)
-    }
-
-    // MARK: - Helpers
-
-    private func makeSUT() -> KagentAgentsTabViewModel {
-        KagentAgentsTabViewModel(
-            makeRepository: { self.repository },
-            makeChat: { agent, session in
-                KagentChatViewModel(
-                    agent: agent, session: session, repository: ScriptedKagentRepository(),
-                    settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-                    conversationRepository: self.conversations, isSignedIn: { true }
-                )
-            },
-            isSignedIn: { true },
-            conversationRepository: conversations,
-            connectivity: MockKagentConnectivityMonitor()
-        )
-    }
-
-    private func waitUntil(
-        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
-    ) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while !condition(), clock.now < deadline {
-            await Task.yield()
-        }
-        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
     }
 }

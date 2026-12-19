@@ -398,10 +398,11 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
                 KagentChatViewModel(
                     agent: agent, session: self.session, repository: chatRepository ?? ScriptedKagentRepository(),
                     settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-                    isSignedIn: { true }
+                    conversationRepository: MockConversationRepository(), isSignedIn: { true }
                 )
             },
             isSignedIn: { isSignedIn }, activeSessionsInterval: activeSessionsInterval,
+            conversationRepository: MockConversationRepository(), signInID: { nil },
             connectivity: MockKagentConnectivityMonitor()
         )
     }

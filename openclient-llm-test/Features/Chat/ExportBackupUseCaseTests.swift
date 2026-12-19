@@ -20,7 +20,7 @@ final class ExportBackupUseCaseTests: XCTestCase {
 
         // Then
         let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(json["version"] as? Int, 2)
+        XCTAssertEqual(json["version"] as? Int, 1)
         XCTAssertEqual((json["conversations"] as? [Any])?.count, 0)
         XCTAssertNil(json["folders"])
         XCTAssertNil(json["memberships"])
@@ -59,7 +59,7 @@ final class ExportBackupUseCaseTests: XCTestCase {
         let result = try await importer.execute(data)
 
         // Then
-        XCTAssertEqual(legacy.version, 2)
+        XCTAssertEqual(legacy.version, 1)
         XCTAssertEqual(legacy.format, ConversationExportDocument.formatIdentifier)
         XCTAssertEqual(Set(legacy.conversations.map(\.conversation.id)), [filed.id, unfiled.id])
         XCTAssertEqual(result.importedFolderCount, 2)
