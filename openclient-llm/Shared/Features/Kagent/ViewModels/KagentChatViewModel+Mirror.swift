@@ -57,8 +57,9 @@ extension KagentChatViewModel {
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
+        let saved: Conversation
         do {
-            let saved = try await conversationRepository.save(record, expectedBase: mirroredConversation)
+            saved = try await conversationRepository.save(record, expectedBase: mirroredConversation)
             mirroredConversation = saved
         } catch {
             // Another writer changed the conversation since this chat's base, or the store refused
@@ -73,14 +74,16 @@ extension KagentChatViewModel {
             record = current
             applyMirror(to: &record, messages: messages)
             do {
-                let saved = try await conversationRepository.save(record, expectedBase: current)
-                mirroredConversation = saved
+                saved = try await conversationRepository.save(record, expectedBase: current)
             } catch {
                 LogManager.error("Kagent chat mirror persistence retry failed category=chat")
                 return
             }
         }
-        SpotlightManager.index(mirroredConversation ?? record)
+        mirroredConversation = saved
+        // Only a conversation the store took is indexed: a refused write leaves Spotlight with
+        // the item it had rather than one the store does not hold.
+        SpotlightManager.index(saved)
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
