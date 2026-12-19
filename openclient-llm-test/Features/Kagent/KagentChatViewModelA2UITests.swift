@@ -77,6 +77,27 @@ final class KagentChatViewModelA2UITests: XCTestCase {
         XCTAssertNotNil(sut.surfaceStore.surface(id: "example_surface"))
     }
 
+    func test_turnEvent_rewritingThePartWithAnotherSurface_showsOneRowForBoth() {
+        // Given: a row for the part's first messages.
+        let sut = makeSUT()
+        sut.apply(.a2ui(create))
+
+        // When: the same part index arrives again with another surface.
+        let rewritten = KagentA2UIBatch(
+            id: "artifact-1/a2ui/1",
+            messages: [KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.createSurface("other"))],
+            surfaceIDs: ["other"]
+        )
+        sut.apply(.a2ui(rewritten))
+
+        // Then: the row shows both surfaces, and carries the messages last applied.
+        XCTAssertEqual(sut.blocks, [.a2ui(KagentA2UIBatch(
+            id: "artifact-1/a2ui/1", messages: rewritten.messages, surfaceIDs: ["example_surface", "other"]
+        ))])
+        XCTAssertNotNil(sut.surfaceStore.surface(id: "example_surface"))
+        XCTAssertNotNil(sut.surfaceStore.surface(id: "other"))
+    }
+
     func test_snapshot_deliveringABatchAgain_doesNotRepeatItsRow() {
         // Given
         let sut = makeSUT()
@@ -99,7 +120,6 @@ final class KagentChatViewModelA2UITests: XCTestCase {
         // When
         await waitUntil { sut.phase == .idle }
 
-        // Then
         // Then: the user's row, then one row for the surface; the update changed it without a row.
         XCTAssertEqual(sut.blocks.count, 2)
         // The scripted stream rebuilds the part under its own artifact id; the row is the surface.
@@ -120,8 +140,6 @@ final class KagentChatViewModelA2UITests: XCTestCase {
 
         // When
         sut.send(.viewAppeared)
-
-        // When
         await waitUntil { sut.transcript == .loaded }
 
         // Then: the stored batch creates no surface, and the one the earlier turn made is gone.

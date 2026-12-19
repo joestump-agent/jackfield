@@ -146,6 +146,86 @@ final class KagentTurnA2UITests: XCTestCase {
         XCTAssertEqual(delivered.id, "artifact-1/a2ui/1")
     }
 
+    // MARK: - Tests — the bounds of a part
+
+    func test_a2UIPart_holdingANonObjectMessage_keepsTheOthers() {
+        // Given: a string beside two messages, as a malformed list arrives.
+        var turn = KagentTurnEventMapper.Turn()
+        let update = KagentTurnFixtures.updateComponents("example_surface")
+
+        // When
+        let events = turn.events(for: .message(KagentTurnFixtures.artifactUpdate([
+            KagentTurnFixtures.a2uiPart(["not a message", KagentTurnFixtures.createSurface("s"), update])
+        ])))
+
+        // Then: the two objects are delivered in their order.
+        XCTAssertEqual(events, [.taskStarted(id: KagentTurnFixtures.taskID), .a2ui(KagentA2UIBatch(
+            id: "artifact-1/a2ui/0",
+            messages: [
+                KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.createSurface("s")),
+                KagentTurnFixtures.a2uiJSON(update)
+            ],
+            surfaceIDs: ["s"]
+        ))])
+    }
+
+    func test_a2UIPart_pastTheMessageBound_dropsTheRest() throws {
+        // Given: one message more than a part may hold.
+        let messages = (0...KagentTurnEventMapper.maximumA2UIMessages)
+            .map { KagentTurnFixtures.createSurface("s\($0)") }
+
+        // When
+        let batches = KagentTurnEventMapper.a2uiBatches(in: KagentTurnFixtures.artifact(
+            [KagentTurnFixtures.a2uiPart(messages)], id: "artifact-1"
+        ))
+
+        // Then
+        let batch = try XCTUnwrap(batches.first)
+        XCTAssertEqual(batch.messages.count, KagentTurnEventMapper.maximumA2UIMessages)
+        XCTAssertEqual(batch.surfaceIDs, (0..<KagentTurnEventMapper.maximumA2UIMessages).map { "s\($0)" })
+    }
+
+    func test_a2UIMessage_pastTheByteBound_isDropped_andItsNeighbourKept() throws {
+        // Given: a message whose JSON is longer than the bound, beside a small one.
+        let padding = String(repeating: "a", count: KagentTurnEventMapper.maximumA2UIMessageBytes)
+        let oversized = "{\"version\": \"1.0\", \"text\": \"\(padding)\"}"
+
+        // When
+        let batches = KagentTurnEventMapper.a2uiBatches(in: KagentTurnFixtures.artifact(
+            [KagentTurnFixtures.a2uiPart([oversized, KagentTurnFixtures.createSurface("s")])], id: "artifact-1"
+        ))
+
+        // Then
+        let batch = try XCTUnwrap(batches.first)
+        XCTAssertEqual(batch.messages, [KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.createSurface("s"))])
+    }
+
+    func test_a2UIMessages_whoseKeysComeInAnotherOrder_areTheSameBytes() throws {
+        // Given: one message, as protobuf reads it with each of two key orders.
+        let create = KagentTurnFixtures.createSurface("s")
+        func message(_ text: String) throws -> Data {
+            let part = KagentTurnFixtures.dataPart(
+                KagentTransportFixtures.array([try Google_Protobuf_Value(jsonString: text)]),
+                mimeType: KagentTurnEventMapper.a2uiMIMEType
+            )
+            let batches = KagentTurnEventMapper.a2uiBatches(in: KagentTurnFixtures.artifact([part], id: "a"))
+            return try XCTUnwrap(XCTUnwrap(batches.first).messages.first)
+        }
+
+        // When
+        let first = try message("{\"b\": [1, {\"y\": 1, \"x\": 2}], \"a\": \"z\", \"c\": \(create)}")
+        let second = try message("{\"c\": \(create), \"a\": \"z\", \"b\": [1, {\"x\": 2, \"y\": 1}]}")
+
+        // Then
+        XCTAssertEqual(first, second)
+
+        // When: only a nested value differs.
+        let other = try message("{\"c\": \(create), \"a\": \"y\", \"b\": [1, {\"x\": 2, \"y\": 1}]}")
+
+        // Then
+        XCTAssertNotEqual(first, other)
+    }
+
     // MARK: - Private
 
     private static func text(of batch: KagentA2UIBatch) -> [String] {
