@@ -146,6 +146,19 @@ final class KagentOIDCDiscoveryTests: XCTestCase {
         XCTAssertEqual(configuration.tokenEndpoint, Self.url("https://id.example.com/token"))
     }
 
+    func test_discoverConfiguration_mixedCaseRequestedIssuer_matchesLowercaseDocument() async throws {
+        // Given: scheme and host are case-insensitive in a URI (RFC 3986 section 6.2.1).
+        StubOIDCURLProtocol.responses["https://ID.example.com/.well-known/openid-configuration"] = (200, Self.document)
+        let sut = KagentOIDCDiscovery(session: session)
+
+        // When
+        let configuration = try await sut.discoverConfiguration(issuer: Self.url("https://ID.example.com"))
+
+        // Then
+        XCTAssertEqual(configuration.authorizationEndpoint, Self.url("https://id.example.com/authorize"))
+        XCTAssertEqual(configuration.tokenEndpoint, Self.url("https://id.example.com/api/oidc/token"))
+    }
+
     func test_issuersMatch_differentIssuerIdentifiers_doesNotMatch() throws {
         // Given
         let requested = try XCTUnwrap(URL(string: "https://id.example.com"))
@@ -153,6 +166,83 @@ final class KagentOIDCDiscoveryTests: XCTestCase {
 
         // When / Then
         XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_uppercaseHost_matches() throws {
+        // Given
+        let requested = try XCTUnwrap(URL(string: "https://ID.example.com"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com"))
+
+        // When / Then
+        XCTAssertTrue(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_uppercaseScheme_matches() throws {
+        // Given
+        let requested = try XCTUnwrap(URL(string: "HTTPS://id.example.com"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com"))
+
+        // When / Then
+        XCTAssertTrue(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_differentPathCase_doesNotMatch() throws {
+        // Given: only scheme and host are case-insensitive; the path stays significant.
+        let requested = try XCTUnwrap(URL(string: "https://id.example.com/Tenant"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com/tenant"))
+
+        // When / Then
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_samePathDifferentCaseHost_matches() throws {
+        // Given
+        let requested = try XCTUnwrap(URL(string: "https://ID.example.com/Tenant"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com/Tenant"))
+
+        // When / Then
+        XCTAssertTrue(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_explicitDefaultPort_matches() throws {
+        // Given: an explicit default port names the same authority (RFC 3986 section 6.2.3).
+        let requested = try XCTUnwrap(URL(string: "https://id.example.com:443"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com"))
+
+        // When / Then
+        XCTAssertTrue(KagentOIDCDiscovery.issuersMatch(requested, documented))
+        XCTAssertTrue(KagentOIDCDiscovery.issuersMatch(
+            Self.url("http://id.example.com:80"), Self.url("http://id.example.com")
+        ))
+    }
+
+    func test_issuersMatch_nonDefaultPort_doesNotMatch() throws {
+        // Given
+        let requested = try XCTUnwrap(URL(string: "https://id.example.com:8443"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com"))
+
+        // When / Then
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_repeatedTrailingSlashes_doesNotMatch() throws {
+        // Given: one trailing slash carries no meaning; a repeated one changes the path.
+        let requested = try XCTUnwrap(URL(string: "https://id.example.com//"))
+        let documented = try XCTUnwrap(URL(string: "https://id.example.com"))
+
+        // When / Then
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
+    func test_issuersMatch_queryOrFragment_doesNotMatch() throws {
+        // Given: OpenID Connect Discovery forbids query and fragment in an issuer identifier.
+        let plain = try XCTUnwrap(URL(string: "https://id.example.com"))
+
+        // When / Then
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(Self.url("https://id.example.com?x=1"), plain))
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(plain, Self.url("https://id.example.com?x=1")))
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(Self.url("https://id.example.com#frag"), plain))
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(plain, Self.url("https://id.example.com#frag")))
     }
 
     // MARK: - Private
