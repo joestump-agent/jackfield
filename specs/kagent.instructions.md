@@ -394,6 +394,26 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   holds a `createSurface`, which renders the surfaces it created from the store; a batch that only changes
   existing surfaces adds no row. A transcript that is loaded or discarded rebuilds the store from its first batch,
   and a surface is never mirrored into the local conversation.
+- A surface row is where its data part arrived, in the order of the turn's other rows, and `KagentA2UISurfaceView`
+  renders each of its surfaces with the SDK's `Surface` and Jackfield's component catalog, as the A2UI Samples page
+  does. `createSurface`, `updateComponents`, `updateDataModel`, and `deleteSurface` apply in arrival order, each
+  message through the store. A batch that updates existing surfaces changes no row: the surface it changes is the
+  same object the row already shows, so the row keeps its identity and the transcript does not scroll or lay out
+  anew, which is what keeps the reader's place and the text they typed into the surface. A `deleteSurface` takes the
+  surface out of the row that showed it and the row out of the transcript once it shows none; the store forgets the
+  surface with it.
+- A message the store cannot decode, or a surface a batch says it creates that the store does not hold
+  afterwards, is reported and never crashes the chat: the batch's other messages still apply, and one
+  `surfaceUnreadable` notice follows where the batch arrived. Its text is the app's own and names no server
+  payload. A message aimed at a surface the transcript never made says nothing, as there is nothing to show for it.
+  A batch whose `createSurface` did not apply adds no row, since the store holds nothing for the row to show. A
+  snapshot that delivers a batch again under the same id and the same messages applies nothing: a second
+  `createSurface` for a surface the store holds would only be refused.
+- The chat keeps every batch it fed the store, with the turn each arrived in. A transcript load, New Chat, opening
+  another session, and sign-out empty both. A turn attached to again drops the reply of the last turn on the
+  subscription's first frame, and with it what that reply's batches did to the store: the surfaces of the turns that
+  stay are rebuilt from their batches, in order, so the snapshot builds the reply's changes on the surface as the
+  turn before it left it.
 - A call whose turn ended before a result arrived is not running. The chat marks such calls when a turn ends, unless
   it parked on a question the chat can answer, and when it reads a transcript, except in the turn that still waits
   for an answer. The row then reads as skipped, with a fixed English result in the regular chat's skipped form, and
@@ -606,6 +626,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 
 ## Tests
 
+- `KagentTurnA2UITests` and `KagentRepositoryTests+A2UI` cover the A2UI A2A extension in the engine: the renderer
+  capabilities on an outgoing message and an answer, the A2UI data parts of a stream and of a stored task, and what
+  a batch creates and deletes. `KagentChatViewModelA2UITests` cover the chat folding batches into its store and
+  showing one row per batch that creates a surface. `KagentChatViewModelA2UISurfaceTests` cover the rows: a batch
+  that updates or feeds data to a surface leaves the rows and the feed's items as they were and changes the surface
+  the row shows, a streamed turn places the row where its part arrived among the text, a deleted surface leaves with
+  its row, a batch that cannot be read shows one notice and no empty row and says it once when delivered again, a
+  transcript load rebuilds the same surface from the stored batches, a turn attached to again rebuilds the surfaces
+  of the turns that stay from their batches, and the feed maps a surface row onto a message item.
 - Test `KagentAuthManager`, `KagentAPIClient`, and `KagentRepository` against injected doubles under
   `openclient-llm-test/Features/Kagent/`. `KagentAuthTestFixture` is a signed-in session with scripted discovery,
   sign-in, refresh, and revocation; `MockKagentHTTPClient` answers Connect calls without a network. Never contact the
