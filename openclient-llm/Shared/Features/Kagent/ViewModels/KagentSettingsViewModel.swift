@@ -19,6 +19,7 @@ final class KagentSettingsViewModel {
         case issuerURLChanged(String)
         case clientIDChanged(String)
         case signInTapped
+        case cancelTapped
         case signOutTapped
     }
 
@@ -28,6 +29,7 @@ final class KagentSettingsViewModel {
     private(set) var issuerURL: String = ""
     private(set) var clientID: String = ""
     private(set) var isWorking = false
+    private(set) var canCancelSignIn = false
     private(set) var errorMessage: String?
 
     private let settingsManager: SettingsManagerProtocol
@@ -52,6 +54,7 @@ final class KagentSettingsViewModel {
             isSignedIn: isSignedIn,
             principalLabel: principalLabel,
             isWorking: isWorking,
+            canCancelSignIn: canCancelSignIn,
             errorMessage: errorMessage
         )
     }
@@ -87,6 +90,8 @@ final class KagentSettingsViewModel {
             saveConfiguration()
         case .signInTapped:
             signIn()
+        case .cancelTapped:
+            cancel()
         case .signOutTapped:
             signOut()
         }
@@ -118,22 +123,36 @@ private extension KagentSettingsViewModel {
     func signIn() {
         guard !isWorking else { return }
         isWorking = true
+        canCancelSignIn = true
         errorMessage = nil
         signInTask = Task { [authManager] in
-            defer { isWorking = false }
+            defer {
+                isWorking = false
+                canCancelSignIn = false
+            }
             do {
                 try await authManager.signIn()
-            } catch KagentAuthError.signInCancelled {
-                // The user closed the sign-in window; nothing to report.
+            } catch KagentAuthError.signInCancelled, is CancellationError {
+                // The user closed the sign-in window or cancelled; nothing to report.
             } catch {
                 errorMessage = error.localizedDescription
             }
         }
     }
 
+    /// Ends a sign-in abandoned in the browser so Settings returns to signed-out. Failing the
+    /// pending authorization flow resumes the sign-in task, whose `defer` clears `isWorking`.
+    func cancel() {
+        guard isWorking else { return }
+        errorMessage = nil
+        authManager.cancelPendingSignIn()
+        signInTask?.cancel()
+    }
+
     func signOut() {
         guard !isWorking else { return }
         isWorking = true
+        canCancelSignIn = false
         errorMessage = nil
         signInTask = Task { [authManager] in
             await authManager.signOut()

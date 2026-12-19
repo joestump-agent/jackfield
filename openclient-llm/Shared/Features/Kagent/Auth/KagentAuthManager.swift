@@ -213,6 +213,21 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         }
     }
 
+    /// Ends a sign-in abandoned in the browser: fails every pending AppAuth flow with a user
+    /// cancellation so its continuation resolves, and the sign-in ends as cancelled. This is the
+    /// way out on macOS when the browser window is closed without the session reporting a
+    /// dismissal, which would otherwise leave the sign-in pending with no way to end it.
+    func cancelPendingSignIn() {
+        let flows = KagentPendingAuthorizationFlows.current
+        KagentPendingAuthorizationFlows.current.removeAll()
+        for flow in flows.values {
+            flow.session.failExternalUserAgentFlowWithError(
+                NSError(domain: OIDGeneralErrorDomain, code: OIDErrorCode.userCanceledAuthorizationFlow.rawValue)
+            )
+            flow.continuation.resume(throwing: KagentAuthError.signInCancelled)
+        }
+    }
+
     // MARK: - Private
 
     /// Reset App Data removes the Keychain record outside this manager; drop what it mirrors.

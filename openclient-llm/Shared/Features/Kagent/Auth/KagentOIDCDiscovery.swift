@@ -29,13 +29,28 @@ nonisolated struct KagentOIDCDiscovery: KagentOIDCDiscovering {
     // MARK: - Public
 
     func discoverConfiguration(issuer: URL) async throws -> KagentOIDCConfiguration {
+        var sawDocument = false
         for candidate in Self.metadataURLs(issuer: issuer) {
-            if let metadata: ProviderMetadata = try await fetch(candidate),
-               let configuration = metadata.configuration {
-                return configuration
-            }
+            guard let metadata: ProviderMetadata = try await fetch(candidate),
+                  let configuration = metadata.configuration else { continue }
+            sawDocument = true
+            // OpenID Connect Discovery requires the document's issuer to be identical to the
+            // issuer it was fetched for; a mismatched document may name another party's endpoints.
+            guard Self.issuersMatch(issuer, configuration.issuer) else { continue }
+            return configuration
         }
-        throw KagentAuthError.discoveryFailed
+        throw sawDocument ? KagentAuthError.issuerMismatch : KagentAuthError.discoveryFailed
+    }
+
+    /// The issuer the document names must be the issuer it was fetched for. A trailing slash is
+    /// the only tolerated difference: it carries no meaning in an issuer identifier.
+    static func issuersMatch(_ expected: URL, _ actual: URL) -> Bool {
+        func normalized(_ url: URL) -> String {
+            var value = url.absoluteString
+            while value.hasSuffix("/") { value.removeLast() }
+            return value
+        }
+        return normalized(expected) == normalized(actual)
     }
 
     /// OpenID Connect Discovery appends the well-known path to the issuer; RFC 8414 inserts it
