@@ -6,196 +6,21 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Combine
 import SwiftUI
-#if os(iOS)
-import UIKit
-#endif
 
-struct ModelsView: View {
+/// The model rows and audio sections of the Settings > Models pages. The rows send their events
+/// through `sendEvent` and keep transient input in `presentation`, which Settings owns so the
+/// pages share both.
+struct ModelsPage {
     // MARK: - Properties
 
-    @State private var viewModel = ModelsViewModel()
-    @State private var isPullRefreshing = false
-    @State private var ttsCustomVoiceTexts: [String: String] = [:]
-    @State private var ttsCustomModeActive: Set<String> = []
-    @State private var modelForDetail: ModelDetailSelection?
+    let sendEvent: (ModelsViewModel.Event) -> Void
+    let presentation: ModelsPagePresentation
+    /// Reads whether the given model's TTS voice preview is playing, shown beside its voice menu.
+    let isPlayingVoicePreview: (String) -> Bool
 
-    // MARK: - View
+    // MARK: - Rows
 
-    var body: some View {
-#if os(iOS)
-        NavigationStack { content }
-#else
-        content
-#endif
-    }
-}
-
-// MARK: - Private
-
-private extension ModelsView {
-    var content: some View {
-        modelsList(viewModel.state)
-#if os(iOS)
-        .background {
-            if UIDevice.current.userInterfaceIdiom == .pad {
-                Color(uiColor: .systemGroupedBackground)
-                    .ignoresSafeArea()
-            }
-        }
-#endif
-        .navigationTitle(String(localized: "Models"))
-        .toolbar {
-            ToolbarItem(placement: .automatic) {
-                let showsProgress = viewModel.state != .loading && viewModel.isLoadingModels && !isPullRefreshing
-                ToolbarRefreshButton(isRefreshing: showsProgress) {
-                    viewModel.send(.refreshTapped)
-                }
-                .disabled(viewModel.state == .loading || isPullRefreshing)
-            }
-        }
-        .task {
-            guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
-            viewModel.send(.viewAppeared)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .appDataDidReset)) { _ in
-            modelForDetail = nil
-            ttsCustomVoiceTexts.removeAll()
-            ttsCustomModeActive.removeAll()
-        }
-        .sheet(item: $modelForDetail) { selection in
-            switch selection {
-            case .server(let model, let serverBaseURL):
-                ModelDetailView(model: model) { capabilities in
-                    viewModel.send(.modelCapabilitiesChanged(model.id, capabilities, serverBaseURL: serverBaseURL))
-                }
-            }
-        }
-    }
-
-    func modelsList(_ state: ModelsViewModel.State) -> some View {
-#if os(iOS)
-        List { sections(state) }
-            .refreshable {
-                isPullRefreshing = true
-                defer { isPullRefreshing = false }
-                await viewModel.refreshAsync()
-            }
-            .frame(maxWidth: 900)
-            .frame(maxWidth: .infinity)
-#else
-        Form { sections(state) }
-            .formStyle(.grouped)
-            .frame(maxWidth: .infinity)
-#endif
-    }
-
-    @ViewBuilder
-    func sections(_ state: ModelsViewModel.State) -> some View {
-        if case .loaded(let loaded) = state {
-            if let error = loaded.errorMessage {
-                Section("Server") {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                    Button("Retry") { viewModel.send(.refreshTapped) }
-                }
-            } else if !loaded.isServerConfigured {
-                Section("Server") {
-                    Text("Add a server in Settings > Server to use server models.").foregroundStyle(.secondary)
-                }
-            } else if !loaded.isRefreshing && !loaded.models.contains(where: { !$0.isAppleNative }) {
-                Section("Server") {
-                    Text("The server returned no models.").foregroundStyle(.secondary)
-                }
-            }
-            if !loaded.models.isEmpty { modelSections(loaded) }
-        }
-    }
-
-    @ViewBuilder
-    func modelSections(_ loadedState: ModelsViewModel.LoadedState) -> some View {
-        let generalModels = loadedState.models.filter {
-            $0.mode != .audioSpeech && $0.mode != .audioTranscription && $0.mode != .realtime
-        }
-        let localModels = generalModels.filter { $0.provider == .local }
-        let cloudModels = generalModels.filter { $0.provider == .cloud }
-        if !localModels.isEmpty {
-            Section {
-                ForEach(localModels) { model in
-                    modelRow(model, loadedState: loadedState)
-                }
-            } header: {
-                modelSectionHeader(String(localized: "Local"), systemImage: "desktopcomputer", count: localModels.count)
-            }
-        }
-        if !cloudModels.isEmpty {
-            Section {
-                ForEach(cloudModels) { model in
-                    modelRow(model, loadedState: loadedState)
-                }
-            } header: {
-                modelSectionHeader(String(localized: "Cloud"), systemImage: "cloud", count: cloudModels.count)
-            }
-        }
-        ImageAndVisionSection(loadedState: loadedState, sendEvent: viewModel.send)
-        audioSections(loadedState)
-    }
-
-    @ViewBuilder
-    func audioSections(_ loadedState: ModelsViewModel.LoadedState) -> some View {
-        audioSection(
-            String(localized: "Text to Speech"), systemImage: "waveform",
-            models: loadedState.models.filter { $0.mode == .audioSpeech },
-            footer: "Choose the model and voice used to read text aloud."
-        ) { model in
-            ttsModelRow(model, loadedState: loadedState)
-        }
-        audioSection(
-            String(localized: "Realtime"), systemImage: "waveform",
-            models: loadedState.models.filter { $0.mode == .realtime },
-            footer: "Choose a default model for live audio."
-        ) { model in
-            HStack(spacing: 0) {
-                audioModelRow(model, selectedId: loadedState.selectedRealtimeModelId, symbol: "waveform") {
-                    viewModel.send(.realtimeModelTapped(model))
-                }
-#if os(iOS)
-                .buttonStyle(.plain)
-#endif
-                modelInfoButton(model, serverBaseURL: loadedState.serverBaseURL)
-            }
-        }
-        audioSection(
-            String(localized: "Speech to Text"), systemImage: "waveform.badge.mic",
-            models: loadedState.models.filter { $0.mode == .audioTranscription },
-            footer: "Choose Apple speech recognition or a server model to turn your recordings into text."
-        ) { model in
-            audioModelRow(model, selectedId: loadedState.selectedSTTModelId, symbol: "waveform.badge.mic") {
-                viewModel.send(.sttModelTapped(model))
-            }
-        }
-    }
-
-    @ViewBuilder
-    func audioSection<Row: View>(
-        _ title: String,
-        systemImage: String,
-        models: [LLMModel],
-        footer: LocalizedStringResource,
-        @ViewBuilder row: @escaping (LLMModel) -> Row
-    ) -> some View {
-        if !models.isEmpty {
-            Section {
-                ForEach(models, content: row)
-            } header: {
-                modelSectionHeader(title, systemImage: systemImage, count: models.count)
-            } footer: {
-                Text(footer)
-            }
-        }
-    }
-
-    @ViewBuilder
     func modelSectionHeader(_ title: String, systemImage: String, count: Int) -> some View {
 #if os(iOS)
         Text(title)
@@ -217,7 +42,7 @@ private extension ModelsView {
 
         return HStack(spacing: 0) {
             Button {
-                viewModel.send(.modelTapped(model))
+                sendEvent(.modelTapped(model))
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 12) {
@@ -267,7 +92,7 @@ private extension ModelsView {
 
     func modelInfoButton(_ model: LLMModel, serverBaseURL: String) -> some View {
         Button {
-            modelForDetail = .server(model: model, serverBaseURL: serverBaseURL)
+            presentation.modelForDetail = .server(model: model, serverBaseURL: serverBaseURL)
         } label: {
             Image(systemName: "info.circle")
                 .foregroundStyle(.secondary)
@@ -312,7 +137,7 @@ private extension ModelsView {
             audioModelRow(
                 model, selectedId: loadedState.selectedTTSModelId, symbol: "waveform.circle.fill", verticalPadding: 0
             ) {
-                viewModel.send(.ttsModelTapped(model))
+                sendEvent(.ttsModelTapped(model))
             }
             if model.id == loadedState.selectedTTSModelId {
                 voicePicker(model: model, loadedState: loadedState)
@@ -366,7 +191,7 @@ private extension ModelsView {
         let voicePresets = TTSVoice.presets.map(\.rawValue)
         let currentVoice = loadedState.selectedTTSVoices[model.id] ?? TTSVoice.alloy.rawValue
         let isPresetVoice = voicePresets.contains(currentVoice)
-        let showCustomInput = ttsCustomModeActive.contains(model.id) || !isPresetVoice
+        let showCustomInput = presentation.ttsCustomModeActive.contains(model.id) || !isPresetVoice
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -374,6 +199,12 @@ private extension ModelsView {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
                 Spacer()
+                if isPlayingVoicePreview(model.id) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.appAccent)
+                        .accessibilityLabel(String(localized: "Playing voice preview"))
+                }
                 voiceMenu(
                     model: model,
                     voicePresets: voicePresets,
@@ -401,9 +232,9 @@ private extension ModelsView {
         Menu {
             ForEach(voicePresets, id: \.self) { preset in
                 Button {
-                    viewModel.send(.voiceSelected(preset, forModelId: model.id))
-                    ttsCustomVoiceTexts.removeValue(forKey: model.id)
-                    ttsCustomModeActive.remove(model.id)
+                    sendEvent(.voiceSelected(preset, forModelId: model.id))
+                    presentation.ttsCustomVoiceTexts.removeValue(forKey: model.id)
+                    presentation.ttsCustomModeActive.remove(model.id)
                 } label: {
                     if currentVoice == preset {
                         Label(preset.capitalized, systemImage: "checkmark")
@@ -415,14 +246,14 @@ private extension ModelsView {
             }
             Divider()
             Button(String(localized: "Custom...")) {
-                ttsCustomModeActive.insert(model.id)
+                presentation.ttsCustomModeActive.insert(model.id)
                 if !isPresetVoice {
-                    ttsCustomVoiceTexts[model.id] = currentVoice
+                    presentation.ttsCustomVoiceTexts[model.id] = currentVoice
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                Text(isPresetVoice && !ttsCustomModeActive.contains(model.id)
+                Text(isPresetVoice && !presentation.ttsCustomModeActive.contains(model.id)
                      ? currentVoice.capitalized
                      : String(localized: "Custom..."))
                 .font(.subheadline.weight(.medium))
@@ -439,28 +270,16 @@ private extension ModelsView {
 
     func voiceCustomField(model: LLMModel, currentVoice: String, isPresetVoice: Bool) -> some View {
         let draft = Binding(
-            get: { ttsCustomVoiceTexts[model.id] ?? (isPresetVoice ? "" : currentVoice) },
-            set: { ttsCustomVoiceTexts[model.id] = $0 }
+            get: { presentation.ttsCustomVoiceTexts[model.id] ?? (isPresetVoice ? "" : currentVoice) },
+            set: { presentation.ttsCustomVoiceTexts[model.id] = $0 }
         )
         return TextField(String(localized: "Voice ID"), text: draft)
             .textFieldStyle(.roundedBorder)
             .font(.subheadline)
             .onSubmit {
-                viewModel.send(.voiceSelected(draft.wrappedValue, forModelId: model.id))
-                ttsCustomVoiceTexts.removeValue(forKey: model.id)
-                ttsCustomModeActive.remove(model.id)
+                sendEvent(.voiceSelected(draft.wrappedValue, forModelId: model.id))
+                presentation.ttsCustomVoiceTexts.removeValue(forKey: model.id)
+                presentation.ttsCustomModeActive.remove(model.id)
             }
     }
-}
-
-#Preview { ModelsView() }
-
-#Preview("Realtime") {
-    ModelsView().modelsList(.loaded(.init(
-        models: [
-            LLMModel(id: "voice-a", mode: .realtime, providerName: "OpenAI"),
-            LLMModel(id: "voice-b", mode: .realtime, providerName: "Azure")
-        ],
-        selectedRealtimeModelId: "voice-b"
-    )))
 }

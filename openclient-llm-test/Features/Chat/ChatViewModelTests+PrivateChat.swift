@@ -62,4 +62,113 @@ extension ChatViewModelTests {
         XCTAssertNil(loadedState.conversation)
         XCTAssertEqual(mockSaveConversation.executeCallCount, 0)
     }
+
+    // MARK: - Tests - The private toggle
+
+    func test_setPrivateChat_beforeTheFirstMessage_togglesTheState() {
+        // Given
+        let model = LLMModel(id: "gpt-4")
+        sut = ChatViewModel(
+            isPrivateChat: false,
+            state: .loaded(.init(selectedModel: model)),
+            streamMessageUseCase: mockStreamMessage,
+            saveConversationUseCase: mockSaveConversation,
+            streamingBackgroundUseCase: mockStreamingBackground,
+            notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted
+        )
+        XCTAssertFalse(sut.isPrivateChat)
+
+        // When
+        sut.setPrivateChat(true)
+
+        // Then: the toggle stays available while the chat is still empty.
+        XCTAssertTrue(sut.isPrivateChat)
+        XCTAssertTrue(sut.canTogglePrivateChat)
+
+        // When: backing out before the first message is still allowed.
+        sut.setPrivateChat(false)
+
+        // Then
+        XCTAssertFalse(sut.isPrivateChat)
+    }
+
+    func test_setPrivateChat_turningItOn_forgetsTheFolder_andTurningItOff_restoresIt() {
+        // Given
+        let folderID = UUID()
+        sut = ChatViewModel(
+            initialFolderID: folderID,
+            isPrivateChat: false,
+            state: .loaded(.init()),
+            streamMessageUseCase: mockStreamMessage,
+            saveConversationUseCase: mockSaveConversation,
+            streamingBackgroundUseCase: mockStreamingBackground,
+            notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted
+        )
+
+        // When
+        sut.setPrivateChat(true)
+
+        // Then: a chat turned private is filed nowhere, as one started private is.
+        XCTAssertNil(sut.initialFolderID)
+
+        // When
+        sut.setPrivateChat(false)
+
+        // Then
+        XCTAssertEqual(sut.initialFolderID, folderID)
+    }
+
+    func test_canTogglePrivateChat_afterTheFirstMessage_locks() async throws {
+        // Given
+        let model = LLMModel(id: "gpt-4")
+        mockStreamMessage.chunks = [.token("Hello")]
+        sut = ChatViewModel(
+            isPrivateChat: false,
+            state: .loaded(.init(selectedModel: model)),
+            streamMessageUseCase: mockStreamMessage,
+            saveConversationUseCase: mockSaveConversation,
+            streamingBackgroundUseCase: mockStreamingBackground,
+            notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted
+        )
+        sut.send(.inputChanged("Hi"))
+        sut.send(.sendTapped)
+        try await Task.sleep(for: .milliseconds(200))
+
+        // Then: the first message decided what the chat is, and the toggle follows that.
+        XCTAssertFalse(sut.canTogglePrivateChat)
+
+        // When
+        sut.setPrivateChat(true)
+
+        // Then
+        XCTAssertFalse(sut.isPrivateChat)
+    }
+
+    func test_send_sendTapped_afterTurningPrivateOn_savesNothing() async throws {
+        // Given
+        let model = LLMModel(id: "gpt-4")
+        mockStreamMessage.chunks = [.token("Hello")]
+        sut = ChatViewModel(
+            isPrivateChat: false,
+            state: .loaded(.init(selectedModel: model)),
+            streamMessageUseCase: mockStreamMessage,
+            saveConversationUseCase: mockSaveConversation,
+            streamingBackgroundUseCase: mockStreamingBackground,
+            notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted
+        )
+        sut.setPrivateChat(true)
+        sut.send(.inputChanged("Keep this private"))
+
+        // When
+        sut.send(.sendTapped)
+        try await Task.sleep(for: .milliseconds(200))
+
+        // Then
+        guard case .loaded(let loadedState) = sut.state else {
+            XCTFail("Expected loaded state")
+            return
+        }
+        XCTAssertNil(loadedState.conversation)
+        XCTAssertEqual(mockSaveConversation.executeCallCount, 0)
+    }
 }

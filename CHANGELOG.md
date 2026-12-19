@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [Unreleased]
+
+### Added
+- Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
+- A model chat can be turned private from a lock toggle in its toolbar before the first message is sent; the toggle locks once that first message decides whether the chat is saved.
+
+## [1.9.0-build-154] - 2026-12-18
+
+### Added
+- Selecting a voice in Text to Speech now auditions it: a short localized snippet is synthesized with that voice and played right away, and a speaker indicator appears next to the Voice label while the preview plays.
+- MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
+- Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
+- MCP tool calls now show the server's icon in the chat activity feed and in the approval sheet, in place of the generic tool symbol.
+- An agent's chat list now deletes a chat when you swipe its row and confirm, which also ends any turn still running in it, and offers Stop on a chat the agent is still working in or waiting for an answer from.
+- The `KagentRepository` protocol gains `deleteSession(id:)`, with a default that fails as unimplemented, and `KagentActiveSession` carries the ids of the unfinished tasks its session holds.
+- An agent chat shows a reply's tokens per second, like any chat: the time is the span from when the kagent server created the turn to when it reported the turn's tokens.
+
+### Fixed
+- A kagent chat no longer waits out a dropped reply stream in silence: when a reply streaming while the app is in the foreground stops delivering events, the chat asks the server about the run within about a minute and, when the run moved on without the stream saying so, attaches to it again and shows the rest of the reply.
+- A kagent chat now catches up with its run when the Mac wakes from sleep or the network path changes (Wi-Fi to cellular, a VPN going up or down), not only when the app returns from the background.
+- A kagent message sent while its session is still settling, or not ready, is retried for a bounded time under the same message id; when the server still refuses, the text returns to the composer and the transcript drops the row instead of showing an unsent message as sent.
+
 ## [1.9.0-build-153] - 2026-12-17
 
 ### Added
@@ -23,7 +45,14 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A kagent chat whose stream closed while the agent kept working, such as when the app went to the background, reloads the session once it is back in front and follows the run with A2A `SubscribeToTask` if it is still going; reopening a session from the agent's chat list follows its running turn the same way.
 - On iPhone and iPad a kagent reply keeps streaming for a while after the app leaves the foreground, as a LiteLLM reply does.
 - The `KagentRepository` protocol gains `subscribeToTurn(sessionID:agentID:taskID:)`, with a default that fails as unimplemented, and a loaded transcript ends with `turnRunning(taskID:)` when the session's last task is still running.
+- The `KagentRepository` protocol gains `activeSessions(agentID:)`, with a default that fails as unimplemented, which asks kagent's `ListTasks` across every session the signed-in user holds with an agent rather than one session at a time.
+- The Agents tab now knows which kagent chats have a run going or are waiting for an answer, including turns started on another device, the Mac, or the kagent UI: it reads that when the tab appears, when the app comes back, and about every 15 seconds while the tab is on screen, keeping what it last read when a read fails.
+- An agent with a running chat now shows a spinner in the Agents tab, with a count when more than one runs, and one waiting for an answer shows a waiting mark instead.
+- The Mac sidebar's Agents row now badges how many chats are running or waiting across every agent.
+- On macOS the app now reads which chats are running every 15 seconds while it is open and signed in, so the sidebar's count stays fresh however long the Agents tab is left.
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
+- A kagent chat list now badges a session whose lifecycle keeps it from working, naming the operation in progress when the server reports one and showing a failed session's reason as one bounded line of plain text; a chat opened on a session that failed, is being deleted, or is gone says so in place of its composer instead of offering a message the server would refuse.
+- An agent's chat list now marks the chats the agent is still working in with a spinner, or Waiting for you when it stopped for an answer, read with the list when it appears and when it is refreshed; a chat that failed or is going away keeps its lifecycle badge instead, and under Reduce Motion the spinner is the word Running.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, where active rows pulse and finished rows fade, with arguments and results on expand.
@@ -59,6 +88,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Settings gains a Models page with Chat, Images and Speech pages, replacing the Models tab: Chat lists the local and cloud chat models and Model Parameters, which leaves General; Images holds the image generation and vision delegates; Speech holds the speech models and the speech server, which leaves Server.
+- Each Models row shows the current choice once the model catalog has loaded: the selected chat model, and the selected generation and vision models.
 - Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
 - The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
@@ -82,6 +113,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Message footer controls, including Read Aloud, Regenerate, the timestamp, and the actions menu, now sit closer together.
 
 ### Removed
+- The Models tab is gone from the iPhone and iPad tab bar and the Mac sidebar; its models are in Settings > Models.
 - The Tip Jar, RevenueCat, Votice feedback, and confetti are gone, along with their network requests.
 - Remote Config is gone, including remote banners, What’s New cards, forced updates, and update prompts.
 - The Rate the App row and links to the original author’s App Store listing, website, and social accounts are gone.

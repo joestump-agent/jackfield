@@ -252,11 +252,12 @@ nonisolated enum KagentTurnFixtures {
     static func task(
         state: Lf_A2a_V1_TaskState, taskID: String = taskID,
         artifacts: [Lf_A2a_V1_Artifact] = [], history: [Lf_A2a_V1_Message] = [],
-        metadata: Google_Protobuf_Struct? = nil, statusTimestamp: Date? = nil
+        metadata: Google_Protobuf_Struct? = nil, statusTimestamp: Date? = nil,
+        contextID: String = sessionID
     ) -> Lf_A2a_V1_Task {
         var value = Lf_A2a_V1_Task()
         value.id = taskID
-        value.contextID = sessionID
+        value.contextID = contextID
         value.status.state = state
         if let statusTimestamp { value.status.timestamp = Google_Protobuf_Timestamp(date: statusTimestamp) }
         value.artifacts = artifacts
@@ -339,7 +340,13 @@ nonisolated enum KagentTurnFixtures {
             response = statusUpdate(a2aState(state))
         case .failed(let error):
             let code = failureCode(for: error)
-            return .complete(code: code, error: ConnectError(code: code, message: "scripted"), trailers: [:])
+            // A refused send arrives with its `ErrorInfo`, the way the server sends it.
+            let details = KagentTransportFixtures.errorDetails(for: error)
+            return .complete(
+                code: code,
+                error: ConnectError(code: code, message: "scripted", details: details),
+                trailers: [:]
+            )
         }
         return response.map { .message($0) }
     }
@@ -364,6 +371,7 @@ nonisolated enum KagentTurnFixtures {
         switch error {
         case .unavailable: .unavailable
         case .unauthenticated, .invalidConfiguration: .unauthenticated
+        case .sendNotAccepted: .failedPrecondition
         default: .unknown
         }
     }

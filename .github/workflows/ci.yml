@@ -29,7 +29,9 @@ jobs:
   test-ios:
     name: Build & Test (iOS)
     needs: toolchain
-    runs-on: ${{ needs.toolchain.outputs.runner }}
+    runs-on:
+      - ${{ needs.toolchain.outputs.runner }}
+      - jackfield
     steps:
       - uses: actions/checkout@v5
 
@@ -74,6 +76,14 @@ jobs:
       # @joestump-agent 12/15/2026 - Dropped the "Executed ... with 0 failures" escape hatch. Its grep
       # matched any per-suite line, so it passed runs whose totals reported 1 and 6 failures, and it
       # hid tests killed for hanging behind runner relaunches.
+      #
+      # @joestump-agent 12/17/2026 - TEMPORARY: pinned this job to the self-hosted runner by adding
+      # its unique `jackfield` label to `runs-on`. Since about 21:26Z GitHub-hosted `xcode-27` runners
+      # had no capacity for it: three runs sat queued for exactly 15 minutes and were cancelled without
+      # starting, while the hosted macOS build on the same label ran in seconds and the self-hosted
+      # runner sat idle. Restarting its listener changed nothing. Back this out once the hosted pool
+      # serves this label again: delete the `jackfield` line under `runs-on` and restore the single
+      # `runs-on: ${{ needs.toolchain.outputs.runner }}` line.
       - name: Build & Test
         run: |
           xcodebuild test \
@@ -107,7 +117,9 @@ jobs:
   build-macos:
     name: Build (macOS)
     needs: toolchain
-    runs-on: ${{ needs.toolchain.outputs.runner }}
+    runs-on:
+      - ${{ needs.toolchain.outputs.runner }}
+      - jackfield
     steps:
       - uses: actions/checkout@v5
 
@@ -127,6 +139,13 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
+      # @joestump-agent 12/18/2026 - TEMPORARY: pinned this job to the self-hosted runner too, by
+      # adding its unique `jackfield` label to `runs-on`, as the iOS job was on 12/17. The hosted
+      # `xcode-27` pool stopped serving it: PR #176's run sat queued twice for exactly 15 minutes and
+      # was cancelled with "The job was not acquired by Runner of type hosted even after multiple
+      # attempts", while the self-hosted runner sat idle. Back this out with the iOS pin once the
+      # hosted pool serves this label again: delete the `jackfield` line under `runs-on` and restore
+      # the single `runs-on: ${{ needs.toolchain.outputs.runner }}` line.
       - name: Build
         run: |
           xcodebuild build \

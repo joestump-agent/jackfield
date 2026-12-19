@@ -16,6 +16,25 @@ nonisolated struct MCPServerInfo: Codable, Equatable, Identifiable, Sendable {
     let serverName: String
     let description: String?
     let allowedTools: [String]?
+    /// The icon a personal server configures. A LiteLLM-discovered server has none and resolves by name.
+    let iconSource: MCPServerIconSource?
+    let iconName: String?
+
+    init(
+        serverId: String,
+        serverName: String,
+        description: String?,
+        allowedTools: [String]?,
+        iconSource: MCPServerIconSource? = nil,
+        iconName: String? = nil
+    ) {
+        self.serverId = serverId
+        self.serverName = serverName
+        self.description = description
+        self.allowedTools = allowedTools
+        self.iconSource = iconSource
+        self.iconName = iconName
+    }
 
     var id: String { serverId }
     var displayName: String {
@@ -29,6 +48,9 @@ nonisolated struct MCPServerInfo: Codable, Equatable, Identifiable, Sendable {
         description.map {
             MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 500)
         }
+    }
+    var iconReference: MCPServerIconReference? {
+        MCPServerIconReference(source: iconSource ?? .automatic, name: iconName ?? displayName)
     }
 }
 
@@ -86,6 +108,8 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
     let inputSchema: MCPJSONSchema?
     let rawInputSchemaData: Data?
     let isInputSchemaSupported: Bool
+    /// The icon of the server a personal configuration describes, or `nil` for a server resolved by name.
+    let serverIconReference: MCPServerIconReference?
 
     var prefixedName: String {
         let digest = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -162,7 +186,8 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
             serverName: server.serverName,
             inputSchema: inputSchema,
             rawInputSchemaData: rawInputSchemaData,
-            isInputSchemaSupported: isInputSchemaSupported
+            isInputSchemaSupported: isInputSchemaSupported,
+            serverIconReference: server.iconReference
         )
     }
 
@@ -193,6 +218,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         }
         serverId = ""
         serverName = ""
+        serverIconReference = nil
     }
 
     init(
@@ -203,7 +229,8 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         serverName: String,
         inputSchema: MCPJSONSchema?,
         rawInputSchemaData: Data? = nil,
-        isInputSchemaSupported: Bool? = nil
+        isInputSchemaSupported: Bool? = nil,
+        serverIconReference: MCPServerIconReference? = nil
     ) {
         self.name = name
         self.description = description
@@ -219,6 +246,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         } else {
             self.isInputSchemaSupported = inputSchema.map { Self.isSupportedSchema($0, depth: 0) } ?? true
         }
+        self.serverIconReference = serverIconReference
     }
 
     private nonisolated static func canonicalData<T: Encodable>(_ value: T) -> Data? {

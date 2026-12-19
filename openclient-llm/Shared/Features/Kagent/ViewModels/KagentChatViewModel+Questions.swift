@@ -12,6 +12,17 @@ import Foundation
 /// server and its stream has ended, so a question can wait for as long as the session exists.
 /// The questions of one request are asked one at a time and answered together.
 extension KagentChatViewModel {
+    // MARK: - Types
+
+    /// What the user does with a question the agent asked.
+    enum QuestionEvent {
+        /// The row of a waiting question asked for the question to be shown.
+        case answerTapped
+        /// The user answered the question on screen: the choices picked and what was typed.
+        case submitted([String])
+        case skipped
+    }
+
     // MARK: - State
 
     /// The question on screen: the first one of the waiting request without an answer.
@@ -96,9 +107,11 @@ extension KagentChatViewModel {
 
     // MARK: - Private
 
-    /// Keeps the answer to the question on screen, and sends them all once the last is in.
+    /// Keeps the answer to the question on screen, and sends them all once the last is in. A
+    /// session that refuses messages is not sent an answer either, as the composer sends it nothing.
     private func record(_ answer: KagentQuestionAnswer) {
-        guard isWaitingForAnswer, let request = pendingQuestion, currentQuestion != nil else { return }
+        guard isWaitingForAnswer, let request = pendingQuestion, currentQuestion != nil,
+              !sessionRefusesMessages else { return }
         questionAnswers.append(answer)
         guard questionAnswers.count == request.questions.count else { return }
         let answers = questionAnswers

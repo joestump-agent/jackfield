@@ -88,6 +88,12 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         Self.summary(from: try await apiClient.getSession(id: id))
     }
 
+    func deleteSession(id: String) async throws {
+        // A chat deleted while its agent is still working in it is the way to end a run that got
+        // away, so the server is asked to end the turns rather than to refuse the deletion.
+        try await apiClient.deleteSession(id: id, force: true)
+    }
+
     func createSession(agentID: String, name: String = "") async throws -> KagentSessionSummary {
         let agent = try Self.reference(fromAgentID: agentID)
         let session = try await apiClient.createSession(
@@ -209,6 +215,58 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         return newestStatus
     }
 
+    /// The task states that say a session is not finished, one ask each: kagent's status filter
+    /// takes a single state. A finished state is never asked for, because a run that ended says
+    /// nothing a running indicator would show.
+    private static let activeTaskStates: [Lf_A2a_V1_TaskState] = [.submitted, .working, .inputRequired]
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
+        // One state per ask, each paged like the transcript's, so a caller with many sessions is
+        // not cut off at one page.
+        var newestState: [String: KagentTurnState] = [:]
+        var taskIDs: [String: [String]] = [:]
+        for status in Self.activeTaskStates {
+            var pageToken = ""
+            repeat {
+                var request = Lf_A2a_V1_ListTasksRequest()
+                request.tenant = agentID
+                request.status = status
+                request.pageSize = Self.sessionPageSize
+                request.historyLength = 0
+                request.includeArtifacts = false
+                request.pageToken = pageToken
+                let response = try await apiClient.listTasks(request: request)
+                for task in response.tasks {
+                    Self.note(task, in: &newestState, tasks: &taskIDs)
+                }
+                pageToken = try Self.nextToken(response.nextPageToken, after: pageToken)
+            } while !pageToken.isEmpty
+        }
+        // The asks run state by state, whose order carries no meaning; the sessions are named in
+        // one order so that a test and the tab see the same answer twice.
+        return newestState
+            .map { KagentActiveSession(sessionID: $0.key, state: $0.value, taskIDs: taskIDs[$0.key] ?? []) }
+            .sorted { $0.sessionID < $1.sessionID }
+    }
+
+    /// One task's claim on its session, keyed by the session the task's `context_id` names. A
+    /// session can hold more than one unfinished task: each one's id is kept, since a stop
+    /// cancels tasks by id, and the run going on is the claim kept, because it is what the user is
+    /// waiting for while a task parked on the user says less.
+    private static func note(
+        _ task: Lf_A2a_V1_Task, in sessions: inout [String: KagentTurnState], tasks: inout [String: [String]]
+    ) {
+        let state = KagentTurnEventMapper.state(task.status.state)
+        // A task without a context names no session, and a state that neither runs nor waits says
+        // nothing to show, whatever the server did with the filter.
+        guard !task.contextID.isEmpty, state.isActive else { return }
+        if !task.id.isEmpty, !(tasks[task.contextID] ?? []).contains(task.id) {
+            tasks[task.contextID, default: []].append(task.id)
+        }
+        if let held = sessions[task.contextID], held.isRunning, !state.isRunning { return }
+        sessions[task.contextID] = state
+    }
+
     /// The repository the apps use, built from the configured server and the signed-in session.
     /// - throws: `KagentError.invalidConfiguration` when no server URL is configured or valid.
     @MainActor static func live(
@@ -261,33 +319,6 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         )
     }
 
-    private static func summary(from session: Kagent_Api_V1_Session) -> KagentSessionSummary {
-        KagentSessionSummary(
-            id: session.id,
-            agentID: session.hasAgent && !session.agent.ref.name.isEmpty
-                ? agentID(namespace: session.agent.ref.namespace, name: session.agent.ref.name)
-                : nil,
-            name: session.name,
-            state: state(from: session.state),
-            updatedAt: session.hasUpdatedAt ? session.updatedAt.date : nil,
-            failureMessage: session.hasFailure && !session.failure.message.isEmpty
-                ? session.failure.message
-                : nil
-        )
-    }
-
-    private static func state(from state: Kagent_Api_V1_RuntimeState) -> KagentSessionState {
-        switch state {
-        case .creating: .creating
-        case .ready: .ready
-        case .suspended: .suspended
-        case .failed: .failed
-        case .deleting: .deleting
-        case .deleted: .deleted
-        case .unspecified, .UNRECOGNIZED: .unknown
-        }
-    }
-
     // MARK: - StructuredObject readers
 
     /// An agent's template description and model exist only when the template is inline.
@@ -326,5 +357,52 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     private static func nextToken(_ next: String, after current: String) throws -> String {
         guard next.isEmpty || next != current else { throw KagentError.invalidResponse }
         return next
+    }
+}
+
+private extension ConnectKagentRepository {
+    // MARK: - Session mapping
+
+    private static func summary(from session: Kagent_Api_V1_Session) -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: session.id,
+            agentID: session.hasAgent && !session.agent.ref.name.isEmpty
+                ? agentID(namespace: session.agent.ref.namespace, name: session.agent.ref.name)
+                : nil,
+            name: session.name,
+            state: state(from: session.state),
+            operation: operation(from: session.operation),
+            updatedAt: session.hasUpdatedAt ? session.updatedAt.date : nil,
+            failureMessage: session.hasFailure && !session.failure.message.isEmpty
+                ? session.failure.message
+                : nil
+        )
+    }
+
+    private static func state(from state: Kagent_Api_V1_RuntimeState) -> KagentSessionState {
+        switch state {
+        case .creating: .creating
+        case .ready: .ready
+        case .suspended: .suspended
+        case .failed: .failed
+        case .deleting: .deleting
+        case .deleted: .deleted
+        case .unspecified, .UNRECOGNIZED: .unknown
+        }
+    }
+
+    /// An unspecified operation means the server announced none, which reads the same as none.
+    private static func operation(
+        from operation: Kagent_Api_V1_RuntimeOperation
+    ) -> KagentSessionOperation {
+        switch operation {
+        case .create: .create
+        case .suspend: .suspend
+        case .resume: .resume
+        case .delete: .delete
+        case .revert: .revert
+        case .none, .unspecified: .noOperation
+        case .UNRECOGNIZED: .unknown
+        }
     }
 }

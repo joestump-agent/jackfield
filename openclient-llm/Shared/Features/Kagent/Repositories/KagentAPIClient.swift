@@ -159,6 +159,17 @@ nonisolated struct KagentAPIClient: Sendable {
         return response.session
     }
 
+    /// `kagent.api.v1.SessionService/DeleteSession`. With `force` the server ends the session's
+    /// ongoing turns instead of refusing while turns are active.
+    func deleteSession(id: String, force: Bool) async throws {
+        var request = Kagent_Api_V1_DeleteSessionRequest()
+        request.sessionID = id
+        request.force = force
+        let _: Kagent_Api_V1_DeleteSessionResponse = try await unwrap(
+            from: Kagent_Api_V1_SessionServiceClient(client: client).deleteSession(request: request)
+        )
+    }
+
     // MARK: - A2A
 
     /// `lf.a2a.v1.A2AService/SendStreamingMessage`, one server-streamed turn. A failure to

@@ -33,6 +33,8 @@ struct AgentToolCallState: Equatable, Identifiable {
     let result: String?
     /// The command a call to a shell tool ran, or `nil` for any other call.
     let shellCommand: AgentShellCommand?
+    /// The brand icon of the MCP server the tool belongs to, or `nil` for built-ins and unknown tools.
+    let serverIconReference: MCPServerIconReference?
 
     init(
         id: String,
@@ -41,13 +43,15 @@ struct AgentToolCallState: Equatable, Identifiable {
         arguments: String,
         result: String?,
         showsMonospacedName: Bool = false,
-        displayDescription: String? = nil
+        displayDescription: String? = nil,
+        serverIconReference: MCPServerIconReference? = nil
     ) {
         self.id = id
         self.name = name
         self.displayName = displayName
         self.showsMonospacedName = showsMonospacedName
         self.displayDescription = displayDescription
+        self.serverIconReference = serverIconReference
         self.arguments = arguments
         self.result = result
         shellCommand = AgentShellCommand(toolName: name, arguments: arguments)

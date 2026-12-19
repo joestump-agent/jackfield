@@ -7,43 +7,20 @@
 //
 
 import SwiftUI
-import TipKit
 
 extension ConversationListView {
-    // MARK: - New Chat Menu
+    // MARK: - New Chat
 
+    /// New Chat in the history's toolbar. It opens a chat with the last target used; private is
+    /// a toggle in the chat itself, so the history offers no separate private entry.
     var newChatToolbarMenu: some View {
-        Menu {
-            newChatActions
+        Button {
+            viewModel.send(.newConversationTapped)
         } label: {
             Image(systemName: "square.and.pencil")
         }
         .help(String(localized: "New Chat"))
         .accessibilityLabel(String(localized: "New Chat"))
-        .menuOrder(.fixed)
-        .popoverTip(canShowPrivateChatTip ? AppTips.privateChat : nil)
-    }
-
-    var canShowPrivateChatTip: Bool {
-        guard case .loaded(let loadedState) = viewModel.state else { return false }
-        return !loadedState.conversations.isEmpty
-    }
-
-    @ViewBuilder
-    var newChatActions: some View {
-        Button {
-            viewModel.send(.newConversationTapped)
-        } label: {
-            Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
-        }
         .keyboardShortcut("n", modifiers: .command)
-
-        Button {
-            AppTips.privateChat.invalidate(reason: .actionPerformed)
-            onPrivateChatSelected()
-        } label: {
-            Label(String(localized: "New Private Chat"), systemImage: "lock.fill")
-        }
-        .keyboardShortcut("n", modifiers: [.command, .shift])
     }
 }

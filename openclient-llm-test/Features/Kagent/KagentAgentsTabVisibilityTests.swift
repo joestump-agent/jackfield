@@ -20,6 +20,14 @@ final class KagentAgentsTabVisibilityTests: XCTestCase {
         XCTAssertFalse(KagentAgentsTabVisibility.isShown(isSignedIn: false))
     }
 
+    func test_symbol_isASFSymbol() {
+        XCTAssertNotNil(UIImage(systemName: KagentAgentsTabVisibility.symbol))
+    }
+
+    func test_symbol_matchesSettingsAgentsIcon() {
+        XCTAssertEqual(KagentAgentsTabVisibility.symbol, SettingsDestination.agents.systemImage)
+    }
+
     func test_selection_agentsSelected_signedOut_fallsBackToFirstTab() {
         XCTAssertEqual(
             KagentAgentsTabVisibility.selection(selected: 2, agents: 2, fallback: 0, isSignedIn: false), 0

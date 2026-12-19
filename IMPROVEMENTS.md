@@ -14,11 +14,6 @@ supported behavior and invariants, not pending improvements.
 
 ## Chat Providers
 
-- Put the LiteLLM chat and kagent behind one chat-provider interface: one chat screen and ViewModel whose backend is
-  an adapter (LiteLLM chat completions, kagent A2A), with the toolbar and the composer offering what the provider
-  supports. Today the providers share the transcript, its scrolling, and the composer field, but each keeps its own
-  screen, ViewModel, and waiting row.
-
 - Merge agent sessions into the chat history, so a row names the agent where a chat names its model. This needs the
   local-history model for kagent sessions that `kagent.instructions.md` leaves to a later decision: storage, sync,
   backups, and widgets.
@@ -30,6 +25,9 @@ supported behavior and invariants, not pending improvements.
 
 - Confirm against the reference deployment that its Pocket ID client accepts `jackfield://kagent-oauth-callback` and
   which host serves the issuer when the issuer field is left empty.
+
+- Confirm against the reference deployment whether an idle session reports `SUSPENDED`, and what a message sent to
+  one does.
 
 - Confirm against the reference deployment whether the gRPC A2A handler requires the `a2a-version: 1.0` header the
   client sends and whether it accepts a gzip-compressed request body; the client sends the header and never compresses.
@@ -62,6 +60,20 @@ supported behavior and invariants, not pending improvements.
 
 - Answer an agent that parks `input-required` or `auth-required` (questions and tool approvals) instead of telling the
   user to start a new chat.
+
+- Have an agent's chat list read what is running from the Agents tab's answer instead of asking the server
+  itself. The list reads `activeSessions(agentID:)` with its own list, so opening it asks again right after the tab's
+  beat did, and a turn this device streams in the tab's chat counts for the list only once the server names it. The
+  list reads the state only when it appears and on Refresh, so a mark can stay on screen until the list is refreshed.
+
+- Bound the Agents tab's reads by the chats a user actually has rather than by the agents listed. One
+  `activeSessions(agentID:)` ask pages every session the caller holds with that agent, so many agents cost many asks
+  on every beat even when few chats are open.
+
+- Leave a failed or going-away kagent session out of what the Agents tab counts as running. The tab reads only
+  `activeSessions(agentID:)`, which knows tasks and not session lifecycle, so an agent whose only unfinished task sits
+  in a `failed` or `deleting` session shows a spinner and is counted on the Mac sidebar's Agents row, while that
+  agent's chat list shows the session's lifecycle badge and no mark.
 
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
 

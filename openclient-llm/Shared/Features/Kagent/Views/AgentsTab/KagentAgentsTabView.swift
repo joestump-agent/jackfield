@@ -8,7 +8,9 @@
 
 import SwiftUI
 
-/// The Agents tab: the list of agents, then the chats of the agent that was selected.
+/// The Agents tab: the list of agents, then the chats of the agent that was selected. The beat
+/// that asks what is running runs while this view is on screen or the Mac sidebar is watching, so
+/// it keeps going while a chat list is pushed, and stops when the scene enters the background.
 struct KagentAgentsTabView: View {
     // MARK: - Properties
 
@@ -37,13 +39,23 @@ struct KagentAgentsTabView: View {
                     send: { viewModel.send($0) },
                     refresh: { await viewModel.refresh() },
                     select: { viewModel.openAgent = $0 },
-                    openSettings: { onOpenSettings?() }
+                    openSettings: { onOpenSettings?() },
+                    activity: { viewModel.activity(agentID: $0) }
                 )
             )
             .navigationDestination(item: selectedAgent) { selection in
                 KagentAgentSessionsView(agent: selection.agent, onOpenSettings: onOpenSettings)
                     .id(selection.agent.id)
             }
+        }
+        .task {
+            guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+            viewModel.send(.viewAppeared)
+        }
+        .onDisappear {
+            // The tab went away. Its chats stay open; only the asking about what is running
+            // stops, unless the Mac sidebar is watching, and the tab reads again when it comes back.
+            viewModel.send(.viewDisappeared)
         }
     }
 

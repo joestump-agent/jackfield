@@ -83,16 +83,22 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 
 - Settings is a hub. The root is a grouped list of destination rows on iOS, iPadOS and macOS, and each row pushes a page
   that holds that topic's sections. No segmented controls and no nested tab bars.
-- The root, in order: App Icon (iOS and iPadOS only, a section and not a destination); Server and iCloud Sync; Agents,
-  Personalization, Tools and Skills; General and Support & About.
-- The pages: Server (the server and speech server sections), iCloud Sync, Agents (the kagent server and sign-in),
-  Personalization (Personal Context, Memory and Memory Cloud), Tools (three rows: Built-In, Web Search, MCP Servers),
-  Skills, General (Model Parameters, Show Token Usage, Show Agent Debug Details, Hide Content in App Switcher and
+- The root, in order: App Icon (iOS and iPadOS only, a section and not a destination); Server and iCloud Sync; Models,
+  Agents, Personalization, Tools and Skills; General and Support & About.
+- The pages: Server (the server section), iCloud Sync, Models (three rows: Chat, Images, Speech), Agents (the kagent
+  server and sign-in), Personalization (Personal Context, Memory and Memory Cloud), Tools (three rows: Built-In, Web
+  Search, MCP Servers), Skills, General (Show Token Usage, Show Agent Debug Details, Hide Content in App Switcher and
   Notifications) and Support & About (Help, About, App Data). Tools > Built-In opens the built-in tools sheet; Tools >
-  Web Search and Tools > MCP Servers push their own page.
+  Web Search and Tools > MCP Servers push their own page. Models > Chat, Models > Images and Models > Speech push their
+  own page.
 - A root row shows a one-line current value only from state that is already loaded, and never starts a request to get
   it: the Server row shows the server host or Not Configured, the iCloud Sync row shows On or Off, and the Agents row
   shows the signed-in user or Not Signed In.
+- The Models page shows the same for its rows once the model catalog has loaded: Chat shows the selected chat model's
+  name, and Images shows the selected generation and vision models or None. While the catalog loads, the rows show
+  without a value.
+- There is no Models tab in the tab bar and no Models row in the Mac sidebar. The tabs are Chats and Settings, plus
+  Agents when signed in to kagent.
 - Lists you browse or manage are pushed pages; editors with Save and Cancel are sheets.
 - Alerts, sheets and the lifecycle observers hang off the Settings navigation stack, so a state-driven alert presents
   from any page and the observers run once per visit to Settings. On macOS the detail column holds that stack, so pages
@@ -111,7 +117,7 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 
 ## Model Parameter Editor
 
-- Settings > General and each chat's Model Parameters action share the same modal editor and controls. The global
+- Settings > Models > Chat and each chat's Model Parameters action share the same modal editor and controls. The global
   editor saves installation defaults; the chat editor saves only conversation overrides. Save the four options
   together on Done; Reset clears the draft and takes effect on Done. Dismissing without Done discards edits. Explain whole-block
   precedence in the editor, and show conversation cost only when opened from a chat with available pricing and usage.
@@ -121,11 +127,17 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 - Use the same provider logo in model rows, audio rows, and model details. Match the provider, not the model ID.
   Tint monochrome templates (OpenAI, Groq, xAI, LM Studio) with the primary color in both appearances;
   preserve full-color artwork.
-- While the initial server catalog loads, center one spinner in the models list so it has no row background,
-  separator or visible label. Keep available models interactive. For subsequent refreshes, center progress over
+- Settings > Models > Chat lists the Local and Cloud chat models and the Model Parameters row, Models > Images holds
+  the Image and Vision section, and Models > Speech holds Text to Speech, Realtime and Speech to Text followed by the
+  speech server section. The three pages share one catalog and one request; opening a page never fetches it again.
+- Each page shows the catalog's loading, no server, no models and error state as its first section, with Retry on an
+  error. Refresh stays on every page: a toolbar button, and pull to refresh on iOS.
+- While the initial server catalog loads, center one spinner in the page so it has no row background, separator or
+  visible label. Keep available models interactive. For subsequent refreshes, center progress over
   the refresh icon without resizing the button or inserting rows. During pull-to-refresh, use only the native
-  list indicator.
-- Present model details from the Models screen so catalog updates keep the sheet open.
+  list indicator. Models > Speech keeps the speech server section on screen beneath the spinner, because the speech
+  server does not depend on the chat server's catalog.
+- Present model details from the Settings > Models pages so catalog updates keep the sheet open.
 
 ## Model Capability Editor
 
@@ -134,13 +146,13 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   Text, which remains the fallback label rather than an editable switch.
 - Edit a local draft in the detail sheet. Done saves the complete selection or removes the override in automatic mode;
   Cancel or dismiss discards edits. Explain server-specific precedence and that open chats keep their loaded capabilities.
-- Update the Models list and its image/vision selectors after saving without refetching the catalog or notifying chats.
+- Update the Settings > Models lists and their image/vision selectors after saving without refetching the catalog or notifying chats.
   Keep the server identity captured when the detail was opened so edits cannot be saved against a different server.
 - On iOS, keep each Image and Vision selector on one line. Give the role label priority and truncate long model IDs
   in the closed selector; retain the full IDs in the menu.
 - The Automatic Capabilities toggle hosts a shared TipKit tip explaining manual selection. Show it only in automatic mode,
   invalidate it when the user switches to manual, and include it in the existing feature-tip eligibility reset.
-- Sort capability labels in the Models list and detail (including manual toggles) using localized comparison of their
+- Sort capability labels in the Settings > Models lists and detail (including manual toggles) using localized comparison of their
   translated labels.
 
 ## Advanced Server Settings

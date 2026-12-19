@@ -76,6 +76,9 @@ you pick.
 
 - **Personal MCP servers:** connect to them straight from the app, with no sign-in, a bearer token or OAuth.
 - **LiteLLM tools:** use the MCP servers that are set up on your LiteLLM server.
+- **Server icons:** an MCP server shows its icon from [Simple Icons](https://simpleicons.org) or
+  [selfh.st Icons](https://selfh.st/icons) when its name matches one. On a personal MCP server you can choose the icon set,
+  give a different icon name, or turn the icon off.
 - **Web search:** search through LiteLLM with your own SearXNG, or with a search API.
 - **Permissions:** for each MCP tool and built-in tool, pick Ask Every Time, Always Allow or Deny.
 - **Tool search:** models look up the MCP tools they need, so a long list does not crowd out your chat.

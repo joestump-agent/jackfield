@@ -61,13 +61,54 @@ nonisolated struct MCPServerConfiguration: Codable, Equatable, Identifiable, Sen
     var transport: MCPServerTransport
     var authType: MCPServerAuthType
     var updatedAt: Date
+    var iconSource: MCPServerIconSource
+    var iconName: String?
+
+    init(
+        id: UUID,
+        displayName: String,
+        url: String,
+        transport: MCPServerTransport,
+        authType: MCPServerAuthType,
+        updatedAt: Date,
+        iconSource: MCPServerIconSource = .automatic,
+        iconName: String? = nil
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.url = url
+        self.transport = transport
+        self.authType = authType
+        self.updatedAt = updatedAt
+        self.iconSource = iconSource
+        self.iconName = iconName
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        url = try container.decode(String.self, forKey: .url)
+        transport = try container.decode(MCPServerTransport.self, forKey: .transport)
+        authType = try container.decode(MCPServerAuthType.self, forKey: .authType)
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+        let decodedIconSource = try container.decodeIfPresent(String.self, forKey: .iconSource)
+        iconSource = decodedIconSource.flatMap(MCPServerIconSource.init(rawValue:)) ?? .automatic
+        iconName = try container.decodeIfPresent(String.self, forKey: .iconName)
+    }
+
+    var iconReference: MCPServerIconReference? {
+        MCPServerIconReference(source: iconSource, name: iconName ?? displayName)
+    }
 
     var serverInfo: MCPServerInfo {
         MCPServerInfo(
             serverId: id.uuidString,
             serverName: displayName,
             description: url,
-            allowedTools: nil
+            allowedTools: nil,
+            iconSource: iconSource,
+            iconName: iconName
         )
     }
 

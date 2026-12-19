@@ -31,6 +31,24 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Take the column width, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than repeating
   their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
 
+## Chat Shell
+
+- One chat screen renders every provider. The `ChatSession` protocol is what the shell renders: transcript items,
+  scroll snapshot, composer state, send and stop, pending question, title, target, and the capabilities the toolbar
+  and composer read. `ModelChatSession` wraps `ChatViewModel` and `KagentChatSession` wraps
+  `KagentChatViewModel`; neither view model knows about the other's provider.
+- The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
+  from the signed-in kagent server; while kagent is signed out, the Agents section offers sign-in instead of an empty
+  list, and with no kagent server configured the section is hidden. Model to model switches in place, with the
+  confirmation a chat awaiting its first model choice asks for; choosing an agent always starts a new chat, whose
+  kagent session the first message creates; choosing a model from an agent chat also starts a new chat. In an empty
+  chat, either choice just sets the target.
+- The private toggle sits in the toolbar of an empty chat and locks once the first message is sent, when the chat is
+  no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
+  picking an agent turns private off.
+- New Chat opens an empty chat with the last target used: an agent chat when the last one was with an agent, and a
+  model chat otherwise, which picks up the saved model of its own.
+
 ## History And Folders
 
 - Chats starts in All Chats, which includes filed and unfiled conversations. On iPhone and on iPad without a visible

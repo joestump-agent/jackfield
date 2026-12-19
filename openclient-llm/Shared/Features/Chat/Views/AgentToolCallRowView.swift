@@ -36,6 +36,7 @@ struct AgentToolCallRowView: View {
                     symbolName: call.symbolName,
                     title: call.title,
                     titleFont: call.showsMonospacedTitle ? .system(.caption, design: .monospaced) : .caption,
+                    serverIconReference: call.serverIconReference,
                     isActive: call.outcome == .running,
                     isExpanded: isExpanded
                 ) {

@@ -88,15 +88,38 @@ extension KagentChatViewModel {
 
     // MARK: - Catching up
 
-    /// The app came to the foreground, where a turn that lost its stream catches up, or left it.
+    /// The app came to the foreground, where a turn that lost its stream catches up, left it,
+    /// or had its connection change under it by a wake or a path handoff that never moved. Leaving
+    /// the foreground also stops a streaming turn's silence watch: what an app away from the front
+    /// missed is what its return reads, not what the watch would ask.
     func sceneChanged(_ event: Event) {
         guard case .sceneBecameActive = event else {
-            isInForeground = false
+            // Only the scene leaving says the app went away; a connectivity event asks for the
+            // catch-up the return from the background runs.
+            if case .connectionMayHaveDropped = event {
+                connectionMayHaveDropped()
+            } else {
+                isInForeground = false
+                stopStreamWatchdog()
+            }
             return
         }
         let wasInBackground = !isInForeground
         isInForeground = true
         if wasInBackground { reattachAfterBackground() }
+        userCameBack()
+        restartStreamWatchdogIfNeeded()
+    }
+
+    /// The Mac woke from sleep, or a satisfied path moved to other interfaces. Either can leave
+    /// an open stream waiting on a connection the system threw away, and neither moves the scene
+    /// to say so. A chat in front catches up exactly the way it does on return from the
+    /// background: an active turn re-attaches rather than trusting the stream it kept, and an
+    /// idle chat checks its session for changes. A chat the scene left behind asks nothing,
+    /// because its next scene in front runs the same catch-up anyway.
+    func connectionMayHaveDropped() {
+        guard isInForeground else { return }
+        reattachAfterBackground()
         userCameBack()
     }
 

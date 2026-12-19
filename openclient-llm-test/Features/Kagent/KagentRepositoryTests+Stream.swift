@@ -118,6 +118,50 @@ final class KagentRepositoryStreamTests: XCTestCase {
         XCTAssertEqual(events, [.failed(.invalidConfiguration(.signedOut))])
     }
 
+    func test_streamTurn_busyRefusal_endsAsSendNotAcceptedWithTheAskedPause() async throws {
+        // Given: kagent refuses the send while the session settles, naming a pause in its details.
+        let http = MockKagentStreamHTTPClient(
+            frames: [],
+            closeCode: .failedPrecondition,
+            closeError: KagentTransportFixtures.sendRefusalConnectError(retryAfter: 0.1)
+        )
+        let repository = try makeRepository(http: http)
+
+        // When
+        let turn = try await repository.streamTurn(
+            sessionID: "s-1", agentID: "kagent/coder", text: "Hello", messageID: "m-1"
+        )
+        var events: [KagentTurnEvent] = []
+        for await event in turn.events {
+            events.append(event)
+        }
+
+        // Then
+        XCTAssertEqual(events, [.failed(.sendNotAccepted(retryAfter: 0.1))])
+    }
+
+    func test_streamTurn_lifecycleRefusal_endsAsSendNotAcceptedWithoutAPause() async throws {
+        // Given: the session is held by a lifecycle operation, and the refusal names no pause.
+        let http = MockKagentStreamHTTPClient(
+            frames: [],
+            closeCode: .failedPrecondition,
+            closeError: KagentTransportFixtures.sendRefusalConnectError(retryAfter: nil)
+        )
+        let repository = try makeRepository(http: http)
+
+        // When
+        let turn = try await repository.streamTurn(
+            sessionID: "s-1", agentID: "kagent/coder", text: "Hello", messageID: "m-1"
+        )
+        var events: [KagentTurnEvent] = []
+        for await event in turn.events {
+            events.append(event)
+        }
+
+        // Then
+        XCTAssertEqual(events, [.failed(.sendNotAccepted(retryAfter: nil))])
+    }
+
     // MARK: - Private
 
     /// Builds the client the way the app does, so the stream carries the factory's own settings.

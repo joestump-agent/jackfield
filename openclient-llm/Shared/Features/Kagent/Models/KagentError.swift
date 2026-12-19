@@ -8,6 +8,7 @@
 
 import Connect
 import Foundation
+import SwiftProtobuf
 
 /// The error every kagent request fails with, mapped from Connect status codes before anything
 /// reaches a ViewModel. User-facing messages are generic: a server payload is never shown.
@@ -17,6 +18,11 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
     case permissionDenied
     case notFound
     case failedPrecondition
+    /// A streamed send the server refused to take, which it may take when asked again. `retryAfter`
+    /// is the pause the refusal asked for, in seconds; nothing means a session that is not ready
+    /// for a new turn yet. Only the streamed send reads this from the refusal's details: the same
+    /// status elsewhere means the resource itself, `CancelTask`'s ended run among them.
+    case sendNotAccepted(retryAfter: TimeInterval?)
     case unavailable
     case deadlineExceeded
     /// The caller's task was cancelled. Cancellation is control flow, not a user-facing failure.
@@ -46,6 +52,10 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
             String(localized: "The kagent server could not find this item.")
         case .failedPrecondition:
             String(localized: "The kagent server cannot complete this request yet. Try again shortly.")
+        case .sendNotAccepted(retryAfter: nil):
+            String(localized: "The kagent session was not ready to take this message, so it was not sent.")
+        case .sendNotAccepted:
+            String(localized: "The kagent server was still busy with your previous message, so it was not sent.")
         case .unavailable:
             String(localized: "The kagent server is temporarily unavailable. Try again.")
         case .deadlineExceeded:
@@ -68,7 +78,7 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
     /// Whether repeating the same request can succeed without the user changing anything.
     var isRetryable: Bool {
         switch self {
-        case .unavailable, .deadlineExceeded:
+        case .unavailable, .deadlineExceeded, .sendNotAccepted:
             true
         default:
             false
@@ -115,11 +125,36 @@ nonisolated enum KagentError: Error, LocalizedError, Sendable, Equatable {
     }
 
     /// The error for a stream that ended with a failure status, or `nil` when it ended cleanly.
+    /// A failed precondition is read from the a2a details first, because that is how a refused
+    /// send arrives; every other answer, and a precondition that names no refusal, maps by status.
     init?(streamCode: Connect.Code, error: (any Error)?) {
         guard streamCode != .ok else { return nil }
-        self.init(
-            connectError: (error as? ConnectError) ?? ConnectError(code: streamCode, message: nil),
-            responseCode: streamCode
-        )
+        let connectError = (error as? ConnectError) ?? ConnectError(code: streamCode, message: nil)
+        if streamCode == .failedPrecondition, let refusal = Self.sendRefusal(in: connectError) {
+            self = refusal
+        } else {
+            self.init(connectError: connectError, responseCode: streamCode)
+        }
+    }
+
+    /// The refusal of a streamed send, read out of the error's details, or `nil` when they name
+    /// none. a2a-go sends both refusals as a failed precondition carrying an `ErrorInfo` of the
+    /// a2a domain and the unsupported-operation reason; kagent names a busy session's refusal again
+    /// in the detail's metadata, with the pause to wait before asking once more. The details belong
+    /// to the server: nothing read here is logged or shown.
+    private static func sendRefusal(in connectError: ConnectError) -> KagentError? {
+        guard let detail = connectError.details.first(where: { $0.type == KagentErrorInfo.protoMessageName }),
+              let payload = detail.payload,
+              let info = try? KagentErrorInfo(serializedBytes: payload),
+              info.domain == KagentErrorInfo.a2aProtocolDomain,
+              info.reason == KagentErrorInfo.unsupportedOperationReason
+        else { return nil }
+        guard info.metadata[KagentErrorInfo.reasonKey] == KagentErrorInfo.sendNotAcceptedReason else {
+            return .sendNotAccepted(retryAfter: nil)
+        }
+        let retryAfter = info.metadata[KagentErrorInfo.retryAfterKey]
+            .flatMap { Double($0) }
+            .flatMap { $0 > 0 ? $0 / 1000 : nil }
+        return .sendNotAccepted(retryAfter: retryAfter)
     }
 }

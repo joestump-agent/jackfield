@@ -32,6 +32,12 @@ final class KagentAgentsTabViewModel {
 
     enum Event {
         case viewAppeared
+        /// The tab's views went away. Its chats keep streaming; the asking about what is running
+        /// stops unless the Mac sidebar is watching, and the tab reads again when it comes back.
+        case viewDisappeared
+        /// The app shows a count of what is running outside the tab, as the Mac sidebar does. While
+        /// it does, what is running stays fresh while the tab's own views are away.
+        case sidebarWatching(Bool)
         case refreshTapped
         case retryTapped
         /// The kagent session began or ended, so the list, the client it came from, and the open
@@ -41,6 +47,9 @@ final class KagentAgentsTabViewModel {
         case sceneBecameActive
         /// The app left the foreground.
         case sceneEnteredBackground
+        /// The Mac woke from sleep, or a satisfied network path moved to other interfaces. No
+        /// scene event follows either, yet the streams the chats kept may have died with them.
+        case connectionMayHaveDropped
     }
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
@@ -52,6 +61,16 @@ final class KagentAgentsTabViewModel {
     private(set) var state: State = .loading
     /// A later load is in flight over a list that is already on screen.
     private(set) var isRefreshing = false
+    /// Whether the tab asks what is running on a beat, which is how a run started on another
+    /// device, the Mac, or the kagent UI shows up here.
+    private(set) var isPollingActiveSessions = false
+    /// The Mac sidebar shows a count of what is running, which has to stay fresh while the tab's
+    /// own views are away.
+    private(set) var isSidebarWatching = false
+    /// What the server last said about each agent's sessions, by the agent's `namespace/name`. A
+    /// read that failed leaves the previous answer, so the tab does not report a run stopped only
+    /// because the server did not answer. `activity` is what the views read.
+    private var activeSessions: [String: [KagentActiveSession]] = [:]
     /// The agent whose chat the tab shows over the list.
     var openAgent: KagentAgentSummary?
 
@@ -71,24 +90,69 @@ final class KagentAgentsTabViewModel {
     /// so creating it is not a change anything observes.
     @ObservationIgnored private var chats: [String: KagentChatViewModel] = [:]
 
+    /// The system's wake and path changes, which move no scene phase the chats could catch the
+    /// dropped streams through. Watched for as long as the tab lives, because its chats keep
+    /// streaming when the scene stays exactly as it was.
+    private let connectivity: any KagentConnectivityMonitoring
+    private var connectivityTask: Task<Void, Never>?
+
+    /// How long the beat waits between reads. A run started elsewhere shows up within this long.
+    /// Injectable, so a test does not have to wait it out.
+    nonisolated static let defaultActiveSessionsInterval: Duration = .seconds(15)
+    private let activeSessionsInterval: Duration
+
+    /// How many agents are asked at once. One ask pages through every session the caller holds
+    /// with that agent, so the tab asks a few at a time rather than all of them together.
+    nonisolated static let activeSessionsAgentLimit = 4
+
+    /// The beat that keeps the answer fresh, owned by the tab for as long as anything shows
+    /// what is running and the session lasts. One read at a time is owned beside it.
+    private var activeSessionsTask: Task<Void, Never>?
+    private var activeSessionReadTask: Task<Void, Never>?
+    /// The tab is on screen, whichever of its screens it shows. This and the Mac sidebar's
+    /// watching are the two things that keep the beat going.
+    private var isTabOnScreen = false
+    /// The app is in the background, where nothing shows what is running.
+    private var isSceneInBackground = false
+    private var pollingGeneration = 0
+    private var readGeneration = 0
+
     // MARK: - Init
 
     /// - parameter makeRepository: Builds the repository of the session at hand. It is called
     ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
     /// - parameter makeChat: Builds an agent's chat the first time the tab opens it, for the
     ///   server of the session at hand.
+    /// - parameter connectivity: The wake and network-path events no scene change announces.
+    ///   The tab hands each one to every open chat, which catches up the way it does on return
+    ///   from the background.
     init(
         makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
         makeChat: @escaping MakeChat = { KagentChatViewModel(agent: $0) },
-        isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn }
+        isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
+        activeSessionsInterval: Duration = KagentAgentsTabViewModel.defaultActiveSessionsInterval,
+        connectivity: any KagentConnectivityMonitoring = KagentConnectivityManager()
     ) {
         self.makeRepository = makeRepository
         self.makeChat = makeChat
         self.isSignedIn = isSignedIn
+        self.activeSessionsInterval = activeSessionsInterval
+        self.connectivity = connectivity
+        let events = connectivity.events
+        connectivityTask = Task { [weak self] in
+            for await _ in events {
+                self?.send(.connectionMayHaveDropped)
+            }
+        }
+        connectivity.start()
     }
 
     isolated deinit {
+        connectivityTask?.cancel()
+        connectivity.stop()
         loadTask?.cancel()
+        activeSessionsTask?.cancel()
+        activeSessionReadTask?.cancel()
     }
 
     // MARK: - Input functions
@@ -96,24 +160,52 @@ final class KagentAgentsTabViewModel {
     func send(_ event: Event) {
         switch event {
         case .viewAppeared:
-            guard !hasLoaded else { return }
-            load()
+            isTabOnScreen = true
+            startActiveSessionsPolling()
+            guard hasLoaded else {
+                load()
+                return
+            }
+            // The list is already on screen, so only what is running has gone stale.
+            refreshActiveSessions()
+        case .viewDisappeared:
+            isTabOnScreen = false
+            // The sidebar's count still needs the beat.
+            if !isSidebarWatching { stopActiveSessionsPolling() }
+        case .sidebarWatching(let watching):
+            setSidebarWatching(watching)
         case .refreshTapped, .retryTapped:
             load()
         case .sessionChanged:
-            // Nothing of the previous session stays: not its agents, not its chats, and not the
-            // client that would go on asking the server it was built for.
+            // Nothing of the previous session stays: not its agents, not its chats, not the answer
+            // about what was running, and not the client that would go on asking the server it
+            // was built for.
             repository = nil
             openAgent = nil
             // A chat streaming off screen would hold its stream open after it is dropped.
             chats.values.forEach { $0.send(.signedOut) }
             chats = [:]
+            stopActiveSessionsPolling()
+            activeSessions = [:]
             hasLoaded = false
             load()
         case .sceneBecameActive:
+            isSceneInBackground = false
             chats.values.forEach { $0.send(.sceneBecameActive) }
+            // Coming back from the background asks now rather than waiting out the beat, which
+            // the app stopped on the way in.
+            startActiveSessionsPolling()
+            refreshActiveSessions()
         case .sceneEnteredBackground:
+            isSceneInBackground = true
             chats.values.forEach { $0.send(.sceneEnteredBackground) }
+            // Nothing is on screen while the app is away, so nothing is asked.
+            stopActiveSessionsPolling()
+        case .connectionMayHaveDropped:
+            // A sleep or a handoff the scene never reported: the streams the chats kept are not
+            // to be trusted, so every open chat catches up as it would on the scene's return.
+            // What is running is left to the beat, which goes on asking once the system is back.
+            chats.values.forEach { $0.send(.connectionMayHaveDropped) }
         }
     }
 
@@ -125,10 +217,18 @@ final class KagentAgentsTabViewModel {
         return chat
     }
 
-    /// Reloads and returns once that load has settled, for pull to refresh.
+    /// Reloads the agent list and the answer about what is running, and returns once both have
+    /// settled, for pull to refresh.
     func refresh() async {
         load()
         await loadTask?.value
+        await settleActiveSessions()
+    }
+
+    /// Waits until the read of what is running, if one is in flight, has settled. What the tab
+    /// published is then what a caller reads back.
+    func settleActiveSessions() async {
+        await activeSessionReadTask?.value
     }
 }
 
@@ -159,6 +259,10 @@ private extension KagentAgentsTabViewModel {
                 guard !Task.isCancelled else { return }
                 hasLoaded = true
                 state = agents.isEmpty ? .empty : .loaded(agents)
+                // The agents the list shows are what the running marks belong to, so their answer
+                // arrives with the list rather than on the beat after it.
+                refreshActiveSessions()
+                startActiveSessionsPolling()
             } catch {
                 guard !Task.isCancelled else { return }
                 hasLoaded = true
@@ -183,6 +287,183 @@ private extension KagentAgentsTabViewModel {
             return .signedOut
         default:
             return .failed(error.localizedDescription)
+        }
+    }
+}
+
+// MARK: - Running sessions
+
+extension KagentAgentsTabViewModel {
+    /// What the tab shows for one of an agent's sessions: `nil` when nothing is known to be
+    /// unfinished. A chat this tab holds counts first, because what it streams or parks on is
+    /// known here before any read of the server can say it, so a turn started on this device shows
+    /// up at once. What the chat is not telling is the server's last answer.
+    func activity(agentID: String, session sessionID: String) -> KagentActiveSession? {
+        if let chat = chats[agentID], chat.session?.id == sessionID {
+            if chat.isTurnActive {
+                let taskIDs = chat.taskID.map { [$0] } ?? []
+                return KagentActiveSession(sessionID: sessionID, state: .working, taskIDs: taskIDs)
+            }
+            if chat.isWaitingForAnswer {
+                return KagentActiveSession(sessionID: sessionID, state: .inputRequired)
+            }
+        }
+        return activeSessions[agentID]?.first { $0.sessionID == sessionID }
+    }
+
+    /// Sessions running or waiting across every agent, which is what the Mac sidebar counts.
+    var activeSessionCount: Int {
+        var count = 0
+        for agentID in Set(activeSessions.keys).union(chats.keys) {
+            count += activity(agentID: agentID).count
+        }
+        return count
+    }
+
+    /// Every session of an agent the tab shows as running or waiting, with the chat it holds for
+    /// that agent counted in.
+    func activity(agentID: String) -> [KagentActiveSession] {
+        var sessions = activeSessions[agentID] ?? []
+        if let sessionID = chats[agentID]?.session?.id {
+            sessions.removeAll { $0.sessionID == sessionID }
+            if let shown = activity(agentID: agentID, session: sessionID) {
+                sessions.append(shown)
+            }
+        }
+        return sessions
+    }
+}
+
+private extension KagentAgentsTabViewModel {
+    /// Starts or ends keeping what is running fresh for the Mac sidebar's count.
+    func setSidebarWatching(_ watching: Bool) {
+        isSidebarWatching = watching
+        if watching {
+            // The sidebar counts before the tab is ever shown, so the list is read for it.
+            if !hasLoaded, loadTask == nil { load() }
+            startActiveSessionsPolling()
+            refreshActiveSessions()
+        } else if !isTabOnScreen {
+            stopActiveSessionsPolling()
+        }
+    }
+
+    /// Whether anything shows what is running: the tab's views or the Mac sidebar's count, in an
+    /// app that is in front.
+    var keepsActivityFresh: Bool { !isSceneInBackground && (isTabOnScreen || isSidebarWatching) }
+
+    /// Reads what is running now, superseding a read still in flight: a refresh the tab asked for
+    /// is not left waiting on an answer that began before it knew the list. The task is kept so
+    /// that pull to refresh can wait for it.
+    func refreshActiveSessions() {
+        guard keepsActivityFresh, isSignedIn() else { return }
+        readGeneration += 1
+        let generation = readGeneration
+        activeSessionReadTask?.cancel()
+        activeSessionReadTask = Task { [weak self] in
+            await self?.readActiveSessions(generation: generation)
+            guard let self, generation == self.readGeneration else { return }
+            self.activeSessionReadTask = nil
+        }
+    }
+
+    /// Starts the beat that keeps the answer fresh, while anything shows what is running and the
+    /// session lasts. The beat waits out its interval before each read: whoever starts it reads
+    /// once for it, so appearing and loading together ask once.
+    func startActiveSessionsPolling() {
+        guard keepsActivityFresh, isSignedIn(), activeSessionsTask == nil else { return }
+        pollingGeneration += 1
+        let generation = pollingGeneration
+        let interval = activeSessionsInterval
+        isPollingActiveSessions = true
+        activeSessionsTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    // The tab is not held across the wait, so one the app dropped ends the beat on
+                    // its own instead of keeping itself alive.
+                    try await Task.sleep(for: interval)
+                } catch {
+                    return
+                }
+                guard await self?.beat() ?? false else {
+                    self?.noteBeatEnded(generation)
+                    return
+                }
+            }
+        }
+    }
+
+    /// Stops the beat and the read in flight. The answer stays: what was last known says more than
+    /// nothing while the tab is away.
+    func stopActiveSessionsPolling() {
+        activeSessionsTask?.cancel()
+        activeSessionsTask = nil
+        activeSessionReadTask?.cancel()
+        activeSessionReadTask = nil
+        pollingGeneration += 1
+        readGeneration += 1
+        isPollingActiveSessions = false
+    }
+
+    /// One read on the beat, and whether the beat goes on: something shows what is running and
+    /// the session lasts.
+    func beat() async -> Bool {
+        guard keepsActivityFresh, isSignedIn() else { return false }
+        refreshActiveSessions()
+        return true
+    }
+
+    /// A beat the tab ended itself no longer owns the polling state, unless a newer beat began.
+    func noteBeatEnded(_ generation: Int) {
+        guard generation == pollingGeneration else { return }
+        activeSessionsTask = nil
+        isPollingActiveSessions = false
+    }
+
+    /// Asks the server which of each listed agent's sessions are running or waiting. Agents are
+    /// asked a few at a time, because one ask pages through every session the caller holds with
+    /// that agent. A read that fails leaves the answer the tab had.
+    func readActiveSessions(generation: Int) async {
+        // A read the tab cancelled before this task ran, such as one the scene leaving stopped,
+        // asks nothing.
+        guard !Task.isCancelled, keepsActivityFresh, isSignedIn(), let repository, case .loaded(let agents) = state,
+              !agents.isEmpty else { return }
+        var answers: [String: [KagentActiveSession]] = [:]
+        await withTaskGroup(of: (agentID: String, sessions: [KagentActiveSession]?).self) { group in
+            var remaining = agents[...]
+            for _ in 0..<Self.activeSessionsAgentLimit {
+                guard let agent = remaining.popFirst() else { break }
+                ask(&group, agent, repository)
+            }
+            while let (agentID, sessions) = await group.next() {
+                answers[agentID] = sessions
+                // A read the tab left behind, or one whose session ended, says nothing about a
+                // list that is no longer the tab's.
+                guard !Task.isCancelled, generation == readGeneration, isSignedIn() else {
+                    group.cancelAll()
+                    return
+                }
+                if let agent = remaining.popFirst() { ask(&group, agent, repository) }
+            }
+        }
+        guard !Task.isCancelled, generation == readGeneration, isSignedIn() else { return }
+        let listed = Set(agents.map(\.id))
+        var next: [String: [KagentActiveSession]] = [:]
+        for agentID in listed {
+            // What the server answered replaces what the tab had; what it did not answer keeps the
+            // answer it had, so a dropped read does not report a run stopped.
+            next[agentID] = answers[agentID] ?? activeSessions[agentID] ?? []
+        }
+        activeSessions = next
+    }
+
+    func ask(
+        _ group: inout TaskGroup<(agentID: String, sessions: [KagentActiveSession]?)>,
+        _ agent: KagentAgentSummary,
+        _ repository: any KagentRepository
+    ) {
+        group.addTask {
+            (agent.id, try? await repository.activeSessions(agentID: agent.id))
         }
     }
 }
