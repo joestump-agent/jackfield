@@ -7,13 +7,16 @@ description: "Use when changing automatic agent routing, tool registration, tool
 ## Chat Turn Engine
 
 - The chat view model drives turns through the `ChatTurnEngine` protocol: it starts a turn with a `ChatTurnRequest`,
-  stops it, resumes it, and answers the questions a turn asks, folding the engine's `AgentEvent` stream into the
-  transcript. The view model holds no chat-completions code: it builds no API clients or chat-completions
-  repositories, prepares no request contexts, and routes no transports.
+  stops it, and answers the questions a turn asks, folding the engine's `AgentEvent` stream into the
+  transcript. The turn path holds no chat-completions code in the view model: it prepares no request contexts and
+  routes no transports there. The view model still builds API clients and chat repositories through
+  `ChatRepositoryFactory` for its other work — image tools, MCP, web search, speech playback and transcription.
 - `ChatTurnRequest` carries the turn's conversation and model inputs, the tool registry the chat view model assembled
   from its discovery and settings state, and a compaction-applying closure that persists preflight compaction under the
-  view model's rollback rules. A dedicated `.imageGeneration` model, an agent loop, and regular streaming are engine
-  concerns, not request fields.
+  view model's rollback rules. Which flow a turn takes — a dedicated `.imageGeneration` model, an agent loop, or
+  regular streaming — is the engine's decision, not a request field. The view model still reads the model's mode
+  and capabilities itself to checkpoint the transcript as an agent-loop turn grows and to pick the streaming
+  background phase.
 - `ChatCompletionsTurnEngine` is the chat-completions engine: it routes a dedicated `.imageGeneration` model to the
   dedicated image flow, a model with `.functionCalling` to the `AgentStreamUseCase` loop with MCP, web search, and
   built-in tools, and every other model to regular chat streaming without tools. It composes the agent system prompt
@@ -22,12 +25,12 @@ description: "Use when changing automatic agent routing, tool registration, tool
   own API clients.
 - Stopping the engine cancels the pending MCP authorization and user question; the view model still cancels the task
   consuming the stream, which ends the turn's model requests, tool work, approvals, and questions with it. A
-  chat-completions turn has no server-side run to re-attach to, so `resumeTurn` does nothing and an interrupted turn is
-  retried through response regeneration, which starts a fresh turn.
+  chat-completions turn has no server-side run to re-attach to, so `resumeTurn` does nothing — the view model never
+  calls it — and an interrupted turn is retried through response regeneration, which starts a fresh turn.
 - The user question coordinator is shared with the chat view model: the engine asks through it, the view model presents
   its pending question, and submitted answers travel through `answer(questionID:text:)`; a skipped question is declined
   on the coordinator directly.
-- The kagent A2A engine joins this protocol in its own change; see `kagent.instructions.md`.
+- The kagent A2A engine joins this protocol in its own change (issue #191); it does not exist yet.
 
 ## Routing
 

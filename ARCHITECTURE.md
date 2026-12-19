@@ -226,16 +226,18 @@ on the wire. Choosing a model for a chat that already has messages requires conf
 messages and attachments are sent to the server.
 
 ```text
-ChatViewModel → StreamMessageUseCase / AgentStreamUseCase / CompactConversationUseCase
-                    └── ChatRepositoryProtocol
-                         └── ChatRepository → APIClient → configured server
+ChatViewModel → ChatTurnEngine (ChatCompletionsTurnEngine)
+                    └── GenerateImageUseCase / AgentStreamUseCase / StreamMessageUseCase
+                         └── ChatRepositoryProtocol
+                              └── ChatRepository → APIClient → configured server
 ```
 
 The same model handles the response and any context summaries. During preparation, the chat keeps a checkpoint so a
-rejected prompt can restore the draft or prior response.
+rejected prompt can restore the draft or prior response; preflight compaction runs through
+`CompactConversationUseCase` inside the engine and persists through the request's compaction closure.
 
-Models with `.functionCalling` use `AgentStreamUseCase` and `ToolRegistry`; dedicated image models use the separate
-image generation flow. The same registry controls date, time and memory tools.
+The engine routes models with `.functionCalling` to `AgentStreamUseCase` and `ToolRegistry`; dedicated image models
+use the separate image generation flow. The same registry controls date, time and memory tools.
 
 A chat waits for a model selection when the user cleared the default model. It has no model, and server tools and
 speech stay off until the user chooses one.
