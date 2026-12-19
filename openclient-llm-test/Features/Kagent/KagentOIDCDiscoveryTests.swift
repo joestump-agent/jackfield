@@ -111,6 +111,50 @@ final class KagentOIDCDiscoveryTests: XCTestCase {
         }
     }
 
+    func test_discoverConfiguration_documentIssuerDiffersFromRequested_throwsIssuerMismatch() async {
+        // Given: a document served from the requested issuer that names another party's issuer.
+        StubOIDCURLProtocol.responses[Self.documentURL] = (
+            200,
+            #"{"issuer":"https://other.example.com","authorization_endpoint":"https://other.example.com/authorize","#
+                + #""token_endpoint":"https://other.example.com/token"}"#
+        )
+        let sut = KagentOIDCDiscovery(session: session)
+
+        // When / Then
+        do {
+            _ = try await sut.discoverConfiguration(issuer: Self.issuer)
+            XCTFail("Expected discovery to reject the mismatched issuer")
+        } catch {
+            XCTAssertEqual(error as? KagentAuthError, .issuerMismatch)
+        }
+    }
+
+    func test_discoverConfiguration_documentIssuerWithTrailingSlash_stillMatches() async throws {
+        // Given: an issuer identifier whose trailing slash carries no meaning.
+        StubOIDCURLProtocol.responses[Self.documentURL] = (
+            200,
+            #"{"issuer":"https://id.example.com/","authorization_endpoint":"https://id.example.com/authorize","#
+                + #""token_endpoint":"https://id.example.com/token"}"#
+        )
+        let sut = KagentOIDCDiscovery(session: session)
+
+        // When
+        let configuration = try await sut.discoverConfiguration(issuer: Self.issuer)
+
+        // Then
+        XCTAssertEqual(configuration.authorizationEndpoint, Self.url("https://id.example.com/authorize"))
+        XCTAssertEqual(configuration.tokenEndpoint, Self.url("https://id.example.com/token"))
+    }
+
+    func test_issuersMatch_differentIssuerIdentifiers_doesNotMatch() throws {
+        // Given
+        let requested = try XCTUnwrap(URL(string: "https://id.example.com"))
+        let documented = try XCTUnwrap(URL(string: "https://other.example.com"))
+
+        // When / Then
+        XCTAssertFalse(KagentOIDCDiscovery.issuersMatch(requested, documented))
+    }
+
     // MARK: - Private
 
     private static func url(_ value: String) -> URL {

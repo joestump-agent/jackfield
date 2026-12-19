@@ -95,6 +95,54 @@ final class KagentSettingsViewModelTests: XCTestCase {
         XCTAssertNil(sut.state.errorMessage)
     }
 
+    func test_send_cancelTapped_duringSignIn_returnsToSignedOutWithoutError() async throws {
+        // Given: a sign-in suspended on its authorization flow, as when the browser is open.
+        let session = SpyExternalUserAgentSession()
+        let sut = try makeSUT(authorize: { _ in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<KagentTokenSet, Error>) in
+                Task { @MainActor in
+                    KagentPendingAuthorizationFlows.current["state-cancel"] = .init(
+                        session: session,
+                        continuation: continuation
+                    )
+                }
+            }
+        })
+        sut.send(.signInTapped)
+        await waitUntil { KagentPendingAuthorizationFlows.current["state-cancel"] != nil }
+        XCTAssertTrue(sut.isWorking)
+
+        // When: the user abandons the sign-in and taps Cancel.
+        sut.send(.cancelTapped)
+        await waitUntil { !sut.isWorking }
+
+        // Then: Settings is back at the signed-out state with no error left behind.
+        XCTAssertFalse(sut.state.isSignedIn)
+        XCTAssertNil(sut.state.errorMessage)
+        XCTAssertEqual(session.failedErrors.count, 1)
+        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+    }
+
+    func test_send_cancelTapped_whenIdle_leavesTheSectionUnchanged() async throws {
+        // Given: a completed sign-out, so the section is idle and signed out.
+        let sut = try makeSUT(authorize: { _ in
+            KagentTokenSet(accessToken: "access-9", refreshToken: "refresh-9", expirationDate: nil)
+        })
+        sut.send(.signInTapped)
+        await waitUntil { sut.isSignedIn && !sut.isWorking }
+        sut.send(.signOutTapped)
+        await waitUntil { !sut.isWorking }
+        XCTAssertFalse(sut.state.isSignedIn)
+
+        // When
+        sut.send(.cancelTapped)
+
+        // Then: cancelling an idle section is a no-op that leaves Settings signed out.
+        XCTAssertFalse(sut.state.isWorking)
+        XCTAssertFalse(sut.state.isSignedIn)
+        XCTAssertNil(sut.state.errorMessage)
+    }
+
     func test_send_signInTapped_failure_showsLocalizedErrorWithoutTokens() async throws {
         // Given
         let sut = try makeSUT(authorize: { _ in throw KagentAuthError.clientNotConfigured })
