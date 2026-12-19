@@ -250,51 +250,30 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 
 ### Leaving And Returning
 
-- The Agents tab's `KagentAgentsTabViewModel` is owned by `HomeView`, so it outlives the tab's views, which the Mac
-  sidebar rebuilds each time it shows the tab. It keeps the open agent, one `KagentChatViewModel` per session, one
-  chat for each conversation the Chats history opens, and one unsaved new chat per agent for as long as the kagent
-  session lasts: going back to the list, switching sessions, starting a new chat, or showing another page leaves the
-  previous chat and its turn as they are, and returning shows the same chat. A new chat becomes its session's chat
-  when its first message gives it a session, so the agent's next New Chat opens a blank one, and a row the Chats
-  history opens is the chat of the session its conversation is bound to when that chat is already open. When the
-  kagent sign-in changes, `HomeView` sends it `sessionChanged`, which signs every chat out,
-  closing its stream, and drops the chats with the session they belonged to. `HomeView` also forwards the scene
-  becoming active or entering the background to every open chat, on screen or not.
-- At most about three chats stream at once across the app. When a fourth begins, the oldest stream is closed without
-  stopping its run, the way the background taking its time back closes one: what it delivered is written into the
-  local conversation, the chat reads the session's transcript the next time it is in front, and reopening it or
-  coming back to the app attaches to the task again. A chat whose turn already ended is not counted.
-- Which sessions are running or waiting for an answer is what `activeSessions(agentID:)` answers, and the tab keeps it
-  per agent. It reads when the tab appears, when the list it reads arrives, when the app comes back from the
-  background, and on pull to refresh; while the tab is on screen it reads again about every 15 seconds, and when
-  the session ends it drops the answer too. The beat is bound to the tab's own view, not to the agent list: pushing an
-  agent's chats, or a chat, keeps it asking, because those screens show its answer too. On macOS `HomeView` sends
-  `sidebarWatching(true)`, because the sidebar's Agents row badges `activeSessionCount`, the sessions running or
-  waiting across every agent: while the sidebar is watching, the tab loads its list if it never has and keeps the beat
-  going while its own views are away, until `HomeView` goes away and sends `sidebarWatching(false)`. The beat therefore
-  runs while the tab is on screen or the Mac sidebar is watching, and stops when nothing watches: when the scene
-  enters the background, when the session ends, and when both the tab's views and the sidebar are gone. Two guards
-  hold that: a list that lands while the scene is in the background does not restart the beat, and a read cancelled
-  before it ran asks nothing. A read that fails leaves the answer it had, so a run is not reported stopped only
-  because the server did not answer, and it says nothing: the failure the tab shows is the agent list's own. Agents
-  are asked a few at a time, because one ask pages through every session the caller holds with an agent.
-  `KagentTurnState` is the one model of what a task's state means, and `KagentActiveSession` reports a session by it,
-  with the ids of every unfinished task the session holds, since a stop cancels tasks by id.
-- An agent's chat list offers Stop on a row the server marks running or waiting, as its swipe action and its context
-  menu. It sends `CancelTask` for each task the session holds; not-found and failed-precondition mean the turn had
-  already ended, and any other failure is reported once, since the run may still be going. What is running is read
-  again afterwards. Delete, as a row's destructive swipe action and context menu, is confirmed first because the
-  server's copy is the only one: it sends `deleteSession(id:)`, and the row leaves the list once the server agrees.
-  A refusal keeps the row and is reported. Both are `KagentAgentSessionsViewModel` events, and a chat on the list
-  that this device streams is not stopped from here, since the list knows only the server's answer.
-  A view reads the tab's `activity(agentID:session:)`, which puts the chat the tab holds for that agent over the
-  server's answer: a turn this device streams reads as running, and one parked on a question reads as waiting, both
-  before any read of the server can name them.
-- A row of the list, `KagentAgentRow`, shows what `KagentAgentActivity` makes of `activity(agentID:)`: nothing when no
-  session is unfinished, a small `ProgressView` with a count when more than one runs, and a waiting mark instead
-  when any session waits for an answer, because waiting needs the user. Under Reduce Motion the spinner is a still
-  symbol. The row's label is the name, then the state, such as "Reviewer, 2 running", then the namespace and
-  description. The rows read the tab's answer as the list renders, so they change when the answer does.
+- `KagentOpenChatsViewModel` is owned by `HomeView`, so it outlives every view that shows an agent chat. It keeps one
+  `KagentChatViewModel` per agent conversation, by the conversation's id, for as long as the kagent session lasts:
+  choosing another chat, starting a new chat, or closing the drawer leaves the previous chat and its turn as they are,
+  and returning to it from recents shows the same chat. It loads no agents list and polls nothing.
+- When the kagent sign-in changes, `HomeView` sends `sessionChanged`, which signs every open chat out, closing its
+  stream, drops the chats with the session they belonged to, and discards the repository built for that server.
+  `HomeView` also forwards the scene becoming active or entering the background to every open chat, on screen or not.
+- `viewAppeared`, sent when the root comes up, and `sessionChanged` reconcile the server's sessions into local
+  conversations, as Relationship To Local Conversations describes.
+- At most three chats stream at once across the app (`KagentOpenChatsViewModel.maximumStreamingChats`). When a fourth
+  begins, the oldest stream is closed without stopping its run: the closed chat's state then comes from the server's
+  answer about what is running, and reopening its session from recents attaches to the task again, the way a scene
+  returning from the background does.
+- Which sessions are running or waiting for an answer is what `activeSessions(agentID:)` answers. Nothing reads it on a
+  beat: recents reads it when the list loads and reloads (`ConversationListViewModel.reloadAgentChatsState`), and only
+  for the agents the history holds chats with. A read that fails leaves the answer it had, so a run is not reported
+  stopped only because the server did not answer. Agents are asked one at a time, because one ask pages through every
+  session the caller holds with an agent. `KagentTurnState` is the one model of what a task's state means, and
+  `KagentActiveSession` reports a session by it, with the ids of every unfinished task the session holds, since a stop
+  cancels tasks by id.
+- A recents row reads `KagentOpenChatsViewModel.activity(agentID:session:)` before the server's answer: `nil` when no
+  open chat holds that session, and otherwise what that chat shows, so a turn this device streams reads as running, and
+  one parked on a question reads as waiting, both before any read of the server can name them. A row offers no Stop; the
+  chat streaming the turn is what cancels it.
 - A turn whose stream ends while its run may still be going, because the server named its task but never said how it
   ended (the stream failed, or closed before a terminal state) and neither Stop nor a refused session ended it, is
   caught up rather than reported. While the app is in the foreground the chat reloads the session's transcript at
@@ -323,12 +302,14 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   ask says nothing and the next beat tries again. Events arriving reset the beat, and a watch stops when the turn
   ends, its stream closes, or the scene leaves the foreground; what a backgrounded chat missed belongs to the return,
   and a stream that died before any frame named its task is still caught up through the message the chat sent.
-- The scene's phase moves neither for a Mac's sleep and wake nor for a network handoff, on any platform, so a chat
-  can go on waiting for a stream whose connection the system threw away, for the stream's whole idle hour. The tab
-  therefore watches a `KagentConnectivityMonitoring` beside its chats (live: `KagentConnectivityManager`, which is
-  `NWPathMonitor` on every platform and, on macOS, `NSWorkspace.didWakeNotification` on top), and hands each event
-  to every open chat as `connectionMayHaveDropped`, on screen or not. A chat in front catches up exactly the way it
-  does on return from the background, re-attaching an active turn and checking an idle one's session; a chat the
+- The scene's phase moves neither for a Mac's sleep and wake nor for a network handoff, on any platform, so a chat can go
+  on waiting for a stream whose connection the system threw away, for the stream's whole idle hour.
+  `KagentOpenChatsViewModel` therefore watches a `KagentConnectivityMonitoring` beside its
+  chats (live: `KagentConnectivityManager`, which is `NWPathMonitor` on every platform and, on macOS,
+  `NSWorkspace.didWakeNotification` on top), and hands each event to every open chat as `connectionMayHaveDropped`, on
+  screen or not.
+  A chat in front catches up exactly the way it does on return from the background, re-attaching an active turn and
+  checking an idle one's session; a chat the
   scene left behind asks nothing, since its next scene in front runs the same catch-up. The monitor publishes a
   change only once the system has been quiet for a short window, so one wake and the path changes it causes, or a
   handoff that reports itself several times, are a single catch-up.
@@ -340,7 +321,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   turn streaming here is never refreshed over. A session with no readable status timestamps yet is asked for
   everything, which is what makes a first turn sent from elsewhere findable.
 - Loading a transcript whose last task is still submitted or working attaches to it with `subscribeToTurn`, whether
-  the load caught up with a dropped stream or reopened a session from the agent's chat list. The stored reply stays on screen until
+  the load caught up with a dropped stream or reopened a session from recents. The stored reply stays on screen until
   the subscription's first frame, a snapshot of the task, which replaces the rows after the last user message, so the
   reply is shown once under the stream's ids. A subscription refused or dropped before that frame keeps the stored
   reply. A turn attached to again is a turn like any other: Stop cancels it and its end is reported the same way.
@@ -418,27 +399,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - The session is created on the first message and titled with its first line, cut to 60 characters. kagent refuses
   a name that starts or ends with a separator or holds a control character, so control characters become spaces and
   the name is trimmed again after the cut, which can end on the space between two words.
-- Choosing an agent in the Agents tab opens its chat list, `KagentAgentSessionsView`, laid out like the Chats history.
-  It lists the signed-in user's sessions with that agent, the one updated last first and those the server did not date
-  after them in its order, under the Chats history's day headers: Today, Yesterday, This Week, and Earlier, which also
-  holds the undated ones. There is no Pinned section, because kagent pins nothing. A row is drawn like a Chats row and
-  reads the session's title, or Untitled, and its time, dated as the Chats history dates a conversation, with a badge
-  when the session is not ready (see Session Lifecycle), and with a mark when the agent is still working in the
-  chat or is waiting there for the user: a spinner while it runs, which under Reduce Motion is the word Running,
-  since the spinner is the one animation that setting does not stop, and Waiting for you when it has stopped for an
-  answer. A task in a state this build does not know shows nothing.
-  The row reads as one element, so the mark comes with the title and the time. It shows no message preview, because a
-  session stores no message.
-- Which of the list's sessions are running or waiting is read with the list, by the same `activeSessions(agentID:)`
-  the tab asks: when the list appears and when it is refreshed, and pull to refresh returns once it is answered. A
-  read that fails leaves the answer the list had and says nothing. A session with a run and a question both
-  unfinished reads as running, as `activeSessions(agentID:)` reports it and the tab reads it.
-  `KagentAgentSessionsViewModel.activity(sessionID:)` is
-  what a row reads, and `KagentSessionSummary.activityMark(for:)` settles what the row draws.
-- The chat list is read again each time it appears, so a chat started from it is listed on the way back; a list on
-  screen stays while it is read, and a failure replaces it. Pull to refresh on iOS and iPadOS, and a toolbar refresh
-  button on macOS, read it again too. New Chat in its toolbar and in its empty state opens an empty chat, and a row
-  reopens its session, whose transcript is read with `loadTranscript`, which sends nothing.
+- An agent is reached from the chat's target picker and from the chats it has in recents; there is no agents list and no
+  per-agent session list. Choosing an agent in the target picker starts a new chat with it, and New Chat opens an empty
+  chat with the last target used, an agent when the last chat was with one. An agent chat is a row of recents like any
+  chat, and the row carries a badge when the session is not ready (see Session Lifecycle), and a mark when the agent is
+  still working in the chat or is waiting there for the user: a spinner while it runs, which under Reduce Motion is the
+  word Running, since the spinner is the one animation that setting does not stop, and Waiting for you when it has
+  stopped for an answer. A task in a state this build does not know shows nothing.
+  `KagentSessionSummary.activityMark(for:)` settles what the row draws.
+- A row in recents reopens its conversation, whose transcript is read with `loadTranscript`, which sends nothing.
   A session the chat just created counts as loaded, so a load never lands over its turn; Send waits for a load in
   flight; a failed load offers Retry, and one refused as unauthenticated says so in the emptied transcript.
   A stored task yields its user messages, its artifacts, and how it ended when it did not complete, or `turnRunning`
@@ -475,9 +444,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A turn that ends `input-required` without a question the client reads, or `auth-required`, is reported as
   unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
   is told to start a new chat. Approval requests are not otherwise detected.
-- `ChatView(agent:agentSession:)` is the entry point the agent's chat list opens, with `agent` a `KagentAgentSummary`
-  and an optional `KagentSessionSummary` to reopen. It renders through the `KagentChatSession` adapter, the agent side
-  of the `ChatSession` protocol the unified chat shell renders. Its toolbar's New Chat empties it in place; it has no
+- `ChatView(conversation:agent:kagentViewModel:)` is how `HomeView` shows an agent chat, with `agent` a
+  `KagentAgentSummary` and the view model taken from `KagentOpenChatsViewModel.chat(for:agent:)`, the one chat kept for
+  that agent conversation. It renders through the `KagentChatSession` adapter, the agent side of the `ChatSession`
+  protocol the unified chat shell renders. Its toolbar's New Chat empties it in place; it has
   session list of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
   `ChatTranscriptList`, `MessageBubbleView` for its messages, `ChatComposerField` with Send and Stop, and
   `UserQuestionView` for questions, with their own models; nothing goes through `AgentStreamUseCase`. A shell call
@@ -495,11 +465,12 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `Session.state` to `KagentSessionState` and `Session.operation` to `KagentSessionOperation`, where the protocol's
   unspecified value reads as no operation, and to `KagentSessionState.unknown` or `KagentSessionOperation.unknown`
   for anything this build does not name. A message needs `READY` with no operation in progress.
-- `KagentSessionSummary` turns those two fields into what the surfaces show: `lifecycleBadge` for the chat list, and
-  `lifecycleNotice` with `refusesMessages` for the chat. A chat-list row badges a session that is not plainly ready
-  (`Creating`, `Suspended`, `Failed`, `Deleting`, `Deleted`) and names an operation in progress instead when the
-  server reports one (`Suspending`, `Resuming`, `Restoring`), because the operation explains the session better than
-  its resting state; a `ready` session with a `delete` in progress is marked `Deleting` and refuses sends like a
+- `KagentSessionSummary` turns those two fields into what the surfaces show: `lifecycleBadge` for the chat's row in
+  recents, and `lifecycleNotice` with `refusesMessages` for the chat. A recents row badges a session that is not plainly
+  ready (`Creating`, `Suspended`, `Failed`, `Deleting`, `Deleted`) and names an operation in progress instead when the
+  server reports one (`Suspending`, `Resuming`, `Restoring`), because the operation explains the session better than its
+  resting state; a `ready` session with a `delete` in progress is marked `Deleting` and refuses sends like a `deleting`
+  one.
   `deleting` one.
 - A row's running or waiting mark and its lifecycle badge give way to each other in one order, which
   `KagentSessionSummary.activityMark(for:)` decides. A session that is going away, `deleting`, `deleted`, or with a
@@ -535,22 +506,20 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   cannot drop it.
 - Agent chats reach the same places model chats do: iCloud sync carries the binding as one more record category;
   complete backups carry them in `agentBindings` under backup version 2, and a document with no bindings is written as
-  version 1, which older builds still read; drafts, folders, tags and attachments work as
-  for model chats; widgets include agent conversations, naming the agent where a model chat names its model and
-  previewing the last message that says something rather than a tool's result; and every mirror write refreshes the
-  conversation's Spotlight item.
-- The Chats history lists agent chats beside model chats, and so does Search, which hands a result to its host to
-  open: an agent chat found there opens as the history opens it, under the Agents tab and its stream cap. A reserved
-  id that names no agent is not opened as a model chat, which would send the transcript to the chat server.
-- Every row names its target and date; an agent row carries
-  the session's running, waiting and lifecycle state, read with the list: `listSessions` gives the sessions' states,
-  and `activeSessions(agentID:)` is asked only for the agents the list holds chats with. A row's mark comes from the
-  open chat when the tab holds one, and otherwise from what the list read of the server, which alone knows a run
-  started elsewhere while nothing keeps the tab asking. The bindings are read from the device and published before the server is asked
-  for anything, and a read the server does not answer leaves the rows what they had. Deleting an agent chat sends
-  `deleteSession(id:)` before the local delete, as the agent's session list does; a session already gone counts as
-  deleted, and a delete whose binding the list has not read reads it from the device, so an unreachable server
-  never leaves a delete to the device alone.
+  version 1, which older builds still read; drafts, folders, tags and attachments work as for model chats; widgets
+  include agent conversations, naming the agent where a model chat names its model and previewing the last message
+  that says something rather than a tool's result; and every mirror write refreshes the conversation's Spotlight item.
+- The drawer's recents list agent chats beside model chats, and so does its search, which opens a result as recents
+  opens it, through `KagentOpenChatsViewModel` and its stream cap. A reserved id that names no agent is not opened as
+  a model chat, which would send the transcript to the chat server.
+- Every row names its target and date; an agent row carries the session's running, waiting and lifecycle state, read
+  with the list by `reloadAgentChatsState`: `listSessions` gives the sessions' states, and `activeSessions(agentID:)` is
+  asked only for the agents the list holds chats with, when the list loads and when it is reloaded. The bindings are
+  read from the device and published before the server is asked for anything, and a read the server does not answer
+  leaves the rows what they had. A row's mark comes from the open chat when `KagentOpenChatsViewModel` holds that
+  session. Deleting an agent chat sends `deleteSession(id:)` before the local delete, and a session already gone counts
+  as deleted; a delete whose binding the list has not read reads it from the device, so an unreachable server never
+  leaves a delete to the device alone.
 - Keep the visible transcript in the ViewModel while the chat is open. Reopening a session reloads it from the server,
   which stays the source of truth, and the reload replaces the local copy. A chat that opens before the server answers
   — offline, or a load that failed — shows the local copy's rows: the user's text, the reply with its reasoning and
@@ -577,7 +546,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   the device's own sign-in, so a device signed into another account or
   server leaves the previous one's chats alone. The reconcile changes the device, never the server's sessions, and
   tells the history once. A sign-in change while it runs, or `sessionChanged`, ends it: it records nothing of the
-  server's answer under a sign-in it did not start under. The Agents tab keeps each open chat in memory for the kagent session, as Leaving And
+  server's answer under a sign-in it did not start under. `KagentOpenChatsViewModel` runs that reconciliation when the
+  root appears and when the session changes, and keeps each open chat in memory for the kagent session, as Leaving And
   Returning describes. Do not add another cache without updating this spec.
 
 ## Security Model
@@ -642,43 +612,21 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentConnectivityManagerTests` cover the wake and path
   triggers with the system left alone: the first path is a baseline, a satisfied path that moved publishes, a burst
   of changes is one event, a path that fell over waits for its return, and a stop drops what had not been published.
-  `KagentAgentsTabViewModelTests+Connectivity` drive a `MockKagentConnectivityMonitor` through the tab: every open chat
-  catches up on a wake and on a network change, a streaming turn re-attaches, an idle chat runs the activity check, and
-  a chat whose scene went to the background waits for its return.
-  `KagentAgentsTabViewModelTests` cover the chats the tab
-  keeps. `KagentChatMirrorTests` script a repository to cover the local mirror: a finished turn writes the transcript
-  into the conversation with its reasoning, tool calls and results, and token usage, and the binding names the
-  session and its last task; a second turn and a transcript reload replace the copy; a chat opened from recents
-  adopts the session its conversation is bound to; a chat opened offline shows the mirror's rows until the
-  server's transcript replaces them; a New Chat in place and another session each get a conversation of their own;
-  a recents chat whose bound session cannot be read sends nothing until the server answers; a refused write takes
-  the stored conversation as its base; `KagentChatMirrorRefusedSessionTests` cover a chat whose bound session the
-  server refuses sending into a new session, and a turn ended as unauthenticated leaving the stored transcript as it
-  was. `KagentAgentsTabHistoryTests` cover the reconciliation of the
-  server's sessions into conversations and bindings on load, the sign-in a binding is scoped to and the one it
-  records, a sign-in change or `sessionChanged` during it ending it, one conversation per session, the chats the tab keeps per session, per history conversation and per
-  agent, and the cap of three streaming chats closing the oldest stream without stopping its run, and that chat
-  catching up when it is in front again. `ConversationListAgentChatTests` cover the history publishing bindings the
-  server did not answer for, a row's mark falling back to what the list read when the tab holds no chat, a failed read of what is running keeping the last answer, and a delete reading its
-  binding from the device.
-  `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
-  the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight
-  landing nothing over the newer answer, a read that failed keeping the answer it had, the bound on how many agents
-  it asks at once, its own chats counted as running or waiting before the server's answer says so, a list landing
-  while the scene is in the background starting no beat, and a read cancelled before it ran asking nothing. Its
-  `+Sidebar` part covers the count the Mac sidebar shows and the beat kept for it while the tab is away, until the
-  sidebar stops watching. `KagentAgentsTabViewTests` show the tab in a window to cover that pushing an agent's chats
-  keeps the beat, which only the tab going away stops. `KagentAgentActivityTests` cover the mark's counts and its
-  waiting priority, and `KagentAgentRowTests` cover the row's label. `KagentAgentSessionsViewModelTests` script it to cover delete and stop, the delete removing the row
-  only once the server agrees and a refusal keeping it, a stop cancelling every task the session holds, and both
-  failures. They also script it
-  to cover the chat list's order, states, and its reading again when it appears; `KagentChatListActivityTests` cover
-  what the chat list reads as running or waiting with its list, on refresh, when that read fails or is held, sign-out
-  clearing a mark that was read, and a session both running and waiting reading as running;
-  `KagentSessionActivityMarkTests` cover the mark, a state this build does not know showing none, and the lifecycle
-  badge giving way to each other; `KagentSessionSectionTests` cover its day sections and dates.
+  `KagentOpenChatsViewModelTests+Connectivity` drive a `MockKagentConnectivityMonitor` through `KagentOpenChatsViewModel`:
+  every open chat catches up on a wake and on a network change, a streaming turn re-attaches, an idle chat runs the
+  activity check, and a chat whose scene went to the background waits for its return. `KagentOpenChatsViewModelTests`
+  cover the chats it keeps. `KagentChatMirrorTests` script a repository to cover the local mirror: a finished turn writes
+  the transcript into the conversation with its reasoning, tool calls and results, and token usage, and the binding names
+  the session and its last task; a second turn and a transcript reload replace the copy; a chat opened from recents
+  adopts the session its conversation is bound to; a chat opened offline shows the mirror's rows until the server's
+  transcript replaces them. `KagentOpenChatsHistoryTests` cover the reconciliation of the server's sessions into
+  conversations and bindings on launch and on session change, the scene and sign-out events forwarded to every open chat
+  and the chats dropped on sign-out, what `activity(agentID:session:)` answers from an open chat before the server's
+  answer does, and the cap of three streaming chats closing the oldest stream without stopping its run.
+  `KagentSessionActivityMarkTests` cover the mark, a state this build does not know showing none, and the lifecycle badge
+  giving way to each other; `KagentSessionSectionTests` cover recents' day sections and dates.
   `KagentSessionSummaryTests` cover the lifecycle badge, notice, refusal, and bounded failure reason;
   `KagentChatViewModelLifecycleTests` cover what the chat shows and withholds its send and its answer on for each
-  lifecycle state. `ConversationListAgentChatTests` cover the agent chats in the Chats history: the sessions and the
-  running state read with the list for the agents it holds chats with, the delete that sends `deleteSession(id:)`
-  before the local delete, and the row's target line and lifecycle badge.
+  lifecycle state. `ConversationListAgentChatTests` cover the agent chats in recents: the sessions and the running state
+  read with the list for the agents it holds chats with, the delete that sends `deleteSession(id:)` before the local
+  delete, and the row's target line and lifecycle badge.

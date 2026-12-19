@@ -8,7 +8,7 @@
 
 import Foundation
 
-/// An agent in the Agents tab, from `AgentService.ListAgents`.
+/// An agent of the signed-in kagent server, from `AgentService.ListAgents`.
 ///
 /// kagent's `Agent` carries no description or model of its own: both live on its template. They
 /// are present only when the agent defines its template inline; an agent that references a

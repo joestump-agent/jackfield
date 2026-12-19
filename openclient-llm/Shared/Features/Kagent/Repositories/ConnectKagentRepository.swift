@@ -243,7 +243,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
             } while !pageToken.isEmpty
         }
         // The asks run state by state, whose order carries no meaning; the sessions are named in
-        // one order so that a test and the tab see the same answer twice.
+        // one order so that a test and the history see the same answer twice.
         return newestState
             .map { KagentActiveSession(sessionID: $0.key, state: $0.value, taskIDs: taskIDs[$0.key] ?? []) }
             .sorted { $0.sessionID < $1.sessionID }

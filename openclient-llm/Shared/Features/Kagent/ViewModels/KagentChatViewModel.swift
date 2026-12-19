@@ -165,7 +165,7 @@ final class KagentChatViewModel {
     private var resolveSessionTask: Task<Void, Never>?
     /// Writes the transcript into the local conversation store.
     let conversationRepository: ConversationRepositoryProtocol
-    /// Called when a turn starts streaming, which the Agents tab uses to cap how many chats
+    /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many chats
     /// stream at once across the app.
     var onTurnBeganStreaming: (@MainActor () -> Void)?
     /// Called when the chat's session or local conversation changes, which the Agents tab uses to

@@ -97,14 +97,13 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 - The Models page shows the same for its rows once the model catalog has loaded: Chat shows the selected chat model's
   name, and Images shows the selected generation and vision models or None. While the catalog loads, the rows show
   without a value.
-- There is no Models tab in the tab bar and no Models row in the Mac sidebar. The tabs are Chats and Settings, plus
-  Agents when signed in to kagent.
+- There is no Settings tab and no Models row in a Mac sidebar. The app has one root, the chat, and the drawer's
+  Settings gear opens Settings: as a sheet on iPhone and iPad, and as the standard macOS Settings scene, also reached
+  with Command-comma.
 - Lists you browse or manage are pushed pages; editors with Save and Cancel are sheets.
 - Alerts, sheets and the lifecycle observers hang off the Settings navigation stack, so a state-driven alert presents
-  from any page and the observers run once per visit to Settings. On macOS the detail column holds that stack, so pages
-  push and the back button works.
-- The Agents tab's shortcut into Settings opens Settings > Agents. The Agents tab itself stays in the tab bar and the
-  Mac sidebar, shown only when signed in to kagent.
+  from any page and the observers run once per visit to Settings. On macOS the Settings scene holds that same stack, so
+  pages push and the back button works.
 
 ## Settings Support
 

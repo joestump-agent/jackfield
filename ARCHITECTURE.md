@@ -183,9 +183,11 @@ and sends each one only the credentials saved for it.
 - **`#if os(iOS)` / `#if os(macOS)`** — Used inside shared views for platform-specific UI variations.
 - **`website/`** — The public website. It is separate from the Xcode project, and its Node packages never reach the apps.
   It reads `docs/`, `LiteLLM.md`, `Ollama.md`, `assets/branding/` and the app icon previews instead of copying them.
-- The macOS main window uses its navigation sidebar to select chat folders. The sidebar and history share the scene's
-  conversation list ViewModel; the detail pane displays the selected history or conversation.
-- On iOS and iPadOS, the Chats history, compact folder drawer and iPad tab sidebar share one scene-owned history
+- The app has one root on iOS, iPadOS and macOS: the chat. There is no tab bar and no Mac sidebar of destinations. The
+  shared `HomeView` owns the root, the scene-owned conversation list ViewModel and the open agent chats, and presents
+  everything else in the drawer, `ChatDrawerView`: at compact width a panel that slides over the chat, at regular width
+  and on macOS the `NavigationSplitView` sidebar. The compact drawer and its edge swipe are iOS-only, behind `#if os(iOS)`
+  in the shared `HomeView`.
   ViewModel. Adapting between drawer and sidebar does not replace the chat navigation stack.
 
 The iOS and macOS app targets set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. The test and extension targets do not;
