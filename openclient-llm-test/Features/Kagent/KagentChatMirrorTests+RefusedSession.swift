@@ -40,6 +40,27 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
 
     // MARK: - Tests
 
+    func test_recentsChat_whoseBoundSessionIsRefused_canSendIntoANewSession() async throws {
+        // Given: a recents row bound to a session the server will not let this user read.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [ChatMessage(role: .user, content: "Hi", timestamp: .now)]
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
+        ]
+        repository.willFailGetSession(with: .permissionDenied)
+        let sut = makeRecentsChat(on: chat)
+        sut.send(.draftChanged("Again"))
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { !sut.isResolvingBoundSession && sut.transcript != .loading }
+
+        // Then: the gate is released, so a send starts a session under the conversation.
+        XCTAssertFalse(sut.awaitsBoundSession)
+        XCTAssertTrue(sut.canSend)
+    }
+
     func test_turnEndedUnauthenticated_leavesTheStoredTranscriptAsItWas() async throws {
         // Given: a recents chat with a stored transcript, whose turn the server ends by refusing
         // the token.

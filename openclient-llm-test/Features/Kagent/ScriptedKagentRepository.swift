@@ -65,6 +65,7 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var heldListSessionsGate: ListSessionsGate?
     private var cancelledListSessions = 0
     private var sessions: [KagentSessionSummary] = []
+    private var getSessionError: KagentError?
     private var listSessionsError: KagentError?
     private var deletedSessionIDs: [String] = []
     private var deleteError: KagentError?
@@ -307,8 +308,14 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         return script.sessions
     }
 
+    /// What `getSession` throws for any id; `nil` answers `notFound`, as a server that holds
+    /// no session does.
+    func willFailGetSession(with error: KagentError?) {
+        lock.withLock { getSessionError = error }
+    }
+
     func getSession(id: String) async throws -> KagentSessionSummary {
-        throw KagentError.notFound
+        throw lock.withLock { getSessionError ?? .notFound }
     }
 
     func deleteSession(id: String) async throws {

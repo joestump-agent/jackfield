@@ -616,10 +616,15 @@ extension KagentChatViewModel {
                     guard !Task.isCancelled, self.session == nil else { return }
                     self.open(summary, keepingConversation: true)
                 } catch let error as KagentError {
-                    guard case .notFound = error else { throw error }
-                    // The server no longer holds the session, so there is nothing to send into: a
-                    // send starts one, under this conversation.
-                    self.awaitsBoundSession = false
+                    switch error {
+                    case .notFound, .permissionDenied, .failedPrecondition:
+                        // The server no longer holds the session, or will not let this user read
+                        // it, so there is nothing to send into: a send starts one, under this
+                        // conversation.
+                        self.awaitsBoundSession = false
+                    default:
+                        throw error
+                    }
                 }
             } catch {
                 // A chat with no binding to resolve is the normal state of a new chat. One whose

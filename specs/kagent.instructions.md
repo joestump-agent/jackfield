@@ -566,7 +566,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - A session has one conversation. New Chat in place and opening another session give the chat a new conversation, so
   a session's turns never land on another session's transcript; a chat opened from the Chats history sends nothing
   until the session its conversation is bound to has been read, because a send would start a new session under the
-  old transcript, and it asks again each time the user comes back. When the server no longer holds that session, a
+  old transcript, and it asks again each time the user comes back. When the server no longer holds that session, or will not let this user read it, a
   send starts one under the conversation.
 - Sign-out or a server change discards the in-memory transcript, as does a turn or a reload the server answers as
   unauthenticated, but the local conversation and its binding stay on the device. Reconciling `listSessions` after
