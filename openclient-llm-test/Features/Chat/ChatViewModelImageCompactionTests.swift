@@ -11,7 +11,7 @@ import XCTest
 
 @MainActor
 final class ChatViewModelImageCompactionTests: XCTestCase {
-    func test_prepareRequestContext_withoutVision_compactsProjectionButPersistsOriginalHistory() async throws {
+    func test_engineRequestContext_withoutVision_compactsProjectionButPersistsOriginalHistory() async throws {
         // Given
         let compaction = RecordingImageCompactionUseCase()
         let save = MockSaveConversationUseCase()
@@ -20,7 +20,7 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
         let expected = ImageAttachmentContext.messagesForModel(sendContext.messages, model: sendContext.selectedModel)
 
         // When
-        let context = try await sut.prepareRequestContext(for: sendContext, systemPrompt: "", tools: [])
+        let context = try await makeRequestContext(sut, sendContext: sendContext)
 
         // Then
         XCTAssertEqual(compaction.receivedMessages, [expected])
@@ -39,14 +39,14 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
         XCTAssertNil(sut.pendingPreflightCompaction)
     }
 
-    func test_prepareRequestContext_nativeVision_compactionReceivesOriginalAttachments() async throws {
+    func test_engineRequestContext_nativeVision_compactionReceivesOriginalAttachments() async throws {
         // Given
         let compaction = RecordingImageCompactionUseCase()
         let save = MockSaveConversationUseCase()
         let (sut, sendContext) = makeScenario(capabilities: [.vision], compaction: compaction, save: save)
 
         // When
-        let context = try await sut.prepareRequestContext(for: sendContext, systemPrompt: "", tools: [])
+        let context = try await makeRequestContext(sut, sendContext: sendContext)
 
         // Then
         XCTAssertEqual(compaction.receivedMessages, [sendContext.messages])
@@ -55,7 +55,7 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
         XCTAssertEqual(save.savedConversations.first?.messages.prefix(3), sendContext.messages.prefix(3))
     }
 
-    func test_prepareRequestContext_attachmentRenamedDuringCompaction_rejectsStaleOriginalBeforeSaving() async {
+    func test_engineRequestContext_attachmentRenamedDuringCompaction_rejectsStaleOriginalBeforeSaving() async {
         // Given
         let compaction = RecordingImageCompactionUseCase()
         let save = MockSaveConversationUseCase()
@@ -67,7 +67,7 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
 
         // When
         do {
-            _ = try await sut.prepareRequestContext(for: sendContext, systemPrompt: "", tools: [])
+            _ = try await makeRequestContext(sut, sendContext: sendContext)
             XCTFail("Expected cancellation for changed original attachment metadata")
         } catch is CancellationError {
             // Expected
@@ -83,7 +83,7 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
         XCTAssertNil(state.conversation?.contextSummary)
     }
 
-    func test_prepareRequestContext_attachmentRenamedDuringPersistence_rejectsStaleOriginalAfterSaving() async {
+    func test_engineRequestContext_attachmentRenamedDuringPersistence_rejectsStaleOriginalAfterSaving() async {
         // Given
         let compaction = RecordingImageCompactionUseCase()
         let save = MockSaveConversationUseCase()
@@ -95,7 +95,7 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
 
         // When
         do {
-            _ = try await sut.prepareRequestContext(for: sendContext, systemPrompt: "", tools: [])
+            _ = try await makeRequestContext(sut, sendContext: sendContext)
             XCTFail("Expected cancellation for changed original attachment metadata")
         } catch is CancellationError {
             // Expected
@@ -111,6 +111,20 @@ final class ChatViewModelImageCompactionTests: XCTestCase {
     }
 
     // MARK: - Private
+
+    /// Builds the turn request the view model would send and runs the engine's request
+    /// preparation for it, exercising the production compaction wiring end to end.
+    private func makeRequestContext(
+        _ sut: ChatViewModel,
+        sendContext: ChatViewModel.SendMessageContext
+    ) async throws -> ContextWindowBuilder.Context {
+        guard case .loaded(let loadedState) = sut.state else {
+            throw URLError(.cannotParseResponse)
+        }
+        let request = sut.makeChatTurnRequest(sendContext, loadedState: loadedState)
+        let engine = try XCTUnwrap(sut.turnEngine as? ChatCompletionsTurnEngine)
+        return try await engine.makeRequestContext(for: request, systemPrompt: "", tools: [])
+    }
 
     private func makeScenario(
         capabilities: [LLMModel.Capability] = [],

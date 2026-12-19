@@ -11,7 +11,7 @@ import XCTest
 
 @MainActor
 final class ChatViewModelImageContextTests: XCTestCase {
-    func test_buildRequestContext_withoutVision_projectsBeforeBudgetingLatestTurn() throws {
+    func test_buildRequestContext_withoutVision_projectsBeforeBudgetingLatestTurn() async throws {
         // Given
         let model = LLMModel(id: "text", maxInputTokens: 1_000)
         let messages = imageMessages()
@@ -19,9 +19,7 @@ final class ChatViewModelImageContextTests: XCTestCase {
         let expected = ImageAttachmentContext.messagesForModel(messages, model: model)
 
         // When
-        let context = try sut.buildRequestContext(
-            messages: messages, systemPrompt: "", configuration: configuration(model: model)
-        )
+        let context = try await makeRequestContext(sut, messages: messages, model: model)
 
         // Then
         XCTAssertEqual(context.messages, expected)
@@ -35,16 +33,14 @@ final class ChatViewModelImageContextTests: XCTestCase {
         XCTAssertEqual(state.conversation?.messages, messages)
     }
 
-    func test_buildRequestContext_nativeVision_keepsImagesAndOriginalBudget() throws {
+    func test_buildRequestContext_nativeVision_keepsImagesAndOriginalBudget() async throws {
         // Given
         let model = LLMModel(id: "vision", capabilities: [.vision], maxInputTokens: 10_000)
         let messages = imageMessages()
         let sut = makeViewModel(model: model, messages: messages)
 
         // When
-        let context = try sut.buildRequestContext(
-            messages: messages, systemPrompt: "", configuration: configuration(model: model)
-        )
+        let context = try await makeRequestContext(sut, messages: messages, model: model)
 
         // Then
         XCTAssertEqual(context.messages, messages)
@@ -53,16 +49,17 @@ final class ChatViewModelImageContextTests: XCTestCase {
         ))
         var smallModel = model
         smallModel.maxInputTokens = 1_000
-        XCTAssertThrowsError(try sut.buildRequestContext(
-            messages: messages, systemPrompt: "", configuration: configuration(model: smallModel)
-        )) { error in
+        do {
+            _ = try await makeRequestContext(sut, messages: messages, model: smallModel)
+            XCTFail("Expected latestTurnExceedsContextWindow")
+        } catch {
             guard case ChatContextError.latestTurnExceedsContextWindow = error else {
                 return XCTFail("Expected latestTurnExceedsContextWindow, got \(error)")
             }
         }
     }
 
-    func test_refreshContextUsage_compactedImageHistory_estimatesProjectedLiveMessagesOnly() throws {
+    func test_refreshContextUsage_compactedImageHistory_estimatesProjectedLiveMessagesOnly() async throws {
         // Given
         let model = LLMModel(id: "text", maxInputTokens: 1_000)
         let messages = imageMessages() + imageMessages()
@@ -88,13 +85,8 @@ final class ChatViewModelImageContextTests: XCTestCase {
         XCTAssertEqual(state.contextUsage, expected)
         XCTAssertEqual(state.messages, messages)
         XCTAssertEqual(state.conversation, originalConversation)
-        let context = try sut.buildRequestContext(
-            messages: messages,
-            systemPrompt: "",
-            configuration: RequestContextConfiguration(
-                selectedModel: model, contextWindowTokens: nil,
-                summary: summary, summaryCursorMessageId: messages[0].id, tools: []
-            )
+        let context = try await makeRequestContext(
+            sut, messages: messages, model: model, summary: summary, cursorMessageId: messages[0].id
         )
         XCTAssertEqual(context.compactedMessageCount, 1)
         XCTAssertTrue(context.effectiveSystemPrompt.contains(messages[0].attachments[0].id.uuidString))
@@ -122,6 +114,31 @@ final class ChatViewModelImageContextTests: XCTestCase {
 
     // MARK: - Private
 
+    private func makeRequestContext(
+        _ sut: ChatViewModel,
+        messages: [ChatMessage],
+        model: LLMModel,
+        summary: String? = nil,
+        cursorMessageId: UUID? = nil
+    ) async throws -> ContextWindowBuilder.Context {
+        let request = ChatTurnRequest(
+            chatID: UUID(),
+            assistantMessageID: UUID(),
+            messages: messages,
+            model: model,
+            parameters: .default,
+            systemPrompt: "",
+            contextWindowTokens: nil,
+            contextSummary: summary,
+            contextSummaryCursorMessageID: cursorMessageId,
+            isPrivateChat: false,
+            toolRegistry: ToolRegistry(tools: []),
+            applyCompaction: { _, _, _ in throw URLError(.unsupportedURL) }
+        )
+        let engine = try XCTUnwrap(sut.turnEngine as? ChatCompletionsTurnEngine)
+        return try await engine.makeRequestContext(for: request, systemPrompt: "", tools: [])
+    }
+
     private func imageMessages() -> [ChatMessage] {
         [ChatMessage(role: .user, content: "What is in this image?", attachments: [ChatMessage.Attachment(
             type: .image,
@@ -130,12 +147,6 @@ final class ChatViewModelImageContextTests: XCTestCase {
             fileRelativePath: "Attachments/private.png",
             transientData: Data("image bytes".utf8)
         )])]
-    }
-
-    private func configuration(model: LLMModel) -> RequestContextConfiguration {
-        RequestContextConfiguration(
-            selectedModel: model, contextWindowTokens: nil, summary: nil, summaryCursorMessageId: nil, tools: []
-        )
     }
 
     private func makeViewModel(model: LLMModel, messages: [ChatMessage]) -> ChatViewModel {

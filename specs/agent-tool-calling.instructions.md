@@ -4,11 +4,36 @@ description: "Use when changing automatic agent routing, tool registration, tool
 
 # Agent Tool Calling
 
+## Chat Turn Engine
+
+- The chat view model drives turns through the `ChatTurnEngine` protocol: it starts a turn with a `ChatTurnRequest`,
+  stops it, resumes it, and answers the questions a turn asks, folding the engine's `AgentEvent` stream into the
+  transcript. The view model holds no chat-completions code: it builds no API clients or chat-completions
+  repositories, prepares no request contexts, and routes no transports.
+- `ChatTurnRequest` carries the turn's conversation and model inputs, the tool registry the chat view model assembled
+  from its discovery and settings state, and a compaction-applying closure that persists preflight compaction under the
+  view model's rollback rules. A dedicated `.imageGeneration` model, an agent loop, and regular streaming are engine
+  concerns, not request fields.
+- `ChatCompletionsTurnEngine` is the chat-completions engine: it routes a dedicated `.imageGeneration` model to the
+  dedicated image flow, a model with `.functionCalling` to the `AgentStreamUseCase` loop with MCP, web search, and
+  built-in tools, and every other model to regular chat streaming without tools. It composes the agent system prompt
+  for the advertised tools, builds request context with preflight compaction, caps parameters to the model's output
+  limit, and constructs its repositories through `ChatRepositoryFactory`, which the chat view model also uses for its
+  own API clients.
+- Stopping the engine cancels the pending MCP authorization and user question; the view model still cancels the task
+  consuming the stream, which ends the turn's model requests, tool work, approvals, and questions with it. A
+  chat-completions turn has no server-side run to re-attach to, so `resumeTurn` does nothing and an interrupted turn is
+  retried through response regeneration, which starts a fresh turn.
+- The user question coordinator is shared with the chat view model: the engine asks through it, the view model presents
+  its pending question, and submitted answers travel through `answer(questionID:text:)`; a skipped question is declined
+  on the coordinator directly.
+- The kagent A2A engine joins this protocol in its own change; see `kagent.instructions.md`.
+
 ## Routing
 
 - A dedicated `.imageGeneration` model uses the dedicated image flow.
-- Every other model with `.functionCalling` uses `AgentStreamUseCase` automatically. There is no separate agent-mode
-  setting; web search only changes registry contents.
+- Every other model with `.functionCalling` uses the agent loop of the chat-completions turn engine automatically. There
+  is no separate agent-mode setting; web search only changes registry contents.
 - Models without `.functionCalling` use regular chat streaming and receive no tools.
 - Text and vision agent rounds use streaming chat completions, including rounds with no tools or forced-final retries.
   Forward reasoning and presentable text as deltas arrive; do not replay them after the completion is assembled.
