@@ -14,6 +14,8 @@ nonisolated enum KagentAuthError: LocalizedError, Sendable, Equatable {
     case invalidServerURL
     case clientNotConfigured
     case discoveryFailed
+    /// The discovery document names an issuer other than the one configured.
+    case issuerMismatch
     case signInCancelled
     case signInFailed
     case signInRequired
@@ -30,6 +32,8 @@ nonisolated enum KagentAuthError: LocalizedError, Sendable, Equatable {
             String(localized: "Enter the OAuth client ID for this kagent server before signing in.")
         case .discoveryFailed:
             String(localized: "The sign-in provider's configuration could not be loaded.")
+        case .issuerMismatch:
+            String(localized: "The sign-in provider's configuration names a different issuer. Check the server URL and the sign-in provider URL.")
         case .signInCancelled:
             String(localized: "Sign-in was cancelled.")
         case .signInFailed:

@@ -146,6 +146,27 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         )
     }
 
+    func test_cancelPendingSignIn_failsEveryPendingFlowWithUserCancellation() async throws {
+        // Given: sign-ins waiting on their authorization flows, as when the browser is open.
+        let first = SpyExternalUserAgentSession()
+        let second = SpyExternalUserAgentSession()
+        let sut = fixture.makeSUT()
+        await register(state: "state-1", session: first)
+        await register(state: "state-2", session: second)
+
+        // When: the user abandons the sign-in and taps Cancel.
+        sut.cancelPendingSignIn()
+
+        // Then: every pending flow is failed with a user cancellation, so Settings can return to
+        // signed-out instead of waiting on a flow that will never complete.
+        XCTAssertEqual(first.failedErrors.count, 1)
+        XCTAssertEqual(second.failedErrors.count, 1)
+        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+        let error = try XCTUnwrap(first.failedErrors.first as? NSError)
+        XCTAssertEqual(error.domain, OIDGeneralErrorDomain)
+        XCTAssertEqual(error.code, OIDErrorCode.userCanceledAuthorizationFlow.rawValue)
+    }
+
     // MARK: - Private
 
     override func tearDown() async throws {

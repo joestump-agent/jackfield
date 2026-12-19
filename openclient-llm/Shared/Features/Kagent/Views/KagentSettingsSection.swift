@@ -34,6 +34,7 @@ struct KagentSettingsContent: View {
         var isSignedIn = false
         var principalLabel = ""
         var isWorking = false
+        var canCancelSignIn = false
         var errorMessage: String?
     }
 
@@ -80,8 +81,19 @@ struct KagentSettingsContent: View {
         }
 
         if state.isWorking {
-            ProgressView()
-                .controlSize(.small)
+            HStack {
+                ProgressView()
+                    .controlSize(.small)
+                // On macOS closing the browser window reports nothing through the session, so
+                // Cancel is the way back to signed-out when a sign-in is abandoned there.
+                if state.canCancelSignIn {
+                    actionButton(
+                        role: nil,
+                        title: String(localized: "Cancel"),
+                        systemImage: "xmark.circle"
+                    ) { send(.cancelTapped) }
+                }
+            }
         } else if state.isSignedIn {
             actionButton(
                 role: .destructive,
@@ -168,6 +180,23 @@ private extension KagentSettingsContent {
                 isSignedIn: true,
                 principalLabel: "joe",
                 errorMessage: nil
+            )) { _ in }
+        } header: {
+            Text("kagent")
+        }
+    }
+    .formStyle(.grouped)
+}
+
+#Preview("Signing in") {
+    Form {
+        Section {
+            KagentSettingsContent(state: .init(
+                serverURL: "https://kagent.stump.rocks",
+                issuerURL: "",
+                clientID: "jackfield",
+                isWorking: true,
+                canCancelSignIn: true
             )) { _ in }
         } header: {
             Text("kagent")

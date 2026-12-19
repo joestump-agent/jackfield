@@ -94,6 +94,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - The issuer is a Settings field with no default. When it is empty the server's origin is the issuer, which is where
   Pocket ID serves its metadata when it fronts the kagent host itself. A browser redirect to a sign-in page is therefore
   never parsed; the app always starts from the issuer's discovery document.
+- OpenID Connect Discovery requires the document's `issuer` to be identical to the issuer it was fetched for, so
+  `KagentOIDCDiscovery` compares the two and rejects a document whose `issuer` differs (a trailing slash is the only
+  tolerated difference). A mismatched document may name another party's endpoints, so discovery fails the sign-in with
+  `KagentAuthError.issuerMismatch` rather than adopting them. When no candidate location serves a usable document at
+  all, discovery fails with `discoveryFailed` instead.
 - The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback
   `wtf.stump.jackfield:/oauth-callback`. Both apps already register the `jackfield` scheme, so no entitlement or
   URL-type change is needed: `URLSchemeParser` turns the host into
@@ -104,6 +109,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   Settings never waits on a sign-in that can no longer complete.
   AppAuth 3.1.0 keeps no flow state on disk, so a sign-in interrupted by the app being terminated starts over on the
   next attempt; only a completed session is restored on a cold start.
+- While a sign-in is working, the kagent Settings section shows a Cancel control. Tapping it fails the pending AppAuth
+  flow with `userCanceledAuthorizationFlow` and resumes the sign-in task as `signInCancelled`, so the section returns to
+  the signed-out state with no error. This is the way back when a sign-in is abandoned in the browser: on macOS, closing
+  the browser window reports nothing through the session, so without Cancel the section would stay stuck showing a
+  sign-in in progress. `KagentSettingsViewModel.cancel` drives it; cancelling an idle section is a no-op. Before
+  the browser opens, while the sign-in provider's configuration is still loading, there is no flow to fail: Cancel
+  stops the sign-in task instead, and the request's own cancellation error is not shown.
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
   `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
   posted.
@@ -572,6 +584,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentAuthManagerTests` and `KagentAuthManagerSessionTests` cover the refresh race, rejection versus offline, origin
   binding, sign-in, cold-start restore, sign-out, and the reset notification. `KagentAuthInterceptorTests` run the real
   `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
+  `KagentOIDCDiscoveryTests` cover the metadata locations, the trailing-slash issuer match, and that a document whose
+  `issuer` differs from the requested one fails as `issuerMismatch`. `KagentAuthManagerCallbackTests` cover the callback
+  matching and that cancelling a pending sign-in fails the session and resumes it as cancelled.
+  `KagentSettingsViewModelTests` cover the Cancel control returning an abandoned sign-in to the signed-out state, and
+  that cancelling while the configuration loads ends without an error.
 - `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
   normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
   The stream-error part of `KagentAPIClientTests` covers a failed end with no details; `KagentErrorTests` covers
