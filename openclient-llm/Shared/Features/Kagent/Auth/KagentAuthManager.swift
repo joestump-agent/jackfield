@@ -139,7 +139,7 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         // The session exists from here on, even if the principal cannot be resolved yet.
         principal = KagentPrincipal(id: nil, label: "")
         do {
-            try await resolvePrincipal(serverURL: serverURL)
+            try await resolvePrincipal(serverURL: serverURL, accessToken: tokens.accessToken)
         } catch let error as KagentAuthError where error == .signInRequired || error == .serverUnreachable {
             // The server refuses the token it was just issued for, or nothing answered at the
             // address the token is bound to. Neither is a session the user can be told they have.
@@ -329,9 +329,12 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         )
     }
 
-    private func resolvePrincipal(serverURL: URL) async throws {
+    /// The server's answer is written only to the session the sign-in stored itself: one that
+    /// Reset App Data, a sign-out, or a later sign-in has replaced in the meantime is left alone.
+    private func resolvePrincipal(serverURL: URL, accessToken: String) async throws {
         let client = KagentConnectClientFactory.makeClient(baseURL: serverURL, tokenProvider: self)
         let principal = try await fetchPrincipal(client)
+        if let stored = keychainManager.getKagentCredentials(), stored.accessToken != accessToken { return }
         if var credentials = keychainManager.getKagentCredentials() {
             credentials.principalID = principal.id
             credentials.principalLabel = principal.label

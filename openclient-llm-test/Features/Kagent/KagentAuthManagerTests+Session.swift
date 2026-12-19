@@ -400,6 +400,69 @@ final class KagentAuthManagerSessionTests: XCTestCase {
         XCTAssertNil(keychain.getKagentCredentials())
     }
 
+    func test_signIn_staleSignInEndsAfterLaterSignIn_keepsTheLaterSession() async throws {
+        // Given: a sign-in whose user the server is still confirming when the reset lands, and a
+        // later sign-in that completes after the reset, before the first one is answered.
+        let fixture = try XCTUnwrap(fixture)
+        keychain.deleteKagentCredentials()
+        let gate = TestAsyncGate()
+        let now = KagentAuthTestFixture.now
+        let principalRequested = expectation(description: "server asked for the first principal")
+        let staleFinished = expectation(description: "stale sign-in finished")
+        let principalRequests = RequestCounter()
+        var authorizations = 0
+        let sut = KagentAuthManager(
+            settingsManager: fixture.settings,
+            keychainManager: fixture.keychain,
+            discovery: StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc),
+            authorize: { _ in
+                authorizations += 1
+                let number = authorizations + 10
+                return KagentTokenSet(
+                    accessToken: "access-\(number)", refreshToken: "refresh-\(number)", expirationDate: nil
+                )
+            },
+            performRevoke: { _, _, _ in },
+            fetchPrincipal: { _ in
+                if await principalRequests.next() == 1 {
+                    principalRequested.fulfill()
+                    await gate.wait()
+                    return KagentPrincipal(id: "user-stale", label: "stale")
+                }
+                return KagentPrincipal(id: "user-2", label: "mary")
+            },
+            now: { now }
+        )
+        var staleOutcome: Result<Void, Error>?
+        Task { @MainActor in
+            do {
+                try await sut.signIn()
+                staleOutcome = .success(())
+            } catch {
+                staleOutcome = .failure(error)
+            }
+            staleFinished.fulfill()
+        }
+        await fulfillment(of: [principalRequested], timeout: 5)
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        await waitUntil { !sut.isSignedIn }
+        keychain.deleteKagentCredentials()
+        settings.setKagentOAuthMetadata(nil)
+
+        // When: the user signs in again after the reset, and only then does the first answer land.
+        try await sut.signIn()
+        await gate.open()
+        await fulfillment(of: [staleFinished], timeout: 5)
+
+        // Then: the reset did not affect the later sign-in, and the stale one left it alone.
+        guard case .failure(let error)? = staleOutcome else { return XCTFail("The stale sign-in did not end") }
+        XCTAssertEqual(error as? KagentAuthError, .signInCancelled)
+        let credentials = try XCTUnwrap(keychain.getKagentCredentials())
+        XCTAssertEqual(credentials.accessToken, "access-12")
+        XCTAssertEqual(credentials.principalID, "user-2")
+        XCTAssertEqual(sut.principal, KagentPrincipal(id: "user-2", label: "mary"))
+    }
+
     func test_appDataDidReset_clearsInMemorySession() async {
         // Given
         let sut = fixture.makeSUT()
@@ -427,6 +490,18 @@ final class KagentAuthManagerSessionTests: XCTestCase {
         settings.setKagentServerConfiguration(KagentServerConfiguration(
             serverURL: value, issuerURL: "", clientID: "client-1"
         ))
+    }
+}
+
+// MARK: - RequestCounter
+
+/// Numbers the requests that reach a `@Sendable` closure, which cannot capture a mutable local.
+private actor RequestCounter {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
     }
 }
 

@@ -127,7 +127,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   rather than `userCanceledAuthorizationFlow` and its continuation resumed as `signInCancelled`: the sessions tell the two
   apart, while callers treat both as a sign-in to abandon silently. Before the browser opens, and while the server confirms
   the user after it answered, the sign-in notices the reset at its next step, does not open the browser or rebuild the
-  session, and ends as `signInCancelled` too.
+  session, and ends as `signInCancelled` too. A sign-in that completes after the reset owns the session: the answer of a
+  sign-in still waiting when it completed is written to nothing.
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
 - Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
@@ -599,7 +600,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentAuthManagerCallbackTests` cover the callback matching and that cancelling a pending sign-in fails the session
   and resumes it as cancelled.
   `KagentAuthManagerSessionTests` cover that a reset during a sign-in ends it as cancelled, both before the browser opens
-  and while the server confirms the user.
+  and while the server confirms the user, and that the answer of the sign-in under way then leaves a later sign-in's session
+  alone.
   `KagentSettingsViewModelTests` cover the Cancel control returning an abandoned sign-in to the signed-out state, that
   cancelling while the configuration loads ends without an error, and that a reset during a sign-in returns the section to
   signed-out on its own.
