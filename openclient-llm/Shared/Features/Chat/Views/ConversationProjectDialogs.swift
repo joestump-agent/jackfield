@@ -27,21 +27,15 @@ extension View {
     /// The alerts that create, rename and delete a project, and the project issue banner.
     func conversationProjectDialogs(
         history: ConversationListViewModel,
-        action: Binding<ConversationProjectAction?>,
-        showsIssues: Bool = true,
-        onCreateSubmitted: @escaping () -> Void = {}
+        action: Binding<ConversationProjectAction?>
     ) -> some View {
-        modifier(ConversationProjectDialogs(
-            history: history, action: action, showsIssues: showsIssues, onCreateSubmitted: onCreateSubmitted
-        ))
+        modifier(ConversationProjectDialogs(history: history, action: action))
     }
 }
 
 private struct ConversationProjectDialogs: ViewModifier {
     let history: ConversationListViewModel
     @Binding var action: ConversationProjectAction?
-    let showsIssues: Bool
-    let onCreateSubmitted: () -> Void
 
     @State private var draft: String?
 
@@ -52,7 +46,7 @@ private struct ConversationProjectDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsIssues, history.folderIssue != nil {
+                if history.folderIssue != nil {
                     ConversationFolderIssueView(viewModel: history)
                         .padding(8)
                 }
@@ -72,7 +66,7 @@ private struct ConversationProjectDialogs: ViewModifier {
             } message: { presented in
                 if case .delete(let folder) = presented {
                     let count = loaded?.folderIDs.values.count { $0 == folder.id } ?? 0
-                    Text("Chats in “\(folder.name)”: \(count). Deleting this project keeps the chats in Unfiled.")
+                    Text("Chats in “\(folder.name)”: \(count). Deleting this project keeps the chats.")
                 }
             }
             .onChange(of: action) { draft = nil }
@@ -88,9 +82,7 @@ private struct ConversationProjectDialogs: ViewModifier {
             guard !trimmed.isEmpty else { return }
             switch presented {
             case .create:
-                if history.changeFolders(.create(trimmed)) != nil {
-                    onCreateSubmitted()
-                }
+                history.changeFolders(.create(trimmed))
             case .rename(let folder):
                 history.changeFolders(.rename(folder.id, trimmed))
             case .delete:

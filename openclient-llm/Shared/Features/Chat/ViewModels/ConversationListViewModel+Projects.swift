@@ -15,11 +15,6 @@ nonisolated struct ConversationProjectScope: Hashable {
 
     /// No project on: every chat.
     static let none = ConversationProjectScope(projectIDs: [])
-
-    /// Whether a chat filed in `projectID`, or unfiled with `nil`, is in the scope.
-    func includes(_ projectID: UUID?) -> Bool {
-        projectIDs.isEmpty || projectID.map(projectIDs.contains) ?? false
-    }
 }
 
 extension ConversationListViewModel.LoadedState {
@@ -156,7 +151,7 @@ extension ConversationListViewModel {
                 requestedScope = ConversationProjectScope(projectIDs: kept)
                 loaded.projectScope = requestedScope
                 loaded.activeTagFilter = nil
-                        moveSelection = nil
+                moveSelection = nil
             }
             applySearchFilter(&loaded)
             updateLoadedState(loaded)
