@@ -42,15 +42,36 @@ nonisolated struct KagentOIDCDiscovery: KagentOIDCDiscovering {
         throw sawDocument ? KagentAuthError.issuerMismatch : KagentAuthError.discoveryFailed
     }
 
-    /// The issuer the document names must be the issuer it was fetched for. A trailing slash is
-    /// the only tolerated difference: it carries no meaning in an issuer identifier.
+    /// The issuer the document names must be the issuer it was fetched for. Scheme and host are
+    /// case-insensitive in a URI (RFC 3986 section 6.2.1) and an explicit default port names the
+    /// same authority; path, query, and user info stay significant. One trailing slash carries no
+    /// meaning in an issuer identifier, but more than one changes the path. Query and fragment are
+    /// forbidden in an issuer by OpenID Connect Discovery, so their presence never matches.
     static func issuersMatch(_ expected: URL, _ actual: URL) -> Bool {
-        func normalized(_ url: URL) -> String {
-            var value = url.absoluteString
-            while value.hasSuffix("/") { value.removeLast() }
-            return value
+        guard let lhs = normalizedIssuer(expected), let rhs = normalizedIssuer(actual) else { return false }
+        return lhs == rhs
+    }
+
+    private static func normalizedIssuer(_ url: URL) -> String? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(), !host.isEmpty,
+              components.query == nil, components.fragment == nil else { return nil }
+        var path = components.percentEncodedPath
+        if path.hasSuffix("/") { path.removeLast() }
+        components.scheme = scheme
+        components.host = host
+        components.percentEncodedPath = path
+        if let port = components.port, port == defaultPort(forScheme: scheme) { components.port = nil }
+        return components.string
+    }
+
+    private static func defaultPort(forScheme scheme: String) -> Int? {
+        switch scheme {
+        case "https": return 443
+        case "http": return 80
+        default: return nil
         }
-        return normalized(expected) == normalized(actual)
     }
 
     /// OpenID Connect Discovery appends the well-known path to the issuer; RFC 8414 inserts it
