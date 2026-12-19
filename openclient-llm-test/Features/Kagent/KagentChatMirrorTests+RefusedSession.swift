@@ -1,0 +1,112 @@
+//
+//  KagentChatMirrorTests+RefusedSession.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 19/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Foundation
+import XCTest
+@testable import openclient_llm
+
+/// The mirror of a chat the server refuses: a session it will not let the user read, and a turn
+/// it ends by refusing the token.
+@MainActor
+final class KagentChatMirrorRefusedSessionTests: XCTestCase {
+    // MARK: - Properties
+
+    private var repository: ScriptedKagentRepository!
+    private var conversations: MockConversationRepository!
+    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = KagentSessionSummary(
+        id: "refused-session", agentID: "kagent/coder", name: "Bound chat", state: .ready,
+        updatedAt: nil, failureMessage: nil
+    )
+
+    // MARK: - Setup
+
+    override func setUp() async throws {
+        try await super.setUp()
+        repository = ScriptedKagentRepository()
+        conversations = MockConversationRepository()
+    }
+
+    override func tearDown() async throws {
+        repository = nil
+        conversations = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Tests
+
+    func test_turnEndedUnauthenticated_leavesTheStoredTranscriptAsItWas() async throws {
+        // Given: a recents chat with a stored transcript, whose turn the server ends by refusing
+        // the token.
+        var chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
+        chat.messages = [
+            ChatMessage(role: .user, content: "Stored question", timestamp: .now),
+            ChatMessage(role: .assistant, content: "Stored answer", timestamp: .now)
+        ]
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
+        ]
+        repository.willLoad(
+            transcript: [
+                .message(id: "m1", role: .user, text: "Stored question"),
+                .message(id: "m2", role: .agent, text: "Stored answer")
+            ],
+            for: session.id
+        )
+        repository.willStream(events: [
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unauthenticated)
+        ])
+        let sut = makeRecentsChat(on: chat, session: session)
+        sut.send(.viewAppeared)
+        await waitUntil { sut.transcript == .loaded && sut.phase == .idle }
+
+        // When
+        sut.send(.draftChanged("More"))
+        sut.send(.sendTapped)
+        await waitUntil { sut.phase == .idle && sut.blocks.count == 1 }
+        await sut.mirrorTask?.value
+
+        // Then: the transcript is dropped here, but the conversation keeps what it stored, with
+        // the message the user sent and nothing in place of the reply.
+        XCTAssertEqual(sut.blocks.count, 1)
+        guard case .notice(.failure(_, let message)) = sut.blocks.first else {
+            return XCTFail("The row left is the failure's notice")
+        }
+        XCTAssertEqual(message, KagentError.unauthenticated.localizedDescription)
+        let stored = try XCTUnwrap(conversations.conversations.first(where: { $0.id == chat.id }))
+        XCTAssertEqual(stored.messages.map(\.content), ["Stored question", "Stored answer", "More"])
+        XCTAssertFalse(conversations.savedConversations.contains { $0.messages.isEmpty })
+    }
+
+    // MARK: - Helpers
+
+    /// A chat the Chats history opened: the row's conversation, and no session until its binding
+    /// says one.
+    private func makeRecentsChat(
+        on conversation: Conversation,
+        session: KagentSessionSummary? = nil
+    ) -> KagentChatViewModel {
+        KagentChatViewModel(
+            agent: agent, session: session, conversation: conversation, repository: repository,
+            settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: conversations, isSignedIn: { true }
+        )
+    }
+
+    private func waitUntil(
+        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while !condition(), clock.now < deadline {
+            await Task.yield()
+        }
+        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
+    }
+}

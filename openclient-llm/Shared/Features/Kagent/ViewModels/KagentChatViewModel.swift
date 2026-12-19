@@ -447,7 +447,11 @@ final class KagentChatViewModel {
             appendTurnEnded(.cancelled)
         }
         if let runningTaskID { settledTaskID = runningTaskID }
-        if !blocks.isEmpty { scheduleMirrorPersistence() }
+        // A failure that invalidates the session emptied the transcript above, so the blocks left
+        // are its notice alone: writing them would replace the local conversation's transcript
+        // with nothing, and sync that to the device's other copies.
+        let keepsTranscript = failure.map(Self.invalidatesSession) != true
+        if keepsTranscript, !blocks.isEmpty { scheduleMirrorPersistence() }
     }
 }
 

@@ -560,7 +560,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   conversation and its binding as soon as the server makes the session, so a reconcile during the first turn does
   not give the session a second conversation. A write the store refuses because another writer changed the
   conversation since the chat's base takes what the store holds as its base and writes the transcript over it once
-  more, and a conversation the store no longer holds is not brought back.
+  more, and a conversation the store no longer holds is not brought back. A turn the server ends as unauthenticated, which empties the chat here, writes nothing over the
+  conversation it keeps.
 - A session has one conversation. New Chat in place and opening another session give the chat a new conversation, so
   a session's turns never land on another session's transcript; a chat opened from the Chats history sends nothing
   until the session its conversation is bound to has been read, because a send would start a new session under the
@@ -649,7 +650,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   adopts the session its conversation is bound to; a chat opened offline shows the mirror's rows until the
   server's transcript replaces them; a New Chat in place and another session each get a conversation of their own;
   a recents chat whose bound session cannot be read sends nothing until the server answers; a refused write takes
-  the stored conversation as its base. `KagentAgentsTabHistoryTests` cover the reconciliation of the
+  the stored conversation as its base; `KagentChatMirrorRefusedSessionTests` cover a chat whose bound session the
+  server refuses sending into a new session, and a turn ended as unauthenticated leaving the stored transcript as it
+  was. `KagentAgentsTabHistoryTests` cover the reconciliation of the
   server's sessions into conversations and bindings on load, the sign-in a binding is scoped to and the one it
   records, a sign-in change or `sessionChanged` during it ending it, one conversation per session, the chats the tab keeps per session, per history conversation and per
   agent, and the cap of three streaming chats closing the oldest stream without stopping its run, and that chat
