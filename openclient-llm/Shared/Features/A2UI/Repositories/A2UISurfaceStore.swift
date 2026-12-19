@@ -28,6 +28,10 @@ final class A2UISurfaceStore {
     /// The protocol version this store pins its support to.
     static let protocolVersion: A2UIProtocolVersion = .v10
 
+    /// The catalogs the store registers by default: the Basic Catalog for every supported
+    /// protocol version, with Jackfield's own catalog alongside it.
+    static let defaultCatalogs: [any CatalogProtocol] = JackfieldCatalog.processorCatalogs
+
     /// The active surfaces, keyed by surface id. Refreshed after every applied batch.
     private(set) var surfaces: [String: SurfaceViewModel] = [:]
 
@@ -40,11 +44,12 @@ final class A2UISurfaceStore {
 
     /// - Parameters:
     ///   - catalogs: The catalogs surfaces may bind to. Defaults to the Basic Catalog for
-    ///     every supported protocol version; a feature may register its own catalog on top.
+    ///     every supported protocol version plus Jackfield's own catalog; a feature may
+    ///     register another catalog on top.
     ///   - actionTransport: Delivers renderer-to-agent envelopes — user actions and function
     ///     responses — back to the agent. Nil until the driving path supplies one.
     init(
-        catalogs: [any CatalogProtocol] = BasicCatalogImplementation.allCatalogs,
+        catalogs: [any CatalogProtocol] = A2UISurfaceStore.defaultCatalogs,
         actionTransport: (any A2UIActionTransport)? = nil
     ) {
         self.actionTransport = actionTransport
