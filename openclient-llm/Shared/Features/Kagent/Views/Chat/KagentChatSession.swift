@@ -93,14 +93,6 @@ final class KagentChatSession: @MainActor ChatSession {
         )
     }
 
-    var transcriptPhase: ChatTranscriptPhase {
-        switch viewModel.transcript {
-        case .notLoaded, .loaded: .ready
-        case .loading: .loading
-        case .failed(let message): .failed(message)
-        }
-    }
-
     var scrollSnapshot: ChatScrollState.Snapshot { viewModel.scrollSnapshot }
 
     @ViewBuilder
@@ -250,12 +242,6 @@ final class KagentChatSession: @MainActor ChatSession {
 
     func stopPresentedQuestionTurn() {
         viewModel.send(.stopTapped)
-    }
-
-    var isWaitingForQuestionAnswer: Bool { viewModel.isWaitingForAnswer }
-
-    func presentWaitingQuestion() {
-        viewModel.send(.answerTapped)
     }
 
     // MARK: Private chat

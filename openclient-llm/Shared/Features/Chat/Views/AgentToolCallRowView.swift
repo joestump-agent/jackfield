@@ -120,7 +120,11 @@ struct AgentToolCallRowView: View {
             }
             shellOutputDetails
         } else {
-            AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
+            if let checklist = call.todosChecklist {
+                AgentTodosChecklistView(items: checklist)
+            } else {
+                AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
+            }
             if let result = call.formattedResult {
                 AgentToolPayloadView(title: String(localized: "Result"), text: result)
             } else {

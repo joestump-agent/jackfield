@@ -75,7 +75,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -104,6 +104,12 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - `UserQuestionView` is shared with the kagent chat, which asks an agent's questions with it; see `kagent.instructions.md`.
   `UserQuestionContent.allowsMultipleChoices` is false for the `ask_user` tool, which takes one answer. When it is true
   the view toggles choices and sends the picked ones, followed by any typed text, through `onSubmitSelection`.
+- `todos` keeps a task checklist for multi-step work and is registered for every chat, including Private Chat. Each
+  call replaces the whole checklist with its `todos` array of `{content, status}` items, where status is `pending`,
+  `in_progress`, or `completed`. Arguments are validated before authorization: content is trimmed and must be
+  nonblank and at most 200 characters, at most 20 items are listed, and at most one item is `in_progress`. An empty
+  array clears the list. The result is not ephemeral: it states the completion count and lists each item in order
+  with its status, so the persisted transcript carries the current checklist.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only

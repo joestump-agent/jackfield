@@ -46,16 +46,6 @@ nonisolated struct ChatCapabilities: Equatable {
     var supportsPrivateChat = false
 }
 
-// MARK: - ChatTranscriptPhase
-
-/// How far a transcript's load has got, for what the transcript shows around its rows.
-nonisolated enum ChatTranscriptPhase: Equatable {
-    case ready
-    case loading
-    /// The load failed with a localized message and offers a retry.
-    case failed(String)
-}
-
 // MARK: - ChatComposerNotice
 
 /// A notice that takes the composer's place when the chat cannot offer one.
@@ -98,8 +88,6 @@ protocol ChatSession: AnyObject {
 
     /// The transcript value the shared scroll view carries.
     var transcriptValue: TranscriptValue { get }
-    /// How far the transcript's load has got.
-    var transcriptPhase: ChatTranscriptPhase { get }
     /// What the shared transcript scroll follows.
     var scrollSnapshot: ChatScrollState.Snapshot { get }
     /// The transcript's content: its rows and whatever surrounds them.
@@ -126,8 +114,6 @@ protocol ChatSession: AnyObject {
     var composerText: String { get }
     /// Replaces the composer's text.
     func setComposerText(_ text: String)
-    /// Whether the composer can send now.
-    var canSend: Bool { get }
     /// Sends the composer's text.
     func submit()
     /// Ends the response under way.
@@ -159,10 +145,6 @@ protocol ChatSession: AnyObject {
     func skipPresentedQuestion()
     /// Stops the run of the turn the question belongs to.
     func stopPresentedQuestionTurn()
-    /// Whether a turn read back waits on an answer the chat has not been asked for yet.
-    var isWaitingForQuestionAnswer: Bool { get }
-    /// Presents the waiting question.
-    func presentWaitingQuestion()
 
     // MARK: Private chat
 
@@ -268,13 +250,6 @@ enum AnyChatSession {
         }
     }
 
-    var transcriptPhase: ChatTranscriptPhase {
-        switch self {
-        case .model(let session): session.transcriptPhase
-        case .agent(let session): session.transcriptPhase
-        }
-    }
-
     var scrollSnapshot: ChatScrollState.Snapshot {
         switch self {
         case .model(let session): session.scrollSnapshot
@@ -347,13 +322,6 @@ enum AnyChatSession {
         }
     }
 
-    var canSend: Bool {
-        switch self {
-        case .model(let session): session.canSend
-        case .agent(let session): session.canSend
-        }
-    }
-
     func submit() {
         switch self {
         case .model(let session): session.submit()
@@ -414,20 +382,6 @@ enum AnyChatSession {
         switch self {
         case .model(let session): session.stopPresentedQuestionTurn()
         case .agent(let session): session.stopPresentedQuestionTurn()
-        }
-    }
-
-    var isWaitingForQuestionAnswer: Bool {
-        switch self {
-        case .model(let session): session.isWaitingForQuestionAnswer
-        case .agent(let session): session.isWaitingForQuestionAnswer
-        }
-    }
-
-    func presentWaitingQuestion() {
-        switch self {
-        case .model(let session): session.presentWaitingQuestion()
-        case .agent(let session): session.presentWaitingQuestion()
         }
     }
 

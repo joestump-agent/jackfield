@@ -24,6 +24,9 @@ final class KagentChatSessionTests: XCTestCase {
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
+    private let call = KagentToolActivity(
+        id: "ask/0", callID: "call-ask", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
+    )
 
     // MARK: - Setup
 
@@ -187,6 +190,110 @@ final class KagentChatSessionTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sut.composerText, "Draft")
+    }
+
+    // MARK: - Tests — Questions
+
+    func test_turnThatAsks_presentsTheQuestion_andAnsweringItSendsTheAnswer() async {
+        // Given
+        let sut = makeSession()
+        repository.willStream(events: [
+            .taskStarted(id: KagentTurnFixtures.taskID),
+            .toolCall(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ])
+        sut.setComposerText("Ask me")
+        sut.submit()
+        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+
+        // Then: the turn parks on the question, and the session presents it.
+        XCTAssertEqual(sut.presentedQuestion?.prompt, "Which city?")
+        XCTAssertEqual(sut.presentedQuestionTitle, String(localized: "Question"))
+
+        // When
+        repository.willStream(events: [.finished(.completed)])
+        sut.answerPresentedQuestion(["  Oslo  "])
+        await waitUntil { sut.viewModel.phase == .idle && !repository.recordedAnswers.isEmpty }
+
+        // Then
+        XCTAssertEqual(repository.recordedAnswers.first?.answers, [.answered(["Oslo"])])
+        XCTAssertNil(sut.presentedQuestion)
+    }
+
+    func test_requestWithSeveralQuestions_titlesNameThePlace_andSendThemTogether() async {
+        // Given
+        let sut = makeSession()
+        repository.willStream(events: [
+            .taskStarted(id: KagentTurnFixtures.taskID),
+            .toolCall(call),
+            .questionAsked(KagentTurnFixtures.request)
+        ])
+        sut.setComposerText("Ask me")
+        sut.submit()
+        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+
+        // Then
+        XCTAssertEqual(sut.presentedQuestion?.prompt, "Which color do you prefer?")
+        XCTAssertEqual(sut.presentedQuestionTitle, String(localized: "Question 1 of 2"))
+
+        // When: the first answer only moves on to the second question.
+        sut.answerPresentedQuestion(["green"])
+        XCTAssertEqual(sut.presentedQuestion?.prompt, "Which toppings would you like?")
+        XCTAssertEqual(sut.presentedQuestionTitle, String(localized: "Question 2 of 2"))
+
+        // When
+        repository.willStream(events: [.finished(.completed)])
+        sut.answerPresentedQuestion(["cheese", "basil"])
+        await waitUntil { sut.viewModel.phase == .idle && !repository.recordedAnswers.isEmpty }
+
+        // Then
+        XCTAssertEqual(
+            repository.recordedAnswers.first?.answers, [.answered(["green"]), .answered(["cheese", "basil"])]
+        )
+        XCTAssertNil(sut.presentedQuestion)
+    }
+
+    func test_skipPresentedQuestion_takesTheSkipToTheAnswer() async {
+        // Given
+        let sut = makeSession()
+        repository.willStream(events: [
+            .taskStarted(id: KagentTurnFixtures.taskID),
+            .toolCall(call),
+            .questionAsked(KagentTurnFixtures.request)
+        ])
+        sut.setComposerText("Ask me")
+        sut.submit()
+        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+
+        // When
+        repository.willStream(events: [.finished(.completed)])
+        sut.skipPresentedQuestion()
+        sut.answerPresentedQuestion(["olives"])
+        await waitUntil { sut.viewModel.phase == .idle && !repository.recordedAnswers.isEmpty }
+
+        // Then
+        XCTAssertEqual(repository.recordedAnswers.first?.answers, [.skipped, .answered(["olives"])])
+    }
+
+    func test_stopPresentedQuestionTurn_stopsTheRunTheQuestionBelongsTo() async {
+        // Given
+        let sut = makeSession()
+        repository.willStream(events: [
+            .taskStarted(id: KagentTurnFixtures.taskID),
+            .toolCall(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ])
+        sut.setComposerText("Ask me")
+        sut.submit()
+        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+
+        // When
+        sut.stopPresentedQuestionTurn()
+        await waitUntil { !repository.recordedCancelledRuns.isEmpty }
+
+        // Then
+        XCTAssertEqual(repository.recordedCancelledRuns.first?.taskID, KagentTurnFixtures.taskID)
+        XCTAssertNil(sut.presentedQuestion)
     }
 
     // MARK: - Tests — Picker

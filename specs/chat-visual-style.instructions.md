@@ -229,6 +229,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `stdout`/`stderr`, `text`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
   a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
   with control characters escaped like the fields that show them.
+- A call to the built-in `todos` tool is a checklist row. Its collapsed title is the tool's display name followed by
+    the completed and total item counts, and expanding it shows the checklist the call carries: one row per item with a
+    status symbol for `pending`, `in_progress`, and `completed`, completed items struck through, above the stored
+    Result. The checklist comes from the call's arguments, so a live round updates as the call completes and a
+    reopened conversation rebuilds it identically.
 - A run of consecutive tool calls may be folded into one tool group row (`AgentToolGroupView`) with the row
   presentation: a terminal symbol and "N commands" when every call is a shell call, otherwise "N tool calls", and the
   group's status: running while any call runs, else the outcome all calls share, else failed when any failed, else

@@ -61,9 +61,26 @@ struct AgentToolCallState: Equatable, Identifiable {
         Self.outcome(forResult: result)
     }
 
-    /// The collapsed row's title: what a shell call ran, otherwise the tool's display name.
+    /// The collapsed row's title: what a shell call ran, the todos progress, otherwise the tool's display name.
     var title: String {
-        shellCommand?.title ?? displayName
+        if let shellCommand { return shellCommand.title }
+        if let todos = todosChecklist {
+            let completed = todos.filter { $0.status == .completed }.count
+            return String(localized: "\(displayName) · \(completed)/\(todos.count)")
+        }
+        return displayName
+    }
+
+    /// The checklist a `todos` call carries, or `nil` for any other call, an empty list, or
+    /// arguments that do not decode.
+    var todosChecklist: [TodoChecklistItem]? {
+        guard BuiltInTool(rawValue: name) == .todos,
+              let data = arguments.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(TodosArguments.self, from: data),
+              let todos = decoded.todos, !todos.isEmpty else {
+            return nil
+        }
+        return todos
     }
 
     /// Whether `title` is a raw identifier or a command line, which is shown in a monospaced font.

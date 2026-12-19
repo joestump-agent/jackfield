@@ -71,8 +71,6 @@ final class ModelChatSession: @MainActor ChatSession {
         return ChatMessageListState(loadedState: loadedState, activeID: viewModel.activeAssistantMessageId)
     }
 
-    var transcriptPhase: ChatTranscriptPhase { .ready }
-
     var scrollSnapshot: ChatScrollState.Snapshot {
         guard case .loaded(let loadedState) = viewModel.state else {
             return ChatScrollState.Snapshot(sessionId: "", lastMessageId: nil, responseRevision: 0)
@@ -217,10 +215,6 @@ final class ModelChatSession: @MainActor ChatSession {
     func stopPresentedQuestionTurn() {
         viewModel.send(.stopStreamingTapped)
     }
-
-    var isWaitingForQuestionAnswer: Bool { false }
-
-    func presentWaitingQuestion() {}
 
     // MARK: Private chat
 
