@@ -39,7 +39,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
     func test_load_givesEveryServerSessionAConversationAndBinding() async throws {
         // Given
         repository.willList(sessions: [makeSession("s1", "First"), makeSession("s2", "Second")])
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -65,7 +65,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
                 conversationId: chat.id, agentID: agent.id, sessionID: "gone-session", signInID: signIn
             )
         ]
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -87,7 +87,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
             ),
             ConversationAgentBinding(conversationId: unrecorded.id, agentID: agent.id, sessionID: "s-unrecorded")
         ]
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -105,7 +105,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         conversations.agentBindings = [
             ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: "s1")
         ]
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -125,7 +125,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         conversations.agentBindings = [
             ConversationAgentBinding(conversationId: chat.id, agentID: "old/agent", sessionID: "s1", signInID: signIn)
         ]
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -149,7 +149,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
                 conversationId: withText.id, agentID: agent.id, sessionID: "s1", signInID: signIn
             )
         ]
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -170,7 +170,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
             )
         ]
         let binding = try XCTUnwrap(conversations.agentBindings.first)
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -188,7 +188,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
             forName: .conversationDidUpdate, object: nil, queue: nil
         ) { _ in posts.value += 1 }
         defer { NotificationCenter.default.removeObserver(token) }
-        let sut = makeSUT()
+        let sut = try makeSUT()
 
         // When
         await reconcile(sut)
@@ -200,9 +200,9 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
 
     // MARK: - Chats per session
 
-    func test_chat_keepsOneChatPerSessionAndOneUnsavedNewChatPerAgent() {
+    func test_chat_keepsOneChatPerSessionAndOneUnsavedNewChatPerAgent() throws {
         // Given
-        let sut = makeSUT()
+        let sut = try makeSUT()
         let firstSession = makeSession("s1", "First")
         let secondSession = makeSession("s2", "Second")
 
@@ -224,7 +224,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         let created = makeSession("s9", "Drafting")
         repository.willCreate(session: created)
         repository.willStream(events: [.textAppended(id: "a", text: "One"), .finished(.completed)])
-        let sut = makeSUT()
+        let sut = try makeSUT()
         let first = sut.chat(for: agent)
 
         // When: its first message gives it a session.
@@ -248,7 +248,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         repository.willStream(
             events: [.textAppended(id: "a", text: "One"), .finished(.completed)], keepingStreamOpen: true
         )
-        let sut = makeSUT()
+        let sut = try makeSUT()
         let chat = sut.chat(for: agent, conversation: row)
 
         // When
@@ -274,7 +274,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         conversations.agentBindings = [
             ConversationAgentBinding(conversationId: row.id, agentID: agent.id, sessionID: "s1", signInID: signIn)
         ]
-        let sut = makeSUT()
+        let sut = try makeSUT()
         let sessionChat = sut.chat(for: agent, session: open)
         await reconcile(sut)
 
@@ -287,7 +287,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         // Given: a session's chat, a history row's chat, and an unsaved new chat.
         let live = makeSession("s1", "Row")
         let row = Conversation(title: "Row", modelId: "kagent:kagent/coder")
-        let sut = makeSUT()
+        let sut = try makeSUT()
         let bySession = sut.chat(for: agent, session: live)
         let byRow = sut.chat(for: agent, conversation: row)
         let fresh = sut.chat(for: agent)
@@ -312,7 +312,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
     func test_streamCap_fourChatsStream_closesTheOldestWithoutStoppingItsRun() async throws {
         // Given: four sessions of one agent, each chat streaming over a held-open stream.
         let repositories = (0..<4).map { _ in ScriptedKagentRepository() }
-        let store = conversations!
+        let store = try XCTUnwrap(conversations)
         let signInID = signIn
         let sut = KagentAgentsTabViewModel(
             makeRepository: { repositories[0] },
@@ -367,7 +367,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textAppended(id: "a", text: "Par")], keepingStreamOpen: true
         )
-        let sut = makeSUT()
+        let sut = try makeSUT()
         let chat = sut.chat(for: agent, session: streamed)
         chat.send(.viewAppeared)
         await waitUntil { chat.transcript == .loaded }
@@ -414,9 +414,9 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         await sut.settleHistoryReconciliation()
     }
 
-    private func makeSUT() -> KagentAgentsTabViewModel {
-        let server = repository!
-        let store = conversations!
+    private func makeSUT() throws -> KagentAgentsTabViewModel {
+        let server = try XCTUnwrap(repository)
+        let store = try XCTUnwrap(conversations)
         let signInID = signIn
         return KagentAgentsTabViewModel(
             makeRepository: { server },
