@@ -130,9 +130,11 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         // When
         await reconcile(sut)
 
-        // Then: the binding names the server's agent, and no second conversation is made.
+        // Then: the binding and the conversation both name the server's agent, and no second
+        // conversation is made.
         XCTAssertEqual(conversations.agentBindings.first?.agentID, agent.id)
-        XCTAssertEqual(conversations.conversations.count, 1)
+        XCTAssertEqual(conversations.conversations.map(\.modelId), ["kagent:kagent/coder"])
+        XCTAssertEqual(conversations.conversations.map(\.id), [chat.id])
     }
 
     func test_reconcile_signInChangesWhileTheServerIsAsked_recordsNothingUnderTheNewSignIn() async throws {

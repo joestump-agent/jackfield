@@ -572,8 +572,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   unauthenticated, but the local conversation and its binding stay on the device. Reconciling `listSessions` after
   sign-in gives a session started in the kagent UI or on another device its conversation, leaving alone a binding
   whose conversation has not reached the device yet; keeps one conversation per session, the one with the most
-  messages, moving an open chat from one that goes; and removes the conversation of a session deleted on the
-  server, but only for a binding recorded under the device's own sign-in, so a device signed into another account or
+  messages, moving an open chat from one that goes; names the server's agent on the conversation as well when it differs from the binding's, so the
+  two agree; and removes the conversation of a session deleted on the server, but only for a binding recorded under
+  the device's own sign-in, so a device signed into another account or
   server leaves the previous one's chats alone. The reconcile changes the device, never the server's sessions, and
   tells the history once. A sign-in change while it runs, or `sessionChanged`, ends it: it records nothing of the
   server's answer under a sign-in it did not start under. The Agents tab keeps each open chat in memory for the kagent session, as Leaving And

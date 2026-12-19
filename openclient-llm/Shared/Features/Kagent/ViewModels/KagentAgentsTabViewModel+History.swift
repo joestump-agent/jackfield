@@ -119,9 +119,11 @@ private extension KagentAgentsTabViewModel {
     }
 
     /// Gives a session without a binding a conversation and a binding under the current sign-in,
-    /// and records that sign-in on a binding written without one. A binding whose conversation this
-    /// device does not hold is left alone: the conversation may still be on its way from iCloud,
-    /// and making another would give the session two.
+    /// and records that sign-in on a binding written without one. When the server names another
+    /// agent than a binding does, the binding and its conversation both change, so the two still
+    /// agree on the agent. A binding whose conversation this device does not hold is left alone:
+    /// the conversation may still be on its way from iCloud, and making another would give the
+    /// session two.
     func bindUnboundSessions(
         in sessions: [KagentSessionSummary],
         live: Set<String>,
@@ -142,6 +144,14 @@ private extension KagentAgentsTabViewModel {
                 let isHeld = conversationsByID[binding.conversationId] != nil
                 let namesAnotherAgent = binding.agentID != agentID
                 let namesNoSignIn = currentSignInID != nil && binding.signInID == nil && isHeld
+                if namesAnotherAgent, var held = conversationsByID[binding.conversationId] {
+                    // The conversation's model id is what opens the chat, so it names the server's
+                    // agent too, as the backup expects the two to agree.
+                    held.modelId = Conversation.agentModelID(for: agentID)
+                    let saved = try await conversationRepository.save(held)
+                    SpotlightManager.index(saved)
+                    conversationsByID[saved.id] = saved
+                }
                 if namesAnotherAgent || namesNoSignIn {
                     try await conversationRepository.saveAgentBinding(
                         ConversationAgentBinding(
