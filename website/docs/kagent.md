@@ -34,14 +34,14 @@ Settings then shows who you are signed in as. The tokens are kept in the Keychai
 
 ## Chat with an agent
 
-- The **Agents** tab appears once you are signed in: in the tab bar on iPhone and iPad, and in the sidebar on Mac. Pull down or choose the refresh button to load the list again.
-- Pick an agent and send a message. The session is created on the server with your first message and named after its first line.
+- Once you are signed in, agents appear in the **Agents** section of the chat's target picker, the menu in the chat's title area. Choosing an agent starts a new chat with it. Your agent chats are rows in the drawer's Recents beside your model chats — a panel over the chat on iPhone, the sidebar on iPad and Mac — and the drawer's search finds them too. Pull down on the list, or choose **Refresh** from its More menu on Mac, to load it again.
+- Send a message in the agent's chat. The session is created on the server with your first message and named after its first line.
 - The reply streams in with the same activity feed as any chat: the agent's thinking, then a card for each round of tool calls, whose rows open to show the arguments and output. A run of tool calls in a row folds into one row, such as "12 commands". **Show Agent Debug Details** in **Settings → General** applies here too.
-- When an agent asks you something with its `ask_user` tool, the question opens in the same sheet as in any chat. Pick a choice, type an answer or skip it. While a question waits, the composer sends nothing, and **Stop** cancels the waiting run. A session from **History** that is waiting for an answer shows an **Answer** button.
+- When an agent asks you something with its `ask_user` tool, the question opens in the same sheet as in any chat. Pick a choice, type an answer or skip it. While a question waits, the composer sends nothing, and **Stop** cancels the waiting run. A chat reopened from Recents that is waiting for an answer shows an **Answer** button.
 - **Stop** ends the reply and cancels the run on the server. If the cancel does not reach the server, the chat says so, because the run may still be going. If the agent had already finished, the chat shows the whole reply.
-- Only **Stop** cancels a run. Going back to the list, opening another agent or another page, **New Chat**, and opening another session all leave the agent working. Open the agent again and the same chat is still there, its reply still coming in.
+- Only **Stop** cancels a run. Closing the drawer, opening another chat, **New Chat**, and opening another session all leave the agent working. Open the chat again from Recents and it is still there, its reply still coming in.
 - If the reply stops arriving while the agent is still working, for example because the app went to the background, the chat loads the session again once it is back in front and follows the run to its end. On iPhone and iPad a reply keeps streaming for a while after you leave the app.
-- **History** lists your earlier sessions with that agent, the one updated last first. Choose one to load it from the server. If its agent is still working, the chat follows the run.
+- Recents lists your agent chats beside your model chats, the one updated last first. Choose one to load it from the server. If its agent is still working, the chat follows the run.
 - With **Show Token Usage** on in **Settings → General**, each reply shows the tokens that the agent's run used.
 
 ## Where your data goes
@@ -51,7 +51,7 @@ Your messages to an agent go to the kagent server, which passes them to the mode
 ## Limits
 
 - Jackfield answers an agent's `ask_user` questions, but not a request to approve a tool call or any other kind of request. When an agent waits on one of those, start a new chat.
-- Signing out closes your open chats. Their runs go on on the server, and **History** has them when you sign in again.
+- Signing out closes your open chats. Their runs go on on the server, and Recents has them when you sign in again.
 - Jackfield does not load images that an agent links to.
 
 ## Keep kagent on your network
