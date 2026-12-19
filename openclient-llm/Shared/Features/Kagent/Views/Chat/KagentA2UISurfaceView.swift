@@ -68,7 +68,37 @@ private enum KagentA2UISurfacePreview {
     }
 }
 
-#Preview("Surface") {
-    KagentA2UISurfaceView(batch: KagentA2UISurfacePreview.batch, store: KagentA2UISurfacePreview.store())
+#Preview("Compact (iPhone)") {
+    KagentA2UISurfacePreview.row
         .padding()
+        .frame(width: 402, height: 874)
+}
+
+#Preview("Regular (Mac)") {
+    KagentA2UISurfacePreview.row
+        .padding()
+        .frame(width: 1000, height: 700)
+}
+
+#Preview("Regular (Mac, Dark)") {
+    KagentA2UISurfacePreview.row
+        .padding()
+        .frame(width: 1000, height: 700)
+        .environment(\.colorScheme, .dark)
+}
+
+private extension KagentA2UISurfacePreview {
+    /// A transcript row with the surface, as a later batch of the turn left it.
+    @MainActor
+    static var row: some View {
+        let store = store()
+        store.apply(batch: [Data(
+            """
+            {"version": "1.0", "updateComponents": {"surfaceId": "preview", "components": [
+                {"id": "body", "component": "Text", "text": "jackfield 1.4 (43) is on TestFlight."}
+            ]}}
+            """.utf8
+        )])
+        return KagentA2UISurfaceView(batch: batch, store: store)
+    }
 }

@@ -62,18 +62,58 @@ extension KagentChatViewModel {
     }
 
     /// Folds a batch of A2UI messages into the chat's surfaces, and shows the surfaces it
-    /// creates as a row. A snapshot or a resumed turn delivers a batch again: its messages are
-    /// applied, since the surfaces may have been rebuilt since, and its row is not repeated.
+    /// creates as a row, where the data part arrived. A batch that only changes or deletes
+    /// existing surfaces moves no row, so a surface being updated keeps its place and whatever
+    /// the user typed into it. A snapshot that delivers a batch the turn already brought
+    /// applies nothing and repeats no row; a resumed turn rebuilt its surfaces first, so what
+    /// its stream brings again is new to the store.
     func applyA2UI(_ batch: KagentA2UIBatch) {
-        surfaceStore.apply(batch: batch.messages)
-        guard batch.createsSurface else { return }
-        if let index = blocks.lastIndex(where: { $0.id == batch.id }), case .a2ui(let shown) = blocks[index] {
+        let turn = userMessageCount
+        // A snapshot delivers a batch the turn already brought: applying it again would be a
+        // second `createSurface` for a surface the store holds.
+        guard !appliedA2UIBatches.contains(where: { $0.turn == turn && $0.batch == batch }) else { return }
+        let failures = surfaceStore.apply(batch: batch.messages)
+        appliedA2UIBatches.append(KagentA2UIAppliedBatch(turn: turn, batch: batch))
+        dropSurfaces(batch.deletedSurfaceIDs)
+        appendUnreadableSurfaceNotice(for: batch, failing: failures)
+        // A surface whose messages did not apply is not in the store, so its row would be empty.
+        let shown = batch.surfaceIDs.filter { surfaceStore.surface(id: $0) != nil }
+        guard !shown.isEmpty else { return }
+        if let index = blocks.lastIndex(where: { $0.id == batch.id }), case .a2ui(let row) = blocks[index] {
             // The same part rewritten with another surface: the row shows both.
-            let ids = shown.surfaceIDs + batch.surfaceIDs.filter { !shown.surfaceIDs.contains($0) }
+            let ids = row.surfaceIDs + shown.filter { !row.surfaceIDs.contains($0) }
             blocks[index] = .a2ui(KagentA2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: ids))
         } else if !blocks.contains(where: { $0.id == batch.id }) {
-            blocks.append(.a2ui(batch))
+            blocks.append(.a2ui(KagentA2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: shown)))
         }
+    }
+
+    /// Takes a deleted surface out of the row that showed it, and the row out once it shows
+    /// nothing.
+    private func dropSurfaces(_ surfaceIDs: [String]) {
+        for index in blocks.indices.reversed() {
+            guard case .a2ui(let row) = blocks[index] else { continue }
+            let kept = row.surfaceIDs.filter { !surfaceIDs.contains($0) }
+            if kept.isEmpty {
+                blocks.remove(at: index)
+            } else if kept != row.surfaceIDs {
+                blocks[index] = .a2ui(KagentA2UIBatch(id: row.id, messages: row.messages, surfaceIDs: kept))
+            }
+        }
+    }
+
+    /// Says that the agent sent an interface this build could not read: a message that did not
+    /// decode, or a surface the batch names that the store does not hold afterwards. A message
+    /// aimed at a surface the transcript never made says nothing, as there is nothing to show
+    /// for it. One notice stands for a batch, under an id of its own, so a batch delivered again
+    /// does not say it twice. The reason is the server's and is never shown.
+    private func appendUnreadableSurfaceNotice(for batch: KagentA2UIBatch, failing failures: [A2UIBatchError]) {
+        let undecodable = failures.contains { $0.surfaceID == nil }
+        let unmade = !batch.surfaceIDs.allSatisfy { surfaceStore.surface(id: $0) != nil }
+        guard undecodable || unmade else { return }
+        let id = "\(batch.id)/unreadable"
+        guard !blocks.contains(where: { $0.id == id }) else { return }
+        blocks.append(.notice(.surfaceUnreadable(id: id)))
     }
 
     /// Adds a notice that a turn ended in this state, which is how an unfinished run reads.
@@ -233,6 +273,15 @@ extension KagentChatViewModel {
             return
         }
         blocks.append(.tool(KagentChatToolRow(id: activity.id, activity: activity)))
+    }
+
+    /// How many turns the transcript holds, which is the turn a batch arrives in and the one
+    /// a dropped reply belongs to.
+    var userMessageCount: Int {
+        blocks.reduce(0) { count, block in
+            if case .userMessage = block { return count + 1 }
+            return count
+        }
     }
 
     /// Where the last turn starts.

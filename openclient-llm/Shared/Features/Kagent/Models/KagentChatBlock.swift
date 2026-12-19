@@ -74,12 +74,16 @@ nonisolated enum KagentChatNotice: Equatable, Identifiable, Sendable {
     /// An earlier turn asked a question and the conversation went on without an answer to it.
     case questionUnanswered(id: String)
     case failure(id: String, message: String)
+    /// A2UI messages the agent sent that could not be read, so the interface they describe is
+    /// not shown.
+    case surfaceUnreadable(id: String)
 
     var id: String {
         switch self {
         case .turnEnded(let id, _): id
         case .questionUnanswered(let id): id
         case .failure(let id, _): id
+        case .surfaceUnreadable(let id): id
         }
     }
 }

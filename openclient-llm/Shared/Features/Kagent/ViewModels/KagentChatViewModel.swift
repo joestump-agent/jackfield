@@ -80,10 +80,11 @@ final class KagentChatViewModel {
     private(set) var showsTokenUsage: Bool
     /// The Show Agent Debug Details setting, read when the chat appears.
     private(set) var showsDebugDetails: Bool
-    /// The A2UI surfaces the agent's replies build, folded from the A2UI data parts of its
-    /// turns and of the transcript. Replaced whenever the transcript is, since a new transcript
-    /// rebuilds its surfaces from the start.
+    /// The A2UI surfaces the agent's replies build, folded from the A2UI data parts of its turns
+    /// and of the transcript. Replaced whenever the transcript is, which rebuilds them from the start.
     private(set) var surfaceStore = A2UISurfaceStore()
+    /// Every A2UI batch the store was fed, with the turn each arrived in, in order.
+    var appliedA2UIBatches: [KagentA2UIAppliedBatch] = []
     /// The questions a parked turn waits on, when the chat can answer them.
     var pendingQuestion: KagentQuestionRequest?
     /// The answers given so far to the waiting questions, in their order.
@@ -186,6 +187,7 @@ final class KagentChatViewModel {
     /// Forgets every surface, for a transcript that starts over and rebuilds its own.
     func resetSurfaces() {
         surfaceStore = A2UISurfaceStore()
+        appliedA2UIBatches = []
     }
 
     var isTurnActive: Bool {

@@ -32,6 +32,10 @@ nonisolated extension KagentTurnEventMapper {
     /// The most bytes of JSON one A2UI message may hold; a longer one is dropped.
     nonisolated static let maximumA2UIMessageBytes = 1_048_576
 
+    /// The names of the messages that make and remove a surface.
+    nonisolated static let createSurfaceKey = "createSurface"
+    nonisolated static let deleteSurfaceKey = "deleteSurface"
+
     // MARK: - Renderer to agent
 
     /// The `message.metadata` that advertises what this renderer supports, keyed by protocol
@@ -71,7 +75,8 @@ nonisolated extension KagentTurnEventMapper {
             return KagentA2UIBatch(
                 id: "\(artifact.artifactID)/a2ui/\(index)",
                 messages: messages,
-                surfaceIDs: messages.compactMap(createdSurfaceID)
+                surfaceIDs: messages.compactMap { surfaceID(in: $0, named: createSurfaceKey) },
+                deletedSurfaceIDs: messages.compactMap { surfaceID(in: $0, named: deleteSurfaceKey) }
             )
         }
     }
@@ -121,12 +126,12 @@ nonisolated extension KagentTurnEventMapper {
         case unwritable
     }
 
-    /// The surface a message creates, when it is a `createSurface`.
-    private static func createdSurfaceID(in message: Data) -> String? {
+    /// The surface a message makes or removes, when it is the message `key` names and says one.
+    private static func surfaceID(in message: Data, named key: String) -> String? {
         guard let message = try? Google_Protobuf_Value(jsonUTF8Data: message),
               case .structValue(let object)? = message.kind,
-              case .structValue(let created)? = object.fields["createSurface"]?.kind,
-              case .stringValue(let id)? = created.fields["surfaceId"]?.kind, !id.isEmpty else {
+              case .structValue(let changed)? = object.fields[key]?.kind,
+              case .stringValue(let id)? = changed.fields["surfaceId"]?.kind, !id.isEmpty else {
             return nil
         }
         return id
