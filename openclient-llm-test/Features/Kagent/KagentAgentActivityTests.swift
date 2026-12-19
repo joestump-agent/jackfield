@@ -9,7 +9,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// What the Agents tab shows beside an agent for the sessions it has not finished.
+/// What a chat-list row shows beside an agent for the sessions it has not finished.
 @MainActor
 final class KagentAgentActivityTests: XCTestCase {
     // MARK: - Tests

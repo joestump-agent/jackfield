@@ -301,7 +301,7 @@ extension KagentChatViewModel {
         }
     }
 
-    /// The Agents tab follows as many chats at once as it streams, and this chat is over that
+    /// The app streams only a few agent chats at once, and this chat is over that
     /// number. The stream closes the way it does when the background takes its time back: the
     /// agent's run goes on, the chat catches up when it is next in front, and what the stream
     /// delivered so far is written into the local conversation.

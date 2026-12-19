@@ -11,7 +11,7 @@ import XCTest
 
 @MainActor
 final class ChatViewModelImageContextTests: XCTestCase {
-    func test_buildRequestContext_withoutVision_projectsBeforeBudgetingLatestTurn() async throws {
+    func test_engineRequestContext_withoutVision_projectsBeforeBudgetingLatestTurn() async throws {
         // Given
         let model = LLMModel(id: "text", maxInputTokens: 1_000)
         let messages = imageMessages()
@@ -33,7 +33,7 @@ final class ChatViewModelImageContextTests: XCTestCase {
         XCTAssertEqual(state.conversation?.messages, messages)
     }
 
-    func test_buildRequestContext_nativeVision_keepsImagesAndOriginalBudget() async throws {
+    func test_engineRequestContext_nativeVision_keepsImagesAndOriginalBudget() async throws {
         // Given
         let model = LLMModel(id: "vision", capabilities: [.vision], maxInputTokens: 10_000)
         let messages = imageMessages()

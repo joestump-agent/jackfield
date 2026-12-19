@@ -69,7 +69,7 @@ nonisolated struct KagentTurnStream: Sendable {
 ///
 /// Sessions live on the server, which stays the source of truth: this repository reads and writes
 /// only the server. The local copy of an agent chat, its conversation and its binding, is written
-/// by the chat and by the Agents tab, as `specs/kagent.instructions.md` describes.
+/// by the chat and by the history reconcile, as `specs/kagent.instructions.md` describes.
 nonisolated protocol KagentRepository: Sendable {
     /// The signed-in user. Throws when the token was refused.
     func currentUser() async throws -> KagentUser

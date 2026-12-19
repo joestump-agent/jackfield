@@ -25,14 +25,6 @@ enum ChatContextError: LocalizedError {
     }
 }
 
-struct RequestContextConfiguration {
-    let selectedModel: LLMModel?
-    let contextWindowTokens: Int?
-    let summary: String?
-    let summaryCursorMessageId: UUID?
-    let tools: [ToolDefinition]
-}
-
 // MARK: - Request preparation
 
 /// Pure helpers for composing a turn's system prompt and projecting history onto a model's

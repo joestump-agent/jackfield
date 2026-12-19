@@ -20,8 +20,8 @@ extension KagentChatViewModel {
         }
     }
 
-    /// Takes over another conversation of the same session, which the Agents tab keeps in place of
-    /// the one this chat wrote. The next write puts the whole transcript into it.
+    /// Takes over another conversation of the same session, which the history reconcile keeps in
+    /// place of the one this chat wrote. The next write puts the whole transcript into it.
     func adoptMirroredConversation(_ conversation: Conversation) {
         guard conversation.id != conversationID else { return }
         conversationID = conversation.id

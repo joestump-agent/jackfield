@@ -1,8 +1,8 @@
 ¡Hola! OpenClient ahora es Jackfield, con nuevo nombre, nueva imagen y nuevo responsable.
 
-• Inicia sesión en un servidor kagent desde Agentes en Configuración y chatea con sus agentes desde la nueva pestaña Agentes en iPhone, iPad y Mac. Las llamadas a herramientas, las preguntas y las respuestas aparecen a medida que ocurren, y un chat sigue en marcha mientras estás en otra parte de la app.
+• Inicia sesión en un servidor kagent desde Agentes en Configuración y elige un agente en el selector de destino del chat en iPhone, iPad y Mac. Los chats con agentes aparecen en Recientes del panel, junto a tus chats con modelos. Las llamadas a herramientas, las preguntas y las respuestas aparecen a medida que ocurren, y un chat sigue en marcha mientras estás en otra parte de la app.
 • Al volver a un chat de kagent, se pone al día con todo lo que hizo el agente mientras no estabas.
-• En la lista de chats de un agente, desliza un chat para borrarlo, y aparece Detener en un chat en el que el agente sigue trabajando o que te espera para una respuesta.
+• En Recientes, desliza un chat con un agente para borrarlo, y un chat en el que el agente sigue trabajando o que te espera para una respuesta muestra una marca de actividad.
 • Un chat de agente muestra los tokens por segundo de cada respuesta, igual que cualquier chat.
 • Las llamadas a herramientas ahora aparecen como una fuente de actividad en el chat: una tarjeta por ronda con el razonamiento del modelo y una fila por herramienta, con los argumentos y los resultados al desplegar una fila.
 • Cuando una petición no está clara, el asistente puede hacerte una pregunta, con opciones o con una respuesta escrita. Si la omites, responde con su mejor interpretación.

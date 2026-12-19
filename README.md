@@ -95,17 +95,18 @@ you pick.
 
 - Sign in to a kagent 1.0 server in **Settings → Agents**. Jackfield uses OpenID Connect with a public client that you
   register once with your sign-in provider.
-- Once you are signed in, the **Agents** tab lists the server's agents. Pick one to chat: its reply streams in with the
-  same activity feed as any other chat, and it can ask you questions in the same question sheet.
+- Once you are signed in, the server's agents appear in the **Agents** section of the chat's target picker. Pick one
+  to chat: its reply streams in with the same activity feed as any other chat, and it can ask you questions in the
+  same question sheet.
 - **Stop** also cancels the run on the server. Leave a chat without stopping it and the agent keeps working: come back
-  and the chat follows the run. **History** reopens an earlier session.
+  and the chat follows the run. The drawer's **Recents** reopens an earlier chat.
 - Sessions stay on the kagent server. Jackfield does not save them on the device or sync them through iCloud.
 
 The [kagent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers the sign-in setup.
 
 ### Find your way back
 
-- Sort chats into folders, add tags, pin the important ones and search all of them.
+- Sort chats into projects, add tags, pin the important ones and search all of them.
 - Mark single messages as favorites, and see every image and file in one gallery.
 - Save facts in memory so that you do not repeat yourself. A model can add to it too, and you can edit or delete entries.
 - With LiteLLM, keep memory on your server with Memory Cloud, under a namespace that your other devices share.
