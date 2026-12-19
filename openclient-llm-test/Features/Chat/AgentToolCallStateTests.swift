@@ -266,7 +266,9 @@ final class AgentToolCallStateTests: XCTestCase {
         // Given
         let call = makeCall(
             result: nil,
-            arguments: #"{"todos":[{"content":"Draft","status":"completed"},{"content":"Write","status":"in_progress"}]}"#,
+            arguments: #"{"todos":["#
+                + #"{"content":"Draft","status":"completed"},"#
+                + #"{"content":"Write","status":"in_progress"}]}"#,
             name: "todos"
         )
 
@@ -285,16 +287,20 @@ final class AgentToolCallStateTests: XCTestCase {
 
     func test_todosChecklist_argumentsTheToolRefuses_isNil() {
         // Given / When / Then: two items in progress, an item over the length limit, and blank content
-        let twoRunning = #"{"todos":[{"content":"Draft","status":"in_progress"},{"content":"Write","status":"in_progress"}]}"#
+        let twoRunning = #"{"todos":["#
+            + #"{"content":"Draft","status":"in_progress"},"#
+            + #"{"content":"Write","status":"in_progress"}]}"#
         XCTAssertNil(makeCall(result: nil, arguments: twoRunning, name: "todos").todosChecklist)
         let tooLong = #"{"todos":[{"content":"\(String(repeating: "a", count: 201))","status":"pending"}]}"#
         XCTAssertNil(makeCall(result: nil, arguments: tooLong, name: "todos").todosChecklist)
-        XCTAssertNil(makeCall(result: nil, arguments: #"{"todos":[{"content":"  ","status":"pending"}]}"#, name: "todos").todosChecklist)
+        let blank = #"{"todos":[{"content":"  ","status":"pending"}]}"#
+        XCTAssertNil(makeCall(result: nil, arguments: blank, name: "todos").todosChecklist)
     }
 
     func test_todosChecklist_contentIsTrimmed() throws {
         // Given
-        let call = makeCall(result: nil, arguments: #"{"todos":[{"content":"  Draft  ","status":"pending"}]}"#, name: "todos")
+        let arguments = #"{"todos":[{"content":"  Draft  ","status":"pending"}]}"#
+        let call = makeCall(result: nil, arguments: arguments, name: "todos")
 
         // When / Then
         XCTAssertEqual(try XCTUnwrap(call.todosChecklist).map(\.content), ["Draft"])
