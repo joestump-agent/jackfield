@@ -179,7 +179,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 | `cancelTurn(sessionID:agentID:taskID:)` | `lf.a2a.v1.A2AService/CancelTask` | `tenant`, and `id` is the A2A task the turn runs as. |
 | `loadTranscript(sessionID:agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant`, `context_id` is the session ID, `page_size` 100, `include_artifacts` true; every page is followed. |
 | `latestTaskStatus(sessionID:agentID:after:)` | `lf.a2a.v1.A2AService/ListTasks` | The same narrowing with `status_timestamp_after` set to `after` and `include_artifacts` false; every page is followed. It answers with the newest status timestamp it found, or nothing when no task changed since. A returning chat and the watch of a stream gone quiet both make this their one cheap ask. |
-| `activeSessions(agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant` with no `context_id`, which asks across every session of the agent; the `status` filter takes one state, so this is one paged ask per unfinished state — `submitted`, `working`, `input_required` — with `page_size` 100, `include_artifacts` false, and `history_length` 0. Every page of every state is followed, and a task's `context_id` is what maps it back to the session the tab lists. Each session is reported once: when it holds a run and a question both unfinished, the run going on is kept. |
+| `activeSessions(agentID:)` | `lf.a2a.v1.A2AService/ListTasks` | `tenant` with no `context_id`, which asks across every session of the agent; the `status` filter takes one state, so this is one paged ask per unfinished state — `submitted`, `working`, `input_required` — with `page_size` 100, `include_artifacts` false, and `history_length` 0. Every page of every state is followed, and a task's `context_id` is what maps it back to the session recents lists. Each session is reported once: when it holds a run and a question both unfinished, the run going on is kept. |
 
 - An agent is identified everywhere by `namespace/name`. Its `Agent` message holds a custom resource as a
   `google.protobuf.Struct` and has no description or model of its own: both live on its template and are readable only
@@ -306,17 +306,15 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   ask says nothing and the next beat tries again. Events arriving reset the beat, and a watch stops when the turn
   ends, its stream closes, or the scene leaves the foreground; what a backgrounded chat missed belongs to the return,
   and a stream that died before any frame named its task is still caught up through the message the chat sent.
-- The scene's phase moves neither for a Mac's sleep and wake nor for a network handoff, on any platform, so a chat can go
-  on waiting for a stream whose connection the system threw away, for the stream's whole idle hour.
-  `KagentOpenChatsViewModel` therefore watches a `KagentConnectivityMonitoring` beside its
-  chats (live: `KagentConnectivityManager`, which is `NWPathMonitor` on every platform and, on macOS,
-  `NSWorkspace.didWakeNotification` on top), and hands each event to every open chat as `connectionMayHaveDropped`, on
-  screen or not.
-  A chat in front catches up exactly the way it does on return from the background, re-attaching an active turn and
-  checking an idle one's session; a chat the
-  scene left behind asks nothing, since its next scene in front runs the same catch-up. The monitor publishes a
-  change only once the system has been quiet for a short window, so one wake and the path changes it causes, or a
-  handoff that reports itself several times, are a single catch-up.
+- The scene's phase moves neither for a Mac's sleep and wake nor for a network handoff, on any platform, so a chat can
+  go on waiting for a stream whose connection the system threw away, for the stream's whole idle hour.
+  `KagentOpenChatsViewModel` therefore watches a `KagentConnectivityMonitoring` beside its chats (live:
+  `KagentConnectivityManager`, which is `NWPathMonitor` on every platform and, on macOS,
+  `NSWorkspace.didWakeNotification` on top), and hands each event to every open chat as `connectionMayHaveDropped`,
+  on screen or not. A chat in front catches up exactly the way it does on return from the background, re-attaching an
+  active turn and checking an idle one's session; a chat the scene left behind asks nothing, since its next scene in
+  front runs the same catch-up. The monitor publishes a change only once the system has been quiet for a short window,
+  so one wake and the path changes it causes, or a handoff that reports itself several times, are a single catch-up.
 - A chat whose transcript is loaded and whose turn is idle checks the session when it comes back in front, whether
   the chat appeared again or the app left the background: one `latestTaskStatus` ask for what is newer than the
   newest task status timestamp the chat has seen, which its last load and the frames of its turns keep current. A
@@ -449,9 +447,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   unsupported: the chat cannot answer or approve, and such a task holds the session's active-task slot, so the user
   is told to start a new chat. Approval requests are not otherwise detected.
 - `ChatView(conversation:agent:kagentViewModel:)` is how `HomeView` shows an agent chat, with `agent` a
-  `KagentAgentSummary` and the view model taken from `KagentOpenChatsViewModel.chat(for:agent:)`, the one chat kept for
-  that agent conversation. It renders through the `KagentChatSession` adapter, the agent side of the `ChatSession`
-  protocol the unified chat shell renders. Its toolbar's New Chat empties it in place; it has
+  `KagentAgentSummary` and the view model taken from `KagentOpenChatsViewModel.chat(for:conversation:agent:)`, the
+  one chat kept for that agent conversation. It renders through the `KagentChatSession` adapter, the agent side of the
+  `ChatSession` protocol the unified chat shell renders. Its toolbar's New Chat empties it in place; it has no
   session list of its own. Its transcript and composer are the chat's shared ones: `ChatTranscriptScrollView`,
   `ChatTranscriptList`, `MessageBubbleView` for its messages, `ChatComposerField` with Send and Stop, and
   `UserQuestionView` for questions, with their own models; nothing goes through `AgentStreamUseCase`. A shell call
@@ -473,8 +471,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   recents, and `lifecycleNotice` with `refusesMessages` for the chat. A recents row badges a session that is not plainly
   ready (`Creating`, `Suspended`, `Failed`, `Deleting`, `Deleted`) and names an operation in progress instead when the
   server reports one (`Suspending`, `Resuming`, `Restoring`), because the operation explains the session better than its
-  resting state; a `ready` session with a `delete` in progress is marked `Deleting` and refuses sends like a `deleting`
-  one.
+  resting state; a `ready` session with a `delete` in progress is marked `Deleting` and refuses sends like a
   `deleting` one.
 - A row's running or waiting mark and its lifecycle badge give way to each other in one order, which
   `KagentSessionSummary.activityMark(for:)` decides. A session that is going away, `deleting`, `deleted`, or with a
