@@ -23,6 +23,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The Agents tab now keeps one chat per session, plus one unsaved new chat per agent, so switching sessions or starting a new chat leaves the previous chat as it was; when more than three chats stream at once, the oldest stream closes without stopping its run, and that chat catches up when you return to it.
 - Chats history rows now name their target: every row shows the title, then the model or agent name and the date, and agent rows carry the running, waiting and lifecycle marks the Agents tab shows. Deleting an agent chat from history also deletes its session on the kagent server.
 - Debug builds add an A2UI Samples page to Settings: the bundled A2UI v1.0 sample stream runs through the official Swift SDK, and the resulting surface renders natively with the Basic Catalog components.
+- A new A2UI surface store gives the A2A and model chat paths one place to fold A2UI message batches into surface state, look up surfaces by id, build renderer-to-agent action envelopes, and advertise renderer capabilities for protocol version 1.0, reporting per-message errors instead of failing a whole batch.
 
 ### Fixed
 - Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
