@@ -298,11 +298,12 @@ final class ConversationAgentBindingTests: XCTestCase {
         let before = try String(contentsOf: fileURL, encoding: .utf8)
         let transaction = try ConversationLocalTransaction(fileManager: .default, documentsURL: directory)
 
-        // When: a write lands inside the transaction, and the transaction is rolled back.
-        try await storage.saveAgentBinding(
-            ConversationAgentBinding(conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1"),
-            synchronize: false
-        )
+        // When: a write lands inside the transaction, and the transaction is rolled back. The write
+        // goes to the store the way a transaction's own steps do: a save through the storage would
+        // first recover pending transactions, which rolls this one back before the test does.
+        try await storage.writeAgentBindings([
+            ConversationAgentBinding(conversationId: chat.id, agentID: "default/reviewer", sessionID: "session-1")
+        ])
         try transaction.rollback()
 
         // Then
