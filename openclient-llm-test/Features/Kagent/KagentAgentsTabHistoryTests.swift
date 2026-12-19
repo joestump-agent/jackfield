@@ -373,7 +373,9 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         await waitUntil { chat.transcript == .loaded }
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.isTurnActive }
+        // The turn is active as soon as it is sent, before its stream is open: what the cap closes
+        // is a stream that has delivered its frames.
+        await waitUntil { chat.isTurnActive && chat.blocks.count == 2 }
 
         // When: the cap closes its stream, and the chat is in front again while the run goes on.
         chat.yieldTurnStream()
