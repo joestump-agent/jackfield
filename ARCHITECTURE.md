@@ -188,7 +188,6 @@ and sends each one only the credentials saved for it.
   everything else in the drawer, `ChatDrawerView`: at compact width a panel that slides over the chat, at regular width
   and on macOS the `NavigationSplitView` sidebar. The compact drawer and its edge swipe are iOS-only, behind `#if os(iOS)`
   in the shared `HomeView`.
-  ViewModel. Adapting between drawer and sidebar does not replace the chat navigation stack.
 
 The iOS and macOS app targets set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. The test and extension targets do not;
 tests that access app-isolated types declare `@MainActor` explicitly.
