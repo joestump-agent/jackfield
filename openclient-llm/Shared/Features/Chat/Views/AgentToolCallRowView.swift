@@ -96,10 +96,14 @@ struct AgentToolCallRowView: View {
 
     // MARK: - Private
 
-    /// The tool's name, followed for a shell call by what it ran, which the row shows instead.
+    /// The tool's name, followed for a shell call by what it ran, which the row shows instead. A todos
+    /// call's title already names the tool and its progress.
     var accessibilityName: String {
-        if call.shellCommand != nil || call.todosChecklist != nil {
+        if call.shellCommand != nil {
             return "\(call.displayName), \(call.title)"
+        }
+        if call.todosChecklist != nil {
+            return call.title
         }
         return call.displayName
     }
