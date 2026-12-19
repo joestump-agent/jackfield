@@ -17,8 +17,9 @@ struct ChatDrawerView: View {
     let history: ConversationListViewModel
     /// Whether the drawer shows over the chat, which gives it a way to be closed.
     let isCompact: Bool
-    let onNewChat: (Conversation) -> Void
-    let onConversationSelected: (Conversation) -> Void
+    /// The history's own `onNewConversation`, `onConversationSelected` and `onPrivateChatSelected`
+    /// are wired by `HomeView`, which owns the history: New Chat, a row and the private chat all go
+    /// through them, wherever in the drawer they are tapped.
     let onPrivateChatSelected: () -> Void
     let onOpenSettings: () -> Void
     let onClose: () -> Void
@@ -58,12 +59,6 @@ struct ChatDrawerView: View {
         .frame(maxHeight: .infinity)
         .background(.background)
         .conversationProjectDialogs(history: history, action: $projectAction)
-        .task {
-            history.onConversationSelected = { conversation in
-                if let conversation { onConversationSelected(conversation) }
-            }
-            history.onNewConversation = onNewChat
-        }
     }
 
     // MARK: - Private
@@ -138,7 +133,8 @@ struct ChatDrawerView: View {
         .padding(.vertical, 8)
     }
 
-    /// New Chat from the bar: the history makes the chat and hands it to the owner.
+    /// New Chat from the bar: the history makes the chat and hands it to `HomeView`, which opens
+    /// it as the root and closes the drawer.
     private func startNewChat() {
         history.send(.newConversationTapped)
     }
@@ -328,7 +324,7 @@ struct ChatDrawerView: View {
     )
     ChatDrawerView(
         history: ConversationListViewModel(state: .loaded(loaded)), isCompact: true,
-        onNewChat: { _ in }, onConversationSelected: { _ in }, onPrivateChatSelected: {},
+        onPrivateChatSelected: {},
         onOpenSettings: {}, onClose: {}, kagentActivity: nil, searchText: .constant("")
     )
     .frame(width: 320, height: 640)
@@ -342,7 +338,7 @@ struct ChatDrawerView: View {
     )
     ChatDrawerView(
         history: ConversationListViewModel(state: .loaded(loaded)), isCompact: false,
-        onNewChat: { _ in }, onConversationSelected: { _ in }, onPrivateChatSelected: {},
+        onPrivateChatSelected: {},
         onOpenSettings: {}, onClose: {}, kagentActivity: nil, searchText: .constant("")
     )
     .frame(width: 300, height: 480)

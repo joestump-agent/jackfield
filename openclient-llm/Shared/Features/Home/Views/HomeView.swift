@@ -69,7 +69,17 @@ struct HomeView: View {
             .task {
                 viewModel.send(.viewAppeared)
                 history.send(.viewAppeared)
-                history.onNewConversation = openNewConversation
+                // The one place the history's callbacks are wired: New Chat, a chat chosen in the
+                // drawer and the private chat all open the root from here, and New Chat closes the
+                // drawer over it on iPhone.
+                history.onNewConversation = { conversation in
+                    openNewConversation(conversation)
+                    closeDrawer()
+                }
+                history.onConversationSelected = { conversation in
+                    guard let conversation else { return }
+                    openDrawerConversation(conversation)
+                }
                 history.onPrivateChatSelected = startPrivateChat
                 agentChats.send(.viewAppeared)
             }
@@ -186,9 +196,7 @@ struct HomeView: View {
     private var compactDrawer: some View {
         ChatDrawerView(
             history: history,
-            isCompact: true,
-            onNewChat: { _ in startNewChat() },
-            onConversationSelected: openDrawerConversation,
+                isCompact: true,
             onPrivateChatSelected: startPrivateChat,
             onOpenSettings: openSettings,
             onClose: closeDrawer,
@@ -218,10 +226,6 @@ struct HomeView: View {
             ChatDrawerView(
                 history: history,
                 isCompact: false,
-                onNewChat: { _ in startNewChat() },
-                onConversationSelected: { conversation in
-                    openConversation(conversation)
-                },
                 onPrivateChatSelected: startPrivateChat,
                 onOpenSettings: openSettings,
                 onClose: {},
@@ -352,12 +356,6 @@ extension HomeView {
     /// A chat chosen from the drawer, which closes the compact drawer over it.
     func openDrawerConversation(_ conversation: Conversation) {
         openConversation(conversation)
-        closeDrawer()
-    }
-
-    /// A new chat from the drawer: the last target used, and the root's chat when none is open.
-    func startNewChat() {
-        history.send(.newConversationTapped)
         closeDrawer()
     }
 
