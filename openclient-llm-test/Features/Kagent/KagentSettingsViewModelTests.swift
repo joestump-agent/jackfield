@@ -123,6 +123,36 @@ final class KagentSettingsViewModelTests: XCTestCase {
         XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
     }
 
+    func test_appDataDidReset_duringSignIn_returnsToSignedOutWithoutError() async throws {
+        // Given: a sign-in suspended on its authorization flow, as when the browser is open.
+        let session = SpyExternalUserAgentSession()
+        let sut = try makeSUT(authorize: { _ in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<KagentTokenSet, Error>) in
+                Task { @MainActor in
+                    KagentPendingAuthorizationFlows.current["state-reset"] = .init(
+                        session: session,
+                        continuation: continuation
+                    )
+                }
+            }
+        })
+        sut.send(.signInTapped)
+        await waitUntil { KagentPendingAuthorizationFlows.current["state-reset"] != nil }
+        XCTAssertTrue(sut.isWorking)
+
+        // When: the user confirms Reset App Data elsewhere in Settings.
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        await waitUntil { !sut.isWorking }
+
+        // Then: the section is signed out and idle on its own; Cancel has nothing left to undo.
+        XCTAssertFalse(sut.state.isSignedIn)
+        XCTAssertFalse(sut.state.isWorking)
+        XCTAssertFalse(sut.state.canCancelSignIn)
+        XCTAssertNil(sut.state.errorMessage)
+        XCTAssertEqual(session.failedErrors.count, 1)
+        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+    }
+
     func test_send_cancelTapped_whileConfigurationLoads_endsWithoutError() async throws {
         // Given: a sign-in still loading the sign-in provider's configuration from a slow server.
         let urlConfiguration = URLSessionConfiguration.ephemeral
