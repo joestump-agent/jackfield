@@ -202,6 +202,14 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `streamTurn`, `answerQuestion`, and `subscribeToTurn` return a `KagentTurnStream` whose `events` are
   `KagentTurnEvent`s, mapped frame by frame by `KagentTurnEventMapper` inside the repository so no generated type
   leaves it. `KagentTurnStream.cancel()` only closes the client stream; `cancelTurn` is what stops the run.
+- Every message a turn or an answer is sent as names the A2UI A2A extension,
+  `https://a2ui.org/a2a-extension/a2ui/v1.0`, in `message.extensions`, and carries the renderer's capabilities in
+  `message.metadata["a2uiRendererCapabilities"]`: `{"1.0": {"supportedCatalogIds": [...]}}`, the catalogs of
+  `JackfieldCatalog.catalogIDs` (the Basic Catalog and Jackfield's own, for 1.0). Jackfield always renders A2UI, so
+  every message advertises it; an agent reads a message without the entry as a turn that offers no A2UI. An answer
+  to a question carries it beside the human-in-the-loop extension's key in the same metadata. The capabilities are
+  written by `KagentTurnEventMapper.a2uiRendererMetadata` rather than through the main-actor surface store, and a
+  test holds the two to the same value. No `a2uiRendererDataModel` is sent: no surface enables Data Model Sync.
 - Every A2A call sends `a2a-version: 1.0` and `a2a-extensions`, which names the extensions the client reads, joined
   with `, `: `https://kagent.dev/extensions/hitl/v1` and `https://kagent.dev/extensions/usage/v1`. A turn sent
   without the first parks on a question with no request the client can answer. `SubscribeToTask` sends
@@ -364,7 +372,18 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   has not already delivered it, and the chat takes a call or a result it already shows as that row again, because
   the snapshot of a resumed turn repeats the calls made before it parked. A call carries the
   `kagent.dev/a2a/usage` of its artifact, which is the model response that made it; a result carries none. Raw, URL,
-  structured-output, and other data parts are not shown.
+  structured-output, and any other data part is not shown and is left to an extension plugin; none is claimed yet.
+- A data part whose `metadata["mimeType"]` is `application/a2ui+json` is the A2UI A2A extension
+  (`https://a2ui.org/a2a-extension/a2ui/v1.0`). Its `data` is a list of A2UI messages, up to 256 per part and
+  1 MiB of JSON each, each carried as JSON with sorted object keys so the same message is the same bytes; a
+  message that is not an object is dropped and the rest of the part still applies. Such a part maps to an
+  `a2ui(KagentA2UIBatch)` event under the id `<artifact id>/a2ui/<part index>`, beside the artifact's text and
+  tools, and a stored artifact holds the same batch among its transcript entries. A task snapshot does not deliver
+  a batch again; the same part index rewritten with other messages is a new delivery. The chat folds every batch,
+  in order, into the `A2UISurfaceStore` it keeps for its transcript, and shows one `a2ui` row for each batch that
+  holds a `createSurface`, which renders the surfaces it created from the store; a batch that only changes
+  existing surfaces adds no row. A transcript that is loaded or discarded rebuilds the store from its first batch,
+  and a surface is never mirrored into the local conversation.
 - A call whose turn ended before a result arrived is not running. The chat marks such calls when a turn ends, unless
   it parked on a question the chat can answer, and when it reads a transcript, except in the turn that still waits
   for an answer. The row then reads as skipped, with a fixed English result in the regular chat's skipped form, and
