@@ -172,8 +172,9 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         let pending = SpyExternalUserAgentSession()
         let other = SpyExternalUserAgentSession()
         let suspended = SpyExternalUserAgentSession()
-        // Its reset observer is what ends the flows.
-        fixture.makeSUT()
+        // Its reset observer is what ends the flows, so it has to stay alive for the reset.
+        let sut = fixture.makeSUT()
+        XCTAssertTrue(sut.isSignedIn)
         await register(state: "state-1", session: pending)
         await register(state: "state-2", session: other)
         var outcome: Result<Void, Error>?
@@ -204,6 +205,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         XCTAssertEqual(pending.failedErrors.count, 1)
         XCTAssertEqual(other.failedErrors.count, 1)
         XCTAssertEqual(suspended.failedErrors.count, 1)
+        XCTAssertFalse(sut.isSignedIn)
         for error in pending.failedErrors + other.failedErrors + suspended.failedErrors {
             let nsError = error as NSError
             XCTAssertEqual(nsError.domain, OIDGeneralErrorDomain)
