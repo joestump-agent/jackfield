@@ -88,7 +88,7 @@ nonisolated enum KagentChatFeed {
                     items.append(.block(block, reasoning: thought?.text))
                 }
                 thought = nil
-            case .userMessage, .notice:
+            case .userMessage, .a2ui, .notice:
                 if let thought { items.append(.thinking(id: thought.id, text: thought.text)) }
                 thought = nil
                 // Rounds are counted within the turn a user message starts.

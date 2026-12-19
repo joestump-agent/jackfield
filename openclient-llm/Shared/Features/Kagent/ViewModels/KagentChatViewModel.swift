@@ -80,6 +80,10 @@ final class KagentChatViewModel {
     private(set) var showsTokenUsage: Bool
     /// The Show Agent Debug Details setting, read when the chat appears.
     private(set) var showsDebugDetails: Bool
+    /// The A2UI surfaces the agent's replies build, folded from the A2UI data parts of its
+    /// turns and of the transcript. Replaced whenever the transcript is, since a new transcript
+    /// rebuilds its surfaces from the start.
+    private(set) var surfaceStore = A2UISurfaceStore()
     /// The questions a parked turn waits on, when the chat can answer them.
     var pendingQuestion: KagentQuestionRequest?
     /// The answers given so far to the waiting questions, in their order.
@@ -178,6 +182,11 @@ final class KagentChatViewModel {
     /// Whether the lookup of that session is in flight, so a return to the chat does not start a
     /// second one beside it.
     var isResolvingBoundSession = false
+
+    /// Forgets every surface, for a transcript that starts over and rebuilds its own.
+    func resetSurfaces() {
+        surfaceStore = A2UISurfaceStore()
+    }
 
     var isTurnActive: Bool {
         phase != .idle
@@ -532,6 +541,7 @@ extension KagentChatViewModel {
         awaitsBoundSession = false
         session = summary
         blocks = []
+        resetSurfaces()
         transcript = .notLoaded
         loadTranscript()
         onTargetChanged?()
@@ -542,6 +552,7 @@ extension KagentChatViewModel {
         resetQuestion()
         session = nil
         blocks = []
+        resetSurfaces()
         transcript = .notLoaded
         // A new chat is a new conversation: keeping the old one's id would write the new session's
         // turns over the old session's transcript and rebind its conversation.
@@ -561,6 +572,7 @@ extension KagentChatViewModel {
         resetQuestion()
         session = nil
         blocks = []
+        resetSurfaces()
         transcript = .notLoaded
         historySessions = []
         historyState = .idle

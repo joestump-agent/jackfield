@@ -373,6 +373,7 @@ final class KagentChatViewModelQuestionTests: XCTestCase {
         case .agentText(_, let text, _, _, _): "agent:\(text)"
         case .thought(_, let text): "thought:\(text)"
         case .tool(let row): "tool:\(row.activity.name):\(row.activity.response == nil ? "running" : "done")"
+        case .a2ui(let batch): "a2ui:\(batch.id)"
         case .notice: "notice"
         }
     }

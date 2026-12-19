@@ -22,6 +22,8 @@ extension KagentChatViewModel {
             applyText(event)
         case .toolCall(let activity), .toolResult(let activity):
             mergeTool(activity)
+        case .a2ui(let batch):
+            applyA2UI(batch)
         case .questionAsked(let request):
             ask(request)
         case .usageReported(let usage):
@@ -59,6 +61,21 @@ extension KagentChatViewModel {
         }
     }
 
+    /// Folds a batch of A2UI messages into the chat's surfaces, and shows the surfaces it
+    /// creates as a row. A snapshot or a resumed turn delivers a batch again: its messages are
+    /// applied, since the surfaces may have been rebuilt since, and its row is not repeated.
+    func applyA2UI(_ batch: KagentA2UIBatch) {
+        surfaceStore.apply(batch: batch.messages)
+        guard batch.createsSurface else { return }
+        if let index = blocks.lastIndex(where: { $0.id == batch.id }), case .a2ui(let shown) = blocks[index] {
+            // The same part rewritten with another surface: the row shows both.
+            let ids = shown.surfaceIDs + batch.surfaceIDs.filter { !shown.surfaceIDs.contains($0) }
+            blocks[index] = .a2ui(KagentA2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: ids))
+        } else if !blocks.contains(where: { $0.id == batch.id }) {
+            blocks.append(.a2ui(batch))
+        }
+    }
+
     /// Adds a notice that a turn ended in this state, which is how an unfinished run reads.
     func appendTurnEnded(_ state: KagentTurnState) {
         blocks.append(.notice(.turnEnded(id: UUID().uuidString, state: state)))
@@ -76,6 +93,8 @@ extension KagentChatViewModel {
     func load(_ entries: [KagentTranscriptEntry]) {
         let loadedAt = Date()
         blocks = []
+        // The transcript rebuilds its surfaces from its first A2UI message.
+        resetSurfaces()
         resetQuestion()
         for (index, entry) in entries.enumerated() {
             switch entry {
@@ -90,16 +109,12 @@ extension KagentChatViewModel {
                 blocks.append(.thought(id: id, text: text))
             case .tool(let activity):
                 mergeTool(activity)
+            case .a2ui(let batch):
+                applyA2UI(batch)
             case .turnEnded(_, let state):
                 appendTurnEnded(state)
             case .questionAsked(let request):
-                // Only the turn the session ends on still waits: one the conversation went past
-                // can no longer be answered in its place.
-                if index == entries.count - 1 {
-                    ask(request)
-                } else {
-                    blocks.append(.notice(.questionUnanswered(id: "\(request.id)/unanswered")))
-                }
+                place(request, lastOf: entries.count, at: index)
             case .turnRunning:
                 // Not a row: the chat attaches to the run, whose stream shows the rest of the reply.
                 break
@@ -110,6 +125,16 @@ extension KagentChatViewModel {
         // As at a turn's end, a transcript with no rows writes nothing: a copy the device already
         // holds is not emptied by a load that came back bare.
         if !blocks.isEmpty { scheduleMirrorPersistence() }
+    }
+
+    /// Places a stored question: only the turn the session ends on still waits, and one the
+    /// conversation went past can no longer be answered in its place.
+    private func place(_ request: KagentQuestionRequest, lastOf count: Int, at index: Int) {
+        if index == count - 1 {
+            ask(request)
+        } else {
+            blocks.append(.notice(.questionUnanswered(id: "\(request.id)/unanswered")))
+        }
     }
 
     /// Marks the calls that never got a result as over, because their turn is. `end` leaves the
@@ -139,7 +164,7 @@ extension KagentChatViewModel {
                     id: id, text: text, isStreaming: isStreaming, sentAt: sentAt, usage: turnUsage
                 )
                 return
-            case .thought, .tool, .notice:
+            case .thought, .tool, .a2ui, .notice:
                 continue
             }
         }
