@@ -21,17 +21,30 @@ struct KagentAgentSessionsView: View {
 
     /// Opens the app's Settings, which hold the kagent sign-in.
     private let onOpenSettings: (() -> Void)?
+    /// Builds the chat for a route: the session's chat, or the agent's unsaved new chat. The
+    /// Agents tab supplies it so a session keeps one chat across navigations.
+    private let chatProvider: ((KagentSessionSummary?) -> KagentChatViewModel)?
 
     // MARK: - Init
 
-    init(agent: KagentAgentSummary, onOpenSettings: (() -> Void)? = nil) {
+    init(
+        agent: KagentAgentSummary,
+        onOpenSettings: (() -> Void)? = nil,
+        chat: ((KagentSessionSummary?) -> KagentChatViewModel)? = nil
+    ) {
         _viewModel = State(initialValue: KagentAgentSessionsViewModel(agent: agent))
         self.onOpenSettings = onOpenSettings
+        self.chatProvider = chat
     }
 
-    init(viewModel: KagentAgentSessionsViewModel, onOpenSettings: (() -> Void)? = nil) {
+    init(
+        viewModel: KagentAgentSessionsViewModel,
+        onOpenSettings: (() -> Void)? = nil,
+        chat: ((KagentSessionSummary?) -> KagentChatViewModel)? = nil
+    ) {
         _viewModel = State(initialValue: viewModel)
         self.onOpenSettings = onOpenSettings
+        self.chatProvider = chat
     }
 
     // MARK: - View
@@ -120,7 +133,11 @@ struct KagentAgentSessionsView: View {
                 }
             }
             .navigationDestination(item: $openChat) { route in
-                ChatView(agent: viewModel.agent, agentSession: route.session)
+                ChatView(
+                    agent: viewModel.agent,
+                    agentSession: route.session,
+                    kagentViewModel: chatProvider?(route.session)
+                )
             }
             .task {
                 guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }

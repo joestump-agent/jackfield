@@ -28,6 +28,7 @@ nonisolated struct ConversationLocalTransaction {
     private static let defaultItemNames = [
         "Conversations",
         ConversationFolderState.fileName,
+        ConversationAgentBinding.fileName,
         ConversationStorage.pendingDraftRemovalFile,
         "ConversationTombstones.json",
         "ConversationDeleteAll.json",

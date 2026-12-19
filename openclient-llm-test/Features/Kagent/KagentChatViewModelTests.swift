@@ -384,7 +384,7 @@ final class KagentChatViewModelTests: XCTestCase {
 
     // MARK: - Local storage
 
-    func test_turnAndReopen_writeNothingToTheLocalConversationStoreOrDrafts() async throws {
+    func test_turn_writesTheTranscriptIntoTheLocalStore_andNothingIntoDrafts() async throws {
         // Given: a real store on an empty directory, as the app would use for a conversation.
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("kagent-chat-\(UUID().uuidString)", isDirectory: true)
@@ -393,7 +393,12 @@ final class KagentChatViewModelTests: XCTestCase {
         let storage = ConversationStorage(cloudSyncManager: MockCloudSyncManager(), baseDirectory: directory)
         let drafts = ChatDraftStore(baseDirectory: directory, notificationCenter: NotificationCenter())
         repository.willLoad(transcript: [.message(id: "user-1", role: .user, text: "Find it")], for: session.id)
-        let sut = makeSUT(session: session)
+        let sut = KagentChatViewModel(
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: ConversationRepository(settingsManager: MockSettingsManager(), storage: storage),
+            isSignedIn: { true }
+        )
 
         // When
         sut.send(.draftChanged("Unsent draft"))
@@ -401,12 +406,16 @@ final class KagentChatViewModelTests: XCTestCase {
         await waitUntil { sut.transcript == .loaded }
         repository.willStream(events: [.textReplaced(id: "a", text: "Reply"), .finished(.completed)])
         sut.send(.sendTapped)
-        await waitUntil { sut.phase == .idle }
+        await waitUntil { sut.phase == .idle && sut.mirroredConversation?.messages.count == 3 }
 
-        // Then
+        // Then: the store holds the transcript and its binding, and the draft store holds nothing.
         XCTAssertEqual(sut.blocks.map(\.text).compactMap { $0 }, ["Find it", "Unsent draft", "Reply"])
         let localConversations = try await storage.loadLocal()
-        XCTAssertTrue(localConversations.isEmpty)
+        XCTAssertEqual(
+            localConversations.map(\.messages).map { $0.map(\.content) }, [["Find it", "Unsent draft", "Reply"]]
+        )
+        let bindings = try await storage.loadAgentBindings()
+        XCTAssertEqual(bindings.map(\.sessionID), [session.id])
         XCTAssertTrue(try drafts.snapshot().isEmpty)
     }
 
@@ -415,7 +424,8 @@ final class KagentChatViewModelTests: XCTestCase {
     private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
         KagentChatViewModel(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 

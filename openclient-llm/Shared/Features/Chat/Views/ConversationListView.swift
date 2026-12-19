@@ -55,6 +55,11 @@ struct ConversationListView: View {
     let onConversationSelected: (Conversation?) -> Void
     let onPrivateChatSelected: () -> Void
 
+    /// What the Agents tab says about a session: the open chat's own state when the tab holds one,
+    /// and the server's answer otherwise. Recents rows use it for their running marks.
+    var kagentActivity: ((String, String) -> KagentActiveSession?)?
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+
     // MARK: - View
 
     var body: some View {

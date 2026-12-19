@@ -1,0 +1,255 @@
+//
+//  KagentChatViewModel+Mirror.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 18/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import Foundation
+
+// MARK: - Local mirror
+
+extension KagentChatViewModel {
+    /// Queues a write of the transcript into the local conversation. Consecutive writes collapse
+    /// into one, so a fast turn does not write twice at once.
+    func scheduleMirrorPersistence() {
+        mirrorTask?.cancel()
+        mirrorTask = Task { [weak self] in
+            await self?.persistMirror()
+        }
+    }
+
+    /// Takes over another conversation of the same session, which the Agents tab keeps in place of
+    /// the one this chat wrote. The next write puts the whole transcript into it.
+    func adoptMirroredConversation(_ conversation: Conversation) {
+        guard conversation.id != conversationID else { return }
+        conversationID = conversation.id
+        mirroredConversation = conversation
+        onTargetChanged?()
+    }
+
+    /// Writes the transcript into the local conversation and refreshes the session binding. The
+    /// kagent server holds the truth; this copy feeds recents, search, and offline reading.
+    func persistMirror() async {
+        // A chat opened with a session adopts the conversation bound to it, so a session has one
+        // conversation however the chat was opened.
+        if mirroredConversation == nil, let sessionID = session?.id {
+            let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
+            let localConversations = (try? await conversationRepository.loadLocal()) ?? []
+            if let binding = bindings.first(where: { $0.sessionID == sessionID }),
+               let conversation = localConversations.first(where: { $0.id == binding.conversationId }) {
+                mirroredConversation = conversation
+                conversationID = conversation.id
+                onTargetChanged?()
+            }
+        }
+        guard !Task.isCancelled else { return }
+        // The session and the transcript are read before the first wait: a sign-out that lands
+        // while the save is in flight must not write a binding without its session.
+        let sessionID = session?.id
+        let lastTaskID = taskID ?? settledTaskID
+        let messages = mirroredMessages()
+        var record = mirroredConversation ?? Conversation(
+            id: conversationID,
+            title: derivedMirrorTitle(),
+            modelId: Conversation.agentModelID(for: agent.id),
+            messages: messages
+        )
+        applyMirror(to: &record, messages: messages)
+        let saved: Conversation
+        do {
+            saved = try await conversationRepository.save(record, expectedBase: mirroredConversation)
+            mirroredConversation = saved
+        } catch {
+            // Another writer changed the conversation since this chat's base, or the store refused
+            // the write. What the store holds becomes the base and the transcript is written over
+            // it once more, because the server's transcript is where this copy comes from. A
+            // conversation the store no longer holds is not brought back.
+            LogManager.error("Kagent chat mirror persistence failed category=chat")
+            let stored = try? await conversationRepository.loadLocal()
+            guard !Task.isCancelled,
+                  let current = stored?.first(where: { $0.id == conversationID }) else { return }
+            mirroredConversation = current
+            record = current
+            applyMirror(to: &record, messages: messages)
+            do {
+                saved = try await conversationRepository.save(record, expectedBase: current)
+            } catch {
+                LogManager.error("Kagent chat mirror persistence retry failed category=chat")
+                return
+            }
+        }
+        mirroredConversation = saved
+        // Only a conversation the store took is indexed: a refused write leaves Spotlight with
+        // the item it had rather than one the store does not hold.
+        SpotlightManager.index(saved)
+        do {
+            try await conversationRepository.saveAgentBinding(
+                ConversationAgentBinding(
+                    conversationId: conversationID,
+                    agentID: agent.id,
+                    sessionID: sessionID,
+                    lastTaskID: lastTaskID
+                )
+            )
+        } catch {
+            LogManager.error("Kagent chat binding persistence failed category=chat")
+        }
+        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+    }
+
+    /// The title a mirrored conversation gets: the session's name, or the user's first words.
+    func derivedMirrorTitle() -> String {
+        if let name = session?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return name
+        }
+        let firstUserText = blocks.lazy.compactMap { block -> String? in
+            if case .userMessage(_, let text, _) = block { return text }
+            return nil
+        }
+        .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard let firstUserText else { return "" }
+        return String(firstUserText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
+    }
+
+    /// The transcript as `ChatMessage`s: the user's text, the replies with their reasoning and
+    /// token usage, and the tool calls with their results. Message ids hash the kagent block ids,
+    /// so the same block maps to the same message across reloads, and a message keeps the time it
+    /// was first written with, so writing the same transcript again leaves the conversation as it
+    /// is.
+    func mirroredMessages() -> [ChatMessage] {
+        var messages: [ChatMessage] = []
+        var reasoningByArtifactID: [String: String] = [:]
+        let writtenTimes = Dictionary(
+            (mirroredConversation?.messages ?? []).map { ($0.id, $0.timestamp) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        func timestamp(of id: UUID, sentAt: Date?) -> Date {
+            sentAt ?? writtenTimes[id] ?? Date()
+        }
+        for block in blocks {
+            switch block {
+            case .userMessage(let id, let text, let sentAt):
+                let messageID = KagentChatBlockView.uuid(for: id)
+                messages.append(ChatMessage(
+                    id: messageID,
+                    role: .user,
+                    content: text,
+                    timestamp: timestamp(of: messageID, sentAt: sentAt)
+                ))
+            case .thought(let id, let text):
+                let artifactID = id.hasSuffix("/thought") ? String(id.dropLast("/thought".count)) : id
+                reasoningByArtifactID[artifactID] = text
+            case .agentText(let id, let text, _, let sentAt, let usage):
+                let messageID = KagentChatBlockView.uuid(for: id)
+                messages.append(ChatMessage(
+                    id: messageID,
+                    role: .assistant,
+                    content: text,
+                    reasoningContent: reasoningByArtifactID[id],
+                    timestamp: timestamp(of: messageID, sentAt: sentAt),
+                    tokenUsage: usage
+                ))
+            case .tool(let row):
+                let pairingKey = row.activity.pairingKey
+                let callID = KagentChatBlockView.uuid(for: "\(row.id)/call")
+                let resultID = KagentChatBlockView.uuid(for: row.id)
+                messages.append(ChatMessage(
+                    id: callID,
+                    role: .assistant,
+                    content: "",
+                    timestamp: timestamp(of: callID, sentAt: nil),
+                    toolCalls: [ToolCall(
+                        id: pairingKey,
+                        type: "function",
+                        function: ToolCallFunction(name: row.activity.name, arguments: row.activity.arguments)
+                    )]
+                ))
+                messages.append(ChatMessage(
+                    id: resultID,
+                    role: .tool,
+                    content: row.activity.response
+                        ?? (row.endedWithoutResult ? KagentChatToolRow.endedWithoutResultText : ""),
+                    timestamp: timestamp(of: resultID, sentAt: nil),
+                    toolCallId: pairingKey,
+                    toolName: row.activity.name
+                ))
+            case .notice:
+                break
+            }
+        }
+        return messages
+    }
+
+    /// Rebuilds the visible rows from the local mirror for a chat that opens before the server
+    /// answers: the rows an offline chat reads, and the rows a failed load leaves behind. A
+    /// transcript the server holds replaces them when a load succeeds.
+    func seedBlocksFromMirror() {
+        guard blocks.isEmpty, let messages = mirroredConversation?.messages, !messages.isEmpty else { return }
+        var seeded: [KagentChatBlock] = []
+        // Consecutive tool calls of one response share a round; a user message or the reply that
+        // ends the turn starts the next.
+        var roundArtifactID: String?
+        var roundIndex = 0
+        var awaitingResultIndex: Int?
+        for message in messages {
+            switch message.role {
+            case .user:
+                roundArtifactID = nil
+                awaitingResultIndex = nil
+                seeded.append(.userMessage(id: message.id.uuidString, text: message.content, sentAt: message.timestamp))
+            case .assistant:
+                if let reasoning = message.reasoningContent?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !reasoning.isEmpty {
+                    seeded.append(.thought(id: "\(message.id.uuidString)/thought", text: reasoning))
+                }
+                if let toolCall = message.toolCalls?.first {
+                    let artifactID = roundArtifactID ?? "seeded/\(message.id.uuidString)"
+                    roundArtifactID = artifactID
+                    roundIndex += 1
+                    seeded.append(.tool(KagentChatToolRow(
+                        id: "\(artifactID)/\(roundIndex)",
+                        activity: KagentToolActivity(
+                            id: "\(artifactID)/\(roundIndex)", callID: toolCall.id, name: toolCall.function.name,
+                            arguments: toolCall.function.arguments, response: nil, usage: nil
+                        )
+                    )))
+                    awaitingResultIndex = seeded.count - 1
+                } else {
+                    roundArtifactID = nil
+                    awaitingResultIndex = nil
+                    seeded.append(.agentText(
+                        id: message.id.uuidString, text: message.content, isStreaming: false,
+                        sentAt: message.timestamp, usage: message.tokenUsage
+                    ))
+                }
+            case .tool:
+                guard let index = awaitingResultIndex, case .tool(var row) = seeded[index] else { continue }
+                row.activity.response = message.content
+                row.resultID = message.id.uuidString
+                seeded[index] = .tool(row)
+            case .system:
+                break
+            }
+        }
+        blocks = seeded
+        // The mirror holds a transcript whose turn is over, so a call without a result is one
+        // whose turn ended before it returned.
+        endOpenToolRows()
+    }
+}
+
+// MARK: - Private
+
+private extension KagentChatViewModel {
+    /// Puts the transcript and the agent into a record and leaves the rest as another writer may
+    /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
+    /// do not move.
+    func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
+        record.modelId = Conversation.agentModelID(for: agent.id)
+        record.messages = messages
+        if record.title.isEmpty { record.title = derivedMirrorTitle() }
+        record.updatedAt = Date()
+    }
+}

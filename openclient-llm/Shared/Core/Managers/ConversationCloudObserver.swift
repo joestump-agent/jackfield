@@ -51,6 +51,7 @@ final class ConversationCloudObserver: CloudSyncRuntimeCoordinating {
         "/\(CloudSyncManager.draftsDirectory)",
         "/\(ConversationFolderState.foldersDirectory)",
         "/\(ConversationFolderState.membershipsDirectory)",
+        "/\(ConversationAgentBinding.recordsDirectory)",
         "/\(ConversationFolderState.tombstonesDirectory)",
         "/ConversationTombstones",
         "ConversationTombstones.json",

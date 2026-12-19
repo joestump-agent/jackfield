@@ -14,7 +14,11 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
     // MARK: - Properties
 
     var conversations: [Conversation] = []
+    var agentBindings: [ConversationAgentBinding] = []
     var saveError: Error?
+    /// How many saves to refuse with `saveError` before saving again, for a writer that
+    /// another one got ahead of.
+    var refusedSaves = 0
     var deleteError: Error?
     var deleteAllError: Error?
     var loadError: Error?
@@ -38,7 +42,7 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
     }
 
     func loadBackupSnapshot() async throws -> ConversationBackupSnapshot {
-        (try await loadLocal(), ConversationFolderSnapshot(folders: [], memberships: []))
+        (try await loadLocal(), ConversationFolderSnapshot(folders: [], memberships: []), agentBindings)
     }
 
     @discardableResult
@@ -47,6 +51,14 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
         expectedBase: Conversation?,
         creationPlacement: ConversationCreationPlacement?
     ) async throws -> Conversation {
+        if refusedSaves > 0 {
+            refusedSaves -= 1
+            let error = saveError ?? CloudSyncError.staleConversationRevision
+            // The refusals were counted: once they are spent the store takes a save again, as a
+            // store does once its writer has taken the stored conversation as its base.
+            if refusedSaves == 0 { saveError = nil }
+            throw error
+        }
         if let saveError { throw saveError }
         savedConversations.append(conversation)
         if let index = conversations.firstIndex(where: { $0.id == conversation.id }) {
@@ -59,11 +71,13 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
 
     func importBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot
+        organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding]
     ) async throws -> [Conversation] {
         if let saveError { throw saveError }
         savedConversations.append(contentsOf: conversations)
         self.conversations.append(contentsOf: conversations)
+        self.agentBindings.append(contentsOf: agentBindings)
         return conversations
     }
 
@@ -103,6 +117,7 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
         if let deleteError { throw deleteError }
         deletedIds.append(conversationId)
         conversations.removeAll { $0.id == conversationId }
+        agentBindings.removeAll { $0.conversationId == conversationId }
     }
 
     func deleteSynchronized(_ conversationId: UUID) async throws {
@@ -136,5 +151,16 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
     func validateLocalReset() async throws {
         if let deleteAllError { throw deleteAllError }
         if let loadError { throw loadError }
+    }
+
+    func loadAgentBindings() async throws -> [ConversationAgentBinding] {
+        if let loadError { throw loadError }
+        return agentBindings
+    }
+
+    func saveAgentBinding(_ binding: ConversationAgentBinding) async throws {
+        if let saveError { throw saveError }
+        agentBindings.removeAll { $0.conversationId == binding.conversationId }
+        agentBindings.append(binding)
     }
 }

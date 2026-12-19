@@ -106,6 +106,18 @@ final class ConversationListViewModel {
     var onConversationSelected: ((Conversation?) -> Void)?
     var onPrivateChatSelected: (() -> Void)?
 
+    /// The session each agent chat in the list is bound to, by conversation id.
+    var agentBindings: [UUID: ConversationAgentBinding] = [:]
+    /// The kagent sessions the list's agent chats match with, by session id.
+    var agentSessions: [String: KagentSessionSummary] = [:]
+    /// What the kagent server says is running or waiting, by agent, for the agents the list holds
+    /// chats with.
+    var agentActivity: [String: [KagentActiveSession]] = [:]
+    /// Coalesces the agent-chats read, so a fast refresh does not read twice at once.
+    var agentReconcileTask: Task<Void, Never>?
+    let makeKagentRepository: @MainActor () -> any KagentRepository
+    let agentConversationRepository: ConversationRepositoryProtocol
+
     // MARK: - Init
 
     init(
@@ -121,6 +133,9 @@ final class ConversationListViewModel {
         importConversationsUseCase: ImportConversationsUseCaseProtocol = ImportConversationsUseCase(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
+        makeKagentRepository: @escaping @MainActor () -> any KagentRepository
+            = ConnectKagentRepository.liveOrUnconfigured,
+        agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
         self.state = state
@@ -135,6 +150,8 @@ final class ConversationListViewModel {
         self.importConversationsUseCase = importConversationsUseCase
         self.settingsManager = settingsManager
         self.folderRepository = folderRepository
+        self.makeKagentRepository = makeKagentRepository
+        self.agentConversationRepository = agentConversationRepository
         self.cloudRetryDelays = cloudRetryDelays
         observeAppDataReset()
         observeConversationUpdated()
@@ -186,6 +203,7 @@ final class ConversationListViewModel {
                 applySearchFilter(&loaded)
                 state = .loaded(loaded)
                 await reloadFolders()
+                reloadAgentChatsState()
 
                 // Let SwiftUI render local data before starting iCloud work.
                 await Task.yield()
@@ -227,6 +245,7 @@ final class ConversationListViewModel {
             scheduleErrorDismiss()
         }
         await reloadFolders()
+        reloadAgentChatsState()
     }
 
     func synchronizeAndReloadConversations(retryAttempt: Int = 0) async {
@@ -332,6 +351,28 @@ private extension ConversationListViewModel {
 
     func deleteConversation(_ id: UUID) async {
         do {
+            // An agent chat's server session goes with it: DeleteSession first, so a run still
+            // going ends and the session leaves the server's lists, as the agent's session list
+            // does. A session already gone counts as deleted. The binding is read from the device
+            // when the list has not read it yet, as when the chat was bound after the list's last
+            // read: left to the device alone, the delete would come back with the next reconcile.
+            let binding: ConversationAgentBinding?
+            if let known = agentBindings[id] {
+                binding = known
+            } else if case .loaded(let loaded) = state,
+                      loaded.conversations.contains(where: { $0.id == id && $0.isAgentChat }) {
+                binding = (try? await agentConversationRepository.loadAgentBindings())?
+                    .first { $0.conversationId == id }
+            } else {
+                binding = nil
+            }
+            if let sessionID = binding?.sessionID {
+                do {
+                    try await makeKagentRepository().deleteSession(id: sessionID)
+                } catch let error as KagentError {
+                    guard case .notFound = error else { throw error }
+                }
+            }
             try await deleteConversationUseCase.execute(id)
             guard case .loaded(var loadedState) = state else { return }
             loadedState.conversations.removeAll { $0.id == id }
@@ -339,6 +380,7 @@ private extension ConversationListViewModel {
                 loadedState.selectedConversation = nil
                 onConversationSelected?(nil)
             }
+            agentBindings[id] = nil
             applySearchFilter(&loadedState)
             state = .loaded(loadedState)
         } catch {

@@ -394,14 +394,15 @@ final class KagentAgentsTabViewModelActivityTests: XCTestCase {
     ) -> KagentAgentsTabViewModel {
         KagentAgentsTabViewModel(
             makeRepository: { repository },
-            makeChat: { agent in
+            makeChat: { agent, _ in
                 KagentChatViewModel(
                     agent: agent, session: self.session, repository: chatRepository ?? ScriptedKagentRepository(),
                     settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
-                    isSignedIn: { true }
+                    conversationRepository: MockConversationRepository(), isSignedIn: { true }
                 )
             },
-            isSignedIn: { isSignedIn }, activeSessionsInterval: activeSessionsInterval,
+            isSignedIn: { isSignedIn }, signInID: { nil }, activeSessionsInterval: activeSessionsInterval,
+            conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )
     }

@@ -283,7 +283,10 @@ private extension HomeView {
                 onShowFolders: canOpenFolderDrawer ? { showsFolderDrawer = true } : nil,
                 onNewConversation: openNewConversation,
                 onConversationSelected: openConversation,
-                onPrivateChatSelected: { isPrivateChatActive = true }
+                onPrivateChatSelected: { isPrivateChatActive = true },
+                kagentActivity: { agentID, sessionID in
+                    kagentAgentsTab.activity(agentID: agentID, session: sessionID)
+                }
             )
             .toolbar {
                 // The iPad sidebar has its own search field; the history offers search without it.
@@ -409,6 +412,9 @@ private extension HomeView {
                     onPrivateChatSelected: {
                         openConversation(nil)
                         isPrivateChatActive = true
+                    },
+                    kagentActivity: { agentID, sessionID in
+                        kagentAgentsTab.activity(agentID: agentID, session: sessionID)
                     }
                 )
                 .navigationDestination(item: $selectedConversation, destination: chatDestination)
@@ -446,11 +452,32 @@ private extension HomeView {
 
     func chatDestination(_ conversation: Conversation) -> some View {
         Group {
-            if let agent = newChatAgent {
+            if conversation.isAgentChat, newChatAgent == nil, conversation.agentChatTarget == nil {
+                // A reserved id that names no agent cannot be opened: as a model chat it would
+                // send the transcript to the chat server and have its id rewritten.
+                ContentUnavailableView {
+                    Label("Agent Chat", systemImage: "sparkles")
+                } description: {
+                    Text("This chat names no agent, so it can't be opened.")
+                }
+            } else if let agent = newChatAgent ?? conversation.agentChatTarget {
                 ChatView(
+                    conversation: conversation,
+                    initialFolderID: newChatPlacement?.conversationID == conversation.id
+                        ? newChatPlacement?.folderID : nil,
                     shareItem: viewModel.pendingShareItem,
                     urlSchemeText: viewModel.pendingURLSchemeText,
                     agent: agent,
+                    // The Agents tab keeps this chat as it keeps the ones it opens itself: one chat
+                    // per session, under the stream cap.
+                    kagentViewModel: kagentAgentsTab.chat(for: agent, conversation: conversation),
+                    onForkCreated: { fork in
+                        guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
+#if os(iOS)
+                        guard selectedTab == .chats, !isSearchActive else { return }
+#endif
+                        openConversation(fork)
+                    },
                     onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
                     onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
                 )
@@ -475,6 +502,7 @@ private extension HomeView {
         }
         .id(conversation.id)
     }
+
 }
 
 extension HomeView {

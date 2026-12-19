@@ -52,6 +52,21 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         principal != nil
     }
 
+    /// The sign-in as one value that is the same on every device signed into the same account on
+    /// the same server: the server's address and the signed-in principal's subject. Agent chat
+    /// bindings carry it, so that a device signed into another account or server leaves their chats
+    /// alone. nil when signed out, while the principal is not resolved yet, or while the server
+    /// address does not parse.
+    var signInID: String? {
+        guard let principalID = principal?.id, !principalID.isEmpty,
+              let serverURL = try? KagentServerAddress.normalizedBaseURL(
+                  from: settingsManager.getKagentServerConfiguration().serverURL
+              )
+        else { return nil }
+        let address = KagentServerAddress.origin(of: serverURL) + serverURL.path(percentEncoded: true)
+        return "\(address)|\(principalID)"
+    }
+
     // MARK: - Init
 
     init(

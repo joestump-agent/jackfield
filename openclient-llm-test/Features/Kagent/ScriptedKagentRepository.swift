@@ -59,7 +59,13 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
     private var sessionToCreate: KagentSessionSummary?
     private var createGate: AsyncStream<Void>?
+    /// Armed by a test, and taken by the next `listSessions` call, which `heldListSessionsGate`
+    /// then releases.
+    private var listSessionsGate: ListSessionsGate?
+    private var heldListSessionsGate: ListSessionsGate?
+    private var cancelledListSessions = 0
     private var sessions: [KagentSessionSummary] = []
+    private var getSessionError: KagentError?
     private var listSessionsError: KagentError?
     private var deletedSessionIDs: [String] = []
     private var deleteError: KagentError?
@@ -138,6 +144,28 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     /// Keeps the next `createSession` in flight until the caller is cancelled, as a slow call is.
     func willHoldCreateSession() {
         lock.withLock { createGate = AsyncStream { _ in } }
+    }
+
+    /// Keeps the next `listSessions` in flight until `releaseListSessions()` or its caller's
+    /// cancellation, as a slow server is. One that ends by cancellation is counted in
+    /// `recordedCancelledListSessions`.
+    func willHoldListSessions() {
+        lock.withLock { listSessionsGate = ListSessionsGate() }
+    }
+
+    func releaseListSessions() {
+        let gate = lock.withLock {
+            let held = listSessionsGate ?? heldListSessionsGate
+            listSessionsGate = nil
+            heldListSessionsGate = nil
+            return held
+        }
+        Task { await gate?.release() }
+    }
+
+    /// How many held `listSessions` calls ended by their caller's cancellation.
+    var recordedCancelledListSessions: Int {
+        lock.withLock { cancelledListSessions }
     }
 
     func willList(sessions: [KagentSessionSummary]) {
@@ -259,14 +287,35 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let script = lock.withLock {
             calls.append("listSessions")
             listedAgentIDs.append(agentID)
-            return (error: listSessionsError, sessions: sessions)
+            let gate = listSessionsGate
+            listSessionsGate = nil
+            heldListSessionsGate = gate
+            return (error: listSessionsError, sessions: sessions, gate: gate)
+        }
+        if let gate = script.gate {
+            // The wait ends when the caller is cancelled or the test releases the gate.
+            await withTaskCancellationHandler {
+                await gate.wait()
+            } onCancel: {
+                Task { await gate.release() }
+            }
+            if Task.isCancelled {
+                lock.withLock { cancelledListSessions += 1 }
+                throw KagentError.cancelled
+            }
         }
         if let error = script.error { throw error }
         return script.sessions
     }
 
+    /// What `getSession` throws for any id; `nil` answers `notFound`, as a server that holds
+    /// no session does.
+    func willFailGetSession(with error: KagentError?) {
+        lock.withLock { getSessionError = error }
+    }
+
     func getSession(id: String) async throws -> KagentSessionSummary {
-        throw KagentError.notFound
+        throw lock.withLock { getSessionError ?? .notFound }
     }
 
     func deleteSession(id: String) async throws {
@@ -485,5 +534,23 @@ private actor ActiveSessionsGate {
         isReleased = true
         signals.forEach { $0.finish() }
         signals = []
+    }
+}
+
+/// Lets a test hold a `listSessions` call until it is released or its caller is cancelled.
+private actor ListSessionsGate {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isReleased = false
+
+    func wait() async {
+        guard !isReleased else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        guard !isReleased else { return }
+        isReleased = true
+        waiters.forEach { $0.resume() }
+        waiters = []
     }
 }

@@ -65,6 +65,31 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(AppGroupStore.loadPinnedConversations().map(\.id), [conversations[0].id])
     }
 
+    func test_loadAll_agentChat_namesTheAgent_andPreviewsTheLastMessageThatSaysSomething() async throws {
+        // Given: an agent chat whose mirrored transcript ends on a tool's result.
+        let agentChat = Conversation(
+            title: "Drafting",
+            modelId: "kagent:kagent/coder",
+            messages: [
+                ChatMessage(role: .user, content: "Look something up"),
+                ChatMessage(role: .assistant, content: "Here is what I found"),
+                ChatMessage(
+                    role: .tool, content: "{\"result\": 1}", timestamp: .now, toolCallId: "c1", toolName: "search"
+                )
+            ]
+        )
+        try saveLocally(agentChat)
+
+        // When
+        _ = try await sut.loadAll()
+
+        // Then: the widget names the agent, as it names a model for a model chat, and shows the
+        // reply rather than the tool's output.
+        let snapshot = try XCTUnwrap(AppGroupStore.loadConversations().first { $0.id == agentChat.id })
+        XCTAssertEqual(snapshot.modelId, "coder")
+        XCTAssertEqual(snapshot.lastMessagePreview, "Here is what I found")
+    }
+
     func test_saveConversations_unchangedSnapshot_doesNotWriteAgain() {
         // Given
         let conversation = WidgetConversation(

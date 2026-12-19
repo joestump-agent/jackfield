@@ -99,6 +99,9 @@ extension ConversationStorage {
         state.memberships.removeAll { $0.conversationId == conversationId }
         state.discardUnassignedCreationPlacements()
         try writeFolderState(state)
+        var bindings = try readAgentBindings()
+        bindings.removeAll { $0.conversationId == conversationId }
+        try writeAgentBindings(bindings)
         try removeLocalFileIfPresent(conversationFileURL(for: conversationId))
         try removePendingMutation(conversationId: conversationId)
         try removePendingDeletion(conversationId: conversationId)
@@ -163,6 +166,7 @@ extension ConversationStorage {
         try removeAllPendingMutations()
         try removeAllPendingDeletions()
         try removeLocalFileIfPresent(documentsURL.appendingPathComponent(ConversationFolderState.fileName))
+        try removeLocalFileIfPresent(documentsURL.appendingPathComponent(ConversationAgentBinding.fileName))
         try removeLocalFileIfPresent(directoryURL)
         try attachmentRepository.deleteAll()
     }

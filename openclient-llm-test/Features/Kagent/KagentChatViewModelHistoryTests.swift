@@ -32,7 +32,8 @@ final class KagentChatViewModelHistoryTests: XCTestCase {
         repository.willList(sessions: sessions)
         let sut = KagentChatViewModel(
             agent: agent, repository: repository, settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
 
         // When

@@ -9,7 +9,10 @@
 import Foundation
 
 protocol ExportConversationsUseCaseProtocol: Sendable {
-    func execute(_ conversations: [Conversation], organization: ConversationFolderSnapshot?) throws -> Data
+    func execute(
+        _ conversations: [Conversation], organization: ConversationFolderSnapshot?,
+        agentBindings: [ConversationAgentBinding]?
+    ) throws -> Data
 }
 
 struct ExportConversationsUseCase: ExportConversationsUseCaseProtocol {
@@ -25,11 +28,15 @@ struct ExportConversationsUseCase: ExportConversationsUseCaseProtocol {
 
     // MARK: - Execute
 
-    func execute(_ conversations: [Conversation], organization: ConversationFolderSnapshot? = nil) throws -> Data {
+    func execute(
+        _ conversations: [Conversation], organization: ConversationFolderSnapshot? = nil,
+        agentBindings: [ConversationAgentBinding]? = nil
+    ) throws -> Data {
         try conversations.forEach { try $0.validateContextMetadata() }
         let document = ConversationExportDocument(
             conversations: conversations.map(exportedConversation),
-            organization: organization
+            organization: organization,
+            agentBindings: agentBindings
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

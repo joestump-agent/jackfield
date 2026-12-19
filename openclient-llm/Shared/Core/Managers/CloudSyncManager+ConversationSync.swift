@@ -122,6 +122,7 @@ private extension CloudSyncManager {
             attachmentConversationIds: attachmentResult.conversationIds,
             purgeMarker: purgeMarker,
             folderState: try loadConversationFolderState(in: documentsURL),
+            agentBindings: try loadConversationAgentBindings(in: documentsURL),
             drafts: try loadConversationDrafts(in: documentsURL)
         )
     }
@@ -237,6 +238,7 @@ private extension CloudSyncManager {
     ) throws {
         guard current.manifestData == snapshot.manifestData,
               current.folderState == snapshot.folderState,
+              current.agentBindings == snapshot.agentBindings,
               current.drafts == snapshot.drafts,
               current.conversationData == snapshot.conversationData,
               current.tombstoneData == snapshot.tombstoneData,
@@ -277,6 +279,9 @@ private extension CloudSyncManager {
         try writeMarker(output.deleteAllMarker, session: snapshot.session, documentsURL: documentsURL)
         try validate(snapshot.session)
         try writeConversationFolderState(output.folderState, replacing: snapshot.folderState, in: documentsURL) {
+            try validate(snapshot.session)
+        }
+        try writeConversationAgentBindings(output.agentBindings, replacing: snapshot.agentBindings, in: documentsURL) {
             try validate(snapshot.session)
         }
         try writeConversations(output, session: snapshot.session, documentsURL: documentsURL)

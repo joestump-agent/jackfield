@@ -14,10 +14,6 @@ supported behavior and invariants, not pending improvements.
 
 ## Chat Providers
 
-- Merge agent sessions into the chat history, so a row names the agent where a chat names its model. This needs the
-  local-history model for kagent sessions that `kagent.instructions.md` leaves to a later decision: storage, sync,
-  backups, and widgets.
-
 - Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
   `KagentChatBlock` with its id hashed into a UUID.
 
@@ -66,6 +62,10 @@ supported behavior and invariants, not pending improvements.
   beat did, and a turn this device streams in the tab's chat counts for the list only once the server names it. The
   list reads the state only when it appears and on Refresh, so a mark can stay on screen until the list is refreshed.
 
+- File a new agent chat into the folder that was on screen when New Chat was tapped, the way a model chat inherits
+  its placement: the mirrored conversation's first save carries no creation placement, so an agent chat started
+  inside a folder lands unfiled.
+
 - Bound the Agents tab's reads by the chats a user actually has rather than by the agents listed. One
   `activeSessions(agentID:)` ask pages every session the caller holds with that agent, so many agents cost many asks
   on every beat even when few chats are open.
@@ -76,6 +76,29 @@ supported behavior and invariants, not pending improvements.
   agent's chat list shows the session's lifecycle badge and no mark.
 
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
+
+- Coalesce the Chats history's reloads of `.conversationDidUpdate`: a burst of agent chat writes in one run loop each
+  reload the list and ask the server again. The Agents tab's reconcile already posts once for many bindings.
+
+- Write the widget snapshot once per burst of conversation saves instead of after each one. An agent chat now saves
+  its conversation when its session is created, at each turn's end, and after each transcript reload.
+
+- Merge the messages of two conversations bound to one session before removing the shorter one, instead of keeping
+  the longer one as it is.
+
+- Resolve a Chats history row's bound session before its chat is built, so the history and the Agents tab can never
+  hold two chats for one session in the moment before the binding is read.
+
+- Keep a tool call's block id across a round trip through the local copy, so a chat that opens offline and sends
+  before the server's transcript arrives does not write its seeded tool rows under new message ids.
+
+- Queue the server's half of an agent chat's delete for when the server can be reached, and record a session-id
+  tombstone the reconcile respects. Today the delete stops when `deleteSession(id:)` fails for any reason other than
+  not-found, so an agent chat cannot be deleted offline, and a session that refuses the delete because of its
+  lifecycle would come back as an empty row if the local delete went ahead.
+
+- Drop a chat the Chats history opened once its view is gone and the Agents tab holds no chat for its session. The
+  tab keeps one view model per history conversation until the sign-in changes, so they add up over a long session.
 
 ## Testing
 

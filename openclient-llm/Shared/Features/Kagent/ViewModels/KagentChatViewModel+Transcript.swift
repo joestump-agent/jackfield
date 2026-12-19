@@ -107,6 +107,9 @@ extension KagentChatViewModel {
         }
         // Nothing runs in a transcript just read, except the turn that waits for an answer.
         endOpenToolRows(before: pendingQuestion == nil ? nil : lastUserMessageIndex ?? 0)
+        // As at a turn's end, a transcript with no rows writes nothing: a copy the device already
+        // holds is not emptied by a load that came back bare.
+        if !blocks.isEmpty { scheduleMirrorPersistence() }
     }
 
     /// Marks the calls that never got a result as over, because their turn is. `end` leaves the
