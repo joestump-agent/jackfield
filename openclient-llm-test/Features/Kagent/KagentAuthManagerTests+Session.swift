@@ -311,6 +311,158 @@ final class KagentAuthManagerSessionTests: XCTestCase {
 
     // MARK: - Tests — app data reset
 
+    func test_signIn_appDataResetWhileTheClientIDLoads_endsAsCancelledWithoutOpeningTheBrowser() async throws {
+        // Given: Reset App Data lands while sign-in still loads its configuration, before any
+        // authorization flow exists to fail.
+        let fixture = try XCTUnwrap(fixture)
+        let gate = TestAsyncGate()
+        let now = KagentAuthTestFixture.now
+        let registration = GatedKagentClientRegistration(gate: gate)
+        let sut = KagentAuthManager(
+            settingsManager: fixture.settings,
+            keychainManager: fixture.keychain,
+            discovery: StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc),
+            registration: registration,
+            authorize: { _ in XCTFail("The browser must not open after a reset"); throw KagentAuthError.signInFailed },
+            performRevoke: { _, _, _ in },
+            fetchPrincipal: { _ in XCTFail("No principal to resolve"); throw KagentAuthError.signInFailed },
+            now: { now }
+        )
+        var outcome: Result<Void, Error>?
+        let finished = expectation(description: "sign-in finished")
+        Task { @MainActor in
+            do {
+                try await sut.signIn()
+                outcome = .success(())
+            } catch {
+                outcome = .failure(error)
+            }
+            finished.fulfill()
+        }
+        await waitUntil { registration.lookupCount == 1 }
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        await waitUntil { !sut.isSignedIn }
+        await gate.open()
+
+        // When
+        await fulfillment(of: [finished], timeout: 5)
+
+        // Then: the sign-in ends as cancelled, with no error to report and no browser to answer.
+        guard case .failure(let error)? = outcome else { return XCTFail("The sign-in did not end") }
+        XCTAssertEqual(error as? KagentAuthError, .signInCancelled)
+        XCTAssertFalse(sut.isSignedIn)
+    }
+
+    func test_signIn_appDataResetWhileThePrincipalLoads_signsBackOutAndEndsAsCancelled() async throws {
+        // Given: the browser answered and the server is confirming the user when the reset lands.
+        let fixture = try XCTUnwrap(fixture)
+        let gate = TestAsyncGate()
+        let now = KagentAuthTestFixture.now
+        let principalRequested = expectation(description: "server asked for the principal")
+        let sut = KagentAuthManager(
+            settingsManager: fixture.settings,
+            keychainManager: fixture.keychain,
+            discovery: StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc),
+            authorize: { _ in KagentTokenSet(accessToken: "access-9", refreshToken: "refresh-9", expirationDate: nil) },
+            performRevoke: { _, _, _ in },
+            fetchPrincipal: { _ in
+                principalRequested.fulfill()
+                await gate.wait()
+                return KagentPrincipal(id: "user-1", label: "joe")
+            },
+            now: { now }
+        )
+        var outcome: Result<Void, Error>?
+        let finished = expectation(description: "sign-in finished")
+        Task { @MainActor in
+            do {
+                try await sut.signIn()
+                outcome = .success(())
+            } catch {
+                outcome = .failure(error)
+            }
+            finished.fulfill()
+        }
+        await fulfillment(of: [principalRequested], timeout: 5)
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        await waitUntil { !sut.isSignedIn }
+        keychain.deleteKagentCredentials()
+        settings.setKagentOAuthMetadata(nil)
+        await gate.open()
+
+        // When
+        await fulfillment(of: [finished], timeout: 5)
+
+        // Then: the session the reset removed is not rebuilt from the sign-in that was under way.
+        guard case .failure(let error)? = outcome else { return XCTFail("The sign-in did not end") }
+        XCTAssertEqual(error as? KagentAuthError, .signInCancelled)
+        XCTAssertFalse(sut.isSignedIn)
+        XCTAssertNil(keychain.getKagentCredentials())
+    }
+
+    func test_signIn_staleSignInEndsAfterLaterSignIn_keepsTheLaterSession() async throws {
+        // Given: a sign-in whose user the server is still confirming when the reset lands, and a
+        // later sign-in that completes after the reset, before the first one is answered.
+        let fixture = try XCTUnwrap(fixture)
+        keychain.deleteKagentCredentials()
+        let gate = TestAsyncGate()
+        let now = KagentAuthTestFixture.now
+        let principalRequested = expectation(description: "server asked for the first principal")
+        let staleFinished = expectation(description: "stale sign-in finished")
+        let principalRequests = RequestCounter()
+        var authorizations = 0
+        let sut = KagentAuthManager(
+            settingsManager: fixture.settings,
+            keychainManager: fixture.keychain,
+            discovery: StubKagentDiscovery(configuration: KagentAuthTestFixture.oidc),
+            authorize: { _ in
+                authorizations += 1
+                let number = authorizations + 10
+                return KagentTokenSet(
+                    accessToken: "access-\(number)", refreshToken: "refresh-\(number)", expirationDate: nil
+                )
+            },
+            performRevoke: { _, _, _ in },
+            fetchPrincipal: { _ in
+                if await principalRequests.next() == 1 {
+                    principalRequested.fulfill()
+                    await gate.wait()
+                    return KagentPrincipal(id: "user-stale", label: "stale")
+                }
+                return KagentPrincipal(id: "user-2", label: "mary")
+            },
+            now: { now }
+        )
+        var staleOutcome: Result<Void, Error>?
+        Task { @MainActor in
+            do {
+                try await sut.signIn()
+                staleOutcome = .success(())
+            } catch {
+                staleOutcome = .failure(error)
+            }
+            staleFinished.fulfill()
+        }
+        await fulfillment(of: [principalRequested], timeout: 5)
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        await waitUntil { !sut.isSignedIn }
+        keychain.deleteKagentCredentials()
+        settings.setKagentOAuthMetadata(nil)
+
+        // When: the user signs in again after the reset, and only then does the first answer land.
+        try await sut.signIn()
+        await gate.open()
+        await fulfillment(of: [staleFinished], timeout: 5)
+
+        // Then: the reset did not affect the later sign-in, and the stale one left it alone.
+        guard case .failure(let error)? = staleOutcome else { return XCTFail("The stale sign-in did not end") }
+        XCTAssertEqual(error as? KagentAuthError, .signInCancelled)
+        let credentials = try XCTUnwrap(keychain.getKagentCredentials())
+        XCTAssertEqual(credentials.accessToken, "access-12")
+        XCTAssertEqual(credentials.principalID, "user-2")
+        XCTAssertEqual(sut.principal, KagentPrincipal(id: "user-2", label: "mary"))
+    }
+
     func test_appDataDidReset_clearsInMemorySession() async {
         // Given
         let sut = fixture.makeSUT()
@@ -326,9 +478,48 @@ final class KagentAuthManagerSessionTests: XCTestCase {
 
     // MARK: - Private
 
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 {
+            if condition() { return }
+            await Task.yield()
+        }
+        XCTFail("Condition was not met")
+    }
+
     private func setServerURL(_ value: String) {
         settings.setKagentServerConfiguration(KagentServerConfiguration(
             serverURL: value, issuerURL: "", clientID: "client-1"
         ))
+    }
+}
+
+// MARK: - RequestCounter
+
+/// Numbers the requests that reach a `@Sendable` closure, which cannot capture a mutable local.
+private actor RequestCounter {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
+    }
+}
+
+// MARK: - GatedKagentClientRegistration
+
+/// Holds the client-ID lookup open until the test opens the gate, as a slow step would.
+@MainActor
+private final class GatedKagentClientRegistration: KagentClientRegistration {
+    private let gate: TestAsyncGate
+    private(set) var lookupCount = 0
+
+    init(gate: TestAsyncGate) {
+        self.gate = gate
+    }
+
+    func clientID(for issuer: URL) async throws -> String {
+        lookupCount += 1
+        await gate.wait()
+        return "client-1"
     }
 }

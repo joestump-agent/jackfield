@@ -167,6 +167,9 @@ extension KagentOpenChatsViewModelTests {
         // When: the server's answer arrives all the same.
         fixture.repository.releaseListSessions()
         await sut.settleHistoryReconciliation()
+        // The cancelled reconcile unwinds on its own task, which settling the current one does
+        // not wait for; its cancellation count is only final once that task has ended too.
+        await inFlight.value
 
         // Then: it wrote nothing; the second reconcile, of the new session, is the only one that
         // made the session's conversation.

@@ -172,8 +172,8 @@ final class KagentChatViewModel {
     /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many chats
     /// stream at once across the app.
     var onTurnBeganStreaming: (@MainActor () -> Void)?
-    /// Called when the chat's session or local conversation changes, which the Agents tab uses to
-    /// keep one chat per session.
+    /// Called when the chat's session or local conversation changes, which the owner of the open
+    /// chats uses to keep one chat per session.
     var onTargetChanged: (@MainActor () -> Void)?
     /// Whether the chat is still waiting for the session its conversation is bound to. A chat
     /// opened from a recents row cannot send until that is answered, because a send would start a

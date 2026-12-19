@@ -95,8 +95,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   Pocket ID serves its metadata when it fronts the kagent host itself. A browser redirect to a sign-in page is therefore
   never parsed; the app always starts from the issuer's discovery document.
 - OpenID Connect Discovery requires the document's `issuer` to be identical to the issuer it was fetched for, so
-  `KagentOIDCDiscovery` compares the two and rejects a document whose `issuer` differs (a trailing slash is the only
-  tolerated difference). A mismatched document may name another party's endpoints, so discovery fails the sign-in with
+  `KagentOIDCDiscovery` compares the two and rejects a document whose `issuer` differs. The comparison tolerates only
+  differences that carry no meaning in a URI: scheme and host case (RFC 3986 section 6.2.1), an explicit default port
+  (`:443` for https, `:80` for http), and one trailing slash. Path case, query, fragment, user info, a non-default
+  port, and more than one trailing slash stay significant; a query or fragment is forbidden in an issuer identifier
+  and never matches. A mismatched document may name another party's endpoints, so discovery fails the sign-in with
   `KagentAuthError.issuerMismatch` rather than adopting them. When no candidate location serves a usable document at
   all, discovery fails with `discoveryFailed` instead.
 - The redirect URI is `jackfield://kagent-oauth-callback`, distinct from the MCP callback
@@ -119,6 +122,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
   `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
   posted.
+- Reset App Data ends any kagent sign-in under way as cancelled, not failed, so Settings returns to the signed-out state
+  with no error. A sign-in waiting in the browser has its pending AppAuth flow failed with `programCanceledAuthorizationFlow`
+  rather than `userCanceledAuthorizationFlow` and its continuation resumed as `signInCancelled`: the sessions tell the two
+  apart, while callers treat both as a sign-in to abandon silently. Before the browser opens, and while the server confirms
+  the user after it answered, the sign-in notices the reset at its next step, does not open the browser or rebuild the
+  session, and ends as `signInCancelled` too. A sign-in that completes after the reset owns the session: the answer of a
+  sign-in still waiting when it completed is written to nothing.
 - Refresh proactively before expiry and on one rejected access token. An offline device keeps its credentials; only an
   explicit rejection by the provider invalidates the grant and returns the user to the signed-out state.
 - Bind credentials to the origin they were issued for. Changing the kagent server URL to another scheme, host, or port
@@ -603,11 +613,17 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentAuthManagerTests` and `KagentAuthManagerSessionTests` cover the refresh race, rejection versus offline, origin
   binding, sign-in, cold-start restore, sign-out, and the reset notification. `KagentAuthInterceptorTests` run the real
   `ProtocolClient` to cover the bearer metadata, the single refresh-and-retry, and the signed-out refusal.
-  `KagentOIDCDiscoveryTests` cover the metadata locations, the trailing-slash issuer match, and that a document whose
-  `issuer` differs from the requested one fails as `issuerMismatch`. `KagentAuthManagerCallbackTests` cover the callback
-  matching and that cancelling a pending sign-in fails the session and resumes it as cancelled.
-  `KagentSettingsViewModelTests` cover the Cancel control returning an abandoned sign-in to the signed-out state, and
-  that cancelling while the configuration loads ends without an error.
+  `KagentOIDCDiscoveryTests` cover the metadata locations, the issuer match across scheme and host case, an explicit
+  default port, and a trailing slash, that path case, query, fragment, and repeated trailing slashes stay significant,
+  and that a document whose `issuer` differs from the requested one fails as `issuerMismatch`.
+  `KagentAuthManagerCallbackTests` cover the callback matching and that cancelling a pending sign-in fails the session
+  and resumes it as cancelled.
+  `KagentAuthManagerSessionTests` cover that a reset during a sign-in ends it as cancelled, both before the browser opens
+  and while the server confirms the user, and that the answer of the sign-in under way then leaves a later sign-in's session
+  alone.
+  `KagentSettingsViewModelTests` cover the Cancel control returning an abandoned sign-in to the signed-out state, that
+  cancelling while the configuration loads ends without an error, and that a reset during a sign-in returns the section to
+  signed-out on its own.
 - `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
   normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
   The stream-error part of `KagentAPIClientTests` covers a failed end with no details; `KagentErrorTests` covers

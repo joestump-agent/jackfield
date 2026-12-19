@@ -66,7 +66,7 @@ extension ChatViewModelTests {
         XCTAssertEqual(mockNotifyStreamingCompleted.completionCallCount, 0)
     }
 
-    func test_performImageGeneration_oldPersistenceFinishes_doesNotEndNewBackgroundTask() async {
+    func test_send_oldPersistenceFinishes_doesNotEndNewBackgroundTask() async {
         // Given
         let persistenceGate = TestAsyncGate()
         let secondGenerationGate = TestAsyncGate()

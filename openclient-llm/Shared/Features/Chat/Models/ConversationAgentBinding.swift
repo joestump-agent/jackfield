@@ -87,7 +87,7 @@ extension Conversation {
     }
 
     /// The bound agent's name, the last segment of its `namespace/name`, for the places that name a
-    /// chat's target without the Agents tab's agents: the widgets.
+    /// chat's target without the server's agents: the widgets.
     var agentName: String? {
         agentID?.split(separator: "/").last.map(String.init)
     }
