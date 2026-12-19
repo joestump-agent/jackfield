@@ -27,7 +27,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : " | dernière exécution %@"
+            "value" : " | última ejecución %@"
           }
         },
         "fr" : {
@@ -335,7 +335,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld token prompt, %lld token completion"
+            "value" : "%lld token εισόδου, %lld token συμπλήρωσης"
           }
         },
         "en" : {
@@ -347,7 +347,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld tokens de prompt, %lld tokens de completion"
+            "value" : "%lld tokens de prompt, %lld tokens de completado"
           }
         },
         "fr" : {
@@ -359,7 +359,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld token prompt, %lld token completion"
+            "value" : "%lld token di prompt, %lld token di completamento"
           }
         },
         "ja" : {
@@ -371,7 +371,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld prompt-, %lld completion-tokens"
+            "value" : "%lld prompttokens, %lld completietokens"
           }
         },
         "pt-PT" : {
@@ -423,25 +423,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 件実行中"
+            "value" : "%lld in esecuzione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld draaien"
+            "value" : "%lld 件実行中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld em execução"
+            "value" : "%lld draaien"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld kör"
+            "value" : "%lld em execução"
           }
         },
         "sv" : {
@@ -463,7 +463,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld token/s"
+            "value" : "%lld token/δευτ."
           }
         },
         "en" : {
@@ -585,7 +585,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "[Nicht persistiertes Tool-Ergebnis, aus dem gespeicherten Verlauf entfernt]"
+            "value" : "[Kurzfristiges Tool-Ergebnis, aus dem gespeicherten Verlauf entfernt]"
           }
         },
         "el" : {
@@ -609,7 +609,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Résultat d’outil éphémère, retiré de l’historique enregistré"
+            "value" : "[Résultat d’outil éphémère, retiré de l’historique enregistré]"
           }
         },
         "it" : {
@@ -627,7 +627,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "[Kortstondig hulpmiddelresultaat, verwijderd uit opgeslagen geschiedenis]"
+            "value" : "[Kortstondig hulpmiddelresultaat, verwijderd uit de opgeslagen geschiedenis]"
           }
         },
         "pt-PT" : {
@@ -639,7 +639,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "[Ephemert verktygsresultat, borttaget ur sparad historik]"
+            "value" : "[Tillfälligt verktygsresultat, borttaget ur sparad historik]"
           }
         }
       }
@@ -713,7 +713,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Füge unter Einstellungen > Server einen Server hinzu, um Server-Modelle zu nutzen."
+            "value" : "Fügen Sie unter Einstellungen > Server einen Server hinzu, um Server-Modelle zu nutzen."
           }
         },
         "el" : {
@@ -777,7 +777,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fügt diese Auswahl zu deiner Antwort hinzu"
+            "value" : "Fügt diese Auswahl zu Ihrer Antwort hinzu"
           }
         },
         "el" : {
@@ -847,7 +847,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Συνομιλία πράκτορα"
+            "value" : "Συνομιλία με πράκτορα"
           }
         },
         "en" : {
@@ -889,7 +889,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conversação com agente"
+            "value" : "Conversa com agente"
           }
         },
         "sv" : {
@@ -935,25 +935,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "エージェント"
+            "value" : "Agenti"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten"
+            "value" : "エージェント"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agentes"
+            "value" : "Agenten"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent"
+            "value" : "Agentes"
           }
         },
         "sv" : {
@@ -1087,7 +1087,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "och %lld till."
+            "value" : "Och %lld till."
           }
         }
       }
@@ -1197,19 +1197,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antwoord"
+            "value" : "回答"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Resposta"
+            "value" : "Antwoord"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svar"
+            "value" : "Resposta"
           }
         },
         "sv" : {
@@ -1255,7 +1255,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Approbation requise"
+            "value" : "Approvazione richiesta"
           }
         },
         "ja" : {
@@ -1481,7 +1481,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es können höchstens %lld Aufgaben geplant werden. Lösche zuerst eine mit cron_delete."
+            "value" : "Es können höchstens %lld Aufgaben geplant werden. Löschen Sie zuerst eine mit cron_delete."
           }
         },
         "el" : {
@@ -1545,7 +1545,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es können höchstens %lld Todos gleichzeitig aufgelistet werden. Entferne zuerst erledigte."
+            "value" : "Es können höchstens %lld Todos gleichzeitig aufgelistet werden. Entfernen Sie zuerst erledigte."
           }
         },
         "el" : {
@@ -1983,7 +1983,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kontrollerar minnes­tillgänglighet …"
+            "value" : "Kontrollerar minnestillgänglighet …"
           }
         }
       }
@@ -1993,7 +1993,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle eine oder mehrere aus."
+            "value" : "Wählen Sie eine oder mehrere aus."
           }
         },
         "el" : {
@@ -2081,7 +2081,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comando"
+            "value" : "Commande"
           }
         },
         "it" : {
@@ -2249,7 +2249,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kontakte-Berechtigung wurde nicht erteilt."
+            "value" : "Die Kontakte-Berechtigung wurde nicht erteilt."
           }
         },
         "el" : {
@@ -2697,7 +2697,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Projektänderung konnte nicht gespeichert werden. Prüfe das Projekt und versuche es erneut."
+            "value" : "Die Projektänderung konnte nicht gespeichert werden. Prüfen Sie das Projekt und versuchen Sie es erneut."
           }
         },
         "el" : {
@@ -2791,25 +2791,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "作成中"
+            "value" : "Creazione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt gemaakt"
+            "value" : "作成中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A criar"
+            "value" : "Wordt gemaakt"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skapar"
+            "value" : "A criar"
           }
         },
         "sv" : {
@@ -3135,7 +3135,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ta bort planerad uppgift"
+            "value" : "Ta bort en planerad uppgift"
           }
         }
       }
@@ -3181,19 +3181,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwijderd"
+            "value" : "削除済み"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eliminado"
+            "value" : "Verwijderd"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Borttagen"
+            "value" : "Eliminado"
           }
         },
         "sv" : {
@@ -3239,25 +3239,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "削除中"
+            "value" : "Eliminazione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt verwijderd"
+            "value" : "削除中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A eliminar"
+            "value" : "Wordt verwijderd"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tar bort"
+            "value" : "A eliminar"
           }
         },
         "sv" : {
@@ -3529,7 +3529,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "z. B. Privat, Arbeit"
+            "value" : "z. B. Zuhause, Arbeit"
           }
         },
         "el" : {
@@ -3593,7 +3593,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jede Auswahl muss kürzer als %lld Zeichen sein."
+            "value" : "Jede Auswahl muss unter %lld Zeichen bleiben."
           }
         },
         "el" : {
@@ -3727,7 +3727,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Email: %@"
+            "value" : "Ηλεκτρονικό ταχυδρομείο: %@"
           }
         },
         "en" : {
@@ -3849,7 +3849,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib die kagent-Server-URL unter Einstellungen > Agenten ein."
+            "value" : "Geben Sie die kagent-Server-URL unter Einstellungen > Agenten ein."
           }
         },
         "el" : {
@@ -3885,25 +3885,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voer de kagent-server-URL in bij Instellingen > Agenten."
+            "value" : "設定 > エージェントでkagentサーバーのURLを入力してください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduza o URL do servidor kagent em Definições > Agentes."
+            "value" : "Voer de kagent-server-URL in bij Instellingen > Agenten."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ange kagent-serverns URL under Inställningar > Agent."
+            "value" : "Introduza o URL do servidor kagent em Definições > Agentes."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ange kagent-serverns URL under Inställningar > Agent."
+            "value" : "Ange kagent-serverns URL under Inställningar > Agenter."
           }
         }
       }
@@ -3913,7 +3913,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib die OAuth-Client-ID für diesen kagent-Server ein, bevor du dich anmeldest."
+            "value" : "Geben Sie die OAuth-Client-ID für diesen kagent-Server ein, bevor Sie sich anmelden."
           }
         },
         "el" : {
@@ -3949,19 +3949,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voer het OAuth-client-id van deze kagent-server in voordat je je aanmeldt."
+            "value" : "サインインする前に、このkagentサーバーのOAuthクライアントIDを入力してください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduza o ID de cliente OAuth deste servidor kagent antes de iniciar sessão."
+            "value" : "Voer het OAuth-client-id van deze kagent-server in voordat je je aanmeldt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ange OAuth-klient-ID för den här kagent-servern innan du loggar in."
+            "value" : "Introduza o ID de cliente OAuth deste servidor kagent antes de iniciar sessão."
           }
         },
         "sv" : {
@@ -4135,7 +4135,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non riuscita"
+            "value" : "Non riuscito"
           }
         },
         "ja" : {
@@ -4425,7 +4425,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein Standort wird ermittelt …"
+            "value" : "Ihr Standort wird ermittelt …"
           }
         },
         "el" : {
@@ -5107,7 +5107,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tool call inspecteren"
+            "value" : "Toolcall inspecteren"
           }
         },
         "pt-PT" : {
@@ -5211,13 +5211,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL du serveur kagent"
+            "value" : "URL del servidor kagent"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL del server kagent"
+            "value" : "URL du serveur kagent"
           }
         },
         "it" : {
@@ -5229,19 +5229,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-server-URL"
+            "value" : "kagentサーバーURL"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "URL do servidor kagent"
+            "value" : "kagent-server-URL"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-server-URL"
+            "value" : "URL do servidor kagent"
           }
         },
         "sv" : {
@@ -5257,7 +5257,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Halte höchstens ein Todo gleichzeitig in_progress."
+            "value" : "Halten Sie höchstens ein Todo gleichzeitig in_progress."
           }
         },
         "el" : {
@@ -5577,7 +5577,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geplante Aufgaben werden gelistet …"
+            "value" : "Geplante Aufgaben werden aufgelistet …"
           }
         },
         "el" : {
@@ -5863,25 +5863,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "エージェントを読み込み中"
+            "value" : "Caricamento degli agenti"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten laden"
+            "value" : "エージェントを読み込み中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A carregar agentes"
+            "value" : "Agenten laden"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Läser in agent"
+            "value" : "A carregar agentes"
           }
         },
         "sv" : {
@@ -5997,19 +5997,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gesprek laden"
+            "value" : "会話を読み込み中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A carregar a conversação"
+            "value" : "Gesprek laden"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Läser in konversationen"
+            "value" : "A carregar a conversação"
           }
         },
         "sv" : {
@@ -6025,7 +6025,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Standort-Berechtigung wurde nicht erteilt."
+            "value" : "Die Standort-Berechtigung wurde nicht erteilt."
           }
         },
         "el" : {
@@ -6399,7 +6399,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Minnesnamespace"
+            "value" : "Minnesnamnrymd"
           }
         }
       }
@@ -6451,13 +6451,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verplaats naar project"
+            "value" : "Verplaatsen naar project"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover para projeto"
+            "value" : "Mover para o projeto"
           }
         },
         "sv" : {
@@ -6695,25 +6695,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "エージェントがありません"
+            "value" : "Nessun agente"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geen agenten"
+            "value" : "エージェントがありません"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sem agentes"
+            "value" : "Geen agenten"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inga agent"
+            "value" : "Sem agentes"
           }
         },
         "sv" : {
@@ -7347,19 +7347,19 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non connecté-xx"
+            "value" : "Niet ingelogd"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niet ingelogd"
+            "value" : "Sessão não iniciada"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sessão não iniciada"
+            "value" : "Inte inloggad"
           }
         }
       }
@@ -7881,7 +7881,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffne den Chat, um das Ergebnis zu sehen."
+            "value" : "Öffnen Sie den Chat, um das Ergebnis zu sehen."
           }
         },
         "el" : {
@@ -7945,7 +7945,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oder eigene eingeben"
+            "value" : "Oder eigene Antwort eingeben"
           }
         },
         "el" : {
@@ -7981,7 +7981,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "または自由入力"
+            "value" : "または自由に入力"
           }
         },
         "nl" : {
@@ -7999,7 +7999,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eller skriv eget svar"
+            "value" : "Eller skriv ett eget svar"
           }
         }
       }
@@ -8009,7 +8009,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib genau eines von fire_at oder cron an."
+            "value" : "Geben Sie genau eines von fire_at oder cron an."
           }
         },
         "el" : {
@@ -8073,7 +8073,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib nur eines von fire_at oder cron an, nicht beide."
+            "value" : "Geben Sie nur eines von fire_at oder cron an, nicht beide."
           }
         },
         "el" : {
@@ -8243,7 +8243,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geplakt afbeelding"
+            "value" : "Geplakte afbeelding"
           }
         },
         "pt-PT" : {
@@ -8795,37 +8795,37 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ID client public"
+            "value" : "ID de cliente público"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ID client pubblico"
+            "value" : "ID client public"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "パブリッククライアントID"
+            "value" : "ID client pubblico"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Openbare client-id"
+            "value" : "パブリッククライアントID"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ID de cliente público"
+            "value" : "Openbare client-id"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ID client public"
+            "value" : "ID de cliente público"
           }
         },
         "sv" : {
@@ -8877,19 +8877,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vraag"
+            "value" : "質問"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pergunta"
+            "value" : "Vraag"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fråga"
+            "value" : "Pergunta"
           }
         },
         "sv" : {
@@ -9081,7 +9081,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ler uma conversação"
+            "value" : "Ler uma conversa"
           }
         },
         "sv" : {
@@ -9209,7 +9209,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A ler uma conversação…"
+            "value" : "A ler uma conversa…"
           }
         },
         "sv" : {
@@ -9225,7 +9225,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine Erinnerungen werden gelesen …"
+            "value" : "Ihre Erinnerungen werden gelesen …"
           }
         },
         "el" : {
@@ -9331,13 +9331,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leest de berichten van een opgeslagen chat. Niet beschikbaar in Privéchat."
+            "value" : "Leest de berichten van een opgeslagen chat. Niet beschikbaar in privéchat."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lê as mensagens de uma conversação guardada. Indisponível na Conversação Privada."
+            "value" : "Lê as mensagens de uma conversa guardada. Indisponível na Conversa Privada."
           }
         },
         "sv" : {
@@ -9575,25 +9575,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "復元中"
+            "value" : "Ripristino"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt hersteld"
+            "value" : "復元中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A restaurar"
+            "value" : "Wordt hersteld"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Återställer"
+            "value" : "A restaurar"
           }
         },
         "sv" : {
@@ -9703,25 +9703,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再開中"
+            "value" : "Ripresa"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt hervat"
+            "value" : "再開中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A retomar"
+            "value" : "Wordt hervat"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Återupptar"
+            "value" : "A retomar"
           }
         },
         "sv" : {
@@ -9737,7 +9737,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prüfe jedes Werkzeug, bevor etwas ausgeführt wird."
+            "value" : "Prüfen Sie jedes Werkzeug, bevor etwas ausgeführt wird."
           }
         },
         "el" : {
@@ -9767,7 +9767,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vérifiez chaque outil avant toute exécution."
+            "value" : "Verifica ogni strumento prima di eseguire qualsiasi cosa."
           }
         },
         "ja" : {
@@ -10087,25 +10087,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "実行中"
+            "value" : "in esecuzione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "draait"
+            "value" : "実行中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "em execução"
+            "value" : "draait"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "körs"
+            "value" : "em execução"
           }
         },
         "sv" : {
@@ -10367,7 +10367,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schemalägg uppgift"
+            "value" : "Schemalägg en uppgift"
           }
         }
       }
@@ -10623,7 +10623,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schemalägger uppgift …"
+            "value" : "Schemalägger en uppgift …"
           }
         }
       }
@@ -10697,7 +10697,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durchsucht deine gespeicherten Chats nach Titel und Inhalt. Im Privatchat nicht verfügbar."
+            "value" : "Durchsucht Ihre gespeicherten Chats nach Titel und Inhalt. Im Privatchat nicht verfügbar."
           }
         },
         "el" : {
@@ -10739,13 +10739,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zoekt in je opgeslagen chats op titel en inhoud. Niet beschikbaar in Privéchat."
+            "value" : "Zoekt in je opgeslagen chats op titel en inhoud. Niet beschikbaar in privéchat."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pesquisa as conversações guardadas por título e conteúdo. Indisponível na Conversação Privada."
+            "value" : "Pesquisa as conversas guardadas por título e conteúdo. Indisponível na Conversa Privada."
           }
         },
         "sv" : {
@@ -10989,7 +10989,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この回答を送信"
+            "value" : "この回答を送信します"
           }
         },
         "nl" : {
@@ -11071,7 +11071,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ställ in påminnelse"
+            "value" : "Ställ in en påminnelse"
           }
         }
       }
@@ -11391,7 +11391,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ställer in påminnelse …"
+            "value" : "Ställer in en påminnelse …"
           }
         }
       }
@@ -11571,7 +11571,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toont elke tool call in deze groep."
+            "value" : "Toont elke toolcall in deze groep."
           }
         },
         "pt-PT" : {
@@ -11635,7 +11635,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toont de argumenten en het resultaat van deze tool call."
+            "value" : "Toont de argumenten en het resultaat van deze toolcall."
           }
         },
         "pt-PT" : {
@@ -11699,7 +11699,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toont de opdracht en de uitvoer van deze tool call."
+            "value" : "Toont de opdracht en de uitvoer van deze toolcall."
           }
         },
         "pt-PT" : {
@@ -11827,7 +11827,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toont tool call-id’s, ruwe argumenten en tokenverbruik per agentronde."
+            "value" : "Toont toolcall-id’s, ruwe argumenten en tokenverbruik per agentronde."
           }
         },
         "pt-PT" : {
@@ -11849,7 +11849,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melde dich an, um die Agenten eines kagent-Servers zu durchsuchen und mit ihnen zu chatten. Die Zugangsdaten bleiben auf diesem Gerät."
+            "value" : "Melden Sie sich an, um die Agenten eines kagent-Servers zu durchsuchen und mit ihnen zu chatten. Die Zugangsdaten bleiben auf diesem Gerät."
           }
         },
         "el" : {
@@ -11903,7 +11903,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga in för att bläddra bland en kagent-servers agent och chatta med dem. Inloggningsuppgifterna stannar på den här enheten."
+            "value" : "Logga in för att bläddra bland en kagent-servers agenter och chatta med dem. Inloggningsuppgifterna stannar på den här enheten."
           }
         }
       }
@@ -11937,31 +11937,31 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accedi a kagent"
+            "value" : "Se connecter à kagent"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentにサインイン"
+            "value" : "Accedi a kagent"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggen bij kagent"
+            "value" : "kagentにサインイン"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Iniciar sessão no kagent"
+            "value" : "Inloggen bij kagent"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga in på kagent"
+            "value" : "Iniciar sessão no kagent"
           }
         },
         "sv" : {
@@ -11977,7 +11977,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melde dich unter Einstellungen > Agenten am kagent-Server an."
+            "value" : "Melden Sie sich unter Einstellungen > Agenten am kagent-Server an."
           }
         },
         "el" : {
@@ -12013,25 +12013,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meld je via Instellingen > Agenten aan bij de kagent-server."
+            "value" : "設定 > エージェントからkagentサーバーにサインインしてください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicie sessão no servidor kagent em Definições > Agentes."
+            "value" : "Meld je via Instellingen > Agenten aan bij de kagent-server."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga in på kagent-servern via Inställningar > Agent."
+            "value" : "Inicie sessão no servidor kagent em Definições > Agentes."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga in på kagent-servern via Inställningar > Agent."
+            "value" : "Logga in på kagent-servern via Inställningar > Agenter."
           }
         }
       }
@@ -12041,7 +12041,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melde dich unter Einstellungen > Agenten am kagent-Server an, um mit Agenten zu chatten."
+            "value" : "Melden Sie sich unter Einstellungen > Agenten am kagent-Server an, um mit Agenten zu chatten."
           }
         },
         "el" : {
@@ -12077,25 +12077,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meld je via Instellingen > Agenten aan bij de kagent-server om met agents te chatten."
+            "value" : "エージェントとチャットするには、設定 > エージェントからkagentサーバーにサインインしてください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inicie sessão no servidor kagent em Definições > Agentes para conversar com agentes."
+            "value" : "Meld je via Instellingen > Agenten aan bij de kagent-server om met agents te chatten."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga in på kagent-servern under Inställningar > Agent för att chatta med agent."
+            "value" : "Inicie sessão no servidor kagent em Definições > Agentes para conversar com agentes."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Logga in på kagent-servern under Inställningar > Agent för att chatta med agenter."
+            "value" : "Logga in på kagent-servern under Inställningar > Agenter för att chatta med agenter."
           }
         }
       }
@@ -12105,7 +12105,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melde dich bei diesem MCP-Server unter Einstellungen > Werkzeuge > MCP-Server an, bevor du seine Werkzeuge verwendest."
+            "value" : "Melden Sie sich unter Einstellungen > Werkzeuge > MCP-Server an diesem MCP-Server an, bevor Sie seine Werkzeuge verwenden."
           }
         },
         "el" : {
@@ -12269,19 +12269,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De aanmelding is geannuleerd."
+            "value" : "サインインがキャンセルされました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O início de sessão foi cancelado."
+            "value" : "De aanmelding is geannuleerd."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggningen avbröts."
+            "value" : "O início de sessão foi cancelado."
           }
         },
         "sv" : {
@@ -12479,7 +12479,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hoppa över fråga"
+            "value" : "Hoppa över frågan"
           }
         }
       }
@@ -12495,7 +12495,7 @@
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Παράλειψη"
+            "value" : "Παραλείφθηκε"
           }
         },
         "en" : {
@@ -12909,19 +12909,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestopt."
+            "value" : "停止しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parado."
+            "value" : "Gestopt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stoppad."
+            "value" : "Parado."
           }
         },
         "sv" : {
@@ -12973,19 +12973,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agent stoppen"
+            "value" : "エージェントを停止中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A parar o agente"
+            "value" : "Agent stoppen"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stoppar agenten"
+            "value" : "A parar o agente"
           }
         },
         "sv" : {
@@ -13037,19 +13037,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bezig met stoppen…"
+            "value" : "停止中…"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A parar…"
+            "value" : "Bezig met stoppen…"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stoppar…"
+            "value" : "A parar…"
           }
         },
         "sv" : {
@@ -13095,7 +13095,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Support e info"
+            "value" : "Supporto e info"
           }
         },
         "ja" : {
@@ -13119,7 +13119,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Support & Om"
+            "value" : "Support och om"
           }
         }
       }
@@ -13165,19 +13165,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opgeschort"
+            "value" : "一時停止"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Suspensa"
+            "value" : "Opgeschort"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pausad"
+            "value" : "Suspensa"
           }
         },
         "sv" : {
@@ -13223,31 +13223,31 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一時停止中"
+            "value" : "Sospensione"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wordt opgeschort"
+            "value" : "一時停止中"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A suspender"
+            "value" : "Wordt opgeschort"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pausar"
+            "value" : "A suspender"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pausar"
+            "value" : "Pausas"
           }
         }
       }
@@ -13567,7 +13567,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Teammate"
+            "value" : "Teamkamrat"
           }
         }
       }
@@ -13683,13 +13683,13 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O agente fez aqui uma pergunta que não foi respondida."
+            "value" : "De agent stelde hier een vraag die niet is beantwoord."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten ställde här en fråga som inte besvarades."
+            "value" : "O agente fez aqui uma pergunta que não foi respondida."
           }
         },
         "sv" : {
@@ -13741,25 +13741,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De agent weigerde te antwoorden."
+            "value" : "エージェントが回答を拒否しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O agente recusou responder."
+            "value" : "De agent weigerde te antwoorden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten vägrade svara."
+            "value" : "O agente recusou responder."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten tackade nej till att svara."
+            "value" : "Agenten vägrade svara."
           }
         }
       }
@@ -13769,7 +13769,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Agent wartet auf deine Antwort."
+            "value" : "Der Agent wartet auf Ihre Antwort."
           }
         },
         "el" : {
@@ -13805,19 +13805,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De agent wacht op je antwoord."
+            "value" : "エージェントがあなたの回答を待っています。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O agente espera a sua resposta."
+            "value" : "De agent wacht op je antwoord."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten väntar på ditt svar."
+            "value" : "O agente espera a sua resposta."
           }
         },
         "sv" : {
@@ -13869,19 +13869,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De agent draait mogelijk nog op de server."
+            "value" : "エージェントはサーバー上でまだ実行中の可能性があります。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O agente pode ainda estar em execução no servidor."
+            "value" : "De agent draait mogelijk nog op de server."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agenten kan fortfarande köras på servern."
+            "value" : "O agente pode ainda estar em execução no servidor."
           }
         },
         "sv" : {
@@ -13933,19 +13933,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De beurt van de agent is mislukt."
+            "value" : "エージェントのターンが失敗しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A vez do agente falhou."
+            "value" : "De beurt van de agent is mislukt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Agentens omgång misslyckades."
+            "value" : "A vez do agente falhou."
           }
         },
         "sv" : {
@@ -13961,7 +13961,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Assistent braucht deine Antwort, um fortzufahren."
+            "value" : "Der Assistent braucht Ihre Antwort, um fortzufahren."
           }
         },
         "el" : {
@@ -14025,7 +14025,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Text ist zu lang. Halte ihn unter %lld Zeichen."
+            "value" : "Der Text ist zu lang. Halten Sie ihn unter %lld Zeichen."
           }
         },
         "el" : {
@@ -14201,7 +14201,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A primeira execução inicia uma nova conversação; as seguintes continuam-na."
+            "value" : "A primeira execução inicia uma nova conversa; as seguintes continuam-na."
           }
         },
         "sv" : {
@@ -14253,19 +14253,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-aanvraag is mislukt."
+            "value" : "kagentリクエストが失敗しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O pedido kagent falhou."
+            "value" : "De kagent-aanvraag is mislukt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-begäran misslyckades."
+            "value" : "O pedido kagent falhou."
           }
         },
         "sv" : {
@@ -14281,7 +14281,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server kann diese Anfrage noch nicht abschließen. Versuche es gleich noch einmal."
+            "value" : "Der kagent-Server kann diese Anfrage noch nicht abschließen. Versuchen Sie es gleich noch einmal."
           }
         },
         "el" : {
@@ -14317,19 +14317,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server kan dit verzoek nog niet voltooien. Probeer het zo opnieuw."
+            "value" : "kagentサーバーはまだこのリクエストを処理できません。しばらくしてからもう一度お試しください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent ainda não consegue concluir este pedido. Tente novamente em breve."
+            "value" : "De kagent-server kan dit verzoek nog niet voltooien. Probeer het zo opnieuw."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kan ännu inte slutföra denna begäran. Försök igen om en stund."
+            "value" : "O servidor kagent ainda não consegue concluir este pedido. Tente novamente em breve."
           }
         },
         "sv" : {
@@ -14345,7 +14345,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server war nicht erreichbar. Prüfe die Server-URL und deine Verbindung."
+            "value" : "Der kagent-Server war nicht erreichbar. Prüfen Sie die Server-URL und Ihre Verbindung."
           }
         },
         "el" : {
@@ -14369,7 +14369,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent était injoignable. Vérifiez l’URL du serveur et votre connexion."
+            "value" : "Le serveur kagent est injoignable. Vérifiez l’URL du serveur et votre connexion."
           }
         },
         "it" : {
@@ -14381,19 +14381,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server was niet bereikbaar. Controleer de server-URL en je verbinding."
+            "value" : "kagentサーバーに接続できませんでした。サーバーURLと接続を確認してください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível ligar ao servidor kagent. Verifique o URL do servidor e a ligação."
+            "value" : "De kagent-server was niet bereikbaar. Controleer de server-URL en je verbinding."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kunde inte nås. Kontrollera serverns URL och din anslutning."
+            "value" : "Não foi possível ligar ao servidor kagent. Verifique o URL do servidor e a sua ligação."
           }
         },
         "sv" : {
@@ -14445,19 +14445,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server kon de ingelogde gebruiker niet bevestigen."
+            "value" : "kagentサーバーがサインイン中のユーザーを確認できませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent não conseguiu confirmar o utilizador com sessão iniciada."
+            "value" : "De kagent-server kon de ingelogde gebruiker niet bevestigen."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kunde inte bekräfta den inloggade användaren."
+            "value" : "O servidor kagent não conseguiu confirmar o utilizador com sessão iniciada."
           }
         },
         "sv" : {
@@ -14509,19 +14509,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server kon dit item niet vinden."
+            "value" : "kagentサーバーでこの項目が見つかりませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent não conseguiu encontrar este item."
+            "value" : "De kagent-server kon dit item niet vinden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kunde inte hitta det här objektet."
+            "value" : "O servidor kagent não conseguiu encontrar este item."
           }
         },
         "sv" : {
@@ -14573,19 +14573,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server stond dit verzoek niet toe."
+            "value" : "kagentサーバーがこのリクエストを許可しませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent não permitiu este pedido."
+            "value" : "De kagent-server stond dit verzoek niet toe."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern tillät inte denna begäran."
+            "value" : "O servidor kagent não permitiu este pedido."
           }
         },
         "sv" : {
@@ -14601,7 +14601,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server ist vorübergehend nicht verfügbar. Versuche es erneut."
+            "value" : "Der kagent-Server ist vorübergehend nicht verfügbar. Versuchen Sie es erneut."
           }
         },
         "el" : {
@@ -14637,19 +14637,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server is tijdelijk niet beschikbaar. Probeer het opnieuw."
+            "value" : "kagentサーバーが一時的に利用できません。もう一度お試しください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent está temporariamente indisponível. Tente novamente."
+            "value" : "De kagent-server is tijdelijk niet beschikbaar. Probeer het opnieuw."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern är tillfälligt otillgänglig. Försök igen."
+            "value" : "O servidor kagent está temporariamente indisponível. Tente novamente."
           }
         },
         "sv" : {
@@ -14701,19 +14701,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server gaf een antwoord terug dat niet kon worden gelezen."
+            "value" : "kagentサーバーが読み取れない応答を返しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent devolveu uma resposta que não pôde ser lida."
+            "value" : "De kagent-server gaf een antwoord terug dat niet kon worden gelezen."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern returnerade ett svar som inte kunde läsas."
+            "value" : "O servidor kagent devolveu uma resposta que não pôde ser lida."
           }
         },
         "sv" : {
@@ -14765,25 +14765,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server deed er te lang over om te antwoorden."
+            "value" : "kagentサーバーの応答に時間がかかりすぎました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent demorou demasiado a responder."
+            "value" : "De kagent-server deed er te lang over om te antwoorden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern tog för lång tid på sig att svara."
+            "value" : "O servidor kagent demorou demasiado a responder."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Det tog för lång tid för kagent-servern att svara."
+            "value" : "kagent-servern tog för lång tid på sig att svara."
           }
         }
       }
@@ -14829,19 +14829,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server-URL is ongeldig."
+            "value" : "kagentサーバーのURLが無効です。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O URL do servidor kagent não é válido."
+            "value" : "De kagent-server-URL is ongeldig."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kagent-serverns URL är ogiltig."
+            "value" : "O URL do servidor kagent não é válido."
           }
         },
         "sv" : {
@@ -14857,7 +14857,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server war noch mit deiner vorherigen Nachricht beschäftigt, daher wurde sie nicht gesendet."
+            "value" : "Der kagent-Server war noch mit Ihrer vorherigen Nachricht beschäftigt, daher wurde sie nicht gesendet."
           }
         },
         "el" : {
@@ -14893,19 +14893,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server was nog bezig met je vorige bericht, dus het is niet verzonden."
+            "value" : "kagentサーバーが前のメッセージをまだ処理中のため、送信されませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent ainda estava ocupado com a sua mensagem anterior, por isso não foi enviada."
+            "value" : "De kagent-server was nog bezig met je vorige bericht, dus het is niet verzonden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern var fortfarande upptagen med ditt föregående meddelande, så det skickades inte."
+            "value" : "O servidor kagent ainda estava ocupado com a sua mensagem anterior, por isso não foi enviada."
           }
         },
         "sv" : {
@@ -14957,19 +14957,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-sessie was niet klaar om dit bericht te ontvangen, dus het is niet verzonden."
+            "value" : "kagentセッションがこのメッセージを受け付ける準備ができていなかったため、送信されませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A sessão kagent não estava pronta para receber esta mensagem, por isso não foi enviada."
+            "value" : "De kagent-sessie was niet klaar om dit bericht te ontvangen, dus het is niet verzonden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-sessionen var inte redo att ta emot detta meddelande, så det skickades inte."
+            "value" : "A sessão kagent não estava pronta para receber esta mensagem, por isso não foi enviada."
           }
         },
         "sv" : {
@@ -14985,7 +14985,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Name ist zu lang. Halte ihn unter %lld Zeichen."
+            "value" : "Der Name ist zu lang. Halten Sie ihn unter %lld Zeichen."
           }
         },
         "el" : {
@@ -15049,7 +15049,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Projekt wurde erstellt, aber die Chats konnten nicht verschoben werden. Versuche, sie erneut zu verschieben."
+            "value" : "Das Projekt wurde erstellt, aber die Chats konnten nicht verschoben werden. Versuchen Sie, sie erneut zu verschieben."
           }
         },
         "el" : {
@@ -15103,7 +15103,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Projektet skapades, men chattarna kunde inte flyttas. försök flytta dem igen."
+            "value" : "Projektet skapades, men chattarna kunde inte flyttas. Försök flytta dem igen."
           }
         }
       }
@@ -15113,7 +15113,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Erinnerungszeit liegt in der Vergangenheit. Gib eine zukünftige Zeit oder ein delay_seconds-Delay an."
+            "value" : "Die Erinnerungszeit liegt in der Vergangenheit. Geben Sie eine zukünftige Zeit oder ein delay_seconds-Delay an."
           }
         },
         "el" : {
@@ -15167,7 +15167,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Påminnelsen är i förfluten tid. Ange en framtida tid eller en delay_seconds-fördröjning."
+            "value" : "Påminnelsetiden ligger i det förflutna. Ange en framtida tid eller en delay_seconds-fördröjning."
           }
         }
       }
@@ -15213,25 +15213,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Het antwoord werd onderbroken. Wat is aangekomen, blijft bewaard."
+            "value" : "応答が中断されました。受信済みの内容は保持されます。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A resposta foi interrompida. O que chegou foi mantido."
+            "value" : "Het antwoord werd onderbroken. Wat is aangekomen, blijft bewaard."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svaret avbröts. Det som kom fram behålls."
+            "value" : "A resposta foi interrompida. O que chegou foi mantido."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svaret avbröts. Det som kom fram har sparats."
+            "value" : "Svaret avbröts. Det som kom fram behålls."
           }
         }
       }
@@ -15305,7 +15305,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server war nicht erreichbar. Prüfe die URL und versuche es erneut."
+            "value" : "Der Server war nicht erreichbar. Prüfen Sie die URL und versuchen Sie es erneut."
           }
         },
         "el" : {
@@ -15405,19 +15405,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De aanmeldprovider kon de aanmelding niet voltooien."
+            "value" : "サインインプロバイダがサインインを完了できませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O fornecedor de início de sessão não conseguiu concluir o início de sessão."
+            "value" : "De aanmeldprovider kon de aanmelding niet voltooien."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggningsleverantören kunde inte slutföra inloggningen."
+            "value" : "O fornecedor de início de sessão não conseguiu concluir o início de sessão."
           }
         },
         "sv" : {
@@ -15469,19 +15469,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De configuratie van de aanmeldprovider kon niet worden geladen."
+            "value" : "サインインプロバイダの設定を読み込めませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível carregar a configuração do fornecedor de início de sessão."
+            "value" : "De configuratie van de aanmeldprovider kon niet worden geladen."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggningsleverantörens konfiguration kunde inte läsas in."
+            "value" : "Não foi possível carregar a configuração do fornecedor de início de sessão."
           }
         },
         "sv" : {
@@ -15497,7 +15497,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Konfiguration des Anmeldeanbieters nennt einen anderen Issuer. Prüfe die Server-URL und die URL des Anmeldeanbieters."
+            "value" : "Die Konfiguration des Anmeldeanbieters nennt einen anderen Issuer. Prüfen Sie die Server-URL und die URL des Anmeldeanbieters."
           }
         },
         "el" : {
@@ -15533,25 +15533,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De configuratie van de aanmeldprovider noemt een andere issuer. Controleer de server-URL en de URL van de aanmeldprovider."
+            "value" : "サインインプロバイダの設定が別の発行者を示しています。サーバーURLとサインインプロバイダのURLを確認してください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A configuração do fornecedor de início de sessão indica outro emissor. Verifique o URL do servidor e o URL do fornecedor de início de sessão."
+            "value" : "De configuratie van de aanmeldprovider noemt een andere issuer. Controleer de server-URL en de URL van de aanmeldprovider."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggningsleverantörens konfiguration anger en annan utfärdare. Kontrollera serverns URL och inloggningsleverantörens URL."
+            "value" : "A configuração do fornecedor de início de sessão indica outro emissor. Verifique o URL do servidor e o URL do fornecedor de início de sessão."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inloggningsleverantörens konfiguration anger en annan issuer. Kontrollera serverns URL och inloggningsleverantörens URL."
+            "value" : "Inloggningsleverantörens konfiguration anger en annan utfärdare. Kontrollera serverns URL och inloggningsleverantörens URL."
           }
         }
       }
@@ -15689,7 +15689,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Titel ist zu lang. Halte ihn unter %lld Zeichen."
+            "value" : "Der Titel ist zu lang. Halten Sie ihn unter %lld Zeichen."
           }
         },
         "el" : {
@@ -15789,19 +15789,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De beurt is geëindigd."
+            "value" : "ターンが終了しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A vez terminou."
+            "value" : "De beurt is geëindigd."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Omgången avslutades."
+            "value" : "A vez terminou."
           }
         },
         "sv" : {
@@ -15935,7 +15935,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Användaren har inga påminnellister."
+            "value" : "Användaren har inga påminnellistor."
           }
         }
       }
@@ -15981,19 +15981,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze chat is mislukt."
+            "value" : "このチャットが失敗しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta conversação falhou."
+            "value" : "Deze chat is mislukt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den här chatten misslyckades."
+            "value" : "Esta conversação falhou."
           }
         },
         "sv" : {
@@ -16045,19 +16045,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze chat is mislukt. De server herstelt de laatste momentopname."
+            "value" : "このチャットが失敗しました。サーバーが最後のスナップショットを復元しています。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta conversação falhou. O servidor está a restaurar a sua última instantânea."
+            "value" : "Deze chat is mislukt. De server herstelt de laatste momentopname."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den här chatten misslyckades. Servern återställer sin senaste ögonblicksbild."
+            "value" : "Esta conversação falhou. O servidor está a restaurar a sua última instantânea."
           }
         },
         "sv" : {
@@ -16109,19 +16109,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze chat is verwijderd."
+            "value" : "このチャットは削除されました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta conversação foi eliminada."
+            "value" : "Deze chat is verwijderd."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den här chatten har tagits bort."
+            "value" : "Esta conversação foi eliminada."
           }
         },
         "sv" : {
@@ -16173,19 +16173,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze chat wordt verwijderd."
+            "value" : "このチャットは削除中です。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta conversação está a ser eliminada."
+            "value" : "Deze chat wordt verwijderd."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den här chatten tas bort."
+            "value" : "Esta conversação está a ser eliminada."
           }
         },
         "sv" : {
@@ -16249,7 +16249,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta conversação não indica nenhum agente, por isso não pode ser aberta."
+            "value" : "Esta conversa não indica nenhum agente, por isso não pode ser aberta."
           }
         },
         "sv" : {
@@ -16447,7 +16447,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Detta minne tillhör en teammate. Endast ägaren kan ändra det."
+            "value" : "Detta minne tillhör en teamkamrat. Endast ägaren kan ändra det."
           }
         }
       }
@@ -16457,7 +16457,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Werkzeug ist in den Jackfield-Einstellungen deaktiviert. Nicht erneut versuchen."
+            "value" : "Dieses Werkzeug ist in den Jackfield-Einstellungen deaktiviert. Versuchen Sie es nicht erneut."
           }
         },
         "el" : {
@@ -16481,7 +16481,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cet outil est désactivé dans les réglages de Jackfield. Ne réessayez pas."
+            "value" : "Cet outil est désactivé dans les réglages de Jackfield. Ne le réessayez pas."
           }
         },
         "it" : {
@@ -16521,7 +16521,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Berechtigung dieses Werkzeugs hat sich in den Jackfield-Einstellungen geändert. Nicht erneut versuchen."
+            "value" : "Die Berechtigung dieses Werkzeugs wurde in den Jackfield-Einstellungen geändert. Versuchen Sie es nicht erneut."
           }
         },
         "el" : {
@@ -16545,7 +16545,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’autorisation de cet outil a changé dans les réglages de Jackfield. Ne réessayez pas."
+            "value" : "L’autorisation de cet outil a changé dans les réglages de Jackfield. Ne le réessayez pas."
           }
         },
         "it" : {
@@ -16649,7 +16649,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "todos braucht ein Todos-Array. Übergib ein leeres Array, um die Liste zu leeren."
+            "value" : "todos braucht ein Todos-Array. Übergeben Sie ein leeres Array, um die Liste zu leeren."
           }
         },
         "el" : {
@@ -16819,7 +16819,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tool call-details"
+            "value" : "Toolcall-details"
           }
         },
         "pt-PT" : {
@@ -16883,7 +16883,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tool call-id"
+            "value" : "Toolcall-id"
           }
         },
         "pt-PT" : {
@@ -16905,7 +16905,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Werkzeug-Einstellungen haben sich geändert. Betroffene Erlaubnis-Entscheidungen wurden gelöscht."
+            "value" : "Die Werkzeug-Einstellungen wurden geändert. Betroffene Erlaubnis-Entscheidungen wurden gelöscht."
           }
         },
         "el" : {
@@ -17033,7 +17033,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schalte die Synchronisierung aus, um den Namespace zu ändern."
+            "value" : "Schalten Sie die Synchronisierung aus, um den Namespace zu ändern."
           }
         },
         "el" : {
@@ -17087,7 +17087,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stäng av synkronisering för att ändra namespacet."
+            "value" : "Stäng av synkroniseringen för att ändra namnrymden."
           }
         }
       }
@@ -17517,19 +17517,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wachten op de agent"
+            "value" : "エージェントを待っています"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À espera do agente"
+            "value" : "Wachten op de agent"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Väntar på agenten"
+            "value" : "À espera do agente"
           }
         },
         "sv" : {
@@ -17609,7 +17609,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warten auf dich"
+            "value" : "Warten auf Sie"
           }
         },
         "el" : {
@@ -17645,19 +17645,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wachten op jou"
+            "value" : "あなたの入力を待っています"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À espera de você"
+            "value" : "Wachten op jou"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Väntar på dig"
+            "value" : "À espera de si"
           }
         },
         "sv" : {
@@ -17673,7 +17673,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "wartet auf dich"
+            "value" : "wartet auf Sie"
           }
         },
         "el" : {
@@ -17703,25 +17703,25 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "あなたを待っています"
+            "value" : "in attesa di te"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "wacht op jou"
+            "value" : "あなたを待っています"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "à espera de você"
+            "value" : "wacht op jou"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "väntar på dig"
+            "value" : "à espera de si"
           }
         },
         "sv" : {
@@ -17737,7 +17737,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warten auf deine Antwort …"
+            "value" : "Warten auf Ihre Antwort …"
           }
         },
         "el" : {
@@ -17801,7 +17801,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Websuche ist in Einstellungen > Werkzeuge > Integriert deaktiviert"
+            "value" : "Die Websuche ist unter Einstellungen > Werkzeuge > Integriert deaktiviert"
           }
         },
         "el" : {
@@ -17865,7 +17865,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine Antwort"
+            "value" : "Ihre Antwort"
           }
         },
         "el" : {
@@ -17929,7 +17929,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deine kagent-Anmeldung ist nicht mehr gültig. Melde dich unter Einstellungen > Agenten erneut an."
+            "value" : "Ihre kagent-Anmeldung ist nicht mehr gültig. Melden Sie sich unter Einstellungen > Agenten erneut an."
           }
         },
         "el" : {
@@ -17965,25 +17965,25 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je kagent-aanmelding is niet meer geldig. Meld je opnieuw aan via Instellingen > Agenten."
+            "value" : "kagentのサインインが無効になりました。設定 > エージェントから再サインインしてください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A sua sessão no kagent já não é válida. Inicie sessão novamente em Definições > Agentes."
+            "value" : "Je kagent-aanmelding is niet meer geldig. Meld je opnieuw aan via Instellingen > Agenten."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Din kagent-inloggning är inte längre giltig. Logga in igen via Inställningar > Agent."
+            "value" : "A sua sessão no kagent já não é válida. Inicie sessão novamente em Definições > Agentes."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Din kagent-inloggning är inte längre giltig. Logga in igen via Inställningar > Agent."
+            "value" : "Din kagent-inloggning är inte längre giltig. Logga in igen via Inställningar > Agenter."
           }
         }
       }
