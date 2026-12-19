@@ -141,13 +141,12 @@ extension ConversationListView {
     }
 
     /// What a row shows as running or waiting: the chat the tab holds for the session when there
-    /// is one, and the server's answer otherwise.
+    /// is one, and otherwise what the list itself read of the server, which alone knows a run
+    /// started elsewhere while the tab is not watching.
     func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
-        if let sessionID = binding.sessionID, let kagentActivity {
-            return kagentActivity(binding.agentID, sessionID)
-        }
-        return viewModel.agentActivity(for: conversation)
+        let tabActivity = binding.sessionID.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
+        return tabActivity ?? viewModel.agentActivity(for: conversation)
     }
 
     /// A run going on spins; under Reduce Motion it is a word instead. A run waiting for the user

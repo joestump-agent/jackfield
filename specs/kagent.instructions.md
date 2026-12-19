@@ -545,7 +545,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - Every row names its target and date; an agent row carries
   the session's running, waiting and lifecycle state, read with the list: `listSessions` gives the sessions' states,
   and `activeSessions(agentID:)` is asked only for the agents the list holds chats with. A row's mark comes from the
-  open chat when the tab holds one. The bindings are read from the device and published before the server is asked
+  open chat when the tab holds one, and otherwise from what the list read of the server, which alone knows a run
+  started elsewhere while nothing keeps the tab asking. The bindings are read from the device and published before the server is asked
   for anything, and a read the server does not answer leaves the rows what they had. Deleting an agent chat sends
   `deleteSession(id:)` before the local delete, as the agent's session list does; a session already gone counts as
   deleted, and a delete whose binding the list has not read reads it from the device, so an unreachable server
@@ -657,7 +658,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   records, a sign-in change or `sessionChanged` during it ending it, one conversation per session, the chats the tab keeps per session, per history conversation and per
   agent, and the cap of three streaming chats closing the oldest stream without stopping its run, and that chat
   catching up when it is in front again. `ConversationListAgentChatTests` cover the history publishing bindings the
-  server did not answer for, a failed read of what is running keeping the last answer, and a delete reading its
+  server did not answer for, a row's mark falling back to what the list read when the tab holds no chat, a failed read of what is running keeping the last answer, and a delete reading its
   binding from the device.
   `KagentAgentsTabViewModelActivityTests` cover when that tab reads what is running, the beat it starts when
   the tab appears and stops when it goes away or the app is backgrounded, a read that was superseded while in flight

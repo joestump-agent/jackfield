@@ -305,6 +305,50 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertEqual(sut.lifecycleBadge(for: agentChat), KagentSessionState.creating.displayName)
     }
 
+    // MARK: - Row activity
+
+    func test_rowActivity_tabHoldsNoChatForTheSession_showsWhatTheListRead() {
+        // Given: a session running elsewhere, which the list read and the Agents tab, not being
+        // watched, did not.
+        let sut = ConversationListView(
+            viewModel: ConversationListViewModel(),
+            folderScope: .constant(.all),
+            onConversationSelected: { _ in },
+            onPrivateChatSelected: {},
+            kagentActivity: { _, _ in nil }
+        )
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
+        let running = KagentActiveSession(sessionID: "s1", state: .working, taskIDs: ["t1"])
+        sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
+            conversationId: agentChat.id, agentID: "default/reviewer", sessionID: "s1"
+        )
+        sut.viewModel.agentActivity["default/reviewer"] = [running]
+
+        // When / Then
+        XCTAssertEqual(sut.rowActivity(agentChat)?.sessionID, "s1")
+    }
+
+    func test_rowActivity_tabHoldsAChatForTheSession_showsItOverTheListsAnswer() {
+        // Given: the list read nothing, and the tab holds the session's chat, which is waiting.
+        let waiting = KagentActiveSession(sessionID: "s1", state: .inputRequired)
+        let sut = ConversationListView(
+            viewModel: ConversationListViewModel(),
+            folderScope: .constant(.all),
+            onConversationSelected: { _ in },
+            onPrivateChatSelected: {},
+            kagentActivity: { agentID, sessionID in
+                agentID == "default/reviewer" && sessionID == "s1" ? waiting : nil
+            }
+        )
+        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
+        sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
+            conversationId: agentChat.id, agentID: "default/reviewer", sessionID: "s1"
+        )
+
+        // When / Then
+        XCTAssertEqual(sut.rowActivity(agentChat)?.state, .inputRequired)
+    }
+
     // MARK: - Opening
 
     func test_agentChatTarget_namesTheAgentAResultOpensWith() {
