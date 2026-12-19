@@ -113,7 +113,9 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   flow with `userCanceledAuthorizationFlow` and resumes the sign-in task as `signInCancelled`, so the section returns to
   the signed-out state with no error. This is the way back when a sign-in is abandoned in the browser: on macOS, closing
   the browser window reports nothing through the session, so without Cancel the section would stay stuck showing a
-  sign-in in progress. `KagentSettingsViewModel.cancel` drives it; cancelling an idle section is a no-op.
+  sign-in in progress. `KagentSettingsViewModel.cancel` drives it; cancelling an idle section is a no-op. Before
+  the browser opens, while the sign-in provider's configuration is still loading, there is no flow to fail: Cancel
+  stops the sign-in task instead, and the request's own cancellation error is not shown.
 - Store the session as one `KagentCredentials` Keychain item with device-only accessibility (`AfterFirstUnlockThisDeviceOnly`).
   `deleteAll()` and Reset App Data must remove it, and the manager drops its in-memory account when `.appDataDidReset` is
   posted.
@@ -585,7 +587,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentOIDCDiscoveryTests` cover the metadata locations, the trailing-slash issuer match, and that a document whose
   `issuer` differs from the requested one fails as `issuerMismatch`. `KagentAuthManagerCallbackTests` cover the callback
   matching and that cancelling a pending sign-in fails the session and resumes it as cancelled.
-  `KagentSettingsViewModelTests` cover the Cancel control returning an abandoned sign-in to the signed-out state.
+  `KagentSettingsViewModelTests` cover the Cancel control returning an abandoned sign-in to the signed-out state, and
+  that cancelling while the configuration loads ends without an error.
 - `KagentAPIClientTests` and `KagentRepositoryTests` run the real `ProtocolClient` over the same double for URL
   normalization, call metadata, every error mapping, paging, and message decoding from serialized protobuf.
   The stream-error part of `KagentAPIClientTests` covers a failed end with no details; `KagentErrorTests` covers

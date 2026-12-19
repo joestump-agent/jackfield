@@ -123,6 +123,27 @@ final class KagentSettingsViewModelTests: XCTestCase {
         XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
     }
 
+    func test_send_cancelTapped_whileConfigurationLoads_endsWithoutError() async throws {
+        // Given: a sign-in still loading the sign-in provider's configuration from a slow server.
+        let urlConfiguration = URLSessionConfiguration.ephemeral
+        urlConfiguration.protocolClasses = [SlowFailURLProtocol.self] + (urlConfiguration.protocolClasses ?? [])
+        let urlSession = URLSession(configuration: urlConfiguration)
+        defer { urlSession.invalidateAndCancel() }
+        let sut = try makeSUT(discovery: KagentOIDCDiscovery(session: urlSession, timeoutInterval: 30))
+        sut.send(.signInTapped)
+        await waitUntilWallClock { SlowFailURLProtocol.requestCount > 0 }
+        XCTAssertTrue(sut.state.canCancelSignIn)
+
+        // When: the user gives up on the sign-in and taps Cancel.
+        sut.send(.cancelTapped)
+        await waitUntilWallClock { !sut.isWorking }
+
+        // Then: the cancelled request's transport error is not reported; the section is signed out.
+        XCTAssertFalse(sut.state.isSignedIn)
+        XCTAssertFalse(sut.state.canCancelSignIn)
+        XCTAssertNil(sut.state.errorMessage)
+    }
+
     func test_send_cancelTapped_whenIdle_leavesTheSectionUnchanged() async throws {
         // Given: a completed sign-out, so the section is idle and signed out.
         let sut = try makeSUT(authorize: { _ in
@@ -187,6 +208,7 @@ final class KagentSettingsViewModelTests: XCTestCase {
     }
 
     private func makeSUT(
+        discovery: (any KagentOIDCDiscovering)? = nil,
         authorize: @escaping KagentAuthManager.Authorizer = { _ in throw KagentAuthError.signInFailed }
     ) throws -> KagentSettingsViewModel {
         let keychain = try XCTUnwrap(keychain)
@@ -194,7 +216,7 @@ final class KagentSettingsViewModelTests: XCTestCase {
         let authManager = KagentAuthManager(
             settingsManager: settings,
             keychainManager: keychain,
-            discovery: StubDiscovery(configuration: Self.oidc),
+            discovery: discovery ?? StubDiscovery(configuration: Self.oidc),
             authorize: authorize,
             performRevoke: { _, _, _ in },
             fetchPrincipal: { _ in KagentPrincipal(id: "user-1", label: "joe") }
@@ -209,6 +231,15 @@ final class KagentSettingsViewModelTests: XCTestCase {
         }
         XCTFail("Condition was not met")
     }
+
+    /// Waits on work that happens off the main actor, so yielding alone cannot observe it.
+    private func waitUntilWallClock(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Condition was not met")
+    }
 }
 
 private struct StubDiscovery: KagentOIDCDiscovering {
@@ -216,5 +247,34 @@ private struct StubDiscovery: KagentOIDCDiscovering {
 
     func discoverConfiguration(issuer: URL) async throws -> KagentOIDCConfiguration {
         configuration
+    }
+}
+
+// MARK: - SlowFailURLProtocol
+
+/// Takes every request and only fails it when the URLSession stops it, as a server that never
+/// answers does.
+private nonisolated final class SlowFailURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var storedRequestCount = 0
+
+    static var requestCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedRequestCount
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.lock.lock()
+        Self.storedRequestCount += 1
+        Self.lock.unlock()
+        Thread.sleep(forTimeInterval: 5)
+    }
+
+    override func stopLoading() {
+        client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
     }
 }

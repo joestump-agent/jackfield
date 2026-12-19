@@ -134,6 +134,9 @@ private extension KagentSettingsViewModel {
                 try await authManager.signIn()
             } catch KagentAuthError.signInCancelled, is CancellationError {
                 // The user closed the sign-in window or cancelled; nothing to report.
+            } catch where Task.isCancelled {
+                // The user cancelled while configuration was still loading; the request's own
+                // cancellation error is not something to report.
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -142,6 +145,7 @@ private extension KagentSettingsViewModel {
 
     /// Ends a sign-in abandoned in the browser so Settings returns to signed-out. Failing the
     /// pending authorization flow resumes the sign-in task, whose `defer` clears `isWorking`.
+    /// Before the browser opens there is no flow to fail, so the sign-in task is cancelled instead.
     func cancel() {
         guard isWorking else { return }
         errorMessage = nil
