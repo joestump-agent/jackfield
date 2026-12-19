@@ -45,6 +45,8 @@ struct ChatView: View {
     var onForkCreated: ((Conversation) -> Void)?
     var onShareItemProcessed: (() -> Void)?
     var onURLSchemeTextProcessed: (() -> Void)?
+    /// Opens the drawer of chats, shown as the leading toolbar button. `nil` hides the button.
+    var onOpenDrawer: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
 
@@ -67,7 +69,8 @@ struct ChatView: View {
         onConversationUpdated: (() -> Void)? = nil,
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
-        onURLSchemeTextProcessed: (() -> Void)? = nil
+        onURLSchemeTextProcessed: (() -> Void)? = nil,
+        onOpenDrawer: (() -> Void)? = nil
     ) {
         if let agent {
             let chat = kagentViewModel ?? KagentChatViewModel(
@@ -99,6 +102,7 @@ struct ChatView: View {
         self.onForkCreated = onForkCreated
         self.onShareItemProcessed = onShareItemProcessed
         self.onURLSchemeTextProcessed = onURLSchemeTextProcessed
+        self.onOpenDrawer = onOpenDrawer
     }
 
     // MARK: - View

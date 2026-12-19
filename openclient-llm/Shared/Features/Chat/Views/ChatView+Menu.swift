@@ -53,6 +53,14 @@ extension ChatView {
     /// model chat, and the options menu.
     @ToolbarContentBuilder
     func chatToolbar<S: ChatSession>(_ session: S) -> some ToolbarContent {
+        if let onOpenDrawer {
+            ToolbarItem(placement: .navigation) {
+                Button(action: onOpenDrawer) {
+                    Image(systemName: "sidebar.leading")
+                }
+                .accessibilityLabel("Show Chats")
+            }
+        }
         ToolbarItem(placement: .principal) {
             targetPicker()
         }

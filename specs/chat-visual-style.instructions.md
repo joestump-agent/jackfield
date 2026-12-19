@@ -1,6 +1,6 @@
 ---
 description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling, for any chat provider."
-applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/Kagent/Views/Chat/**/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
+applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/Kagent/Views/Chat/**/*.swift,openclient-llm/Shared/Features/Home/Views/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
 ---
 
 # Jackfield Chat Visual Style
@@ -47,46 +47,62 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
   picking an agent turns private off.
 - New Chat opens an empty chat with the last target used: an agent chat when the last one was with an agent, and a
-  model chat otherwise, which picks up the saved model of its own.
+  model chat otherwise, which picks up the saved model of its own. With exactly one project on in the drawer, the new
+  chat is filed into that project on first save; with none or several on it stays unfiled.
 
-## History And Folders
+## History, Projects And Search
 
-- Chats starts in All Chats, which includes filed and unfiled conversations. On iPhone and on iPad without a visible
-  tab sidebar, the history's leading toolbar button opens a folder drawer. Selecting a scope closes the drawer. Keep
-  the button at the history root, including empty states; never replace Back or intercept its edge gesture inside a chat.
-- When the iPad tab sidebar is visible, show the folder choices directly there instead of offering the drawer. Preserve
-  the scope and open chat across placement changes; do not add a folder tab, duplicate histories, or scope global search.
-- On macOS, Chats and the collapsible Folders section in the main sidebar select the scope of the existing detail pane.
-  Opening a chat preserves its sidebar selection. Create folders from the section header, rename or delete them from
-  their context menu, and move chats using the existing move menu or by dropping them onto a folder or Unfiled.
-- On macOS, use the Models toolbar refresh button for Chats. Show progress in place and ignore repeated taps until
-  the manual sync and history reload finish. Automatic sync and background retries do not activate the button spinner.
-- In All Chats, show the folder icon and name after the date as secondary row metadata. Also identify filed chats in
-  global search results. Omit this metadata for unfiled chats and when browsing a single folder.
-- Every history row shows the title, then one secondary line with the model or agent name and the date; the
+- The chat is the one root on iPhone, iPad and Mac. There is no tab bar, no Settings or Agents tab, and no Mac sidebar
+  of destinations. The app opens on an empty chat, with New Chat semantics; choosing another chat from the drawer
+  replaces the root, and a private chat fills it too.
+- The drawer is `ChatDrawerView`, with the same contents on every platform. On iPhone (compact width) it is a panel
+  that slides over the chat's leading edge, opened by the chat's leading toolbar button, labelled Show Chats, or by a
+  swipe from the leading edge, and closed by its Close button, by tapping the scrim, with an accessibility escape, or by
+  choosing a chat. On iPad at regular width and on Mac it is the `NavigationSplitView` sidebar, in the balanced style,
+  260 to 420 points wide and collapsible. The chat's leading button is not shown on Mac, where the window's own sidebar
+  toggle serves. While the drawer is open over a chat, the chat is disabled and hidden from accessibility.
+- Top to bottom the drawer holds: a header, Chats, with a More menu and, when compact, the Close button; the Projects
+  as toggle chips; the list; and a bottom bar with the Settings gear, the search field, and New Chat.
+- The More menu offers Select Chats to Move, Export Backup and Import Conversations, and on macOS Refresh, which stands
+  in for the pull the list cannot take there. Refresh shows progress in place and ignores repeated requests until the
+  manual sync and history reload finish. Automatic sync and background retries do not activate its spinner.
+- Projects are toggle chips: several can be on at once. With none on, Recents shows every chat, filed and unfiled; with
+  one or several on, it shows their union. Pinned is never filtered. The plus button creates a project, and a chip's
+  context menu offers Rename Project and Delete Project. On macOS the chips are drop targets for dragged chats, beside
+  an Unfiled chip that files a dropped chat nowhere.
+- The list shows a Pinned section, then a Recents header over the Today, Yesterday, This Week and Earlier groups. While
+  a search or a tag filter narrows the list, the header reads Results. Pull to refresh on iPhone and iPad reads the
+  history again.
+- With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
+  chats and once projects are on, because the rows are then already narrowed to them.
+- Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the
   last-message preview is gone, and search still matches message text. Agent rows carry the running and waiting marks
-  and the lifecycle badge the agent's session list shows: a run going on spins, a word instead under Reduce Motion,
-  and a session that is not plainly ready gets its state or its operation's name as a badge. Running state is asked
-  only for the agents the history holds chats with, and a row's mark comes from the open chat when the Agents tab
-  holds one.
-- Search has no tab of its own on iPhone or iPad: the Search screen shows in the Chats tab, over the history, which
-  stays alive underneath so an open chat and the list's position survive a search. With the iPad tab sidebar visible,
-  the sidebar's search field opens it. Without the sidebar, the history's trailing toolbar Search button opens it and
-  the Search screen presents and focuses its own field. Closing that field, opening a result, or choosing a tab or a
-  folder returns to Chats; an open search keeps its query across placement changes. The Search screen tells its host
-  the search ended from `isSearching`, not from the `isPresented` binding, which also falls back when a presentation
-  is refused. The tap gesture that takes the focus from the sidebar's field is enabled only with the sidebar: over a
-  search the screen presents itself it swallows the taps on the results.
-- The dedicated Search screen shows no results for a blank or whitespace-only query. Results use the same date and
-  folder presentation as Chats, without model or tag badges.
-- Folders have one level and one optional membership per saved chat. Scope the existing tag filter, pinned group and
-  activity-date groups to the selected folder. Filing is not activity and must not reorder Recents or remove a pin.
-- Preserve the history scope per scene when opening a conversation, returning from search, or adapting iPad layout.
-  Global search results include the folder name when present; an in-list search on Mac can expand to all chats.
-- The list supports moving one or several chats, creating a folder while choosing a destination, renaming folders, and
-  deleting a folder with confirmation. Deletion leaves its conversations unfiled; it never deletes conversations.
-- Only a new chat explicitly started within a folder inherits that destination on first save. Forks inherit their source
-  folder at creation. External entries and Private Chat do not inherit the visible folder; opening a chat never moves it.
+  and the lifecycle badge: a run going on spins, a word instead under Reduce Motion, a run waiting for the user is a
+  word the whole time, and a session that is not plainly ready gets its state or its operation's name as a badge.
+  Running state is asked only for the agents the history holds chats with, when the list loads and reloads, and a row's
+  mark comes from the open agent chat when one holds that session. See `kagent.instructions.md`.
+- The drawer's search field filters the drawer's list in place by title and by the text of a chat's messages, within
+  the projects on. There is no separate Search screen, no iPad sidebar search field, and no Mac toolbar search: never
+  add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
+  Shortcuts Search action opens the drawer and focuses its field.
+- The tag filter is a menu on the search field, offered while the field is focused, holds text, or a tag already
+  filters, and while the scoped chats have tags. It offers All Tags and the tags of the chats in scope; a tag no scoped
+  chat has clears the filter. A search with no match shows the system no-results state, and a tag filter with no match
+  offers Clear Tag Filter. Closing the drawer keeps the query.
+- Call folders Projects in user-facing strings only: New Project, Rename Project, Delete Project, Move to Project,
+  Project name, Loading projects..., Projects Unavailable and Empty Project. The model, sync and backup names stay as
+  they are.
+- Projects have one level and one optional membership per saved chat. The tag filter, the pinned group and the
+  activity-date groups are scoped to the projects on. Filing is not activity and must not reorder Recents or remove a
+  pin. While projects load the list shows Loading projects..., and a failed load shows Projects Unavailable with Retry.
+- The list supports moving one or several chats: Select Chats to Move in the More menu turns rows into checkboxes, and a
+  row's Move to Project menu files it or unfiles it, and can create a project while choosing a destination. Dragging
+  chats onto a project or Unfiled on macOS does the same. An empty project offers New Chat and Move Chats Here, which
+  takes the chats when exactly one project is on. Deleting a project asks for confirmation and leaves its chats
+  Unfiled; it never deletes chats. Creating a project with no chats moved turns on just that project.
+- Preserve the projects on and the search across the drawer closing, placement changes, and opening a conversation.
+- Only a new chat started with exactly one project on inherits that project on first save. Forks inherit their source
+  project at creation. External entries and Private Chat do not inherit the projects on; opening a chat never moves it.
 
 ## Conversation Layout
 

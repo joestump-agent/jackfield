@@ -12,7 +12,7 @@ import Foundation
 ///
 /// kagent's `Session` carries no field for this: whether a session is busy is a fact about its
 /// tasks, so `state` is the same `KagentTurnState` a live turn reports. One run therefore means
-/// the same thing in the Agents tab's answer as it does in the chat that streams it.
+/// the same thing in the server's answer as it does in the chat that streams it.
 nonisolated struct KagentActiveSession: Equatable, Identifiable, Sendable {
     /// The session the unfinished task belongs to, which is the task's A2A `context_id`.
     let sessionID: String

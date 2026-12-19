@@ -8,7 +8,7 @@
 
 import Foundation
 
-/// What the Agents tab shows beside an agent for the sessions it has not finished.
+/// What a list shows beside an agent for the sessions it has not finished.
 ///
 /// An agent waiting for an answer is shown as waiting even while its other sessions keep running,
 /// because waiting is what needs the user.

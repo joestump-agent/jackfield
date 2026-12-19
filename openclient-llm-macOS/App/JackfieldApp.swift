@@ -30,6 +30,9 @@ struct JackfieldApp: App {
         .commands {
             AppCommands()
         }
+        Settings {
+            SettingsView()
+        }
     }
 }
 

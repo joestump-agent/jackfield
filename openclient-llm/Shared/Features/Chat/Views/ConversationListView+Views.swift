@@ -140,9 +140,8 @@ extension ConversationListView {
         return session.lifecycleBadge
     }
 
-    /// What a row shows as running or waiting: the chat the tab holds for the session when there
-    /// is one, and otherwise what the list itself read of the server, which alone knows a run
-    /// started elsewhere while the tab is not watching.
+    /// What a row shows as running or waiting: the chat the owner of the open agent chats holds for
+    /// the session when there is one, and the server's answer otherwise.
     func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
         let tabActivity = binding.sessionID.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
@@ -169,8 +168,10 @@ extension ConversationListView {
         }
     }
 
+    /// A row names its project while Recents shows every chat; once projects are on, the rows
+    /// are already narrowed to them.
     private func showsFolderName(in loaded: ConversationListViewModel.LoadedState) -> Bool {
-        loaded.hasLoadedFolders && (loaded.folderScope == .all || loaded.searchesAllFolders)
+        loaded.hasLoadedFolders && loaded.projectScope.projectIDs.isEmpty
     }
 
     func tagBadge(_ tag: ConversationTag) -> some View {
@@ -232,8 +233,10 @@ struct ConversationFolderCaption: View {
     let loaded = ConversationListViewModel.LoadedState(
         folders: [folder], folderIDs: [conversation.id: folder.id], hasLoadedFolders: true
     )
-    ConversationListView(viewModel: ConversationListViewModel(), folderScope: .constant(.all),
-                         onConversationSelected: { _ in }, onPrivateChatSelected: {})
+    ConversationListView(
+        viewModel: ConversationListViewModel(), isShowingBackupImporter: .constant(false),
+        onPrivateChatSelected: {}
+    )
         .conversationRow(conversation, loadedState: loaded)
         .frame(width: 320)
         .padding()

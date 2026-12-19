@@ -20,49 +20,38 @@ struct ConversationListView: View {
     @State private var hasBeenActive = false
     @State private var didEnterBackground = false
 
-#if os(iOS)
     let viewModel: ConversationListViewModel
-#else
-    @State var viewModel = ConversationListViewModel()
-#endif
-    @State private var editingTagsConversation: Conversation?
-    @State private var conversationToDelete: Conversation?
-    @State private var renamingConversation: Conversation?
-    @State private var renameText: String = ""
+    @Binding var isShowingBackupImporter: Bool
+    @State var editingTagsConversation: Conversation?
+    @State var conversationToDelete: Conversation?
+    @State var renamingConversation: Conversation?
+    @State var renameText: String = ""
     @State var isNamingFolder = false
     @State var folderNameDraft = ""
     @State var idsForNewFolder: [UUID] = []
-    @State var isShowingBackupImporter = false
-    @State private var isShowingBackupExporter = false
-    @State private var backupFileDocument: ConversationBackupFileDocument?
+    @State var isShowingBackupExporter = false
+    @State var backupFileDocument: ConversationBackupFileDocument?
     let settingsManager: SettingsManagerProtocol = SettingsManager()
-    private let appReviewManager: AppReviewManagerProtocol = AppReviewManager()
+    let appReviewManager: AppReviewManagerProtocol = AppReviewManager()
 
-#if os(macOS)
-    @State var isMacSearchExpanded = false
-    @State var startGlobalSearch = false
-    @FocusState var isMacSearchFocused: Bool
-#endif
-
-    @Binding var folderScope: ConversationFolderScope
     var activeConversationId: UUID?
-#if os(iOS)
-    var onShowFolders: (() -> Void)?
-#elseif os(macOS)
-    var macSearchRequest: Binding<Bool>?
-#endif
-    var onNewConversation: ((Conversation) -> Void)?
-    let onConversationSelected: (Conversation?) -> Void
     let onPrivateChatSelected: () -> Void
 
-    /// What the Agents tab says about a session: the open chat's own state when the tab holds one,
-    /// and the server's answer otherwise. Recents rows use it for their running marks.
+    /// What the owner of the open agent chats says about a session, which recents rows use for
+    /// their running marks. The server's answer is used when no open chat holds the session.
     var kagentActivity: ((String, String) -> KagentActiveSession?)?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     // MARK: - View
 
+    /// The list, wrapped in what its rows' swipe actions and context menus and the More menu end
+    /// in: the rename, delete, tag, import and backup alerts, sheets and panels. They hang off the
+    /// list itself, so they present wherever the drawer shows it.
     var body: some View {
+        conversationAlerts(backupAlerts(backupDocuments(tagsSheet(list))))
+    }
+
+    private var list: some View {
         Group {
             switch viewModel.state {
             case .loading:
@@ -74,44 +63,8 @@ struct ConversationListView: View {
                 loadedView(loadedState)
             }
         }
-        .navigationTitle(historyTitle)
-#if os(macOS)
-        .task(id: macSearchRequest?.wrappedValue) {
-            guard let macSearchRequest, macSearchRequest.wrappedValue else { return }
-            macSearchRequest.wrappedValue = false
-            startGlobalSearch = macSearchText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if !startGlobalSearch { viewModel.send(.filter(.searchAllFolders(true))) }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                isMacSearchExpanded = true
-            }
-            isMacSearchFocused = true
-        }
-#elseif os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let onShowFolders {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(
-                        "Folders",
-                        systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "folder" : "sidebar.left",
-                        action: onShowFolders
-                    )
-                    .labelStyle(.iconOnly)
-                    .accessibilityLabel("Show Folders")
-                }
-            }
-        }
-#endif
         .task {
-            viewModel.onConversationSelected = onConversationSelected
-            viewModel.onNewConversation = onNewConversation
-            viewModel.send(.filter(.scopeChanged(folderScope)))
-            viewModel.onPrivateChatSelected = onPrivateChatSelected
             viewModel.send(.viewAppeared)
-        }
-        .onChange(of: folderScope) { _, scope in
-            viewModel.onNewConversation = onNewConversation
-            viewModel.send(.filter(.scopeChanged(scope)))
         }
         .onChange(of: scenePhase) { _, newPhase in
             // Reload when the app comes back to the foreground so iCloud-synced
@@ -126,135 +79,17 @@ struct ConversationListView: View {
                 didEnterBackground = true
             }
         }
-        .sheet(item: $editingTagsConversation) { conversation in
-            ConversationTagsView(
-                conversationTitle: conversationTitle(conversation),
-                existingTags: conversation.tags,
-                availableTags: availableTags
-            ) { tags in
-                viewModel.send(.tagsUpdated(conversation.id, tags))
-            }
-        }
-        .alert(
-            String(localized: "Rename Conversation"),
-            isPresented: Binding(
-                get: { renamingConversation != nil },
-                set: { if !$0 { renamingConversation = nil } }
-            )
-        ) {
-            TextField(String(localized: "Conversation name"), text: $renameText)
-            Button(String(localized: "Cancel"), role: .cancel) {
-                renamingConversation = nil
-            }
-            Button(String(localized: "Save")) {
-                if let conversation = renamingConversation {
-                    viewModel.send(.titleEdited(conversation.id, renameText))
-                    renamingConversation = nil
-                }
-            }
-        } message: {
-            Text(String(localized: "Enter a new name for this conversation."))
-        }
-        .alert(
-            String(localized: "Delete Conversation"),
-            isPresented: Binding(
-                get: { conversationToDelete != nil },
-                set: { if !$0 { conversationToDelete = nil } }
-            )
-        ) {
-            Button(String(localized: "Cancel"), role: .cancel) {
-                conversationToDelete = nil
-            }
-            Button(String(localized: "Delete"), role: .destructive) {
-                if let conversation = conversationToDelete {
-                    viewModel.send(.deleteConversation(conversation.id))
-                    conversationToDelete = nil
-                }
-            }
-        } message: {
-            Text(String(localized: "Are you sure you want to delete this conversation? This action cannot be undone."))
-        }
-        .alert(
-            String(localized: "Import Complete"),
-            isPresented: Binding(
-                get: { importResult != nil },
-                set: { if !$0 { consumeImportResult() } }
-            )
-        ) {
-            Button(String(localized: "OK")) {
-                consumeImportResult()
-            }
-        } message: {
-            Text(importResultMessage)
-        }
-        .alert(
-            String(localized: "Backup Error"),
-            isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { viewModel.send(.errorMessageConsumed) } }
-            )
-        ) {
-            Button(String(localized: "OK")) {
-                viewModel.send(.errorMessageConsumed)
-            }
-        } message: {
-            Text(errorMessage ?? "")
-        }
-        .fileImporter(
-            isPresented: $isShowingBackupImporter,
-            allowedContentTypes: [.json],
-            allowsMultipleSelection: false,
-            onCompletion: importBackup
-        )
-        .fileExporter(
-            isPresented: $isShowingBackupExporter,
-            document: backupFileDocument,
-            contentType: .json,
-            defaultFilename: "Jackfield-backup"
-        ) { result in
-            switch result {
-            case .success:
-                appReviewManager.requestReview()
-            case .failure(let error):
-                if !isUserCancellation(error) {
-                    viewModel.send(.backupExportWriteFailed)
-                }
-            }
-            backupFileDocument = nil
-        }
-        .onChange(of: backupData) { _, data in
-            guard let data else { return }
-            backupFileDocument = ConversationBackupFileDocument(data: data)
-            isShowingBackupExporter = true
-            viewModel.send(.backupDataConsumed)
-        }
     }
 }
 
 // MARK: - Private
 
 private extension ConversationListView {
-    func consumeImportResult() {
-        guard importResult != nil else { return }
-        viewModel.send(.importResultConsumed)
-        appReviewManager.requestReview()
-    }
-
-    var availableTags: [ConversationTag] {
-        guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        return loadedState.allTags
-    }
 
     func scopedHistory(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
         VStack(spacing: 0) {
             folderControls(loadedState)
-#if os(macOS)
-            searchScopeControl(loadedState)
-#endif
             if loadedState.filteredConversations.isEmpty {
-                if !loadedState.scopedTags.isEmpty && !loadedState.searchesAllFolders {
-                    tagFilterBar(loadedState)
-                }
                 filteredEmptyState(loadedState)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -265,57 +100,29 @@ private extension ConversationListView {
 
     func loadedView(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
         scopedHistory(loadedState)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                newChatToolbarMenu
+            .onChange(of: loadedState.conversations.count, initial: true) { _, count in
+                updateMemoryTipEligibility(conversationCount: count)
             }
-#if os(macOS)
-            ToolbarItem(placement: .primaryAction) {
-                ToolbarRefreshButton(isRefreshing: viewModel.isRefreshingManually) {
-                    viewModel.send(.refreshTapped)
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                macSearchToolbarItem
-            }
-            ToolbarItem(placement: .primaryAction) {
-                overflowMenu(loadedState)
-            }
-#endif
-#if os(iOS)
-            ToolbarItem(placement: .secondaryAction) {
-                selectChatsToMoveButton(loadedState)
-            }
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    viewModel.send(.exportBackupTapped)
-                } label: {
-                    Label(String(localized: "Export Backup"), systemImage: "archivebox")
-                }
-            }
-            ToolbarItem(placement: .secondaryAction) {
-                Button {
-                    isShowingBackupImporter = true
-                } label: {
-                    Label(String(localized: "Import Conversations"), systemImage: "square.and.arrow.down")
-                }
-            }
-#endif
-        }
-        .onChange(of: loadedState.conversations.count, initial: true) { _, count in
-            updateMemoryTipEligibility(conversationCount: count)
-        }
     }
 
+    /// Pinned, then one Recents header over the groups by day. A search or a tag filter narrows
+    /// the same list, and reads its header as Results.
     func conversationList(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
-        List {
-            if !loadedState.scopedTags.isEmpty && !loadedState.searchesAllFolders {
-                Section {} header: {
-                    tagFilterBar(loadedState)
-                        .listRowInsets(EdgeInsets())
+        let isFiltering = !loadedState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || loadedState.activeTagFilter != nil
+        let sections = loadedState.groupedConversations
+        let hasRecents = sections.contains { $0.period != .pinned }
+        return List {
+            // One header over the day groups, not one before each of them.
+            if hasRecents {
+                Section {
+                    EmptyView()
+                } header: {
+                    ConversationSectionHeader(isFiltering ? "Results" : "Recents")
                 }
+                .listRowBackground(Color.clear)
             }
-            ForEach(loadedState.groupedConversations) { section in
+            ForEach(sections) { section in
                 Section {
                     ForEach(section.conversations) { conversation in
                         conversationRow(conversation, loadedState: loadedState)
@@ -341,15 +148,12 @@ private extension ConversationListView {
             }
         }
         .listStyle(.plain)
-#if os(iOS)
-        .frame(maxWidth: 900)
-#endif
         .frame(maxWidth: .infinity)
-#if os(iOS)
+        #if os(iOS)
         .refreshable {
             await viewModel.refreshAsync()
         }
-#endif
+        #endif
     }
 
     @ViewBuilder
@@ -394,84 +198,32 @@ private extension ConversationListView {
             Label(String(localized: "Delete"), systemImage: "trash")
         }
     }
-
-    func tagFilterBar(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                tagChip(
-                    label: String(localized: "All"),
-                    systemImage: "tag",
-                    iconColor: Color.primary.opacity(0.7),
-                    isSelected: loadedState.activeTagFilter == nil
-                ) {
-                    viewModel.send(.tagFilterChanged(nil))
-                }
-                ForEach(loadedState.scopedTags, id: \.name) { tag in
-                    tagChip(
-                        label: tag.name,
-                        systemImage: "tag.fill",
-                        iconColor: tag.color.displayColor,
-                        isSelected: loadedState.activeTagFilter == tag.name
-                    ) {
-                        viewModel.send(.tagFilterChanged(loadedState.activeTagFilter == tag.name ? nil : tag.name))
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-        }
-    }
-
-    func tagChip(label: String, systemImage: String, iconColor: Color, isSelected: Bool,
-                 action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: systemImage)
-                    .foregroundStyle(isSelected ? .white : iconColor)
-                Text(label)
-                    .foregroundStyle(isSelected ? .white : .primary)
-            }
-            .font(.caption)
-            .fontWeight(.medium)
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .glassEffect(
-                isSelected ? .regular.tint(Color.appAccent).interactive() : .regular.interactive(),
-                in: .capsule
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-#if os(iOS)
-        .frame(minHeight: 44)
-#endif
-    }
 }
 
-#Preview("Empty folder") {
+#Preview("Empty project") {
     let folder = ConversationFolder(id: UUID(), name: "Reading", updatedAt: .now)
     let loaded = ConversationListViewModel.LoadedState(
-        folderScope: .folder(folder.id), folders: [folder], hasLoadedFolders: true
+        projectScope: ConversationProjectScope(projectIDs: [folder.id]), folders: [folder], hasLoadedFolders: true
     )
-    ConversationListView(viewModel: ConversationListViewModel(), folderScope: .constant(.folder(folder.id)),
-                         onConversationSelected: { _ in },
-                         onPrivateChatSelected: {})
-        .loadedView(loaded)
+    ConversationListView(
+        viewModel: ConversationListViewModel(state: .loaded(loaded)), isShowingBackupImporter: .constant(false),
+        onPrivateChatSelected: {}
+    )
         .frame(width: 320)
 }
 
-#Preview("Folder with a pinned chat") {
+#Preview("Project with a pinned chat") {
     let folder = ConversationFolder(id: UUID(), name: "Projects", updatedAt: .now)
     let chat = Conversation(title: "Review", modelId: "Preview", isPinned: true,
                             tags: [.init(name: "UX", color: .blue)])
+    let recent = Conversation(title: "Plan", modelId: "Preview", updatedAt: .now)
     let loaded = ConversationListViewModel.LoadedState(
-        conversations: [chat], filteredConversations: [chat], folderScope: .folder(folder.id),
-        folders: [folder], folderIDs: [chat.id: folder.id], hasLoadedFolders: true
+        conversations: [chat, recent], filteredConversations: [chat, recent], folders: [folder],
+        folderIDs: [chat.id: folder.id], hasLoadedFolders: true
     )
-    ConversationListView(viewModel: ConversationListViewModel(), folderScope: .constant(.folder(folder.id)),
-                         onConversationSelected: { _ in },
-                         onPrivateChatSelected: {})
-        .loadedView(loaded)
+    ConversationListView(
+        viewModel: ConversationListViewModel(state: .loaded(loaded)), isShowingBackupImporter: .constant(false),
+        onPrivateChatSelected: {}
+    )
         .frame(width: 600)
 }

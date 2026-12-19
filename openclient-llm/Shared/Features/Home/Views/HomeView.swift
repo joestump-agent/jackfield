@@ -8,48 +8,48 @@
 
 import SwiftUI
 
+/// The app's one root: a chat, with everything else in a drawer. On iPhone the drawer slides over
+/// the chat from its leading edge; on iPad at regular width and on Mac it is the sidebar.
 struct HomeView: View {
     // MARK: - Properties
 
     @Binding private var pendingSpotlightConversationID: UUID?
 
     @State private var viewModel = HomeViewModel()
-    /// Read for the Agents tab, which is offered only for a signed-in kagent session.
+    /// The history the drawer lists, and the one that makes a new chat.
+    @State private var history = ConversationListViewModel()
+    /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
+    @State private var agentChats = KagentOpenChatsViewModel()
+    /// Read for the kagent sign-in, which the open agent chats follow.
     @State private var kagentAuthManager = KagentAuthManager.shared
-    /// The Agents tab's state, kept here so its open chats outlive the tab's views.
-    @State private var kagentAgentsTab = KagentAgentsTabViewModel()
     @Environment(\.scenePhase) private var scenePhase
-    /// The Settings page to open when Settings is next shown, set by the Agents tab's shortcut.
-    @State private var requestedSettingsDestination: SettingsDestination?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettingsAction
+    #endif
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Whether the drawer shows over the chat rather than beside it.
+    private var isCompact: Bool { horizontalSizeClass == .compact }
+    @State private var isDrawerOpen = false
+    #else
+    private let isCompact = false
+    #endif
+    /// The sidebar's visibility at regular width, which the chat's leading button toggles.
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    #if os(iOS)
+    @State private var showsSettings = false
+    #endif
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
     /// The agent a new chat opens with, when the last target used was an agent. It is read when
     /// New Chat is tapped and cleared when a chat is opened from the history.
     @State private var newChatAgent: KagentAgentSummary?
-
-#if os(macOS)
-    @State private var macHistory = ConversationListViewModel()
-    @State private var sidebarDestination: MacChatSidebar.Destination = .history(.all)
-    @State private var macSearchRequested = false
-    private var folderScope: ConversationFolderScope {
-        if case .history(let scope) = sidebarDestination { return scope }
-        return .all
-    }
-#endif
-
-#if os(iOS)
-    @State var mobileHistory = ConversationListViewModel()
-    @State var showsFolderDrawer = false
-    private var folderScope: ConversationFolderScope { mobileHistory.requestedScope }
-    @State var selectedTab: AppTab = .chats
-    @State var searchText = ""
-    /// Search is showing in place of the Chats history.
-    @State var isSearchActive = false
-    @State var isSidebarSearchVisible = false
-    @State var isSidebarSearchFocusRequested = false
-    @State var isSidebarSearchFocused = false
-#endif
+    /// The drawer's search, kept here so it survives the drawer closing and layout changes.
+    @State private var searchText = ""
+    /// Changes each time the drawer's search field is asked to take the focus.
+    @State private var searchFocusRequest = 0
 
     // MARK: - Init
 
@@ -59,259 +59,249 @@ struct HomeView: View {
 
     // MARK: - View
 
-    /// Opens Settings on its Agents page, where the kagent server is set up.
-    func openSettingsAgentsPage() {
-        requestedSettingsDestination = .agents
-#if os(macOS)
-        selectMacDestination(.settings)
-#else
-        selectedTab = .settings
-#endif
-    }
-
     var body: some View {
-        Group {
-#if os(macOS)
-            macOSLayout
-#else
-            iOSLayout
-                .modifier(MobileFolderDrawerPresentation(
-                    history: mobileHistory,
-                    isPresented: $showsFolderDrawer,
-                    onSelect: selectMobileFolder
-                ))
-#endif
-        }
-        .onChange(of: pendingSpotlightConversationID, initial: true) {
-            guard let id = pendingSpotlightConversationID else { return }
-            pendingSpotlightConversationID = nil
-            viewModel.send(.spotlightConversationRequested(id))
-        }
-        .task {
-            viewModel.send(.viewAppeared)
-        }
-        // The Agents tab's chats stay open while other pages show, so they hear from here when
-        // the app comes and goes and when the kagent session ends.
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active: kagentAgentsTab.send(.sceneBecameActive)
-            case .background: kagentAgentsTab.send(.sceneEnteredBackground)
-            default: break
+        rootLayout
+            .onChange(of: pendingSpotlightConversationID, initial: true) {
+                guard let id = pendingSpotlightConversationID else { return }
+                pendingSpotlightConversationID = nil
+                viewModel.send(.spotlightConversationRequested(id))
             }
-        }
-        .onChange(of: kagentAuthManager.isSignedIn) {
-            kagentAgentsTab.send(.sessionChanged)
-        }
-        .onChange(of: viewModel.isPrivateChatRequested, initial: true) {
-            guard viewModel.isPrivateChatRequested else { return }
-#if os(iOS)
-            showsFolderDrawer = false
-            dismissSearch()
-            openConversation(nil)
-            selectedTab = .chats
-#elseif os(macOS)
-            openConversation(nil)
-            showMacHistoryForExternalEntry()
-#endif
-            isPrivateChatActive = true
-            viewModel.send(.privateChatRequestConsumed)
-        }
-        .onChange(of: viewModel.pendingConversation, initial: true) {
-            guard let conversation = viewModel.pendingConversation else { return }
-#if os(iOS)
-            showsFolderDrawer = false
-            dismissSearch()
-            isPrivateChatActive = false
-            selectedTab = .chats
-#elseif os(macOS)
-            isPrivateChatActive = false
-            showMacHistoryForExternalEntry()
-#endif
-            openConversation(conversation)
-            viewModel.send(.pendingConversationConsumed)
-        }
-        .onChange(of: viewModel.pendingShortcutAction, initial: true) {
-            guard let action = viewModel.pendingShortcutAction else { return }
-            handleShortcutAction(action)
-            viewModel.send(.shortcutActionConsumed)
-        }
-#if os(iOS)
-        .onChange(of: viewModel.hasPendingShare, initial: true) {
-            guard viewModel.hasPendingShare else { return }
-            viewModel.send(.shareItemReceived)
-        }
-#endif
-        .onChange(of: viewModel.pendingURLSchemeAction, initial: true) {
-            guard viewModel.pendingURLSchemeAction != nil else { return }
-            viewModel.send(.urlSchemeActionReceived)
-        }
-    }
-}
-
-// MARK: - Private
-
-private extension HomeView {
-#if os(iOS)
-    var iOSLayout: some View {
-        iOSTabs
-            .tabViewStyle(.sidebarAdaptable)
-            .tabViewSidebarHeader {
-                if UIDevice.current.userInterfaceIdiom == .pad { iPadSidebarSearch }
+            .task {
+                viewModel.send(.viewAppeared)
+                history.send(.viewAppeared)
+                // The one place the history's callbacks are wired: New Chat, a chat chosen in the
+                // drawer and the private chat all open the root from here, and New Chat closes the
+                // drawer over it on iPhone.
+                history.onNewConversation = { conversation in
+                    openNewConversation(conversation)
+                    closeDrawer()
+                }
+                history.onConversationSelected = { conversation in
+                    guard let conversation else { return }
+                    openDrawerConversation(conversation)
+                }
+                history.onPrivateChatSelected = startPrivateChat
+                agentChats.send(.viewAppeared)
             }
-            .tabViewSidebarFooter {
-                if UIDevice.current.userInterfaceIdiom == .pad { iPadFolderSidebar }
-            }
-            .task { mobileHistory.send(.viewAppeared) }
-            .onDisappear {
-                mobileHistory.onConversationSelected = nil
-                mobileHistory.onNewConversation = nil
-                mobileHistory.onPrivateChatSelected = nil
-            }
-            .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
-                // The tab leaves the bar on sign-out; its selection cannot stay on it.
-                selectedTab = KagentAgentsTabVisibility.selection(
-                    selected: selectedTab, agents: .agents, fallback: .chats, isSignedIn: isSignedIn
-                )
-            }
-            .onChange(of: selectedTab) { _, tab in
-                if tab != .chats {
-                    showsFolderDrawer = false
-                    dismissSearch()
+            // The agent chats stay open while the user is elsewhere, so they hear from here when
+            // the app comes and goes and when the kagent session ends.
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active: agentChats.send(.sceneBecameActive)
+                case .background: agentChats.send(.sceneEnteredBackground)
+                default: break
                 }
             }
-            .onChange(of: selectedConversation) { _, conversation in
-                if conversation != nil {
-                    showsFolderDrawer = false
-                    dismissSearch()
-                }
+            .onChange(of: kagentAuthManager.isSignedIn, initial: true) {
+                agentChats.send(.sessionChanged)
             }
-            .onChange(of: isPrivateChatActive) { _, active in
-                if active {
-                    showsFolderDrawer = false
-                    dismissSearch()
-                }
+            .onChange(of: rootNeedsChat, initial: true) {
+                ensureRootChat()
+            }
+            .onChange(of: history.state) {
+                ensureRootChat()
+            }
+            .onChange(of: viewModel.isPrivateChatRequested, initial: true) {
+                guard viewModel.isPrivateChatRequested else { return }
+                openConversation(nil)
+                isPrivateChatActive = true
+                closeDrawer()
+                viewModel.send(.privateChatRequestConsumed)
+            }
+            .onChange(of: viewModel.pendingConversation, initial: true) {
+                guard let conversation = viewModel.pendingConversation else { return }
+                openConversation(conversation)
+                viewModel.send(.pendingConversationConsumed)
+            }
+            .onChange(of: viewModel.pendingShortcutAction, initial: true) {
+                guard let action = viewModel.pendingShortcutAction else { return }
+                handleShortcutAction(action)
+                viewModel.send(.shortcutActionConsumed)
+            }
+            #if os(iOS)
+            .onChange(of: viewModel.hasPendingShare, initial: true) {
+                guard viewModel.hasPendingShare else { return }
+                viewModel.send(.shareItemReceived)
+            }
+            .sheet(isPresented: $showsSettings) {
+                SettingsView()
+            }
+            #endif
+            .onChange(of: viewModel.pendingURLSchemeAction, initial: true) {
+                guard viewModel.pendingURLSchemeAction != nil else { return }
+                viewModel.send(.urlSchemeActionReceived)
             }
     }
 
-    var iOSTabs: some View {
-        TabView(selection: tabSelection) {
-            Tab(value: AppTab.chats) {
-                chatsTab
-                    .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
-            } label: {
-                Label {
-                    Text(String(localized: "Chats"))
-                } icon: {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                        .symbolEffect(.bounce, value: selectedTab)
+    // MARK: - Private
+
+    /// Whether nothing is on screen that a chat fills: the app opens on a chat, so an empty one
+    /// takes the root until the user opens another.
+    private var rootNeedsChat: Bool {
+        selectedConversation == nil && !isPrivateChatActive
+    }
+
+    private func ensureRootChat() {
+        guard rootNeedsChat else { return }
+        history.send(.newConversationTapped)
+    }
+
+    @ViewBuilder
+    private var rootLayout: some View {
+        #if os(iOS)
+        if isCompact {
+            compactLayout
+        } else {
+            splitLayout
+        }
+        #else
+        splitLayout
+        #endif
+    }
+
+    #if os(iOS)
+
+    /// The chat, with the drawer over its leading edge when it is open.
+    private var compactLayout: some View {
+        GeometryReader { geometry in
+            let drawerWidth = max(0, min(320, geometry.size.width - 44))
+            ZStack(alignment: .leading) {
+                chatRoot
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .disabled(isDrawerOpen)
+                    .accessibilityHidden(isDrawerOpen)
+                    .simultaneousGesture(edgeSwipe)
+                if isDrawerOpen {
+                    Color.black.opacity(0.32)
+                        .ignoresSafeArea()
+                        .onTapGesture(perform: closeDrawer)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
                 }
+                compactDrawer
+                    .frame(width: drawerWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(.background, ignoresSafeAreaEdges: [.vertical, .leading])
+                    .offset(x: isDrawerOpen ? 0 : -drawerWidth)
+                    .allowsHitTesting(isDrawerOpen)
+                    .accessibilityHidden(!isDrawerOpen)
+                    .accessibilityAddTraits(isDrawerOpen ? [.isModal] : [])
+                    .accessibilityAction(.escape) { if isDrawerOpen { closeDrawer() } }
+                    .zIndex(1)
             }
-            Tab(value: AppTab.settings) {
-                SettingsView(requestedDestination: $requestedSettingsDestination)
-                    .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
-            } label: {
-                Label {
-                    Text(String(localized: "Settings"))
-                } icon: {
-                    Image(systemName: "gearshape")
-                        .symbolEffect(.rotate, value: selectedTab)
-                }
-            }
-            Tab(value: AppTab.agents) {
-                KagentAgentsTabView(viewModel: kagentAgentsTab) { openSettingsAgentsPage() }
-                    .modifier(TabBarPlacementObserver(onChange: updateSidebarPlacement))
-            } label: {
-                Label {
-                    Text(KagentAgentsTabVisibility.title)
-                } icon: {
-                    Image(systemName: KagentAgentsTabVisibility.symbol)
-                        .symbolEffect(.bounce, value: selectedTab)
-                }
-            }
-            .hidden(!showsKagentAgentsTab)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isDrawerOpen)
         }
     }
 
-    /// Chats shows its history with the Search screen over it. Search has no tab of its own: the
-    /// iPad sidebar's field opens it when the sidebar is visible, and the history's toolbar button
-    /// does otherwise, in which case the Search screen brings its own field. The history stays
-    /// underneath, so an open chat and the list's position survive a search.
-    var chatsTab: some View {
-        ZStack {
-            iPhoneChatsLayout
-                .accessibilityHidden(isSearchActive)
-            if isSearchActive {
-                searchScreen
-            }
-        }
-    }
-
-    var searchScreen: some View {
-        SearchConversationsView(
+    private var compactDrawer: some View {
+        ChatDrawerView(
+            history: history,
+                isCompact: true,
+            onPrivateChatSelected: startPrivateChat,
+            onOpenSettings: openSettings,
+            onClose: closeDrawer,
+            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, session: sessionID) },
+            activeConversationId: selectedConversation?.id,
             searchText: $searchText,
-            showsSearchField: !isSidebarSearchVisible,
-            sidebarFolderHistory: isSidebarSearchVisible ? mobileHistory : nil,
-            onConversationSelected: openSearchResult,
-            onDismiss: dismissSearch
+            searchFocusRequest: searchFocusRequest
         )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            // A tap on the results takes the focus from the sidebar's field. Without the sidebar
-            // there is none to take, and the gesture would swallow the taps on the results.
-            TapGesture().onEnded {
-                isSidebarSearchFocusRequested = false
-                isSidebarSearchFocused = false
-            },
-            isEnabled: isSidebarSearchVisible
-        )
-        .task(id: isSidebarSearchFocusRequested) {
-            // Without the sidebar no field takes the request, so it ends once the screen is up.
-            guard isSidebarSearchFocusRequested, !isSidebarSearchVisible else { return }
-            await Task.yield()
-            guard !Task.isCancelled else { return }
-            isSidebarSearchFocusRequested = false
-        }
     }
 
-    var iPhoneChatsLayout: some View {
-        NavigationStack {
-            ConversationListView(
-                viewModel: mobileHistory,
-                folderScope: Binding(get: { folderScope }, set: { mobileHistory.setFolderScope($0) }),
+    /// A swipe from the leading edge opens the drawer, as the edge gesture a navigation stack has.
+    private var edgeSwipe: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onEnded { value in
+                guard !isDrawerOpen, value.startLocation.x < 40,
+                      value.translation.width > 80,
+                      abs(value.translation.height) < abs(value.translation.width) else { return }
+                isDrawerOpen = true
+            }
+    }
+
+    #endif
+
+    /// The drawer as the sidebar, beside the chat.
+    private var splitLayout: some View {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            ChatDrawerView(
+                history: history,
+                isCompact: false,
+                onPrivateChatSelected: startPrivateChat,
+                onOpenSettings: openSettings,
+                onClose: {},
+                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, session: sessionID) },
                 activeConversationId: selectedConversation?.id,
-                onShowFolders: canOpenFolderDrawer ? { showsFolderDrawer = true } : nil,
-                onNewConversation: openNewConversation,
-                onConversationSelected: openConversation,
-                onPrivateChatSelected: { isPrivateChatActive = true },
-                kagentActivity: { agentID, sessionID in
-                    kagentAgentsTab.activity(agentID: agentID, session: sessionID)
-                }
+                searchText: $searchText,
+                searchFocusRequest: searchFocusRequest
             )
-            .toolbar {
-                // The iPad sidebar has its own search field; the history offers search without it.
-                if !isSidebarSearchVisible {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(
-                            String(localized: "Search conversations"),
-                            systemImage: "magnifyingglass",
-                            action: activateSearch
-                        )
-                    }
-                }
-            }
-            .navigationDestination(item: $selectedConversation, destination: chatDestination)
-            .navigationDestination(isPresented: $isPrivateChatActive) {
-                ChatView(isPrivateChat: true)
-            }
+            .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
+        } detail: {
+            chatRoot
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationSplitViewStyle(.balanced)
+        #if os(macOS)
+        .focusedSceneValue(\.conversationListViewModel, history)
+        #endif
+    }
+
+    /// What fills the root: the private chat while one is on, and otherwise the open chat.
+    @ViewBuilder
+    private var chatRoot: some View {
+        if isPrivateChatActive {
+            chatView(for: nil)
+                .id("private")
+        } else if let conversation = selectedConversation {
+            chatView(for: conversation)
+                .id(conversation.id)
         }
     }
 
-#endif
+    /// What fills the root for one chat. An agent conversation is opened as the agent chat it
+    /// names, through the owner of the open agent chats, so it is the same chat each time it is
+    /// opened.
+    @ViewBuilder
+    private func chatView(for conversation: Conversation?) -> some View {
+        let placement = conversation.flatMap { candidate in
+            newChatPlacement?.conversationID == candidate.id ? newChatPlacement?.folderID : nil
+        }
+        let agent = conversation.flatMap { newChatAgent ?? $0.agentChatTarget }
+        if conversation?.isAgentChat == true, newChatAgent == nil, agent == nil {
+            // A reserved id that names no agent cannot be opened: as a model chat it would
+            // send the transcript to the chat server and have its id rewritten.
+            ContentUnavailableView {
+                Label("Agent Chat", systemImage: "sparkles")
+            } description: {
+                Text("This chat names no agent, so it can't be opened.")
+            }
+        } else {
+            ChatView(
+                conversation: conversation,
+                initialFolderID: placement,
+                isPrivateChat: conversation == nil,
+                agent: agent,
+                kagentViewModel: conversation.flatMap { conversation in
+                    agent.map { agentChats.chat(for: conversation, agent: $0) }
+                },
+                onForkCreated: { fork in
+                    guard let conversation, selectedConversation?.id == conversation.id,
+                          !isPrivateChatActive else { return }
+                    openConversation(fork)
+                },
+                onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
+                onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
+                onOpenDrawer: openDrawerButton
+            )
+        }
+    }
 
-    /// Whether the Agents tab is offered; it needs a signed-in kagent session.
-    var showsKagentAgentsTab: Bool {
-        KagentAgentsTabVisibility.isShown(isSignedIn: kagentAuthManager.isSignedIn)
+    /// The chat's leading button opens the drawer. On Mac the window's own sidebar toggle does.
+    private var openDrawerButton: (() -> Void)? {
+        #if os(macOS)
+        nil
+        #else
+        toggleDrawer
+        #endif
     }
 
     func handleShortcutAction(_ action: ShortcutAction) {
@@ -321,127 +311,70 @@ private extension HomeView {
         case .newPrivateChat:
             viewModel.send(.newPrivateChatShortcutTriggered)
         case .search:
-#if os(iOS)
-            showsFolderDrawer = false
-            activateSearch()
-#else
-            selectedConversation = nil
-            isPrivateChatActive = false
-            showMacHistoryForExternalEntry()
-            macSearchRequested = true
-#endif
-        }
-    }
-
-#if os(macOS)
-    var macOSLayout: some View {
-        NavigationSplitView {
-            MacChatSidebar(
-                selection: Binding(
-                    get: { sidebarDestination },
-                    set: { destination in selectMacDestination(destination) }
-                ),
-                history: macHistory,
-                showsFolderIssues: selectedConversation != nil || isPrivateChatActive || !isShowingMacHistory,
-                showsAgents: showsKagentAgentsTab,
-                agentsActivityCount: kagentAgentsTab.activeSessionCount
-            )
-        } detail: {
-            detailContent
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .task {
-            macHistory.send(.viewAppeared)
-            // The sidebar badges what is running while the Agents tab is not shown, so the tab
-            // keeps that fresh for it.
-            kagentAgentsTab.send(.sidebarWatching(true))
-        }
-        .onDisappear {
-            kagentAgentsTab.send(.sidebarWatching(false))
-        }
-        .onChange(of: kagentAuthManager.isSignedIn) { _, isSignedIn in
-            // The row leaves the sidebar on sign-out; its selection cannot stay on it.
-            if KagentAgentsTabVisibility.selection(
-                selected: sidebarDestination, agents: .agents, fallback: .history(.all), isSignedIn: isSignedIn
-            ) != sidebarDestination {
-                showMacHistoryForExternalEntry()
+            searchFocusRequest += 1
+            #if os(iOS)
+            if isCompact {
+                isDrawerOpen = true
+            } else {
+                columnVisibility = .all
             }
-        }
-        .onChange(of: macHistory.requestedScope) { _, scope in
-            if isShowingMacHistory, folderScope != scope {
-                sidebarDestination = .history(scope)
-            }
+            #else
+            columnVisibility = .all
+            #endif
         }
     }
 
-    var isShowingMacHistory: Bool {
-        if case .history = sidebarDestination { return true }
-        return false
+    func toggleDrawer() {
+        #if os(iOS)
+        if isCompact {
+            isDrawerOpen.toggle()
+            return
+        }
+        #endif
+        columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
     }
 
-    func selectMacDestination(_ destination: MacChatSidebar.Destination) {
+    func closeDrawer() {
+        #if os(iOS)
+        guard isDrawerOpen else { return }
+        isDrawerOpen = false
+        #endif
+    }
+
+    func openSettings() {
+        #if os(macOS)
+        openSettingsAction()
+        #else
+        showsSettings = true
+        #endif
+    }
+}
+
+// MARK: - Actions
+
+extension HomeView {
+    /// A chat chosen from the drawer, which closes the compact drawer over it.
+    func openDrawerConversation(_ conversation: Conversation) {
+        openConversation(conversation)
+        closeDrawer()
+    }
+
+    func startPrivateChat() {
         openConversation(nil)
-        isPrivateChatActive = false
-        sidebarDestination = destination
-        if case .history(let scope) = destination {
-            macHistory.setFolderScope(scope)
-        } else {
-            macHistory.moveSelection = nil
-        }
+        isPrivateChatActive = true
+        closeDrawer()
     }
 
-    func showMacHistoryForExternalEntry() {
-        if !isShowingMacHistory {
-            sidebarDestination = .history(.all)
-            macHistory.setFolderScope(.all)
-        }
-    }
-
-    @ViewBuilder
-    var detailContent: some View {
-        switch sidebarDestination {
-        case .history:
-            NavigationStack {
-                ConversationListView(
-                    viewModel: macHistory,
-                    folderScope: Binding(get: { folderScope }, set: { selectMacDestination(.history($0)) }),
-                    activeConversationId: selectedConversation?.id,
-                    macSearchRequest: $macSearchRequested,
-                    onNewConversation: openNewConversation,
-                    onConversationSelected: openConversation,
-                    onPrivateChatSelected: {
-                        openConversation(nil)
-                        isPrivateChatActive = true
-                    },
-                    kagentActivity: { agentID, sessionID in
-                        kagentAgentsTab.activity(agentID: agentID, session: sessionID)
-                    }
-                )
-                .navigationDestination(item: $selectedConversation, destination: chatDestination)
-                .navigationDestination(isPresented: $isPrivateChatActive) {
-                    ChatView(isPrivateChat: true)
-                }
-            }
-            .focusedSceneValue(\.conversationListViewModel, macHistory)
-        case .settings:
-            SettingsView(requestedDestination: $requestedSettingsDestination)
-        case .agents:
-            KagentAgentsTabView(viewModel: kagentAgentsTab) { openSettingsAgentsPage() }
-        }
-    }
-#endif
-
+    /// New Chat opens an empty chat with the last target used: an agent chat when the last one was
+    /// with an agent, and a model chat otherwise, which picks up the saved model of its own. With
+    /// exactly one project on, the chat is filed into it on first save.
     func openNewConversation(_ conversation: Conversation) {
-#if os(macOS)
         isPrivateChatActive = false
-#endif
-        if case .folder(let id) = folderScope {
-            newChatPlacement = (conversation.id, id)
+        if let projectID = history.soleProjectID {
+            newChatPlacement = (conversation.id, projectID)
         } else {
             newChatPlacement = nil
         }
-        // A new chat opens with the last target used: an agent chat when the last one was with an
-        // agent, and a model chat otherwise, which picks up the saved model of its own.
         if case .agent(let agent) = ChatLastTargetStore.shared.load() {
             newChatAgent = agent
         } else {
@@ -450,65 +383,10 @@ private extension HomeView {
         selectedConversation = conversation
     }
 
-    func chatDestination(_ conversation: Conversation) -> some View {
-        Group {
-            if conversation.isAgentChat, newChatAgent == nil, conversation.agentChatTarget == nil {
-                // A reserved id that names no agent cannot be opened: as a model chat it would
-                // send the transcript to the chat server and have its id rewritten.
-                ContentUnavailableView {
-                    Label("Agent Chat", systemImage: "sparkles")
-                } description: {
-                    Text("This chat names no agent, so it can't be opened.")
-                }
-            } else if let agent = newChatAgent ?? conversation.agentChatTarget {
-                ChatView(
-                    conversation: conversation,
-                    initialFolderID: newChatPlacement?.conversationID == conversation.id
-                        ? newChatPlacement?.folderID : nil,
-                    shareItem: viewModel.pendingShareItem,
-                    urlSchemeText: viewModel.pendingURLSchemeText,
-                    agent: agent,
-                    // The Agents tab keeps this chat as it keeps the ones it opens itself: one chat
-                    // per session, under the stream cap.
-                    kagentViewModel: kagentAgentsTab.chat(for: agent, conversation: conversation),
-                    onForkCreated: { fork in
-                        guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
-#if os(iOS)
-                        guard selectedTab == .chats, !isSearchActive else { return }
-#endif
-                        openConversation(fork)
-                    },
-                    onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
-                    onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
-                )
-            } else {
-                ChatView(
-                    conversation: conversation,
-                    initialFolderID: newChatPlacement?.conversationID == conversation.id
-                        ? newChatPlacement?.folderID : nil,
-                    shareItem: viewModel.pendingShareItem,
-                    urlSchemeText: viewModel.pendingURLSchemeText,
-                    onForkCreated: { fork in
-                        guard selectedConversation?.id == conversation.id, !isPrivateChatActive else { return }
-#if os(iOS)
-                        guard selectedTab == .chats, !isSearchActive else { return }
-#endif
-                        openConversation(fork)
-                    },
-                    onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
-                    onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) }
-                )
-            }
-        }
-        .id(conversation.id)
-    }
-
-}
-
-extension HomeView {
     func openConversation(_ conversation: Conversation?) {
         newChatPlacement = nil
         newChatAgent = nil
+        isPrivateChatActive = false
         selectedConversation = conversation
     }
 }

@@ -9,6 +9,11 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ## [Unreleased]
 
+### Changed
+- The app has one root on iPhone, iPad and Mac: the chat. The tab bar, the Settings and Agents tabs and the Mac sidebar destinations are gone; everything else is in a drawer, a panel over the chat's leading edge on iPhone and the sidebar on iPad and Mac, holding Pinned, the Projects toggles, Recents, and a bar with Settings, search and New Chat.
+- Folders are Projects: several can be on at once and Recents shows their chats, with every chat when none is on. Search filters the list in place and carries the tag filter, replacing the separate search screen.
+- Agent chats are reached from the chat's target picker and from Recents; each open agent chat keeps streaming while you are elsewhere in the app.
+
 ### Added
 - Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
 - A new Track Tasks built-in tool lets the assistant keep a checklist while it works through several steps; the chat's activity feed shows the checklist as rows, with the collapsed row naming how many items are done.

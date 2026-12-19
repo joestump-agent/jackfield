@@ -65,7 +65,7 @@ extension ConversationListViewModelTests {
         let folder = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
         mockFolders.snapshot = .init(folders: [folder], memberships: [])
         mockLoadConversations.result = .failure(NSError(domain: "test", code: 1))
-        sut.setFolderScope(.folder(folder.id))
+        sut.setProjectScope(ConversationProjectScope(projectIDs: [folder.id]))
         let foldersLoaded = expectation(description: "Folder metadata available")
 
         // When
@@ -81,7 +81,7 @@ extension ConversationListViewModelTests {
         XCTAssertTrue(loadedState.conversations.isEmpty)
         XCTAssertNotNil(loadedState.errorMessage)
         XCTAssertEqual(loadedState.folders, [folder])
-        XCTAssertEqual(loadedState.folderScope, .folder(folder.id))
+        XCTAssertEqual(loadedState.projectScope, ConversationProjectScope(projectIDs: [folder.id]))
     }
 
     func test_send_viewAppeared_withModelsError_stillLoadsConversations() async throws {

@@ -58,14 +58,6 @@ final class KagentSessionSectionTests: XCTestCase {
         XCTAssertTrue(KagentSessionSection.group([], now: now, calendar: calendar).isEmpty)
     }
 
-    func test_dateLabel_yesterday_readsYesterday_likeTheChatsHistory() throws {
-        // When
-        let label = KagentSessionRow.dateLabel(for: try date(day: 14, hour: 20), now: now, calendar: calendar)
-
-        // Then
-        XCTAssertEqual(label, String(localized: "Yesterday"))
-    }
-
     // MARK: - Private
 
     private func date(day: Int, hour: Int) throws -> Date {

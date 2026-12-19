@@ -10,75 +10,314 @@ import XCTest
 @testable import openclient_llm
 
 extension ConversationListViewModelTests {
-    func test_send_folderScope_filtersTagsAndPreservesHistoryOrderAndPinnedSection() async throws {
-        let folder = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
-        let older = Conversation(modelId: "", tags: [.init(name: "work", color: .blue)], updatedAt: .distantPast)
+    // MARK: - Project scope
+
+    func test_send_projectScopeWithSeveralProjectsOn_showsTheirUnionWithPinnedFirst() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let home = ConversationFolder(id: UUID(), name: "Home", updatedAt: .now)
+        let other = ConversationFolder(id: UUID(), name: "Other", updatedAt: .now)
+        let workChat = Conversation(modelId: "", tags: [.init(name: "work", color: .blue)], updatedAt: .distantPast)
+        let homeChat = Conversation(modelId: "", tags: [.init(name: "home", color: .green)], updatedAt: .now)
         let pinned = Conversation(modelId: "", isPinned: true, updatedAt: .distantPast)
-        let latest = Conversation(modelId: "", updatedAt: .now)
-        let personal = Conversation(modelId: "", tags: [.init(name: "personal", color: .green)])
-        await prepareFolderList([latest, personal, older, pinned], in: folder, members: [older, latest, pinned])
+        let otherChat = Conversation(modelId: "")
+        let looseChat = Conversation(modelId: "")
+        await prepareProjectList(
+            folders: [work, home, other],
+            chats: [homeChat, otherChat, looseChat, workChat, pinned],
+            filed: [workChat.id: work.id, pinned.id: work.id, homeChat.id: home.id, otherChat.id: other.id]
+        )
 
-        sut.send(.tagFilterChanged("personal"))
-        sut.send(.filter(.scopeChanged(.folder(folder.id))))
+        // When
+        sut.send(.tagFilterChanged("home"))
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id, home.id]))))
 
+        // Then
         let state = try loadedFolderState()
-        XCTAssertNil(state.activeTagFilter)
-        XCTAssertEqual(state.scopedTags.map(\.name), ["work"])
-        XCTAssertEqual(state.filteredConversations.map(\.id), [latest.id, older.id, pinned.id])
-        XCTAssertEqual(state.groupedConversations.flatMap(\.conversations).map(\.id), [pinned.id, latest.id, older.id])
+        XCTAssertEqual(state.scopeTitle, "Home, Work")
+        XCTAssertEqual(state.scopedConversations.map(\.id).sortedByUUIDString,
+                       [homeChat.id, pinned.id, workChat.id].sortedByUUIDString)
+        XCTAssertEqual(state.scopedTags.map(\.name), ["home", "work"])
+        XCTAssertEqual(state.filteredConversations.map(\.id), [homeChat.id])
+        XCTAssertEqual(state.groupedConversations.flatMap(\.conversations).map(\.id), [homeChat.id])
+
+        sut.send(.tagFilterChanged(nil))
+        let unfiltered = try loadedFolderState()
+        XCTAssertEqual(unfiltered.groupedConversations.flatMap(\.conversations).map(\.id),
+                       [pinned.id, homeChat.id, workChat.id])
     }
 
-    func test_send_searchAllFolders_preservesScopeTagAndQueryUntilSearchEnds() async throws {
-        let folder = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
-        let work = Conversation(title: "Report", modelId: "", tags: [.init(name: "work", color: .blue)])
-        let personal = Conversation(modelId: "", messages: [.init(role: .user, content: "Send report")])
-        await prepareFolderList([personal, work], in: folder, members: [work])
-        sut.send(.filter(.scopeChanged(.folder(folder.id))))
+    func test_send_projectScopeWithNoneOn_showsEveryChat() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let workChat = Conversation(modelId: "")
+        let looseChat = Conversation(modelId: "")
+        await prepareProjectList(folders: [work], chats: [workChat, looseChat], filed: [workChat.id: work.id])
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id]))))
+
+        // When
+        sut.send(.filter(.scopeChanged(.none)))
+
+        // Then
+        let state = try loadedFolderState()
+        XCTAssertEqual(state.scopeTitle, "All Chats")
+        XCTAssertEqual(state.filteredConversations.map(\.id).sortedByUUIDString,
+                       [workChat.id, looseChat.id].sortedByUUIDString)
+        XCTAssertEqual(state.folderName(for: workChat.id), "Work")
+        XCTAssertNil(state.folderName(for: looseChat.id))
+    }
+
+    func test_setProjectScope_sameScope_keepsSelectionAndFiltering() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let workChat = Conversation(modelId: "")
+        await prepareProjectList(folders: [work], chats: [workChat], filed: [workChat.id: work.id])
+        let scope = ConversationProjectScope(projectIDs: [work.id])
+        sut.send(.filter(.scopeChanged(scope)))
+        sut.moveSelection = [workChat.id]
+
+        // When
+        sut.setProjectScope(scope)
+
+        // Then
+        XCTAssertEqual(sut.moveSelection, [workChat.id])
+    }
+
+    func test_toggleProject_projectOff_addsItAndNarrowsList() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let home = ConversationFolder(id: UUID(), name: "Home", updatedAt: .now)
+        let workChat = Conversation(modelId: "")
+        let homeChat = Conversation(modelId: "")
+        await prepareProjectList(
+            folders: [work, home], chats: [workChat, homeChat], filed: [workChat.id: work.id, homeChat.id: home.id]
+        )
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id]))))
+
+        // When
+        sut.toggleProject(home.id)
+
+        // Then
+        XCTAssertEqual(sut.requestedScope, ConversationProjectScope(projectIDs: [work.id, home.id]))
+        XCTAssertEqual(try loadedFolderState().filteredConversations.map(\.id).sortedByUUIDString,
+                       [workChat.id, homeChat.id].sortedByUUIDString)
+    }
+
+    func test_toggleProject_projectOn_removesIt() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let home = ConversationFolder(id: UUID(), name: "Home", updatedAt: .now)
+        let workChat = Conversation(modelId: "")
+        let homeChat = Conversation(modelId: "")
+        await prepareProjectList(
+            folders: [work, home], chats: [workChat, homeChat], filed: [workChat.id: work.id, homeChat.id: home.id]
+        )
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id, home.id]))))
+
+        // When
+        sut.toggleProject(home.id)
+
+        // Then
+        XCTAssertEqual(sut.requestedScope, ConversationProjectScope(projectIDs: [work.id]))
+        XCTAssertEqual(try loadedFolderState().filteredConversations.map(\.id), [workChat.id])
+        XCTAssertEqual(try loadedFolderState().projectScope, ConversationProjectScope(projectIDs: [work.id]))
+    }
+
+    func test_soleProjectID_noProjectOn_isNil() {
+        // Given
+        sut.setProjectScope(.none)
+
+        // Then
+        XCTAssertNil(sut.soleProjectID)
+    }
+
+    func test_soleProjectID_exactlyOneProjectOn_isThatProject() {
+        // Given
+        let projectID = UUID()
+        sut.setProjectScope(ConversationProjectScope(projectIDs: [projectID]))
+
+        // Then
+        XCTAssertEqual(sut.soleProjectID, projectID)
+    }
+
+    func test_soleProjectID_severalProjectsOn_isNil() {
+        // Given
+        sut.setProjectScope(ConversationProjectScope(projectIDs: [UUID(), UUID()]))
+
+        // Then
+        XCTAssertNil(sut.soleProjectID)
+    }
+
+    func test_reloadFolders_projectMissingFromStore_isPrunedAndOthersStayOn() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let home = ConversationFolder(id: UUID(), name: "Home", updatedAt: .now)
+        let workChat = Conversation(modelId: "", tags: [.init(name: "work", color: .blue)])
+        let homeChat = Conversation(modelId: "")
+        await prepareProjectList(
+            folders: [work, home], chats: [workChat, homeChat], filed: [workChat.id: work.id, homeChat.id: home.id]
+        )
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id, home.id]))))
         sut.send(.tagFilterChanged("work"))
-        sut.send(.searchChanged("Report"))
-        XCTAssertEqual(try loadedFolderState().filteredConversations.map(\.id), [work.id])
+        sut.moveSelection = [homeChat.id]
+        mockFolders.snapshot = .init(folders: [home], memberships: [membership(homeChat.id, home.id)])
 
-        sut.send(.filter(.searchAllFolders(true)))
-        let expanded = try loadedFolderState()
-        XCTAssertEqual(Set(expanded.filteredConversations.map(\.id)), Set([work.id, personal.id]))
-        XCTAssertEqual(expanded.folderName(for: work.id), "Work")
-        XCTAssertNil(expanded.folderName(for: personal.id))
-        XCTAssertEqual(expanded.searchQuery, "Report")
-        XCTAssertEqual(expanded.folderScope, .folder(folder.id))
+        // When
+        await sut.reloadFolders()
 
-        sut.send(.searchChanged(""))
-        let restored = try loadedFolderState()
-        XCTAssertEqual(restored.activeTagFilter, "work")
-        XCTAssertFalse(restored.searchesAllFolders)
-        XCTAssertEqual(restored.filteredConversations.map(\.id), [work.id])
+        // Then
+        XCTAssertEqual(sut.requestedScope, ConversationProjectScope(projectIDs: [home.id]))
+        let state = try loadedFolderState()
+        XCTAssertEqual(state.projectScope, ConversationProjectScope(projectIDs: [home.id]))
+        XCTAssertEqual(state.scopeTitle, "Home")
+        XCTAssertEqual(state.filteredConversations.map(\.id), [homeChat.id])
+        XCTAssertNil(state.activeTagFilter)
+        XCTAssertNil(sut.moveSelection)
+        XCTAssertNil(sut.folderIssue)
     }
 
-    func test_reloadFolders_deletedFolderFallsBackToAllOnlyAfterSuccessfulRead() async throws {
-        let folder = ConversationFolder(id: UUID(), name: "Empty", updatedAt: .now)
-        let chat = Conversation(modelId: "")
-        await prepareFolderList([chat], in: folder, members: [])
-        sut.send(.filter(.scopeChanged(.folder(folder.id))))
+    func test_reloadFolders_projectMissingButReadFails_keepsRequestedProjects() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let home = ConversationFolder(id: UUID(), name: "Home", updatedAt: .now)
+        await prepareProjectList(folders: [work, home], chats: [], filed: [:])
+        let scope = ConversationProjectScope(projectIDs: [work.id, home.id])
+        sut.send(.filter(.scopeChanged(scope)))
         mockFolders.failLoad = true
 
+        // When
         await sut.reloadFolders()
-        XCTAssertEqual(try loadedFolderState().folderScope, .folder(folder.id))
-        XCTAssertEqual(sut.requestedScope, .folder(folder.id))
-        XCTAssertEqual(sut.folderIssue, .loading)
 
-        mockFolders.failLoad = false
-        mockFolders.snapshot = .init(folders: [], memberships: [])
-        await sut.reloadFolders()
-        XCTAssertEqual(sut.requestedScope, .all)
-        XCTAssertNil(sut.folderIssue)
-        XCTAssertEqual(try loadedFolderState().filteredConversations.map(\.id), [chat.id])
+        // Then
+        XCTAssertEqual(sut.requestedScope, scope)
+        XCTAssertEqual(try loadedFolderState().projectScope, scope)
+        XCTAssertEqual(sut.folderIssue, .loading)
     }
 
-    func test_changeFolders_bulkMoveRetainsSelectionOnFailureAndRefreshesUnfiledOnSuccess() async throws {
+    func test_scopedConversations_projectsOnBeforeFoldersLoad_isEmpty() async throws {
+        // Given
+        let chats = [Conversation(modelId: "")]
+        sut = makeViewModel(state: .loaded(.init(conversations: chats)))
+
+        // When
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [UUID()]))))
+
+        // Then
+        XCTAssertTrue(try loadedFolderState().filteredConversations.isEmpty)
+        XCTAssertEqual(try loadedFolderState().conversations, chats)
+    }
+
+    // MARK: - Creating a project
+
+    func test_changeFolders_createWithoutMoving_switchesScopeToNewProject() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let chat = Conversation(modelId: "")
+        await prepareProjectList(folders: [work], chats: [chat], filed: [chat.id: work.id])
+
+        // When
+        await sut.changeFolders(.create("Reading"))?.value
+
+        // Then
+        let state = try loadedFolderState()
+        let reading = try XCTUnwrap(state.folders.first { $0.name == "Reading" })
+        XCTAssertEqual(sut.requestedScope, ConversationProjectScope(projectIDs: [reading.id]))
+        XCTAssertEqual(state.projectScope, ConversationProjectScope(projectIDs: [reading.id]))
+        XCTAssertEqual(sut.soleProjectID, reading.id)
+        XCTAssertTrue(state.filteredConversations.isEmpty)
+    }
+
+    func test_changeFolders_createWithoutMovingAfterScopeChanged_keepsLaterScope() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let home = ConversationFolder(id: UUID(), name: "Home", updatedAt: .now)
+        await prepareProjectList(folders: [work, home], chats: [], filed: [:])
+        let change = sut.changeFolders(.create("Reading"))
+        let later = ConversationProjectScope(projectIDs: [work.id, home.id])
+
+        // When
+        sut.setProjectScope(later)
+        await change?.value
+
+        // Then
+        XCTAssertEqual(sut.requestedScope, later)
+        XCTAssertEqual(try loadedFolderState().folders.map(\.name), ["Home", "Reading", "Work"])
+    }
+
+    // MARK: - Search and tags
+
+    func test_send_searchChanged_withinProjectScope_matchesTitleAndMessageTextOfScopedChatsOnly() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let byTitle = Conversation(title: "Quarterly report", modelId: "")
+        let byMessage = Conversation(
+            title: "Notes", modelId: "", messages: [.init(role: .user, content: "Attach the REPORT")]
+        )
+        let unmatched = Conversation(title: "Report", modelId: "")
+        await prepareProjectList(
+            folders: [work], chats: [unmatched, byMessage, byTitle], filed: [byTitle.id: work.id, byMessage.id: work.id]
+        )
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id]))))
+
+        // When
+        sut.send(.searchChanged(" report "))
+
+        // Then
+        let state = try loadedFolderState()
+        XCTAssertEqual(state.searchQuery, " report ")
+        XCTAssertEqual(state.filteredConversations.map(\.id).sortedByUUIDString,
+                       [byTitle.id, byMessage.id].sortedByUUIDString)
+    }
+
+    func test_send_tagFilterChanged_withinProjectScope_narrowsScopedChats() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let urgent = Conversation(modelId: "", tags: [.init(name: "urgent", color: .red)])
+        let calm = Conversation(modelId: "", tags: [.init(name: "work", color: .blue)])
+        let outside = Conversation(modelId: "", tags: [.init(name: "urgent", color: .red)])
+        await prepareProjectList(
+            folders: [work], chats: [calm, outside, urgent], filed: [calm.id: work.id, urgent.id: work.id]
+        )
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id]))))
+
+        // When
+        sut.send(.tagFilterChanged("urgent"))
+
+        // Then
+        let state = try loadedFolderState()
+        XCTAssertEqual(state.activeTagFilter, "urgent")
+        XCTAssertEqual(state.filteredConversations.map(\.id), [urgent.id])
+    }
+
+    func test_send_tagFilterChanged_tagNotAmongScopedChats_clearsItself() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let personal = Conversation(modelId: "", tags: [.init(name: "personal", color: .green)])
+        let workChat = Conversation(modelId: "")
+        await prepareProjectList(
+            folders: [work], chats: [personal, workChat], filed: [workChat.id: work.id]
+        )
+        sut.send(.tagFilterChanged("personal"))
+        XCTAssertEqual(try loadedFolderState().filteredConversations.map(\.id), [personal.id])
+
+        // When
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id]))))
+
+        // Then
+        let state = try loadedFolderState()
+        XCTAssertNil(state.activeTagFilter)
+        XCTAssertEqual(state.scopedTags, [])
+        XCTAssertEqual(state.allTags.map(\.name), ["personal"])
+        XCTAssertEqual(state.filteredConversations.map(\.id), [workChat.id])
+    }
+
+    // MARK: - Moving chats
+
+    func test_changeFolders_bulkMoveRetainsSelectionOnFailureAndMovesChatsOnSuccess() async throws {
         let folder = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
         let chats = [Conversation(modelId: ""), Conversation(modelId: "")]
         let ids = chats.map(\.id)
-        await prepareFolderList(chats, in: folder, members: [])
-        sut.send(.filter(.scopeChanged(.unfiled)))
+        await prepareProjectList(folders: [folder], chats: chats, filed: [:])
         sut.moveSelection = Set(ids)
         mockFolders.failMove = true
 
@@ -90,36 +329,36 @@ extension ConversationListViewModelTests {
         mockFolders.failMove = false
         await sut.changeFolders(.move(ids, folder.id))?.value
         let state = try loadedFolderState()
-        XCTAssertTrue(state.filteredConversations.isEmpty)
+        XCTAssertEqual(state.filteredConversations.map(\.id).sortedByUUIDString, ids.sortedByUUIDString)
         XCTAssertNil(sut.moveSelection)
         XCTAssertNil(sut.folderIssue)
         XCTAssertEqual(state.conversations, chats)
         XCTAssertTrue(ids.allSatisfy { state.folderName(for: $0) == "Work" })
     }
 
-    func test_send_newConversationUsesDedicatedCallbackAndOpeningEmptyChatDoesNot() async {
-        let folder = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
-        let saved = Conversation(modelId: "")
-        await prepareFolderList([saved], in: folder, members: [saved])
-        sut.send(.filter(.scopeChanged(.folder(folder.id))))
-        var created: [Conversation] = []
-        var opened: [Conversation?] = []
-        sut.onNewConversation = { created.append($0) }
-        sut.onConversationSelected = { opened.append($0) }
+    func test_changeFolders_moveOutOfScopedProject_leavesTheList() async throws {
+        // Given
+        let work = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let archive = ConversationFolder(id: UUID(), name: "Archive", updatedAt: .now)
+        let chat = Conversation(modelId: "")
+        await prepareProjectList(folders: [work, archive], chats: [chat], filed: [chat.id: work.id])
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [work.id]))))
 
-        sut.send(.newConversationTapped)
-        sut.send(.conversationTapped(saved))
+        // When
+        await sut.changeFolders(.move([chat.id], archive.id))?.value
 
-        XCTAssertEqual(created.count, 1)
-        XCTAssertNotEqual(created.first?.id, saved.id)
-        XCTAssertEqual(opened, [saved])
+        // Then
+        let state = try loadedFolderState()
+        XCTAssertEqual(state.folderName(for: chat.id), "Archive")
+        XCTAssertEqual(state.projectScope, ConversationProjectScope(projectIDs: [work.id]))
+        XCTAssertTrue(state.filteredConversations.isEmpty)
     }
 
     func test_changeFolders_newMoveDestinationSurvivesMoveFailureAndCanBeRetried() async throws {
         let source = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
         let chat = Conversation(modelId: "")
-        await prepareFolderList([chat], in: source, members: [chat])
-        sut.send(.filter(.scopeChanged(.folder(source.id))))
+        await prepareProjectList(folders: [source], chats: [chat], filed: [chat.id: source.id])
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [source.id]))))
         sut.moveSelection = [chat.id]
         mockFolders.failMove = true
 
@@ -134,15 +373,70 @@ extension ConversationListViewModelTests {
         await sut.changeFolders(.move([chat.id], destination.id))?.value
         let moved = try loadedFolderState()
         XCTAssertEqual(moved.folderName(for: chat.id), "Archive")
-        XCTAssertEqual(moved.folderScope, .folder(source.id))
+        XCTAssertEqual(moved.projectScope, ConversationProjectScope(projectIDs: [source.id]))
         XCTAssertTrue(moved.filteredConversations.isEmpty)
     }
 
-    private func prepareFolderList(_ chats: [Conversation], in folder: ConversationFolder,
-                                   members: [Conversation]) async {
-        mockFolders.snapshot = .init(folders: [folder], memberships: members.map {
-            .init(conversationId: $0.id, folderId: folder.id, updatedAt: .now)
-        })
+    func test_send_newConversationUsesDedicatedCallbackAndOpeningEmptyChatDoesNot() async {
+        let folder = ConversationFolder(id: UUID(), name: "Work", updatedAt: .now)
+        let saved = Conversation(modelId: "")
+        await prepareProjectList(folders: [folder], chats: [saved], filed: [saved.id: folder.id])
+        sut.send(.filter(.scopeChanged(ConversationProjectScope(projectIDs: [folder.id]))))
+        var created: [Conversation] = []
+        var opened: [Conversation?] = []
+        sut.onNewConversation = { created.append($0) }
+        sut.onConversationSelected = { opened.append($0) }
+
+        sut.send(.newConversationTapped)
+        sut.send(.conversationTapped(saved))
+
+        XCTAssertEqual(created.count, 1)
+        XCTAssertNotEqual(created.first?.id, saved.id)
+        XCTAssertEqual(opened, [saved])
+    }
+
+    // MARK: - New conversation model
+
+    func test_newConversation_beforeLoaded_isNil() {
+        // Then
+        XCTAssertNil(sut.newConversation())
+    }
+
+    func test_newConversation_savedModelAmongAvailable_usesSavedModel() throws {
+        // Given
+        mockSettingsManager.selectedModelId = "llama3"
+        sut.updateLoadedState(.init(availableModels: [LLMModel(id: "gpt-4"), LLMModel(id: "llama3")]))
+
+        // When
+        let conversation = try XCTUnwrap(sut.newConversation())
+
+        // Then
+        XCTAssertEqual(conversation.modelId, "llama3")
+    }
+
+    func test_newConversation_noSavedModel_usesFirstAvailableModel() throws {
+        // Given
+        sut.updateLoadedState(.init(availableModels: [LLMModel(id: "gpt-4"), LLMModel(id: "llama3")]))
+
+        // When
+        let conversation = try XCTUnwrap(sut.newConversation())
+
+        // Then
+        XCTAssertEqual(conversation.modelId, "gpt-4")
+    }
+
+    // MARK: - Helpers
+
+    private func membership(_ conversationID: UUID, _ folderID: UUID) -> ConversationFolderMembership {
+        .init(conversationId: conversationID, folderId: folderID, updatedAt: .now)
+    }
+
+    private func prepareProjectList(folders: [ConversationFolder], chats: [Conversation],
+                                    filed: [UUID: UUID]) async {
+        mockFolders.snapshot = .init(
+            folders: folders,
+            memberships: filed.map { membership($0.key, $0.value) }
+        )
         sut = makeViewModel(state: .loaded(.init(conversations: chats)))
         await sut.reloadFolders()
     }
@@ -151,6 +445,10 @@ extension ConversationListViewModelTests {
         guard case .loaded(let loaded) = sut.state else { throw CocoaError(.coderValueNotFound) }
         return loaded
     }
+}
+
+private extension Array where Element == UUID {
+    var sortedByUUIDString: [UUID] { sorted { $0.uuidString < $1.uuidString } }
 }
 
 @MainActor

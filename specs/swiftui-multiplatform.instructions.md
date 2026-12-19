@@ -35,6 +35,20 @@ description: "Use when deciding how Jackfield SwiftUI code and behavior are shar
 - Guard platform-only APIs at the narrowest useful scope and keep unsupported code out of the other target's compilation.
 - Share user-visible capability where appropriate, but allow platform-native routes to that capability to differ.
 
+## Navigation
+
+- The app has one root on iOS, iPadOS and macOS: the chat. There is no tab bar and no Mac sidebar of destinations.
+  `HomeView` owns the root, the `ConversationListViewModel` the drawer lists, and the `KagentOpenChatsViewModel` that
+  holds the open agent chats.
+- Everything but the chat lives in the drawer, `ChatDrawerView`, which is shared. At compact width it slides over the
+  chat's leading edge; at regular width and on macOS it is the `NavigationSplitView` sidebar, beside the chat. The
+  compact drawer and the edge swipe that opens it are iOS-only, under `#if os(iOS)` in the shared `HomeView`; do not
+  move them into a platform target or duplicate the drawer per platform.
+- The chat's leading toolbar button toggles the drawer, except on macOS, where `HomeView` passes no action and the
+  window's own sidebar toggle serves. Keep that decision in `HomeView`, not in `ChatView`.
+- Settings is a sheet presented by `HomeView` on iOS and iPadOS, and the standard macOS Settings scene, which the gear
+  opens through the environment's `openSettingsAction`. `SettingsView` is shared; only the presentation differs.
+
 ## View Responsibilities
 
 - Views render current observable state and send user events through the feature's established interfaces.

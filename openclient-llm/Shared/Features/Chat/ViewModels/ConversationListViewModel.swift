@@ -69,19 +69,19 @@ final class ConversationListViewModel {
         var searchQuery: String = ""
         var filteredConversations: [Conversation] = []
         var activeTagFilter: String?
-        var folderScope: ConversationFolderScope = .all
+        var projectScope: ConversationProjectScope = .none
         var folders: [ConversationFolder] = []
         var folderIDs: [UUID: UUID] = [:]
         var hasLoadedFolders = false
-        var searchesAllFolders = false
         var backupData: Data?
         var importResult: ImportConversationsResult?
     }
 
     private(set) var state: State
+
     private(set) var isRefreshingManually = false
     let folderRepository: any ConversationFolderRepositoryProtocol
-    var requestedScope: ConversationFolderScope = .all
+    var requestedScope: ConversationProjectScope = .none
     var folderLoadID = UUID()
     var folderIssue: FolderIssue?
     var isSavingFolderChange = false
@@ -97,7 +97,7 @@ final class ConversationListViewModel {
     private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
     private let exportBackupUseCase: ExportBackupUseCaseProtocol
     private let importConversationsUseCase: ImportConversationsUseCaseProtocol
-    private let settingsManager: SettingsManagerProtocol
+    let settingsManager: SettingsManagerProtocol
     private let cloudRetryDelays: [Duration]
     var errorDismissTask: Task<Void, Never>?
     var hasStartedInitialLoad = false
@@ -199,7 +199,7 @@ final class ConversationListViewModel {
         Task {
             do {
                 let conversations = try await loadConversationsUseCase.executeLocally()
-                var loaded = LoadedState(conversations: conversations, folderScope: requestedScope)
+                var loaded = LoadedState(conversations: conversations, projectScope: requestedScope)
                 applySearchFilter(&loaded)
                 state = .loaded(loaded)
                 await reloadFolders()
@@ -209,7 +209,7 @@ final class ConversationListViewModel {
                 await Task.yield()
                 await synchronizeAndReloadConversations()
             } catch {
-                state = .loaded(LoadedState(errorMessage: error.localizedDescription, folderScope: requestedScope))
+                state = .loaded(LoadedState(errorMessage: error.localizedDescription, projectScope: requestedScope))
                 scheduleErrorDismiss()
                 // Folder metadata has its own store and retry state, even when the history cannot be read.
                 await reloadFolders()
@@ -295,12 +295,7 @@ private extension ConversationListViewModel {
         case .tagChanged(let tag):
             updateTagFilter(tag)
         case .scopeChanged(let scope):
-            setFolderScope(scope)
-        case .searchAllFolders(let enabled):
-            guard case .loaded(var loaded) = state else { return }
-            loaded.searchesAllFolders = enabled
-            applySearchFilter(&loaded)
-            state = .loaded(loaded)
+            setProjectScope(scope)
         }
     }
 
@@ -324,17 +319,7 @@ private extension ConversationListViewModel {
     }
 
     func createNewConversation() {
-        guard case .loaded(let loadedState) = state else { return }
-
-        let savedModelId = settingsManager.getSelectedModelId()
-        let fallback = settingsManager.requiresModelSelection ? nil : loadedState.availableModels.first?.id
-        let modelId = savedModelId.flatMap { LLMModel.isDeviceID($0) ? $0 : nil }
-            ?? loadedState.availableModels.first(where: { $0.id == savedModelId })?.id
-            ?? fallback
-            ?? savedModelId
-            ?? ""
-
-        let conversation = Conversation(modelId: modelId)
+        guard let conversation = newConversation() else { return }
         if let onNewConversation {
             onNewConversation(conversation)
         } else {

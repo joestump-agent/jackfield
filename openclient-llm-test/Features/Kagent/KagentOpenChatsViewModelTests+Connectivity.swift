@@ -1,5 +1,5 @@
 //
-//  KagentAgentsTabViewModelTests+Connectivity.swift
+//  KagentOpenChatsViewModelTests+Connectivity.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 18/12/2026.
@@ -9,32 +9,33 @@
 import XCTest
 @testable import openclient_llm
 
-/// How wake and network-path events reach the chats: the tab listens to a connectivity monitor
-/// behind a protocol, hands each event to every open chat whether on screen or not, and each
-/// chat catches up the way it does on return from the background. The monitor's own coalescing
+/// How wake and network-path events reach the chats: the owner of the open chats listens to a
+/// connectivity monitor behind a protocol, hands each event to every open chat whether on screen
+/// or not, and each chat catches up the way it does on return from the background. The monitor's own coalescing
 /// of rapid path changes is covered by `KagentConnectivityManagerTests`.
 @MainActor
-extension KagentAgentsTabViewModelTests {
+extension KagentOpenChatsViewModelTests {
     // MARK: - Tests
 
     func test_connectivityMonitor_eventsReachEveryOpenChat_onScreenOrNot() async {
-        // Given: a tab holding two agents' chats, neither of them showing.
+        // Given: an owner holding two agents' chats, neither of them showing.
         let monitor = MockKagentConnectivityMonitor()
         let firstRepository = Self.streamingRepository()
         let secondRepository = Self.streamingRepository()
-        let sut = KagentAgentsTabViewModel(
+        let sut = KagentOpenChatsViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _ in
+            makeChat: { agent, _, _ in
                 Self.makeChat(
                     agent: agent, repository: agent.id == Self.firstAgent.id ? firstRepository : secondRepository
                 )
             },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
-        let firstChat = sut.chat(for: Self.firstAgent)
-        let secondChat = sut.chat(for: Self.secondAgent)
+        let firstChat = sut.chat(for: Self.conversation, agent: Self.firstAgent)
+        let secondChat = sut.chat(for: Self.supportConversation, agent: Self.secondAgent)
         await streamsTurn(firstChat, through: firstRepository)
         await streamsTurn(secondChat, through: secondRepository)
 
@@ -63,14 +64,15 @@ extension KagentAgentsTabViewModelTests {
             lastActivityAt: Self.loadedAt
         )
         repository.willFindActivity(nil)
-        let sut = KagentAgentsTabViewModel(
+        let sut = KagentOpenChatsViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
-        let chat = sut.chat(for: Self.firstAgent)
+        let chat = sut.chat(for: Self.conversation, agent: Self.firstAgent)
         chat.send(.viewAppeared)
         await waitUntil { chat.transcript == .loaded }
 
@@ -94,14 +96,15 @@ extension KagentAgentsTabViewModelTests {
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
             keepingStreamOpen: true
         )
-        let sut = KagentAgentsTabViewModel(
+        let sut = KagentOpenChatsViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
-        let chat = sut.chat(for: Self.firstAgent)
+        let chat = sut.chat(for: Self.conversation, agent: Self.firstAgent)
         await streamsTurn(chat, through: repository)
 
         // When
@@ -120,14 +123,15 @@ extension KagentAgentsTabViewModelTests {
         // Given: a chat streaming a turn, and the scene that has left the foreground.
         let monitor = MockKagentConnectivityMonitor()
         let repository = Self.streamingRepository()
-        let sut = KagentAgentsTabViewModel(
+        let sut = KagentOpenChatsViewModel(
             makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: repository) },
+            makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
-        let chat = sut.chat(for: Self.firstAgent)
+        let chat = sut.chat(for: Self.conversation, agent: Self.firstAgent)
         await streamsTurn(chat, through: repository)
         sut.send(.sceneEnteredBackground)
 
@@ -148,29 +152,6 @@ extension KagentAgentsTabViewModelTests {
         await waitUntil { repository.recordedSubscribedTaskIDs == ["task-9"] }
     }
 
-    func test_connectivityMonitor_networkChange_startsNoActivityBeat() async {
-        // Given: a tab whose views are away and whose sidebar is not watching, so no beat runs.
-        let monitor = MockKagentConnectivityMonitor()
-        let repository = ScriptedKagentRepository()
-        repository.willList(agents: [Self.firstAgent])
-        let sut = KagentAgentsTabViewModel(
-            makeRepository: { repository },
-            makeChat: { agent, _ in Self.makeChat(agent: agent, repository: ScriptedKagentRepository()) },
-            isSignedIn: { true },
-            conversationRepository: MockConversationRepository(),
-            connectivity: monitor
-        )
-        XCTAssertTrue(monitor.isWatching)
-        XCTAssertFalse(sut.isPollingActiveSessions)
-
-        // When
-        monitor.networkPathChanged()
-        await settle()
-
-        // Then: the catch-up is the chats' business; the beat stays wherever the scene left it.
-        XCTAssertFalse(sut.isPollingActiveSessions)
-    }
-
     // MARK: - Private
 
     private static let firstAgent = KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "Reviewer")
@@ -178,6 +159,8 @@ extension KagentAgentsTabViewModelTests {
         id: "team-support/support", namespace: "team-support", name: "Support"
     )
     private static let loadedAt = Date(timeIntervalSince1970: 1_000)
+    private static let conversation = Conversation(title: "Reviewer", modelId: "kagent:\(firstAgent.id)")
+    private static let supportConversation = Conversation(title: "Support", modelId: "kagent:\(secondAgent.id)")
 
     private static func session(for agentID: String) -> KagentSessionSummary {
         let id = agentID == firstAgent.id
