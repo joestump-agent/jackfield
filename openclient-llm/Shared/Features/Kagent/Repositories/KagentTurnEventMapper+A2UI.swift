@@ -80,7 +80,7 @@ nonisolated extension KagentTurnEventMapper {
         guard case .data(let value)? = part.content, case .listValue(let list)? = value.kind else { return [] }
         return list.values.prefix(maximumA2UIMessages).compactMap { message in
             guard case .structValue = message.kind,
-                  let data = canonicalJSON(message).flatMap({ Data($0.utf8) as Data }),
+                  let data = canonicalJSON(message).map({ Data($0.utf8) }),
                   data.count <= maximumA2UIMessageBytes else { return nil }
             return data
         }
