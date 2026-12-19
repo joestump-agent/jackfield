@@ -69,7 +69,7 @@ supported behavior and invariants, not pending improvements.
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
 
 - Coalesce the Chats history's reloads of `.conversationDidUpdate`: a burst of agent chat writes in one run loop each
-  reload the list and ask the server again. The Agents tab's reconcile already posts once for many bindings.
+  reload the list and ask the server again. The open chats' reconcile already posts once for many bindings.
 
 - Write the widget snapshot once per burst of conversation saves instead of after each one. An agent chat now saves
   its conversation when its session is created, at each turn's end, and after each transcript reload.
@@ -77,8 +77,8 @@ supported behavior and invariants, not pending improvements.
 - Merge the messages of two conversations bound to one session before removing the shorter one, instead of keeping
   the longer one as it is.
 
-- Resolve a Chats history row's bound session before its chat is built, so the history and the Agents tab can never
-  hold two chats for one session in the moment before the binding is read.
+- Resolve a Chats history row's bound session before its chat is built, so the history and the open agent chats
+  can never hold two chats for one session in the moment before the binding is read.
 
 - Keep a tool call's block id across a round trip through the local copy, so a chat that opens offline and sends
   before the server's transcript arrives does not write its seeded tool rows under new message ids.
@@ -88,8 +88,9 @@ supported behavior and invariants, not pending improvements.
   not-found, so an agent chat cannot be deleted offline, and a session that refuses the delete because of its
   lifecycle would come back as an empty row if the local delete went ahead.
 
-- Drop a chat the Chats history opened once its view is gone and the Agents tab holds no chat for its session. The
-  tab keeps one view model per history conversation until the sign-in changes, so they add up over a long session.
+- Drop a chat the Chats history opened once its view is gone and no open chat holds its session. The
+  open-chats owner keeps one view model per history conversation until the sign-in changes, so they add up over a long
+  session.
 
 ## Testing
 
