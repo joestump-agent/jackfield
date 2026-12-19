@@ -149,10 +149,10 @@ final class KagentChatViewModel {
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
     /// count is still theirs, so a turn the user left cannot write into what came after it.
     private(set) var turnGeneration = 0
-    /// The local conversation this chat mirrors its transcript into. Its id is stable for the
-    /// life of the chat: a chat opened from a recents row keeps the row's conversation, a chat
-    /// opened with a session adopts the conversation bound to that session, and a new chat
-    /// creates its own.
+    /// The local conversation this chat mirrors its transcript into. It changes with the chat's
+    /// target: New Chat in place and opening another session give a new conversation, a chat
+    /// opened from a recents row keeps the row's conversation, a chat opened with a session adopts
+    /// the conversation bound to that session, and a new chat creates its own.
     var conversationID: UUID
     /// The task of the last turn that settled, kept after the turn's own task id resets, so the
     /// binding can name what the session last ran.
