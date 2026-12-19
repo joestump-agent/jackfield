@@ -332,10 +332,11 @@ nonisolated enum KagentTurnFixtures {
             ]))
         case .thoughtReplaced, .thoughtAppended, .questionAsked:
             response = humanInputResponse(for: event)
-        case .finished(.interrupted), .statusTimestamp:
+        case .finished(.interrupted), .statusTimestamp, .a2ui:
             // An interrupted turn is a stream that ended rather than a frame, and a scripted
-            // stream need not speak the timestamps its statuses carry.
-            response = nil
+            // stream need not speak the timestamps its statuses carry. An A2UI batch is an
+            // artifact update that carries it.
+            response = a2uiResponse(for: event)
         case .finished(let state):
             response = statusUpdate(a2aState(state))
         case .failed(let error):

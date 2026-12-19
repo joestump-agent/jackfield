@@ -111,6 +111,13 @@ nonisolated extension KagentTurnFixtures {
 
     // MARK: Scripted events
 
+    /// The artifact update a scripted stream tells an A2UI batch with; anything else is no frame.
+    static func a2uiResponse(for event: KagentTurnEvent) -> Lf_A2a_V1_StreamResponse? {
+        guard case .a2ui(let batch) = event else { return nil }
+        let messages = batch.messages.compactMap { String(bytes: $0, encoding: .utf8) }
+        return artifactUpdate([a2uiPart(messages)], artifactID: "a2ui-artifact")
+    }
+
     /// The frame that maps back to an event of thinking or of a question.
     static func humanInputResponse(for event: KagentTurnEvent) -> Lf_A2a_V1_StreamResponse? {
         func artifactID(_ id: String) -> String { id.hasSuffix("/thought") ? String(id.dropLast(8)) : id }

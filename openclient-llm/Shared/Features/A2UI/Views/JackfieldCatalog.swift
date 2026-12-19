@@ -25,7 +25,7 @@ enum JackfieldCatalog {
     // MARK: - Catalog identity
 
     /// The canonical catalog URI for the specified A2UI protocol version.
-    static func catalogURI(version: A2UIProtocolVersion) -> String {
+    nonisolated static func catalogURI(version: A2UIProtocolVersion) -> String {
         switch version {
         case .v09:
             return "https://joestump-agent.github.io/jackfield/catalogs/v0_9/jackfield/catalog.json"
@@ -37,9 +37,17 @@ enum JackfieldCatalog {
     }
 
     /// The catalog id Jackfield surfaces pin to by default: the v1.0 catalog.
-    static var catalogID: String {
+    nonisolated static var catalogID: String {
         catalogURI(version: .v10)
     }
+
+    /// The catalogs the renderer tells an agent it supports, for protocol version 1.0: the
+    /// Basic Catalog, then Jackfield's own. These are what `A2UISurfaceStore` registers and
+    /// what every A2A message advertises in its renderer capabilities.
+    nonisolated static let catalogIDs = [
+        "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+        catalogID,
+    ]
 
     /// The catalogs Jackfield registers with its message processors: the Basic Catalog for
     /// every supported protocol version, with the Jackfield catalog alongside it.

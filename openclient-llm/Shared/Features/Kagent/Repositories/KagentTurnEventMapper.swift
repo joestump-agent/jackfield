@@ -31,6 +31,8 @@ nonisolated enum KagentTurnEventMapper {
         /// Agent status messages not yet matched by an artifact: message id to text.
         private var unmatchedStatusTexts: [String: String] = [:]
         private var deliveredToolIDs: Set<String> = []
+        /// Batch id to the messages already delivered under it.
+        private var deliveredA2UIBatches: [String: [Data]] = [:]
         private var thoughtBlockIDs: Set<String> = []
         private var hasTask = false
         private var hasTaskUsage = false
@@ -211,6 +213,13 @@ nonisolated enum KagentTurnEventMapper {
                     guard !deliveredToolIDs.contains(activity.id) else { continue }
                     deliveredToolIDs.insert(activity.id)
                     events.append(activity.response == nil ? .toolCall(activity) : .toolResult(activity))
+                }
+                for batch in KagentTurnEventMapper.a2uiBatches(in: artifact) {
+                    // A snapshot repeats what the stream already delivered; a part rewritten
+                    // under the same index is new messages.
+                    guard deliveredA2UIBatches[batch.id] != batch.messages else { continue }
+                    deliveredA2UIBatches[batch.id] = batch.messages
+                    events.append(.a2ui(batch))
                 }
             }
             return events

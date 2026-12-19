@@ -54,8 +54,9 @@ struct KagentChatBlockView: View {
                 isStreaming: isStreaming,
                 showTokenUsage: showsTokenUsage
             )
-        case .thought, .tool, .notice:
-            // `KagentChatFeed.transcriptItems` makes these thinking, round cards, and notices.
+        case .thought, .tool, .a2ui, .notice:
+            // `KagentChatFeed.transcriptItems` makes these thinking, round cards, and notices;
+            // `KagentChatSession` draws an A2UI row's surfaces itself.
             EmptyView()
         }
     }

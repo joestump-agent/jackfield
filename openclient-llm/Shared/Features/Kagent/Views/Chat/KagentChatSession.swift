@@ -109,9 +109,13 @@ final class KagentChatSession: @MainActor ChatSession {
                 ChatTranscriptList(items: items) { _, message in
                     switch message {
                     case .block(let block, let reasoning):
-                        KagentChatBlockView(
-                            block: block, reasoning: reasoning, showsTokenUsage: self.viewModel.showsTokenUsage
-                        )
+                        if case .a2ui(let batch) = block {
+                            KagentA2UISurfaceView(batch: batch, store: self.viewModel.surfaceStore)
+                        } else {
+                            KagentChatBlockView(
+                                block: block, reasoning: reasoning, showsTokenUsage: self.viewModel.showsTokenUsage
+                            )
+                        }
                     case .checkpoint(let checkpoint, let reasoning):
                         KagentChatCheckpointView(
                             checkpoint: checkpoint, reasoning: reasoning,

@@ -175,7 +175,8 @@ extension KagentChatViewModel {
                     toolCallId: pairingKey,
                     toolName: row.activity.name
                 ))
-            case .notice:
+            case .a2ui, .notice:
+                // A surface is agent UI the server holds; the mirror keeps text and tool calls.
                 break
             }
         }

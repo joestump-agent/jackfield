@@ -20,6 +20,8 @@ nonisolated enum KagentChatBlock: Equatable, Identifiable, Sendable {
     /// What the agent thought before the text or the tool calls that follow it.
     case thought(id: String, text: String)
     case tool(KagentChatToolRow)
+    /// The surfaces a batch of A2UI messages created, rendered from the chat's surface store.
+    case a2ui(KagentA2UIBatch)
     case notice(KagentChatNotice)
 
     var id: String {
@@ -28,6 +30,7 @@ nonisolated enum KagentChatBlock: Equatable, Identifiable, Sendable {
         case .agentText(let id, _, _, _, _): id
         case .thought(let id, _): id
         case .tool(let row): row.id
+        case .a2ui(let batch): batch.id
         case .notice(let notice): notice.id
         }
     }
@@ -36,7 +39,7 @@ nonisolated enum KagentChatBlock: Equatable, Identifiable, Sendable {
         switch self {
         case .userMessage(_, let text, _): text
         case .agentText(_, let text, _, _, _): text
-        case .thought, .tool, .notice: nil
+        case .thought, .tool, .a2ui, .notice: nil
         }
     }
 }

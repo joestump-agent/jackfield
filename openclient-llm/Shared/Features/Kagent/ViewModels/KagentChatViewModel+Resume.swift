@@ -330,6 +330,7 @@ extension KagentChatViewModel {
         case .taskStarted, .stateChanged, .thoughtAppended, .thoughtReplaced: .thinking
         case .textAppended, .textReplaced: .responding
         case .toolCall, .toolResult: .usingTools
+        case .a2ui: .responding
         case .questionAsked, .usageReported, .statusTimestamp, .finished, .failed: nil
         }
     }
