@@ -22,17 +22,17 @@ struct ConversationListView: View {
 
     let viewModel: ConversationListViewModel
     @Binding var isShowingBackupImporter: Bool
-    @State private var editingTagsConversation: Conversation?
-    @State private var conversationToDelete: Conversation?
-    @State private var renamingConversation: Conversation?
-    @State private var renameText: String = ""
+    @State var editingTagsConversation: Conversation?
+    @State var conversationToDelete: Conversation?
+    @State var renamingConversation: Conversation?
+    @State var renameText: String = ""
     @State var isNamingFolder = false
     @State var folderNameDraft = ""
     @State var idsForNewFolder: [UUID] = []
-    @State private var isShowingBackupExporter = false
-    @State private var backupFileDocument: ConversationBackupFileDocument?
+    @State var isShowingBackupExporter = false
+    @State var backupFileDocument: ConversationBackupFileDocument?
     let settingsManager: SettingsManagerProtocol = SettingsManager()
-    private let appReviewManager: AppReviewManagerProtocol = AppReviewManager()
+    let appReviewManager: AppReviewManagerProtocol = AppReviewManager()
 
     var activeConversationId: UUID?
     let onPrivateChatSelected: () -> Void
@@ -44,7 +44,14 @@ struct ConversationListView: View {
 
     // MARK: - View
 
+    /// The list, wrapped in what its rows' swipe actions and context menus and the More menu end
+    /// in: the rename, delete, tag, import and backup alerts, sheets and panels. They hang off the
+    /// list itself, so they present wherever the drawer shows it.
     var body: some View {
+        conversationAlerts(backupAlerts(backupDocuments(tagsSheet(list))))
+    }
+
+    private var list: some View {
         Group {
             switch viewModel.state {
             case .loading:
@@ -78,16 +85,6 @@ struct ConversationListView: View {
 // MARK: - Private
 
 private extension ConversationListView {
-    func consumeImportResult() {
-        guard importResult != nil else { return }
-        viewModel.send(.importResultConsumed)
-        appReviewManager.requestReview()
-    }
-
-    var availableTags: [ConversationTag] {
-        guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        return loadedState.allTags
-    }
 
     func scopedHistory(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
         VStack(spacing: 0) {

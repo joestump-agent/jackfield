@@ -1,0 +1,150 @@
+//
+//  ConversationListView+Actions.swift
+//  openclient-llm
+//
+//  Created by Joe Stump on 19/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension ConversationListView {
+    // MARK: - Actions
+
+    func consumeImportResult() {
+        guard importResult != nil else { return }
+        viewModel.send(.importResultConsumed)
+        appReviewManager.requestReview()
+    }
+
+    var availableTags: [ConversationTag] {
+        guard case .loaded(let loadedState) = viewModel.state else { return [] }
+        return loadedState.allTags
+    }
+
+    /// The rename and delete confirmations of the rows' swipe actions and context menus. They
+    /// hang off the list itself, so they present wherever the drawer shows it: over the chat on
+    /// iPhone, and in the sidebar on iPad and Mac.
+    func conversationAlerts(_ content: some View) -> some View {
+        content
+            .alert(
+                String(localized: "Rename Conversation"),
+                isPresented: Binding(
+                    get: { renamingConversation != nil },
+                    set: { if !$0 { renamingConversation = nil } }
+                )
+            ) {
+                TextField(String(localized: "Conversation name"), text: $renameText)
+                Button(String(localized: "Cancel"), role: .cancel) {
+                    renamingConversation = nil
+                }
+                Button(String(localized: "Save")) {
+                    if let conversation = renamingConversation {
+                        viewModel.send(.titleEdited(conversation.id, renameText))
+                        renamingConversation = nil
+                    }
+                }
+            } message: {
+                Text(String(localized: "Enter a new name for this conversation."))
+            }
+            .alert(
+                String(localized: "Delete Conversation"),
+                isPresented: Binding(
+                    get: { conversationToDelete != nil },
+                    set: { if !$0 { conversationToDelete = nil } }
+                )
+            ) {
+                Button(String(localized: "Cancel"), role: .cancel) {
+                    conversationToDelete = nil
+                }
+                Button(String(localized: "Delete"), role: .destructive) {
+                    if let conversation = conversationToDelete {
+                        viewModel.send(.deleteConversation(conversation.id))
+                        conversationToDelete = nil
+                    }
+                }
+            } message: {
+                Text("Are you sure you want to delete this conversation? This action cannot be undone.")
+            }
+    }
+
+    /// What the More menu's Import and Export Backup end in: the count of what an import brought
+    /// back, or a backup that could not be read or written.
+    func backupAlerts(_ content: some View) -> some View {
+        content
+            .alert(
+                String(localized: "Import Complete"),
+                isPresented: Binding(
+                    get: { importResult != nil },
+                    set: { if !$0 { consumeImportResult() } }
+                )
+            ) {
+                Button(String(localized: "OK")) {
+                    consumeImportResult()
+                }
+            } message: {
+                Text(importResultMessage)
+            }
+            .alert(
+                String(localized: "Backup Error"),
+                isPresented: Binding(
+                    get: { errorMessage != nil },
+                    set: { if !$0 { viewModel.send(.errorMessageConsumed) } }
+                )
+            ) {
+                Button(String(localized: "OK")) {
+                    viewModel.send(.errorMessageConsumed)
+                }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+    }
+
+    /// The system panels the More menu's Import Conversations and Export Backup open. Export
+    /// starts when the history has made the backup's data, and Import hands it what was chosen.
+    func backupDocuments(_ content: some View) -> some View {
+        content
+            .fileImporter(
+                isPresented: $isShowingBackupImporter,
+                allowedContentTypes: [.json],
+                allowsMultipleSelection: false,
+                onCompletion: importBackup
+            )
+            .fileExporter(
+                isPresented: $isShowingBackupExporter,
+                document: backupFileDocument,
+                contentType: .json,
+                defaultFilename: "Jackfield-backup"
+            ) { result in
+                switch result {
+                case .success:
+                    appReviewManager.requestReview()
+                case .failure(let error):
+                    if !isUserCancellation(error) {
+                        viewModel.send(.backupExportWriteFailed)
+                    }
+                }
+                backupFileDocument = nil
+            }
+            .onChange(of: backupData) { _, data in
+                guard let data else { return }
+                backupFileDocument = ConversationBackupFileDocument(data: data)
+                isShowingBackupExporter = true
+                viewModel.send(.backupDataConsumed)
+            }
+    }
+
+    /// Edit Tags, opened from a row's context menu.
+    func tagsSheet(_ content: some View) -> some View {
+        content.sheet(item: $editingTagsConversation) { conversation in
+            ConversationTagsView(
+                conversationTitle: conversationTitle(conversation),
+                existingTags: conversation.tags,
+                availableTags: availableTags
+            ) { tags in
+                viewModel.send(.tagsUpdated(conversation.id, tags))
+            }
+        }
+    }
+}
