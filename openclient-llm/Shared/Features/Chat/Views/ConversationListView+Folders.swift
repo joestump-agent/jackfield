@@ -9,13 +9,6 @@
 import SwiftUI
 
 extension ConversationListView {
-    var historyTitle: String {
-        guard case .loaded(let loaded) = viewModel.state, loaded.folderScope != .all else {
-            return String(localized: "Chats")
-        }
-        return loaded.scopeTitle
-    }
-
     func folderControls(_ loaded: ConversationListViewModel.LoadedState) -> some View {
         let hasContext = viewModel.moveSelection != nil || viewModel.folderIssue != nil
         return VStack(alignment: .leading, spacing: 4) {
@@ -33,18 +26,12 @@ extension ConversationListView {
         }
         .padding(.horizontal, hasContext ? nil : 0)
         .padding(.vertical, hasContext ? 4 : 0)
-        .alert("New Folder", isPresented: $isNamingFolder) {
-            TextField("Folder name", text: $folderNameDraft)
+        .alert("New Project", isPresented: $isNamingFolder) {
+            TextField("Project name", text: $folderNameDraft)
             Button("Cancel", role: .cancel) {}
             Button("Save", action: saveFolderName)
                 .disabled(trimmedFolderName.isEmpty)
         }
-    }
-
-    func selectChatsToMoveButton(_ loaded: ConversationListViewModel.LoadedState) -> some View {
-        Button("Select Chats to Move", systemImage: "checklist") { viewModel.moveSelection = [] }
-            .disabled(viewModel.moveSelection != nil || viewModel.isSavingFolderChange ||
-                      !loaded.hasLoadedFolders || loaded.filteredConversations.isEmpty)
     }
 
     private var trimmedFolderName: String {
@@ -77,9 +64,9 @@ extension ConversationListView {
                 .disabled(sources == [folder.id])
             }
             Divider()
-            Button("New Folder...", systemImage: "folder.badge.plus") { requestNewFolder(moving: ids) }
+            Button("New Project...", systemImage: "folder.badge.plus") { requestNewFolder(moving: ids) }
         } label: {
-            Label("Move to Folder", systemImage: "folder")
+            Label("Move to Project", systemImage: "folder")
         }
         .disabled(ids.isEmpty || !loaded.hasLoadedFolders || viewModel.isSavingFolderChange)
     }
@@ -100,6 +87,52 @@ struct ConversationFolderIssueView: View {
                     Button("Dismiss") { viewModel.folderIssue = nil }
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
         }
+    }
+}
+
+/// The drawer's More menu: moving several chats, the backup actions, and on macOS the refresh the
+/// list cannot be pulled for.
+struct ConversationListOverflowMenu: View {
+    let viewModel: ConversationListViewModel
+    let loaded: ConversationListViewModel.LoadedState
+    @Binding var isImporting: Bool
+
+    var body: some View {
+        Menu {
+            Button("Select Chats to Move", systemImage: "checklist") { viewModel.moveSelection = [] }
+                .disabled(viewModel.moveSelection != nil || viewModel.isSavingFolderChange
+                          || !loaded.hasLoadedFolders || loaded.filteredConversations.isEmpty)
+            Divider()
+            #if os(macOS)
+            Button {
+                viewModel.send(.refreshTapped)
+            } label: {
+                Label(String(localized: "Refresh"), systemImage: "arrow.clockwise")
+            }
+            .disabled(viewModel.isRefreshingManually)
+            Divider()
+            #endif
+            Button {
+                viewModel.send(.exportBackupTapped)
+            } label: {
+                Label(String(localized: "Export Backup"), systemImage: "archivebox")
+            }
+            Button {
+                isImporting = true
+            } label: {
+                Label(String(localized: "Import Conversations"), systemImage: "square.and.arrow.down")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .menuStyle(.borderlessButton)
+        .menuOrder(.fixed)
+        .fixedSize()
+        .accessibilityLabel(String(localized: "More"))
+        .help(String(localized: "More"))
     }
 }

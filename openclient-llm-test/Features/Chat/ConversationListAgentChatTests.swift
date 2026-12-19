@@ -272,8 +272,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         // Given
         let sut = ConversationListView(
             viewModel: ConversationListViewModel(),
-            folderScope: .constant(.all),
-            onConversationSelected: { _ in },
+            isShowingBackupImporter: .constant(false),
             onPrivateChatSelected: {}
         )
         let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
@@ -288,8 +287,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         // Given: a session that is still creating, with nothing running in it.
         let sut = ConversationListView(
             viewModel: ConversationListViewModel(),
-            folderScope: .constant(.all),
-            onConversationSelected: { _ in },
+            isShowingBackupImporter: .constant(false),
             onPrivateChatSelected: {}
         )
         let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")

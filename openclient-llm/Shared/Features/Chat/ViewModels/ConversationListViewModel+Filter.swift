@@ -12,22 +12,20 @@ extension ConversationListViewModel {
     enum FilterEvent {
         case searchChanged(String)
         case tagChanged(String?)
-        case scopeChanged(ConversationFolderScope)
-        case searchAllFolders(Bool)
+        case scopeChanged(ConversationProjectScope)
     }
 
+    /// Narrows the scoped chats by the tag filter and then by the search, which matches a chat's
+    /// title or the text of any of its messages.
     func applySearchFilter(_ loadedState: inout LoadedState) {
         let query = loadedState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if query.isEmpty {
-            loadedState.searchesAllFolders = false
-        }
-        let scoped = loadedState.scopedConversations
-        if let tag = loadedState.activeTagFilter, !scoped.contains(where: { $0.tags.contains { $0.name == tag } }) {
-            loadedState.activeTagFilter = nil
-        }
-        var base = loadedState.searchesAllFolders ? loadedState.conversations : scoped
-        if let tag = loadedState.activeTagFilter, !loadedState.searchesAllFolders {
-            base = base.filter { $0.tags.contains { $0.name == tag } }
+        var base = loadedState.scopedConversations
+        if let tag = loadedState.activeTagFilter {
+            if base.contains(where: { $0.tags.contains { $0.name == tag } }) {
+                base = base.filter { $0.tags.contains { $0.name == tag } }
+            } else {
+                loadedState.activeTagFilter = nil
+            }
         }
         if !query.isEmpty {
             base = base.filter { conversation in
