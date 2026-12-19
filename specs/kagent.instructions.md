@@ -573,7 +573,8 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   messages, moving an open chat from one that goes; and removes the conversation of a session deleted on the
   server, but only for a binding recorded under the device's own sign-in, so a device signed into another account or
   server leaves the previous one's chats alone. The reconcile changes the device, never the server's sessions, and
-  tells the history once. The Agents tab keeps each open chat in memory for the kagent session, as Leaving And
+  tells the history once. A sign-in change while it runs, or `sessionChanged`, ends it: it records nothing of the
+  server's answer under a sign-in it did not start under. The Agents tab keeps each open chat in memory for the kagent session, as Leaving And
   Returning describes. Do not add another cache without updating this spec.
 
 ## Security Model
@@ -650,7 +651,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   a recents chat whose bound session cannot be read sends nothing until the server answers; a refused write takes
   the stored conversation as its base. `KagentAgentsTabHistoryTests` cover the reconciliation of the
   server's sessions into conversations and bindings on load, the sign-in a binding is scoped to and the one it
-  records, one conversation per session, the chats the tab keeps per session, per history conversation and per
+  records, a sign-in change or `sessionChanged` during it ending it, one conversation per session, the chats the tab keeps per session, per history conversation and per
   agent, and the cap of three streaming chats closing the oldest stream without stopping its run, and that chat
   catching up when it is in front again. `ConversationListAgentChatTests` cover the history publishing bindings the
   server did not answer for, a failed read of what is running keeping the last answer, and a delete reading its

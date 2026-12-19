@@ -234,6 +234,8 @@ final class KagentAgentsTabViewModel {
             // was built for.
             repository = nil
             openAgent = nil
+            // A reconcile still asking the previous session's server must not write its answer.
+            historyReconcileTask?.cancel()
             // A chat streaming off screen would hold its stream open after it is dropped.
             openChats.forEach { $0.send(.signedOut) }
             chats = [:]

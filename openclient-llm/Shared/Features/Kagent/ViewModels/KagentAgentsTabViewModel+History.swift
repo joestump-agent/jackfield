@@ -75,12 +75,20 @@ extension KagentAgentsTabViewModel {
 private extension KagentAgentsTabViewModel {
     func reconcileAgentChatHistoryNow() async {
         guard let repository, isSignedIn() else { return }
+        // The sign-in is read before the first wait: one that lands while the server is asked
+        // would have the previous account's sessions and bindings recorded under the new sign-in,
+        // which a later reconcile then reads as deletions.
+        let currentSignInID = signInID()
+        func isStale() -> Bool {
+            Task.isCancelled || (self.repository as AnyObject?) !== (repository as AnyObject)
+                || signInID() != currentSignInID
+        }
         do {
             let sessions = try await repository.listSessions(agentID: nil)
-            guard !Task.isCancelled else { return }
-            let currentSignInID = signInID()
+            guard !isStale() else { return }
             let bindings = try await conversationRepository.loadAgentBindings()
             let conversations = try await conversationRepository.loadLocal()
+            guard !isStale() else { return }
             var conversationsByID = Dictionary(
                 conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
             )
@@ -90,6 +98,7 @@ private extension KagentAgentsTabViewModel {
                 in: sessions, live: liveSessionIDs, bindings: bindings,
                 conversationsByID: &conversationsByID, signInID: currentSignInID
             )
+            guard !isStale() else { return }
             let removed = try await removeConversationsOfDeletedSessions(
                 bindings: bindings, live: liveSessionIDs, conversationsByID: conversationsByID,
                 signInID: currentSignInID

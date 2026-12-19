@@ -135,6 +135,56 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         XCTAssertEqual(conversations.conversations.count, 1)
     }
 
+    func test_reconcile_signInChangesWhileTheServerIsAsked_recordsNothingUnderTheNewSignIn() async throws {
+        // Given: the server's list is held while the sign-in changes, and a chat of the previous
+        // sign-in waits to have its binding stamped.
+        repository.willList(sessions: [makeSession("s1", "First")])
+        let chat = Conversation(title: "First", modelId: "kagent:kagent/coder")
+        conversations.conversations = [chat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: "s1")
+        ]
+        let currentSignInID = SignInBox(signIn)
+        let sut = try makeSUT(signInID: currentSignInID)
+        repository.willHoldListSessions()
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { repository.recordedCalls.contains("listSessions") }
+        currentSignInID.value = "https://kagent.example|user-2"
+        repository.releaseListSessions()
+        await sut.settleHistoryReconciliation()
+
+        // Then: the previous sign-in's binding is left as it was, under neither sign-in.
+        XCTAssertEqual(conversations.agentBindings.first?.signInID, nil)
+        XCTAssertEqual(conversations.conversations.map(\.id), [chat.id])
+        XCTAssertEqual(conversations.deletedIds, [])
+    }
+
+    func test_sessionChanged_cancelsAReconcileStillInFlight() async throws {
+        // Given: a reconcile held on the server's answer.
+        repository.willList(sessions: [makeSession("s1", "First")])
+        let sut = try makeSUT()
+        repository.willHoldListSessions()
+        sut.send(.viewAppeared)
+        await waitUntil { repository.recordedCalls.contains("listSessions") }
+
+        // When
+        sut.send(.sessionChanged)
+
+        // Then: it is cancelled at once, before the new session's own load could replace it.
+        XCTAssertTrue(try XCTUnwrap(sut.historyReconcileTask).isCancelled)
+
+        // When: the server's answer arrives all the same.
+        repository.releaseListSessions()
+        await sut.settleHistoryReconciliation()
+
+        // Then: it wrote nothing; the second reconcile, of the new session, is the only one that
+        // made the session's conversation.
+        XCTAssertEqual(repository.recordedCancelledListSessions, 1)
+        XCTAssertEqual(conversations.conversations.count, 1)
+    }
+
     func test_reconcile_keepsOneConversationPerSession() async throws {
         // Given: two conversations bound to one session, as two devices or a first turn and a
         // reconcile can each make.
@@ -416,10 +466,11 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
         await sut.settleHistoryReconciliation()
     }
 
-    private func makeSUT() throws -> KagentAgentsTabViewModel {
+    private func makeSUT(signInID: SignInBox = SignInBox(nil)) throws -> KagentAgentsTabViewModel {
         let server = try XCTUnwrap(repository)
         let store = try XCTUnwrap(conversations)
-        let signInID = signIn
+        if signInID.value == nil { signInID.value = signIn }
+        let box = signInID
         return KagentAgentsTabViewModel(
             makeRepository: { server },
             makeChat: { agent, session in
@@ -437,7 +488,7 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
                 )
             },
             isSignedIn: { true },
-            signInID: { signInID },
+            signInID: { box.value },
             conversationRepository: store,
             connectivity: MockKagentConnectivityMonitor()
         )
@@ -452,6 +503,16 @@ final class KagentAgentsTabHistoryTests: XCTestCase {
             await Task.yield()
         }
         XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
+    }
+}
+
+/// The sign-in a tab view model reads, which a test changes while a call is in flight.
+@MainActor
+private final class SignInBox {
+    var value: String?
+
+    init(_ value: String?) {
+        self.value = value
     }
 }
 
