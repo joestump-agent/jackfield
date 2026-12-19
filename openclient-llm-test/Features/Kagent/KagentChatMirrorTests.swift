@@ -136,12 +136,20 @@ final class KagentChatMirrorTests: XCTestCase {
     }
 
     func test_openedFromRecents_adoptsTheSessionItsConversationIsBoundTo() async throws {
-        // Given: a conversation whose binding names a session the server holds.
+        // Given: a conversation whose binding names a session the server holds, with a stored
+        // transcript, which is what the chat writes into the conversation.
         let chat = Conversation(title: "Bound chat", modelId: "kagent:kagent/coder")
         conversations.conversations = [chat]
         conversations.agentBindings = [
             ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
         ]
+        repository.willLoad(
+            transcript: [
+                .message(id: "m1", role: .user, text: "Stored question"),
+                .message(id: "m2", role: .agent, text: "Stored answer")
+            ],
+            for: session.id
+        )
         let resolver = SessionResolvingKagentRepository(inner: repository, session: session)
         let sut = makeRecentsChat(on: chat, repository: resolver)
 
@@ -153,9 +161,10 @@ final class KagentChatMirrorTests: XCTestCase {
         XCTAssertEqual(sut.session, session)
         XCTAssertEqual(sut.conversationID, chat.id)
         XCTAssertFalse(sut.awaitsBoundSession)
-        await waitUntil { conversations.savedConversations.contains { $0.id == chat.id } }
+        await waitUntil { conversations.conversations.first { $0.id == chat.id }?.messages.count == 2 }
         let saved = try XCTUnwrap(conversations.conversations.first(where: { $0.id == chat.id }))
         XCTAssertEqual(saved.modelId, "kagent:kagent/coder")
+        XCTAssertEqual(saved.messages.map(\.content), ["Stored question", "Stored answer"])
     }
 
     func test_openedOffline_showsTheMirroredTranscript() async throws {
