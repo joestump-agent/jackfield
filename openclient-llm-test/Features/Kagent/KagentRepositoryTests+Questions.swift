@@ -53,12 +53,23 @@ final class KagentRepositoryQuestionTests: XCTestCase {
         XCTAssertEqual(sent.message.contextID, KagentTurnFixtures.sessionID)
         XCTAssertEqual(sent.message.taskID, KagentTurnFixtures.taskID)
         XCTAssertEqual(sent.message.role, .user)
-        XCTAssertEqual(sent.message.extensions, [KagentTurnEventMapper.humanInputExtensionURI])
+        XCTAssertEqual(sent.message.extensions, [
+            KagentTurnEventMapper.humanInputExtensionURI, KagentTurnEventMapper.a2uiExtensionURI
+        ])
         XCTAssertEqual(sent.message.parts.map(\.text), ["green\nSkipped"])
-        XCTAssertEqual(sent.message.metadata, KagentTurnEventMapper.answerMetadata(
-            requestID: KagentTurnFixtures.requestID,
-            answers: [["green"], [KagentQuestionAnswer.skippedAnswer]]
-        ))
+        // The answer's payload rides beside the renderer capabilities every message carries.
+        XCTAssertEqual(
+            sent.message.metadata.fields[KagentTurnEventMapper.humanInputExtensionURI],
+            KagentTurnEventMapper.answerMetadata(
+                requestID: KagentTurnFixtures.requestID,
+                answers: [["green"], [KagentQuestionAnswer.skippedAnswer]]
+            ).fields[KagentTurnEventMapper.humanInputExtensionURI]
+        )
+        XCTAssertEqual(
+            sent.message.metadata.fields[KagentTurnEventMapper.a2uiRendererCapabilitiesKey],
+            KagentTurnEventMapper.a2uiRendererMetadata(catalogIDs: JackfieldCatalog.catalogIDs)
+                .fields[KagentTurnEventMapper.a2uiRendererCapabilitiesKey]
+        )
         XCTAssertEqual(events.last, .finished(.completed))
         XCTAssertTrue(events.contains(.textReplaced(id: "reply", text: "Green it is.")))
     }

@@ -12,6 +12,7 @@ import BasicCatalogSwiftUI
 import Foundation
 import OrderedCollections
 import OrderedJSON
+import SwiftProtobuf
 import XCTest
 
 @testable import openclient_llm
@@ -188,5 +189,21 @@ final class JackfieldCatalogTests: XCTestCase {
         }
         XCTAssertTrue(catalogIDs.contains(.string(basicCatalogIDV10)))
         XCTAssertTrue(catalogIDs.contains(.string(jackfieldCatalogIDV10)))
+    }
+
+    func test_catalogIDs_matchWhatTheStoreAdvertises() throws {
+        // Given: the ids every A2A message advertises, and what the SDK writes for the store.
+        let metadata = KagentTurnEventMapper.a2uiRendererMetadata(catalogIDs: JackfieldCatalog.catalogIDs)
+        let capabilities = try A2UISurfaceStore().rendererCapabilities()
+
+        // When
+        let sent = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: metadata.jsonUTF8Data()) as? [String: Any]
+        )
+        let encoded = try JSONEncoder().encode(capabilities)
+        let advertised = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+
+        // Then
+        XCTAssertEqual(sent["a2uiRendererCapabilities"] as? NSDictionary, advertised as NSDictionary)
     }
 }

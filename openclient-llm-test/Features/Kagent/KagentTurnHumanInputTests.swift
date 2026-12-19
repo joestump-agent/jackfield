@@ -294,6 +294,7 @@ final class KagentTurnHumanInputTests: XCTestCase {
         case .message(_, let role, let text, _, _): "\(role == .user ? "user" : "agent"):\(text)"
         case .thought(_, let text): "thought:\(text)"
         case .tool(let activity): "\(activity.response == nil ? "call" : "result"):\(activity.name)"
+        case .a2ui(let batch): "a2ui:\(batch.id)"
         case .turnEnded(_, let state): "ended:\(state)"
         case .questionAsked(let request): "question:\(request.id)"
         case .turnRunning(let taskID): "running:\(taskID)"

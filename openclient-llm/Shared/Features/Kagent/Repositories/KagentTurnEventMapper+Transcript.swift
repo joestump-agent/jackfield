@@ -100,6 +100,7 @@ nonisolated extension KagentTurnEventMapper {
                 )
             }
             entries += toolActivities(in: artifact).map { .tool($0) }
+            entries += a2uiBatches(in: artifact).map { .a2ui($0) }
             if !entries.isEmpty {
                 placed.append(Placed(position: position, entries: entries))
             }

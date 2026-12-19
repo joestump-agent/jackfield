@@ -18,9 +18,13 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     nonisolated static let sessionPageSize: Int32 = 100
 
     private let apiClient: KagentAPIClient
+    /// The A2UI renderer capabilities, as the message metadata that carries them. Jackfield
+    /// always renders A2UI, so every message it sends advertises what it supports.
+    private let a2uiMetadata: Google_Protobuf_Struct
 
     init(apiClient: KagentAPIClient) {
         self.apiClient = apiClient
+        a2uiMetadata = KagentTurnEventMapper.a2uiRendererMetadata(catalogIDs: JackfieldCatalog.catalogIDs)
     }
 
     // MARK: - KagentRepository
@@ -105,7 +109,7 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
     func streamTurn(
         sessionID: String, agentID: String, text: String, messageID: String
     ) async throws -> KagentTurnStream {
-        let message = Self.userMessage(sessionID: sessionID, text: text, messageID: messageID)
+        let message = userMessage(sessionID: sessionID, text: text, messageID: messageID)
         return try await stream(message, agentID: agentID)
     }
 
@@ -117,19 +121,23 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
             throw KagentError.unknown(code: .invalidArgument)
         }
         // An answer goes to a task the chat already has, so its message needs no id to look up.
-        var message = Self.userMessage(
+        var message = userMessage(
             sessionID: sessionID, text: KagentQuestionAnswer.text(answers), messageID: UUID().uuidString
         )
         // The task that waits takes the answer; without it the message would open a new turn.
         message.taskID = request.taskID
-        message.extensions = [KagentTurnEventMapper.humanInputExtensionURI]
-        message.metadata = KagentTurnEventMapper.answerMetadata(
-            requestID: request.id, answers: answers.map(\.values)
-        )
+        // An answer offers A2UI for the turn it resumes as much as a message that starts one.
+        message.extensions = [KagentTurnEventMapper.humanInputExtensionURI, KagentTurnEventMapper.a2uiExtensionURI]
+        var metadata = KagentTurnEventMapper.answerMetadata(requestID: request.id, answers: answers.map(\.values))
+        metadata.fields.merge(a2uiMetadata.fields) { _, new in new }
+        message.metadata = metadata
         return try await stream(message, agentID: agentID)
     }
 
-    private static func userMessage(
+    /// The message a turn is sent as. It names the A2UI extension and carries the renderer's
+    /// capabilities, which together are what tells the agent it may answer with A2UI; an agent
+    /// reads a message without the capabilities as a turn that offers none.
+    private func userMessage(
         sessionID: String, text: String, messageID: String
     ) -> Lf_A2a_V1_Message {
         var message = Lf_A2a_V1_Message()
@@ -139,6 +147,8 @@ nonisolated struct ConnectKagentRepository: KagentRepository {
         var part = Lf_A2a_V1_Part()
         part.text = text
         message.parts = [part]
+        message.extensions = [KagentTurnEventMapper.a2uiExtensionURI]
+        message.metadata = a2uiMetadata
         return message
     }
 

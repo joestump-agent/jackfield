@@ -113,6 +113,8 @@ nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
     /// What the agent thought before a reply or a tool call, which is not part of its answer.
     case thought(id: String, text: String)
     case tool(KagentToolActivity)
+    /// A2UI messages a stored artifact holds, applied to the chat's surfaces when read.
+    case a2ui(KagentA2UIBatch)
     /// A turn of the session ended in this state. `completed` turns are not reported.
     case turnEnded(id: String, state: KagentTurnState)
     /// A turn of the session is parked on these questions.
@@ -146,6 +148,9 @@ nonisolated enum KagentTurnEvent: Equatable, Sendable {
     case thoughtReplaced(id: String, text: String)
     case toolCall(KagentToolActivity)
     case toolResult(KagentToolActivity)
+    /// A2UI messages the agent sent, which the chat folds into its surfaces through
+    /// `A2UISurfaceStore`. One per A2UI data part of an artifact, beside its text and tools.
+    case a2ui(KagentA2UIBatch)
     /// The agent asked the user something and the turn waits for the answer. `finished` follows.
     case questionAsked(KagentQuestionRequest)
     /// The tokens the turn has used so far, as the latest frame that said so counted them.
