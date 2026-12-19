@@ -106,9 +106,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   the view toggles choices and sends the picked ones, followed by any typed text, through `onSubmitSelection`.
 - `todos` keeps a task checklist for multi-step work and is registered for every chat, including Private Chat. Each
   call replaces the whole checklist with its `todos` array of `{content, status}` items, where status is `pending`,
-  `in_progress`, or `completed`. Arguments are validated before authorization: content is trimmed and must be
-  nonblank and at most 200 characters, at most 20 items are listed, and at most one item is `in_progress`. An empty
-  array clears the list. The result is not ephemeral: it states the completion count and lists each item in order
+  `in_progress`, or `completed`. Content is trimmed and must be nonblank and at most 200 characters, at most 20
+  items are listed, and at most one item is `in_progress`; arguments that break a rule come back to the model as a
+  failed tool message, and a call the tool refused shows its arguments and error like any failed call rather than a
+  checklist. An empty array clears the list. The result is not ephemeral: it states the completion count and lists each item in order
   with its status, so the persisted transcript carries the current checklist.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.

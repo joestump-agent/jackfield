@@ -31,6 +31,7 @@ struct AgentTodosChecklistView: View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: item.status.symbolName)
                 .font(.body)
+                .imageScale(.small)
                 .foregroundStyle(
                     item.status == .completed ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.4))
                 )

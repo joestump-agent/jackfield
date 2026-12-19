@@ -98,7 +98,10 @@ struct AgentToolCallRowView: View {
 
     /// The tool's name, followed for a shell call by what it ran, which the row shows instead.
     var accessibilityName: String {
-        call.shellCommand == nil ? call.displayName : "\(call.displayName), \(call.title)"
+        if call.shellCommand != nil || call.todosChecklist != nil {
+            return "\(call.displayName), \(call.title)"
+        }
+        return call.displayName
     }
 
     @ViewBuilder
