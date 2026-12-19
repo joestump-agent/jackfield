@@ -63,8 +63,8 @@ struct SettingsView: View {
 
     // MARK: - Init
 
-    /// The caller sets `requestedDestination` to open a page, as the Agents tab does for
-    /// Settings > Agents. It is cleared once the page is requested.
+    /// The caller sets `requestedDestination` to open a page. It is cleared once the page is
+    /// requested.
     init(requestedDestination: Binding<SettingsDestination?> = .constant(nil)) {
         _requestedDestination = requestedDestination
     }
