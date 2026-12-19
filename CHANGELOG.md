@@ -27,6 +27,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Fixed
 - Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
 - The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.
+- Reset App Data during a kagent sign-in now ends that sign-in as cancelled, so the kagent Settings section returns to signed-out with no error instead of staying stuck on a spinner that Cancel cannot clear.
 
 ## [1.9.0-build-154] - 2026-12-18
 

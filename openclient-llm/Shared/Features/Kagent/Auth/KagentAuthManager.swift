@@ -47,6 +47,9 @@ final class KagentAuthManager: KagentAccessTokenProvider {
     private let now: @Sendable () -> Date
     private var refreshTask: Task<String, Error>?
     private var resetObserver: NSObjectProtocol?
+    /// Counts Reset App Data, so a sign-in under way can tell that the session it is building
+    /// was discarded while it waited.
+    private var appDataResetCount = 0
 
     var isSignedIn: Bool {
         principal != nil
@@ -107,7 +110,9 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         let issuer = try KagentServerAddress.issuerURL(
             for: settingsManager.getKagentServerConfiguration(), serverURL: serverURL
         )
+        let resetCount = appDataResetCount
         let configuration = try await discovery.discoverConfiguration(issuer: issuer)
+        try ensureAppDataNotReset(since: resetCount)
         settingsManager.setKagentOAuthMetadata(KagentOAuthMetadata(
             issuer: configuration.issuer.absoluteString,
             authorizationEndpoint: configuration.authorizationEndpoint.absoluteString,
@@ -115,12 +120,14 @@ final class KagentAuthManager: KagentAccessTokenProvider {
             revocationEndpoint: configuration.revocationEndpoint?.absoluteString
         ))
         let clientID = try await registration.clientID(for: issuer)
+        try ensureAppDataNotReset(since: resetCount)
         let tokens = try await authorize(KagentAuthorizationRequest(
             configuration: configuration,
             clientID: clientID,
             redirectURL: Self.redirectURL,
             scopes: Self.scopes
         ))
+        try ensureAppDataNotReset(since: resetCount)
         store(KagentCredentials(
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken,
@@ -138,7 +145,11 @@ final class KagentAuthManager: KagentAccessTokenProvider {
             // address the token is bound to. Neither is a session the user can be told they have.
             await signOut()
             throw error
+        } catch {
+            try endSignInIfAppDataReset(since: resetCount, accessToken: tokens.accessToken)
+            throw error
         }
+        try endSignInIfAppDataReset(since: resetCount, accessToken: tokens.accessToken)
     }
 
     /// Revokes the grant at the provider when possible, then removes every trace of the session.
@@ -218,14 +229,7 @@ final class KagentAuthManager: KagentAccessTokenProvider {
     /// way out on macOS when the browser window is closed without the session reporting a
     /// dismissal, which would otherwise leave the sign-in pending with no way to end it.
     func cancelPendingSignIn() {
-        let flows = KagentPendingAuthorizationFlows.current
-        KagentPendingAuthorizationFlows.current.removeAll()
-        for flow in flows.values {
-            flow.session.failExternalUserAgentFlowWithError(
-                NSError(domain: OIDGeneralErrorDomain, code: OIDErrorCode.userCanceledAuthorizationFlow.rawValue)
-            )
-            flow.continuation.resume(throwing: KagentAuthError.signInCancelled)
-        }
+        endPendingSignInFlows(failingSessionsWith: .userCanceledAuthorizationFlow)
     }
 
     // MARK: - Private
@@ -237,8 +241,30 @@ final class KagentAuthManager: KagentAccessTokenProvider {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.discardLocalSession() }
+            MainActor.assumeIsolated { self?.handleAppDataReset() }
         }
+    }
+
+    /// Reset App Data ends a sign-in under way: its session would be one the user has just erased.
+    private func handleAppDataReset() {
+        appDataResetCount += 1
+        discardLocalSession()
+    }
+
+    private func ensureAppDataNotReset(since resetCount: Int) throws {
+        guard resetCount == appDataResetCount else { throw KagentAuthError.signInCancelled }
+    }
+
+    /// Ends a sign-in whose tokens were already stored when Reset App Data discarded the session
+    /// they belong to. A sign-in completed since the reset owns the session and is left alone.
+    private func endSignInIfAppDataReset(since resetCount: Int, accessToken: String) throws {
+        guard resetCount != appDataResetCount else { return }
+        if let stored = keychainManager.getKagentCredentials(), stored.accessToken != accessToken {
+            throw KagentAuthError.signInCancelled
+        }
+        principal = nil
+        keychainManager.deleteKagentCredentials()
+        throw KagentAuthError.signInCancelled
     }
 
     /// Restores a stored session after a cold start. Tokens bound to another origin are discarded.
@@ -333,16 +359,26 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         _ = keychainManager.setKagentCredentials(credentials)
     }
 
-    /// Drops in-memory state only; the Keychain and Settings are cleared by the caller.
+    /// Drops in-memory state only; the Keychain and Settings are cleared by the caller. A sign-in
+    /// waiting in the browser ends as cancelled, since the session it is building is being dropped.
     private func discardLocalSession() {
-        for flow in KagentPendingAuthorizationFlows.current.values {
-            flow.session.failExternalUserAgentFlowWithError(
-                NSError(domain: OIDGeneralErrorDomain, code: OIDErrorCode.programCanceledAuthorizationFlow.rawValue)
-            )
-        }
-        KagentPendingAuthorizationFlows.current.removeAll()
+        endPendingSignInFlows(failingSessionsWith: .programCanceledAuthorizationFlow)
         refreshTask?.cancel()
         refreshTask = nil
         principal = nil
+    }
+
+    /// Fails every pending AppAuth flow and resumes its sign-in as cancelled, so none stays
+    /// suspended on a flow that will never answer. The code tells the user's cancellation from the
+    /// program's; callers need only know the sign-in is over.
+    private func endPendingSignInFlows(failingSessionsWith code: OIDErrorCode) {
+        let flows = KagentPendingAuthorizationFlows.current
+        KagentPendingAuthorizationFlows.current.removeAll()
+        for flow in flows.values {
+            flow.session.failExternalUserAgentFlowWithError(
+                NSError(domain: OIDGeneralErrorDomain, code: code.rawValue)
+            )
+            flow.continuation.resume(throwing: KagentAuthError.signInCancelled)
+        }
     }
 }

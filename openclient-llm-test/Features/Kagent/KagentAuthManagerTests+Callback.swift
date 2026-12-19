@@ -167,6 +167,52 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         XCTAssertEqual(error.code, OIDErrorCode.userCanceledAuthorizationFlow.rawValue)
     }
 
+    func test_appDataDidReset_pendingSignIn_resumesItAsCancelled() async throws {
+        // Given: a sign-in waiting on its authorization flow, as when the browser is open.
+        let pending = SpyExternalUserAgentSession()
+        let other = SpyExternalUserAgentSession()
+        let suspended = SpyExternalUserAgentSession()
+        // Its reset observer is what ends the flows.
+        fixture.makeSUT()
+        await register(state: "state-1", session: pending)
+        await register(state: "state-2", session: other)
+        var outcome: Result<Void, Error>?
+        let resumed = expectation(description: "sign-in resumed")
+        Task { @MainActor in
+            do {
+                _ = try await withCheckedThrowingContinuation { (continuation: TokenContinuation) in
+                    KagentPendingAuthorizationFlows.current["state-3"] = .init(
+                        session: suspended,
+                        continuation: continuation
+                    )
+                }
+                outcome = .success(())
+            } catch {
+                outcome = .failure(error)
+            }
+            resumed.fulfill()
+        }
+        await waitUntil { KagentPendingAuthorizationFlows.current["state-3"] != nil }
+
+        // When: the user confirms Reset App Data elsewhere in Settings.
+        NotificationCenter.default.post(name: .appDataDidReset, object: nil)
+        await waitUntil { KagentPendingAuthorizationFlows.current.isEmpty }
+
+        // Then: the sign-in ends as cancelled instead of staying suspended on a flow that was
+        // dropped, and the sessions end as the program's doing, not the user's.
+        await fulfillment(of: [resumed], timeout: 2)
+        XCTAssertEqual(pending.failedErrors.count, 1)
+        XCTAssertEqual(other.failedErrors.count, 1)
+        XCTAssertEqual(suspended.failedErrors.count, 1)
+        for error in pending.failedErrors + other.failedErrors + suspended.failedErrors {
+            let nsError = error as NSError
+            XCTAssertEqual(nsError.domain, OIDGeneralErrorDomain)
+            XCTAssertEqual(nsError.code, OIDErrorCode.programCanceledAuthorizationFlow.rawValue)
+        }
+        guard case .failure(let error)? = outcome else { return XCTFail("The sign-in did not end as cancelled") }
+        XCTAssertEqual(error as? KagentAuthError, .signInCancelled)
+    }
+
     // MARK: - Private
 
     override func tearDown() async throws {
@@ -176,6 +222,14 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         KagentPendingAuthorizationFlows.current.removeAll()
         fixture = nil
         try await super.tearDown()
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 {
+            if condition() { return }
+            await Task.yield()
+        }
+        XCTFail("Condition was not met")
     }
 
     /// Registers a pending sign-in the way `presentAppAuthAuthorization` does, without opening a browser.
