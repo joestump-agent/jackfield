@@ -60,7 +60,7 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
         self.conversations = conversations
         folders = organization.flatMap { $0.folders.isEmpty ? nil : $0.folders }
         memberships = organization.flatMap { $0.memberships.isEmpty ? nil : $0.memberships }
-        agentBindings = exportedBindings
+        self.agentBindings = exportedBindings
     }
 
     /// A binding as a document carries it: without the sign-in it was recorded under.
