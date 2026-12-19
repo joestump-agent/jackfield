@@ -22,6 +22,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The Agents tab now keeps one chat per session, plus one unsaved new chat per agent, so switching sessions or starting a new chat leaves the previous chat as it was; when more than three chats stream at once, the oldest stream closes without stopping its run, and that chat catches up when you return to it.
 - Chats history rows now name their target: every row shows the title, then the model or agent name and the date, and agent rows carry the running, waiting and lifecycle marks the Agents tab shows. Deleting an agent chat from history also deletes its session on the kagent server.
 
+### Fixed
+- Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
+- The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.
+
 ## [1.9.0-build-154] - 2026-12-18
 
 ### Added
