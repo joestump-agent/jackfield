@@ -276,6 +276,19 @@ extension KagentChatViewModel {
         }
         guard let lastMessage else { return }
         blocks.removeSubrange(blocks.index(after: lastMessage)...)
+        rebuildSurfaces(keepingTurnsBefore: userMessageCount)
+    }
+
+    /// Rebuilds the surfaces of the turns that stay, from the batches that arrived in them, in
+    /// order. The reply that was dropped built on a surface an earlier turn made, and its
+    /// snapshot builds on it again, so what it left in the store must go first.
+    func rebuildSurfaces(keepingTurnsBefore droppedTurn: Int) {
+        let kept = appliedA2UIBatches.filter { $0.turn < droppedTurn }
+        resetSurfaces()
+        for applied in kept {
+            surfaceStore.apply(batch: applied.batch.messages)
+            appliedA2UIBatches.append(applied)
+        }
     }
 
     // MARK: - Background
