@@ -11,8 +11,10 @@ import XCTest
 
 /// The owner of the agent chats that are open: one chat per agent conversation, the scene and
 /// session events every open chat hears, and what is running or waiting in them. Wake and
-/// network-path events are covered by `KagentOpenChatsViewModelTests+Connectivity`, and the
-/// reconciliation into local conversations and the stream cap by `KagentOpenChatsHistoryTests`.
+/// network-path events are covered by `KagentOpenChatsViewModelTests+Connectivity`, the
+/// reconciliation into local conversations and one chat per session by
+/// `KagentOpenChatsViewModelTests+History`, the stream cap by
+/// `KagentOpenChatsViewModelTests+StreamCap` and `KagentOpenChatsHistoryTests`.
 @MainActor
 final class KagentOpenChatsViewModelTests: XCTestCase {
     // MARK: - Tests - one chat per conversation
@@ -352,7 +354,8 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         KagentChatViewModel(
             agent: agent, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(), isSignedIn: { true }
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
@@ -369,6 +372,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
                 Self.makeChat(agent: agent, conversation: conversation)
             },
             isSignedIn: { isSignedIn },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: MockKagentConnectivityMonitor()
         )

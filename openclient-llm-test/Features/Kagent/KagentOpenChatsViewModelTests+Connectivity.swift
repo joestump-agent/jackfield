@@ -30,6 +30,7 @@ extension KagentOpenChatsViewModelTests {
                 )
             },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
@@ -67,6 +68,7 @@ extension KagentOpenChatsViewModelTests {
             makeRepository: { ScriptedKagentRepository() },
             makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
@@ -98,6 +100,7 @@ extension KagentOpenChatsViewModelTests {
             makeRepository: { ScriptedKagentRepository() },
             makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )
@@ -124,6 +127,7 @@ extension KagentOpenChatsViewModelTests {
             makeRepository: { ScriptedKagentRepository() },
             makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
             isSignedIn: { true },
+            signInID: { nil },
             conversationRepository: MockConversationRepository(),
             connectivity: monitor
         )

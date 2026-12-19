@@ -253,28 +253,42 @@ struct HomeView: View {
         }
     }
 
+    /// What fills the root for one chat. An agent conversation is opened as the agent chat it
+    /// names, through the owner of the open agent chats, so it is the same chat each time it is
+    /// opened.
+    @ViewBuilder
     private func chatView(for conversation: Conversation?) -> some View {
         let placement = conversation.flatMap { candidate in
             newChatPlacement?.conversationID == candidate.id ? newChatPlacement?.folderID : nil
         }
-        let agent = conversation.flatMap { newChatAgent ?? $0.agentID.flatMap(Self.kagentAgent(for:)) }
-        return ChatView(
-            conversation: conversation,
-            initialFolderID: placement,
-            isPrivateChat: conversation == nil,
-            agent: agent,
-            kagentViewModel: conversation.flatMap { conversation in
-                agent.map { agentChats.chat(for: conversation, agent: $0) }
-            },
-            onForkCreated: { fork in
-                guard let conversation, selectedConversation?.id == conversation.id,
-                      !isPrivateChatActive else { return }
-                openConversation(fork)
-            },
-            onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
-            onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
-            onOpenDrawer: openDrawerButton
-        )
+        let agent = conversation.flatMap { newChatAgent ?? $0.agentChatTarget }
+        if conversation?.isAgentChat == true, newChatAgent == nil, agent == nil {
+            // A reserved id that names no agent cannot be opened: as a model chat it would
+            // send the transcript to the chat server and have its id rewritten.
+            ContentUnavailableView {
+                Label("Agent Chat", systemImage: "sparkles")
+            } description: {
+                Text("This chat names no agent, so it can't be opened.")
+            }
+        } else {
+            ChatView(
+                conversation: conversation,
+                initialFolderID: placement,
+                isPrivateChat: conversation == nil,
+                agent: agent,
+                kagentViewModel: conversation.flatMap { conversation in
+                    agent.map { agentChats.chat(for: conversation, agent: $0) }
+                },
+                onForkCreated: { fork in
+                    guard let conversation, selectedConversation?.id == conversation.id,
+                          !isPrivateChatActive else { return }
+                    openConversation(fork)
+                },
+                onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
+                onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
+                onOpenDrawer: openDrawerButton
+            )
+        }
     }
 
     /// The chat's leading button opens the drawer. On Mac the window's own sidebar toggle does.

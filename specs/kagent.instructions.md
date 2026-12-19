@@ -253,16 +253,20 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentOpenChatsViewModel` is owned by `HomeView`, so it outlives every view that shows an agent chat. It keeps one
   `KagentChatViewModel` per agent conversation, by the conversation's id, for as long as the kagent session lasts:
   choosing another chat, starting a new chat, or closing the drawer leaves the previous chat and its turn as they are,
-  and returning to it from recents shows the same chat. It loads no agents list and polls nothing.
+  and returning to it from recents shows the same chat. A session has one chat: a conversation bound to a session whose
+  chat is already open opens that chat, and a chat that moves to another conversation of its session, as New Chat in
+  place does, is kept under the one it is on. It loads no agents list and polls nothing.
 - When the kagent sign-in changes, `HomeView` sends `sessionChanged`, which signs every open chat out, closing its
-  stream, drops the chats with the session they belonged to, and discards the repository built for that server.
-  `HomeView` also forwards the scene becoming active or entering the background to every open chat, on screen or not.
+  stream, drops the chats with the session they belonged to and the sessions their bindings named, cancels a
+  reconciliation still in flight, and discards the repository built for that server. `HomeView` also forwards the
+  scene becoming active or entering the background to every open chat, on screen or not.
 - `viewAppeared`, sent when the root comes up, and `sessionChanged` reconcile the server's sessions into local
   conversations, as Relationship To Local Conversations describes.
 - At most three chats stream at once across the app (`KagentOpenChatsViewModel.maximumStreamingChats`). When a fourth
-  begins, the oldest stream is closed without stopping its run: the closed chat's state then comes from the server's
-  answer about what is running, and reopening its session from recents attaches to the task again, the way a scene
-  returning from the background does.
+  begins, the oldest stream is closed without stopping its run: what it delivered is written into the local
+  conversation, the closed chat reads the session's transcript the next time it is in front, and reopening its session
+  from recents attaches to the task again, the way a scene returning from the background does. A chat whose turn
+  already ended is not counted.
 - Which sessions are running or waiting for an answer is what `activeSessions(agentID:)` answers. Nothing reads it on a
   beat: recents reads it when the list loads and reloads (`ConversationListViewModel.reloadAgentChatsState`), and only
   for the agents the history holds chats with. A read that fails leaves the answer it had, so a run is not reported
@@ -615,7 +619,14 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `KagentOpenChatsViewModelTests+Connectivity` drive a `MockKagentConnectivityMonitor` through `KagentOpenChatsViewModel`:
   every open chat catches up on a wake and on a network change, a streaming turn re-attaches, an idle chat runs the
   activity check, and a chat whose scene went to the background waits for its return. `KagentOpenChatsViewModelTests`
-  cover the chats it keeps. `KagentChatMirrorTests` script a repository to cover the local mirror: a finished turn writes
+  cover the chats it keeps, and its `+History` part the reconciliation: every server session gets a conversation and a
+  binding under the device's sign-in, a binding whose conversation is not on the device is left alone, the sign-in is
+  recorded on a binding written without one, a sign-in change or `sessionChanged` during a reconcile ends it, a session
+  deleted on the server takes only the chats of the device's own sign-in, one conversation per session is kept with the
+  open chat moved to it, a renamed agent moves the conversation and the binding, one reconcile tells the history once,
+  and a conversation bound to an open session opens that session's chat. Its `+StreamCap` part covers a chat whose turn
+  ended leaving the count, and the closed chat catching up when it is in front again.
+  `KagentChatMirrorTests` script a repository to cover the local mirror: a finished turn writes
   the transcript into the conversation with its reasoning, tool calls and results, and token usage, and the binding names
   the session and its last task; a second turn and a transcript reload replace the copy; a chat opened from recents
   adopts the session its conversation is bound to; a chat opened offline shows the mirror's rows until the server's

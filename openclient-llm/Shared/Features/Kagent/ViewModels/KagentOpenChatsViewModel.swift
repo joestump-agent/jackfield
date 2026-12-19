@@ -15,7 +15,8 @@ import Foundation
 /// when the user returns to it from the drawer. The scene, sign-out and connectivity events every
 /// open chat needs arrive here, because a chat that is off screen hears none of them itself. The
 /// kagent sessions are also reconciled into local conversations from here, so a session started
-/// elsewhere shows up in recents.
+/// elsewhere shows up in recents. The chats, the session each conversation is bound to and the
+/// stream cap are kept in `KagentOpenChatsViewModel+History`.
 @Observable
 @MainActor
 final class KagentOpenChatsViewModel {
@@ -36,26 +37,32 @@ final class KagentOpenChatsViewModel {
     }
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
+    typealias SignInID = @MainActor @Sendable () -> String?
     typealias MakeRepository = @MainActor () -> any KagentRepository
     typealias MakeChat = @MainActor (KagentAgentSummary, KagentSessionSummary?, Conversation) -> KagentChatViewModel
 
     // MARK: - Properties
 
-    private let makeRepository: MakeRepository
+    let makeRepository: MakeRepository
     /// Built for the server configured when the session began; a new session builds a new one.
-    private var repository: (any KagentRepository)?
-    private let isSignedIn: IsSignedIn
+    var repository: (any KagentRepository)?
     private let makeChat: MakeChat
-    /// Each agent conversation's chat, by the conversation's id. A view asks for one while it
+    /// Each open chat, by the id of the conversation it is on. A view asks for one while it
     /// renders, so creating it is not a change anything observes.
-    @ObservationIgnored private var chats: [UUID: KagentChatViewModel] = [:]
+    @ObservationIgnored var chats: [UUID: KagentChatViewModel] = [:]
+    /// The session each bound conversation names, by conversation id, as the last reconciliation
+    /// of the server's sessions read it.
+    @ObservationIgnored var boundSessionIDs: [UUID: String] = [:]
+    let isSignedIn: IsSignedIn
+    /// The sign-in the device is under, which the reconciliation scopes its writes to.
+    let signInID: SignInID
     /// Writes the transcript of an agent chat into the local conversation store, so recents,
     /// search, and offline reading have it.
-    private let conversationRepository: ConversationRepositoryProtocol
+    let conversationRepository: ConversationRepositoryProtocol
     /// Coalesces the reconciliation of the server's sessions into local conversations.
-    private var historyReconcileTask: Task<Void, Never>?
+    var historyReconcileTask: Task<Void, Never>?
     /// The chats streaming right now, oldest first, which the stream cap enforces against.
-    @ObservationIgnored private var streamingChats: [(chat: KagentChatViewModel, startedAt: Date)] = []
+    @ObservationIgnored var streamingChats: [(chat: KagentChatViewModel, startedAt: Date)] = []
 
     /// How many chats may stream at once across the app. When the cap is reached, the oldest
     /// stream is closed without stopping its run: its state then comes from the server's answer,
@@ -73,6 +80,8 @@ final class KagentOpenChatsViewModel {
     ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
     /// - parameter makeChat: Builds an agent conversation's chat the first time it opens, for the
     ///   server of the session at hand.
+    /// - parameter signInID: The sign-in the device is under, which the bindings the reconcile
+    ///   records are scoped to.
     /// - parameter connectivity: The wake and network-path events no scene change announces.
     init(
         makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
@@ -80,12 +89,14 @@ final class KagentOpenChatsViewModel {
             KagentChatViewModel(agent: agent, session: session, conversation: conversation)
         },
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
+        signInID: @escaping SignInID = { KagentAuthManager.shared.signInID },
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         connectivity: any KagentConnectivityMonitoring = KagentConnectivityManager()
     ) {
         self.makeRepository = makeRepository
         self.makeChat = makeChat
         self.isSignedIn = isSignedIn
+        self.signInID = signInID
         self.conversationRepository = conversationRepository
         self.connectivity = connectivity
         let events = connectivity.events
@@ -110,12 +121,15 @@ final class KagentOpenChatsViewModel {
         case .viewAppeared:
             reconcileAgentChatHistory()
         case .sessionChanged:
-            // Nothing of the previous session stays: not its chats, and not the client that would
+            // Nothing of the previous session stays: not its chats, not the sessions its
+            // bindings named, not a reconciliation still in flight, and not the client that would
             // go on asking the server it was built for.
+            historyReconcileTask?.cancel()
             repository = nil
             // A chat streaming off screen would hold its stream open after it is dropped.
             openChats.forEach { $0.send(.signedOut) }
             chats = [:]
+            boundSessionIDs = [:]
             streamingChats = []
             reconcileAgentChatHistory()
         case .sceneBecameActive:
@@ -133,9 +147,16 @@ final class KagentOpenChatsViewModel {
         Array(chats.values)
     }
 
-    /// The chat of an agent conversation: the one opened before, or a new one for it.
+    /// The chat of an agent conversation: the one opened before, the one already open on the
+    /// session the conversation is bound to, or a new one for it. A session has one chat, so a
+    /// second conversation bound to the same session, which the reconciliation removes, opens the
+    /// chat that is already open.
     func chat(for conversation: Conversation, agent: KagentAgentSummary) -> KagentChatViewModel {
         if let chat = chats[conversation.id] { return chat }
+        if let sessionID = boundSessionIDs[conversation.id],
+           let chat = openChats.first(where: { $0.session?.id == sessionID }) {
+            return chat
+        }
         let chat = makeChat(agent, nil, conversation)
         chats[conversation.id] = chat
         noteChatRegistered(chat)
@@ -163,120 +184,5 @@ final class KagentOpenChatsViewModel {
     /// is in flight, has settled.
     func settleHistoryReconciliation() async {
         await historyReconcileTask?.value
-    }
-}
-
-// MARK: - Private
-
-private extension KagentOpenChatsViewModel {
-    /// Gives every session the server holds a local conversation and binding, and drops the
-    /// conversations of sessions the server no longer holds. Runs on launch, on refresh, and when
-    /// the session changes, so a session started in the kagent UI or on another device shows up
-    /// in recents.
-    func reconcileAgentChatHistory() {
-        historyReconcileTask?.cancel()
-        guard isSignedIn() else { return }
-        let repository = repository ?? makeRepository()
-        self.repository = repository
-        historyReconcileTask = Task { [weak self] in
-            await self?.reconcileAgentChatHistoryNow(repository: repository)
-        }
-    }
-
-    func reconcileAgentChatHistoryNow(repository: any KagentRepository) async {
-        do {
-            let sessions = try await repository.listSessions(agentID: nil)
-            guard !Task.isCancelled else { return }
-            let bindings = try await conversationRepository.loadAgentBindings()
-            let conversations = try await conversationRepository.loadLocal()
-            var bindingsBySessionID: [String: ConversationAgentBinding] = [:]
-            for binding in bindings {
-                guard let sessionID = binding.sessionID else { continue }
-                bindingsBySessionID[sessionID] = binding
-            }
-            let conversationsByID = Dictionary(uniqueKeysWithValues: conversations.map { ($0.id, $0) })
-            var didChange = false
-            var liveSessionIDs = Set<String>()
-            for session in sessions where session.state != .deleted {
-                liveSessionIDs.insert(session.id)
-                let agentID = session.agentID ?? bindingsBySessionID[session.id]?.agentID
-                guard let agentID, !agentID.isEmpty else { continue }
-                if try await file(session, with: agentID, boundBy: bindingsBySessionID[session.id]) {
-                    didChange = true
-                }
-            }
-            if try await dropConversationsOfEndedSessions(
-                boundBy: bindings, live: liveSessionIDs, known: Set(conversationsByID.keys)
-            ) {
-                didChange = true
-            }
-            if didChange {
-                NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
-            }
-        } catch {
-            LogManager.error("Kagent chat history reconciliation failed category=chat")
-        }
-    }
-
-    /// Deletes the local conversation of every binding whose session the server no longer holds.
-    /// Whether anything was deleted is returned.
-    func dropConversationsOfEndedSessions(
-        boundBy bindings: [ConversationAgentBinding], live sessionIDs: Set<String>, known conversationIDs: Set<UUID>
-    ) async throws -> Bool {
-        let ended = bindings.filter { binding in
-            guard let sessionID = binding.sessionID, !sessionIDs.contains(sessionID) else { return false }
-            return conversationIDs.contains(binding.conversationId)
-        }
-        for binding in ended {
-            try await conversationRepository.delete(binding.conversationId)
-        }
-        return !ended.isEmpty
-    }
-
-    /// Gives one server session its local conversation and binding, when it has none or its agent
-    /// changed. Whether anything was written is returned.
-    func file(_ session: KagentSessionSummary, with agentID: String,
-              boundBy binding: ConversationAgentBinding?) async throws -> Bool {
-        if let binding {
-            guard binding.agentID != agentID else { return false }
-            try await conversationRepository.saveAgentBinding(
-                ConversationAgentBinding(
-                    conversationId: binding.conversationId, agentID: agentID,
-                    sessionID: binding.sessionID, lastTaskID: binding.lastTaskID
-                )
-            )
-            return true
-        }
-        let conversation = Conversation(
-            title: session.name,
-            modelId: Conversation.agentModelID(for: agentID),
-            updatedAt: session.updatedAt ?? Date()
-        )
-        let saved = try await conversationRepository.save(conversation)
-        try await conversationRepository.saveAgentBinding(
-            ConversationAgentBinding(
-                conversationId: saved.id, agentID: agentID, sessionID: session.id
-            )
-        )
-        return true
-    }
-
-    /// Lets the owner know when a chat starts streaming, so the stream cap can close the oldest.
-    func noteChatRegistered(_ chat: KagentChatViewModel) {
-        chat.onTurnBeganStreaming = { [weak self, weak chat] in
-            guard let self, let chat else { return }
-            self.noteChatStartedStreaming(chat)
-        }
-    }
-
-    func noteChatStartedStreaming(_ chat: KagentChatViewModel) {
-        streamingChats.removeAll { $0.chat === chat }
-        streamingChats.append((chat: chat, startedAt: Date()))
-        while streamingChats.count > Self.maximumStreamingChats {
-            // Closing the stream leaves the agent's run going: the chat's state comes from the
-            // server's answer, and reopening the session attaches again.
-            let oldest = streamingChats.removeFirst()
-            oldest.chat.closeTurnStream()
-        }
     }
 }

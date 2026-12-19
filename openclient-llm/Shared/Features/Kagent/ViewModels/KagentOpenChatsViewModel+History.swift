@@ -1,5 +1,5 @@
 //
-//  KagentAgentsTabViewModel+History.swift
+//  KagentOpenChatsViewModel+History.swift
 //  openclient-llm
 //
 //  Created by Joe Stump on 19/12/2026.
@@ -8,57 +8,9 @@
 
 import Foundation
 
-/// The chats the tab keeps, one per session, and the local history of the server's sessions.
-extension KagentAgentsTabViewModel {
-    /// The chat for one of an agent's sessions: the one the tab opened before, or a new one for
-    /// that session. Without a session, the agent's unsaved new chat, one per agent.
-    func chat(for agent: KagentAgentSummary, session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        if let session {
-            if let chat = chats[session.id] { return chat }
-            let chat = makeChat(agent, session)
-            chats[session.id] = chat
-            noteChatRegistered(chat)
-            return chat
-        }
-        if let chat = newChats[agent.id] { return chat }
-        let chat = makeChat(agent, nil)
-        newChats[agent.id] = chat
-        noteChatRegistered(chat)
-        return chat
-    }
+// MARK: - History reconciliation
 
-    /// The chat for a conversation the Chats history holds: the one already open for it, or for
-    /// the session it is bound to, or a new one for that conversation. A history row's chat is kept
-    /// here as the tab's own are, so a session has one chat and the stream cap counts it.
-    func chat(for agent: KagentAgentSummary, conversation: Conversation) -> KagentChatViewModel {
-        if let chat = chatsByConversation[conversation.id] { return chat }
-        if let sessionID = boundSessionIDs[conversation.id], let chat = chats[sessionID] {
-            chatsByConversation[conversation.id] = chat
-            return chat
-        }
-        let chat = makeConversationChat(agent, conversation)
-        chatsByConversation[conversation.id] = chat
-        noteChatRegistered(chat)
-        return chat
-    }
-
-    /// Waits until the reconciliation of the server's sessions into local conversations, if one
-    /// is in flight, has settled.
-    func settleHistoryReconciliation() async {
-        await historyReconcileTask?.value
-    }
-
-    /// Gives every session the server holds a local conversation and binding, keeps one
-    /// conversation per session, and removes the conversations of sessions the server deleted.
-    /// Runs on load, so a session started in the kagent UI or on another device shows up in
-    /// recents.
-    func reconcileAgentChatHistory() {
-        historyReconcileTask?.cancel()
-        historyReconcileTask = Task { [weak self] in
-            await self?.reconcileAgentChatHistoryNow()
-        }
-    }
-
+extension KagentOpenChatsViewModel {
     /// The session each bound conversation names, by conversation id.
     nonisolated static func sessionIDsByConversation(
         _ bindings: [ConversationAgentBinding]
@@ -68,16 +20,43 @@ extension KagentAgentsTabViewModel {
             uniquingKeysWith: { first, _ in first }
         )
     }
+
+    /// Gives every session the server holds a local conversation and binding, keeps one
+    /// conversation per session, and removes the conversations of sessions the server deleted.
+    /// Runs when the root comes up and when the session changes, so a session started in the kagent
+    /// UI or on another device shows up in the drawer.
+    func reconcileAgentChatHistory() {
+        historyReconcileTask?.cancel()
+        guard isSignedIn() else { return }
+        let repository = repository ?? makeRepository()
+        self.repository = repository
+        historyReconcileTask = Task { [weak self] in
+            await self?.reconcileAgentChatHistoryNow(repository: repository)
+        }
+    }
+
+    /// Lets the owner know when a chat starts streaming, so the stream cap can close the oldest,
+    /// and when its session or conversation changes, so the chat is kept under the right one.
+    func noteChatRegistered(_ chat: KagentChatViewModel) {
+        chat.onTurnBeganStreaming = { [weak self, weak chat] in
+            guard let self, let chat else { return }
+            self.noteChatStartedStreaming(chat)
+        }
+        chat.onTargetChanged = { [weak self, weak chat] in
+            guard let self, let chat else { return }
+            self.noteChatTargetChanged(chat)
+        }
+    }
+
 }
 
 // MARK: - Reconciliation
 
-private extension KagentAgentsTabViewModel {
-    func reconcileAgentChatHistoryNow() async {
-        guard let repository, isSignedIn() else { return }
-        // The sign-in is read before the first wait: one that lands while the server is asked
-        // would have the previous account's sessions and bindings recorded under the new sign-in,
-        // which a later reconcile then reads as deletions.
+private extension KagentOpenChatsViewModel {
+    func reconcileAgentChatHistoryNow(repository: any KagentRepository) async {
+        // The repository and the sign-in are read before the first wait: a session that begins
+        // while the server is asked would have the previous account's sessions and bindings
+        // recorded under the new sign-in, which a later reconcile then reads as deletions.
         let currentSignInID = signInID()
         func isStale() -> Bool {
             Task.isCancelled || (self.repository as AnyObject?) !== (repository as AnyObject)
@@ -107,7 +86,7 @@ private extension KagentAgentsTabViewModel {
                 bindings: bindings, live: liveSessionIDs, conversationsByID: conversationsByID
             )
             if bound || removed || kept {
-                // What the passes left is what a history row's chat is found through.
+                // What the passes left is what a conversation's chat is found through.
                 let remaining = try await conversationRepository.loadAgentBindings()
                 boundSessionIDs = Self.sessionIDsByConversation(remaining)
                 await settleOpenChats(on: remaining)
@@ -260,36 +239,18 @@ private extension KagentAgentsTabViewModel {
 
 // MARK: - Chats and the stream cap
 
-private extension KagentAgentsTabViewModel {
-    /// Lets the tab know when a chat starts streaming, so the stream cap can close the oldest,
-    /// and when its session or conversation changes, so the tab keeps it under the right one.
-    func noteChatRegistered(_ chat: KagentChatViewModel) {
-        chat.onTurnBeganStreaming = { [weak self, weak chat] in
-            guard let self, let chat else { return }
-            self.noteChatStartedStreaming(chat)
-        }
-        chat.onTargetChanged = { [weak self, weak chat] in
-            guard let self, let chat else { return }
-            self.noteChatTargetChanged(chat)
-        }
-    }
-
-    /// Keeps the chat under its session and its conversation once either changes: a new chat that
-    /// got its session leaves the agent's unsaved chat, and a chat that starts over leaves its old
-    /// session's.
+private extension KagentOpenChatsViewModel {
+    /// Keeps the chat under the conversation it is on now, and under no other: a chat that adopts
+    /// the conversation bound to its session, or one the reconcile keeps for its session, leaves
+    /// the key of the conversation it was opened on.
     func noteChatTargetChanged(_ chat: KagentChatViewModel) {
         chats = chats.filter { $0.value !== chat }
-        if chat.session != nil {
-            newChats = newChats.filter { $0.value !== chat }
-        }
-        if let sessionID = chat.session?.id { chats[sessionID] = chat }
-        chatsByConversation = chatsByConversation.filter { $0.value !== chat }
-        chatsByConversation[chat.conversationID] = chat
+        chats[chat.conversationID] = chat
     }
 
     func noteChatStartedStreaming(_ chat: KagentChatViewModel) {
-        // A stream that ended on its own leaves the list with the next count, so it never has a
-        // live one closed in its place.
+        // A stream that ended on its own leaves the list with the next count, so it is never
+        // counted again and never has a live one closed in its place.
         streamingChats.removeAll { $0.chat === chat || !$0.chat.isTurnActive }
         streamingChats.append((chat: chat, startedAt: Date()))
         while streamingChats.count > Self.maximumStreamingChats {
