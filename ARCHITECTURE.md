@@ -17,6 +17,7 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   ├── Features/
 │   │   ├── A2UI/
 │   │   │   ├── Models/
+│   │   │   ├── Repositories/
 │   │   │   ├── ViewModels/
 │   │   │   └── Views/
 │   │   ├── AudioTranscription/
@@ -214,8 +215,8 @@ goes through `KagentAPIClient`, which calls the gRPC-Web API under `<base>/api/`
 over A2A.
 
 An agent chat is a local `Conversation` bound to a kagent session by an agent binding, a synced record keyed by the
-conversation id. After each finished turn `KagentChatViewModel` mirrors the transcript into the conversation's
-messages, so Recents, search, backups and iCloud sync carry agent chats as they do model chats. The kagent server
+conversation id. `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends and
+as soon as a new session exists, so Recents, search, backups and iCloud sync carry agent chats as they do model chats. The kagent server
 stays the source: reopening a chat loads its session from the server. `specs/kagent.instructions.md` holds the
 contract.
 
