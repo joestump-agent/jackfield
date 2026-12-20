@@ -21,6 +21,8 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
     let agentID: String
     /// The agent session backing this chat; nil until the first message creates one.
     let sessionID: String?
+    /// The A2A context backing this chat; nil until the agent's first answer names one.
+    let contextID: String?
     /// The A2A task of the turn this chat last saw, when it named one.
     let lastTaskID: String?
     /// The sign-in the binding belongs to: the kagent server's address and the principal's
@@ -35,6 +37,7 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
         conversationId: UUID,
         agentID: String,
         sessionID: String? = nil,
+        contextID: String? = nil,
         lastTaskID: String? = nil,
         signInID: String? = nil,
         updatedAt: Date = Date()
@@ -42,6 +45,7 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
         self.conversationId = conversationId
         self.agentID = agentID
         self.sessionID = sessionID
+        self.contextID = contextID
         self.lastTaskID = lastTaskID
         self.signInID = signInID
         self.updatedAt = updatedAt
