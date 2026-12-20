@@ -222,7 +222,7 @@ nonisolated enum A2AFixtures {
     static func taskResult(_ state: String = "completed") -> String {
         """
         {"id": "task-uuid", "contextId": "context-uuid",
-         "status": {"state": "TASK_STATE_\(state.uppercased())", "timestamp": "2025-10-28T09:30:00Z"},
+         "status": {"state": "TASK_STATE_\(state.uppercased())", "timestamp": "2025-10-28T10:30:00.000Z"},
          "metadata": {"team": "routing"}}
         """
     }
