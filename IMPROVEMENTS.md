@@ -17,6 +17,9 @@ supported behavior and invariants, not pending improvements.
 - Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
   `KagentChatBlock` with its id hashed into a UUID.
 
+- Give the kagent chat a turn engine behind `ChatTurnEngine`, as issue #191 planned, so a kagent turn starts, stops and
+  resumes through the same protocol seam a model chat uses instead of `KagentChatViewModel`'s own path.
+
 ## Kagent
 
 - Confirm against the reference deployment that its Pocket ID client accepts `jackfield://kagent-oauth-callback` and
