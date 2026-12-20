@@ -1,5 +1,5 @@
 ---
-description: "Contract for the kagent backend: feature layout, OIDC sign-in, the gRPC-Web API, A2A streaming, and remote-first sessions."
+description: "Contract for the kagent backend: feature layout, OIDC sign-in, the gRPC-Web API, A2A streaming, and the agent chats Jackfield keeps as local conversations."
 applyTo: "openclient-llm/Shared/Features/Kagent/**, openclient-llm/Shared/Core/Managers/SettingsManager+Kagent.swift"
 ---
 

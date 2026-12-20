@@ -30,7 +30,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - The user question coordinator is shared with the chat view model: the engine asks through it, the view model presents
   its pending question, and submitted answers travel through `answer(questionID:text:)`; a skipped question is declined
   on the coordinator directly.
-- The kagent A2A engine joins this protocol in its own change (issue #191); it does not exist yet.
+- `ChatTurnEngine` is the seam a chat backend's turn runs through, and `ChatCompletionsTurnEngine` is the only
+  conformer. The kagent chat runs its turns through `KagentChatViewModel`'s own start, stop and resume path instead of
+  through the protocol; `specs/kagent.instructions.md` holds that contract.
 
 ## Routing
 
