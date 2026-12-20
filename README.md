@@ -35,8 +35,8 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 
 The app opens on a chat. Everything else is in the drawer beside or over it: pinned chats, a filter by project, the
 recent chats and a search field, with **Settings** and **New Chat** at the bottom. On iPhone the drawer slides over the
-chat when you tap the button at the top left of a chat or swipe from the left edge. On iPad at regular width and on Mac it is the
-sidebar.
+chat when you tap the button at the top left of a chat or swipe from the left edge. On iPad at regular width and on
+Mac it is the sidebar.
 
 ## What it connects to
 
