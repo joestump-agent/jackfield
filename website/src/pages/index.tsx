@@ -1,6 +1,5 @@
 import type {ComponentType, ReactNode} from 'react';
 import Link from '@docusaurus/Link';
-import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import Layout from '@theme/Layout';
 import clsx from 'clsx';
@@ -95,7 +94,7 @@ const features: Feature[] = [
   },
   {
     title: 'kagent agents',
-    text: 'Sign in to a kagent server and chat with its agents. Their sessions stay on that server.',
+    text: 'Sign in to a kagent server and chat with its agents, in the same screen as your other chats.',
     link: 'Connect kagent',
     to: '/docs/kagent',
   },
@@ -218,22 +217,6 @@ function Screens(): ReactNode {
           There are no purchases or subscriptions, and you do not need an account. If you add a cloud provider to your
           server, it may charge for usage.
         </p>
-      </div>
-      <div className={styles.phones}>
-        <img
-          src={useBaseUrl('/img/chat.webp')}
-          alt="A chat in which a local model answers with a highlighted block of Swift code and a short explanation."
-          width={660}
-          height={1434}
-          loading="lazy"
-        />
-        <img
-          src={useBaseUrl('/img/tools.webp')}
-          alt="A chat in which a local model searches earlier chats, reads the time and sets a reminder, with each tool call shown in the transcript."
-          width={660}
-          height={1434}
-          loading="lazy"
-        />
       </div>
     </section>
   );
