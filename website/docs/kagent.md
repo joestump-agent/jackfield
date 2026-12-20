@@ -24,7 +24,7 @@ Add Jackfield to your provider once, as a public client that uses the authorizat
 
 ## Sign in
 
-1. In Jackfield, open **Settings → Agents**.
+1. In Jackfield, choose the Settings gear at the bottom of the drawer, then **Agents**.
 2. Enter the **Server URL** of kagent, such as `https://kagent.example.com`. Jackfield adds `/api` itself.
 3. Enter the **Sign-in Provider**, the issuer URL of your provider, such as `https://id.example.com`. Leave it empty when the provider serves its OpenID Connect metadata from the kagent address.
 4. Enter the **OAuth Client ID**.
@@ -41,17 +41,17 @@ Settings then shows who you are signed in as. The tokens are kept in the Keychai
 - **Stop** ends the reply and cancels the run on the server. If the cancel does not reach the server, the chat says so, because the run may still be going. If the agent had already finished, the chat shows the whole reply.
 - Only **Stop** cancels a run. Closing the drawer, opening another chat, **New Chat**, and opening another session all leave the agent working. Open the chat again from Recents and it is still there, its reply still coming in.
 - If the reply stops arriving while the agent is still working, for example because the app went to the background, the chat loads the session again once it is back in front and follows the run to its end. On iPhone and iPad a reply keeps streaming for a while after you leave the app.
-- Recents lists your agent chats beside your model chats, the one updated last first. Choose one to load it from the server. If its agent is still working, the chat follows the run.
+- Recents lists your agent chats beside your model chats, the one updated last first. Choose one to open it. The chat loads the session from the server and shows the copy saved on the device until that answers. If its agent is still working, the chat follows the run.
 - With **Show Token Usage** on in **Settings → General**, each reply shows the tokens that the agent's run used.
 
 ## Where your data goes
 
-Your messages to an agent go to the kagent server, which passes them to the model and tools that the agent uses. Sessions stay on the kagent server. Jackfield does not save them on the device, include them in backups or sync them through iCloud. Opening a session again loads it from the server.
+Your messages to an agent go to the kagent server, which passes them to the model and tools that the agent uses. Jackfield also saves each agent chat on the device, as it does a chat with a model, so the chat is in the drawer's list, in backups and in iCloud sync when you turn it on. The kagent server keeps the session too: opening a chat again loads it from the server.
 
 ## Limits
 
 - Jackfield answers an agent's `ask_user` questions, but not a request to approve a tool call or any other kind of request. When an agent waits on one of those, start a new chat.
-- Signing out closes your open chats. Their runs go on on the server, and Recents has them when you sign in again.
+- Signing out closes your open chats. Their runs go on on the server. The chats stay in Recents on that device, and open again once you sign in.
 - Jackfield does not load images that an agent links to.
 
 ## Keep kagent on your network

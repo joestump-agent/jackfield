@@ -151,9 +151,10 @@
 
 .screens {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 3rem 4rem;
-  align-items: center;
+  grid-template-columns: minmax(0, 44rem);
+  justify-content: center;
+  max-width: 44rem;
+  margin-inline: auto;
   padding-block: 5rem;
 }
 
@@ -175,20 +176,6 @@
 
 .steps p {
   margin-bottom: 1.25rem;
-}
-
-.phones {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 240px));
-  justify-content: center;
-  gap: 1.5rem;
-}
-
-.phones img {
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--jf-rule);
-  border-radius: 12% / 5.6%;
 }
 
 .openSource {
@@ -232,7 +219,4 @@
     gap: 1rem;
   }
 
-  .phones {
-    gap: 0.75rem;
-  }
 }
