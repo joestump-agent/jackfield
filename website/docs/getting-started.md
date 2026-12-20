@@ -33,7 +33,7 @@ If the test fails, check that the server listens on your network and not only on
 
 ## Find your chats
 
-The app opens on a chat. The rest is in the drawer: pinned chats, your projects, recent chats and a search field, with **Settings** and **New Chat** at the bottom. On iPhone, tap the button at the top left of a chat or swipe in from the left edge to open it. On iPad at regular width and on Mac it is the sidebar.
+The app opens on a chat. The rest is in the drawer: **Pinned**, the **Projects** toggles, **Recents**, and a bar at the bottom with **Settings**, a search field and **New Chat**. On iPhone, tap the button at the top left of a chat or swipe in from the left edge to open it. On iPad at regular width and on Mac it is the sidebar.
 
 ## Pick a layout
 
