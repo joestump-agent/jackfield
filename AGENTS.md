@@ -71,6 +71,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | File | Read when |
 |---|---|
 | `specs/agent-tool-calling.instructions.md` | Implementing tool calling, tool UI, or the agent loop. |
+| `specs/a2a.instructions.md` | Changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming or polled turns, or the A2A error mapping. |
 | `specs/architecture.instructions.md` | Creating Swift files, features, targets, or changing layer boundaries. |
 | `specs/brand-voice.instructions.md` | Writing or editing text that people read: onboarding, README, guides, website, or release notes. |
 | `specs/changelog.instructions.md` | Updating `CHANGELOG.md`. |
@@ -97,6 +98,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 
 - The app uses SwiftUI and connects to a user-configurable LiteLLM/OpenAI-compatible server.
 - The app also connects to a user-configured kagent 1.0 server through OpenID Connect sign-in and a gRPC-Web API; see `specs/kagent.instructions.md`.
+- A specification-only A2A client (`A2ARepository`, JSON-RPC over HTTPS with Server-Sent Events) lives beside the kagent code under `Shared/Features/A2A/` until the kagent path is removed; see `specs/a2a.instructions.md`.
 - Shared app code belongs in `openclient-llm/Shared/` and is compiled by the iOS/iPadOS and macOS app targets.
 - Platform-only app code belongs in `openclient-llm/` or `openclient-llm-macOS/` as appropriate.
 - `ShareExtension` is standalone and does not link the shared feature layer. `WidgetsShared/` is compiled by both widget
