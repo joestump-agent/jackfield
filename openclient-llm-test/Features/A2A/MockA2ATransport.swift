@@ -44,6 +44,7 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
     private final class State {
         var requests: [Request] = []
         var replies: [String: [Reply]] = [:]
+        var streamDeliveries: [String: AsyncThrowingStream<UInt8, Error>.Continuation] = [:]
         var deliveryClosures: [String: [@Sendable () -> Void]] = [:]
         var deliveryExpectations: [XCTestExpectation] = []
         var cancelledStreams = 0
@@ -117,9 +118,15 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
         case .failure(let error): throw error
         case .stall:
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let stream = AsyncThrowingStream<UInt8, Error> { _ in }
-            noteDelivered(recorded.envelope?.method ?? recorded.httpMethod)
-            let bytes = A2AByteStream(bytes: stream) { [self] in noteStreamCancelled() }
+            let key = recorded.envelope?.method ?? recorded.httpMethod
+            let stream = AsyncThrowingStream<UInt8, Error> { continuation in
+                withLock { $0.streamDeliveries[key] = continuation }
+                noteDelivered(key)
+            }
+            let bytes = A2AByteStream(bytes: stream) { [self] in
+                finishStreamDelivery(for: key)
+                noteStreamCancelled()
+            }
             return (bytes, response)
         case .json(let status, let contentType, let body):
             let response = try httpResponse(for: request, status: status, contentType: contentType)
@@ -162,7 +169,11 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             let key = request.envelope?.method ?? request.httpMethod
             var replies = state.replies[key] ?? []
             let reply = replies.isEmpty ? nil : replies.removeFirst()
-            state.replies[key] = replies
+            if replies.isEmpty {
+                state.replies.removeValue(forKey: key)
+            } else {
+                state.replies[key] = replies
+            }
             return reply ?? .json(status: 404, body: "")
         }
     }
@@ -208,6 +219,15 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
         }
         closures.forEach { $0() }
         expectations.forEach { $0.fulfill() }
+    }
+
+    private func finishStreamDelivery(for key: String) {
+        let continuation = withLock { state -> AsyncThrowingStream<UInt8, Error>.Continuation? in
+            let continuation = state.streamDeliveries[key]
+            state.streamDeliveries.removeValue(forKey: key)
+            return continuation
+        }
+        continuation?.finish()
     }
 
     private func noteStreamCancelled() {
