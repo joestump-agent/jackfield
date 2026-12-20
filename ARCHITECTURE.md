@@ -16,6 +16,8 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 ├── Shared/                        # Both app targets
 │   ├── Features/
 │   │   ├── A2UI/
+│   │   │   ├── Models/
+│   │   │   ├── Repositories/
 │   │   │   ├── ViewModels/
 │   │   │   └── Views/
 │   │   ├── AudioTranscription/
@@ -38,9 +40,11 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── Repositories/
 │   │   │   └── UseCases/
 │   │   ├── Kagent/
+│   │   │   ├── Auth/               # OpenID Connect sign-in and the kagent HTTP client
 │   │   │   ├── Generated/           # Checked-in protobuf and Connect sources from the kagent protos
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
+│   │   │   ├── Services/
 │   │   │   ├── UseCases/
 │   │   │   ├── ViewModels/
 │   │   │   └── Views/
@@ -208,8 +212,13 @@ first, then catalog order. Models downloaded by earlier builds are removed from 
 Beside the LiteLLM server, the app can connect to a kagent 1.0 server. `KagentAuthManager` signs the user in through
 OpenID Connect and keeps the tokens in `KeychainManager`, with the server URL in `SettingsManager`. `KagentRepository`
 goes through `KagentAPIClient`, which calls the gRPC-Web API under `<base>/api/` with Connect-Swift and streams turns
-over A2A. kagent sessions are remote-first: they are not stored as local `Conversation` values and are not synced
-through iCloud. `specs/kagent.instructions.md` holds the contract.
+over A2A.
+
+An agent chat is a local `Conversation` bound to a kagent session by an agent binding, a synced record keyed by the
+conversation id. `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends and
+as soon as a new session exists, so Recents, search, backups and iCloud sync carry agent chats as they do model
+chats. The kagent server stays the source: reopening a chat loads its session from the server.
+`specs/kagent.instructions.md` holds the contract.
 
 The LiteLLM chat and a kagent chat are two chat providers behind one chat screen. The `ChatSession` protocol has two
 adapters — `ModelChatSession` over `ChatViewModel` and `KagentChatSession` over `KagentChatViewModel` — and `ChatView`
@@ -250,7 +259,7 @@ shares a `ConversationStorage` actor for local JSON and a `ConversationSyncCoord
 Private Chat keeps its transcript and draft in memory.
 
 When enabled, `CloudSyncManager` uses private iCloud Documents for conversations, drafts, attachments, folders,
-profile, memories and custom prompt templates.
+profile, memories, custom prompt templates and the agent bindings of kagent chats.
 Conversation backups and sync carry the model ID, never runtime caches.
 
 ## Share Extension Data Flow
