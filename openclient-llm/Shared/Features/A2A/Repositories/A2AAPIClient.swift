@@ -32,10 +32,8 @@ nonisolated final class A2AWireStream: Sendable {
                 var buffer = Data()
                 for try await byte in byteStream.bytes {
                     buffer.append(byte)
-                    if buffer.count >= Self.chunkSize {
-                        Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
-                        buffer.removeAll(keepingCapacity: true)
-                    }
+                    Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
+                    buffer.removeAll(keepingCapacity: true)
                 }
                 Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
                 continuation.finish()
@@ -258,7 +256,7 @@ nonisolated struct A2AAPIClient: Sendable {
     }
 
     static func decodeStreamEvent(_ data: String, requestID: String) -> Result<A2AWireStreamItem, A2AError> {
-        let bytes = Data(data.utf8)
+        let bytes = Data(data.replacingOccurrences(of: "\\n", with: "\\\\n").utf8)
         let decoded: A2AWire.StreamResult? = try? decodeResult(bytes, requestID: requestID)
         guard let result = decoded else {
             let code = (try? JSONDecoder().decode(A2AWire.Response<A2AJSONValue>.self, from: bytes))?.error?.code
