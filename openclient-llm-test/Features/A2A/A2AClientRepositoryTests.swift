@@ -170,8 +170,10 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
     func test_listTasks_pageThatRepeatsItsToken_isInvalidResponse() async throws {
         // Given
         let repository = makeRepository()
-        let page = #"{"tasks": [], "nextPageToken": "again"}"#
-        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(page)))
+        let first = #"{"tasks": [], "nextPageToken": "again"}"#
+        let second = #"{"tasks": [], "nextPageToken": "again"}"#
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(first)))
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(second)))
 
         // When / Then
         await assertThrowsEqual(try await repository.listTasks(Self.query), .invalidResponse)
