@@ -216,9 +216,9 @@ over A2A.
 
 An agent chat is a local `Conversation` bound to a kagent session by an agent binding, a synced record keyed by the
 conversation id. `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends and
-as soon as a new session exists, so Recents, search, backups and iCloud sync carry agent chats as they do model chats. The kagent server
-stays the source: reopening a chat loads its session from the server. `specs/kagent.instructions.md` holds the
-contract.
+as soon as a new session exists, so Recents, search, backups and iCloud sync carry agent chats as they do model
+chats. The kagent server stays the source: reopening a chat loads its session from the server.
+`specs/kagent.instructions.md` holds the contract.
 
 The LiteLLM chat and a kagent chat are two chat providers behind one chat screen. The `ChatSession` protocol has two
 adapters — `ModelChatSession` over `ChatViewModel` and `KagentChatSession` over `KagentChatViewModel` — and `ChatView`
