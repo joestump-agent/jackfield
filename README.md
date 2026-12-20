@@ -33,13 +33,10 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 
 ## What it looks like
 
-<p align="center">
-  <img src="assets/iPhone/1.png" width="150" alt="The Chats list with six chats from today, each showing its model" />
-  <img src="assets/iPhone/2.png" width="150" alt="A chat in which a local Qwen model answers with highlighted Swift code" />
-  <img src="assets/iPhone/3.png" width="150" alt="A tool run: the model searches saved chats, reads the time and sets a reminder, with the reminder's arguments open" />
-  <img src="assets/iPhone/4.png" width="150" alt="The Models tab listing four Ollama models with their Vision, Thinking and Tools tags" />
-  <img src="assets/iPhone/5.png" width="150" alt="The Settings list: App Icon, Server, iCloud Sync, Agents, Personalization, Tools, Skills, General, and Support and About" />
-</p>
+The app opens on a chat. Everything else is in the drawer beside or over it: pinned chats, a filter by project, the
+recent chats and a search field, with **Settings** and **New Chat** at the bottom. On iPhone the drawer slides over the
+chat when you tap the button at the top left of a chat or swipe from the left edge. On iPad at regular width and on Mac it is the
+sidebar.
 
 ## What it connects to
 
@@ -100,13 +97,17 @@ you pick.
   same question sheet.
 - **Stop** also cancels the run on the server. Leave a chat without stopping it and the agent keeps working: come back
   and the chat follows the run. The drawer's **Recents** reopens an earlier chat.
-- Sessions stay on the kagent server. Jackfield does not save them on the device or sync them through iCloud.
+- An agent chat is kept on your device like any other chat, so Recents and the drawer's search list it, and it is in
+  backups and iCloud sync. The kagent server keeps the session too and stays the source: opening the chat again loads
+  it from the server.
 
 The [kagent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers the sign-in setup.
 
 ### Find your way back
 
-- Sort chats into projects, add tags, pin the important ones and search all of them.
+- Open the drawer for **Pinned**, **Projects** and **Recents**. Turn on one or more projects to narrow Recents to
+  their chats, and type in the drawer's search field to find a chat by title or message text.
+- Sort chats into projects, add tags and pin the important ones.
 - Mark single messages as favorites, and see every image and file in one gallery.
 - Save facts in memory so that you do not repeat yourself. A model can add to it too, and you can edit or delete entries.
 - With LiteLLM, keep memory on your server with Memory Cloud, under a namespace that your other devices share.
