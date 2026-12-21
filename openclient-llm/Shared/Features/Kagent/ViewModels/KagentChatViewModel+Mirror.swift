@@ -32,6 +32,12 @@ extension KagentChatViewModel {
     /// Writes the transcript into the local conversation and refreshes the session binding. The
     /// kagent server holds the truth; this copy feeds recents, search, and offline reading.
     func persistMirror() async {
+        do {
+            try await conversationRepository.migrateLegacyAgentTargets()
+        } catch {
+            LogManager.error("Conversation agent target migration failed category=chat")
+            return
+        }
         // A chat opened with a session adopts the conversation bound to it, so a session has one
         // conversation however the chat was opened.
         if mirroredConversation == nil, let sessionID = session?.id {
@@ -53,7 +59,7 @@ extension KagentChatViewModel {
         var record = mirroredConversation ?? Conversation(
             id: conversationID,
             title: derivedMirrorTitle(),
-            modelId: Conversation.agentModelID(for: agent.id),
+            modelId: Conversation.kagentAgentModelID(for: agent.id),
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
@@ -248,7 +254,7 @@ private extension KagentChatViewModel {
     /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
-        record.modelId = Conversation.agentModelID(for: agent.id)
+        record.modelId = Conversation.kagentAgentModelID(for: agent.id)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
         record.updatedAt = Date()
