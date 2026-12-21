@@ -171,7 +171,9 @@ nonisolated extension A2AWire.ListTasksParameters {
             pageToken: pageToken.isEmpty ? nil : pageToken,
             historyLength: query.historyLength,
             statusTimestampAfter: query.statusTimestampAfter.map(A2ATimestamp.wireString(from:)),
-            includeArtifacts: query.includeArtifacts ? nil : false
+            // The server reads a missing field as false, so true is sent explicitly; omitting it
+            // would strip the artifacts that carry an agent's whole reply.
+            includeArtifacts: query.includeArtifacts
         )
     }
 }

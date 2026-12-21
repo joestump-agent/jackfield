@@ -239,6 +239,26 @@ final class A2ATaskTests: XCTestCase {
         assertJSONStringsEqual(json, A2AFixtures.listTasksParameters)
     }
 
+    func test_listTasksParameters_withArtifacts_sendsTheFlagTrue() throws {
+        // Given
+        var query = A2ATaskQuery()
+        query.contextID = "c1"
+        query.status = .working
+        query.pageSize = 50
+        query.historyLength = 0
+        query.statusTimestampAfter = Date(timeIntervalSince1970: 1_761_647_400)
+        // includeArtifacts keeps its default of true.
+
+        // When
+        let parameters = A2AWire.ListTasksParameters(query, tenant: "acme", pageToken: "cursor")
+        let json = try Self.json(parameters)
+
+        // Then
+        // The flag is sent as true rather than omitted: the server reads a missing field as false
+        // and would strip the artifacts that carry an agent's whole reply.
+        assertJSONStringsEqual(json, A2AFixtures.listTasksParametersWithArtifacts)
+    }
+
     // MARK: - Private
 
     private func assertJSONStringsEqual(
