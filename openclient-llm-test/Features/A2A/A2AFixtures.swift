@@ -313,17 +313,13 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
         return pauses
     }
 
-    /// Waits as the repository asks it to: the clock moves, and nothing sleeps.
     func pause(for duration: Duration) async throws {
+        let seconds = Double(duration.components.seconds)
         try Task.checkCancellation()
-        take(duration)
-    }
-
-    /// Records the pause and advances the clock under the lock, without locking in async context.
-    private func take(_ duration: Duration) {
-        lock.lock()
-        defer { lock.unlock() }
-        pauses.append(duration)
-        instant = instant.addingTimeInterval(Double(duration.components.seconds))
+        lock.withLock {
+            pauses.append(duration)
+            instant = instant.addingTimeInterval(seconds)
+        }
+        try Task.checkCancellation()
     }
 }

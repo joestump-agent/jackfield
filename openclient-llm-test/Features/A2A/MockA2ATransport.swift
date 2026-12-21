@@ -153,7 +153,8 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             return (A2AByteStream(bytes: stream), response)
         case .stream(let events, let ending):
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let payload = bodyBytes(sseBody(events: events, lineEnding: ending), requestID: recorded.envelope?.id ?? "")
+            let body = sseBody(events: events, lineEnding: ending)
+            let payload = bodyBytes(body, requestID: recorded.envelope?.id ?? "")
             let stream = AsyncThrowingStream<UInt8, Error> { continuation in
                 for byte in payload { continuation.yield(byte) }
                 continuation.finish()
@@ -162,7 +163,8 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             return (A2AByteStream(bytes: stream), response)
         case .openStream(let events):
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let payload = bodyBytes(sseBody(events: events, lineEnding: "\n"), requestID: recorded.envelope?.id ?? "")
+            let body = sseBody(events: events, lineEnding: "\n")
+            let payload = bodyBytes(body, requestID: recorded.envelope?.id ?? "")
             let stream = AsyncThrowingStream<UInt8, Error> { continuation in
                 for byte in payload { continuation.yield(byte) }
                 continuation.finish()
@@ -174,6 +176,14 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
     }
 
     // MARK: Private
+
+    private func sseBody(events: [String], lineEnding: String) -> String {
+        events.map { event in
+            let lines = event.split(separator: "\n", omittingEmptySubsequences: false)
+            let fields = lines.map { "data: \($0)\(lineEnding)" }.joined()
+            return "\(fields)\(lineEnding)"
+        }.joined()
+    }
 
     private func takeReply(for request: Request) -> Reply {
         withLock { state in
@@ -202,15 +212,6 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
         return Data(text.utf8)
     }
 
-    private func sseBody(events: [String], lineEnding: String) -> String {
-        events.map { event in
-            event
-                .split(separator: "\n", omittingEmptySubsequences: false)
-                .map { "data: \($0)" }
-                .joined(separator: lineEnding) + lineEnding + lineEnding
-        }
-        .joined()
-    }
 
     private func httpResponse(for request: URLRequest, status: Int, contentType: String) throws -> HTTPURLResponse {
         guard let url = request.url,

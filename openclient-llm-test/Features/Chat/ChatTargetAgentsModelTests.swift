@@ -56,6 +56,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: settings,
             makeRepository: { ScriptedKagentRepository() },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { true }
         )
 
@@ -72,6 +73,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: configuredSettings(),
             makeRepository: { ScriptedKagentRepository() },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { false }
         )
 
@@ -92,6 +94,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: configuredSettings(),
             makeRepository: { repository },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { true }
         )
 
@@ -103,7 +106,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         }
 
         // Then
-        XCTAssertEqual(sut.state, .loaded(agents))
+        XCTAssertEqual(sut.state, .loaded(agents.map(ChatTargetAgent.kagent)))
         XCTAssertTrue(sut.isSectionVisible)
     }
 
@@ -114,6 +117,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: configuredSettings(),
             makeRepository: { repository },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { true }
         )
         sut.load()
@@ -137,6 +141,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: configuredSettings(),
             makeRepository: { repository },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { true }
         )
         sut.load()
@@ -159,6 +164,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: configuredSettings(),
             makeRepository: { repository },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { true }
         )
 
@@ -188,6 +194,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
         let sut = ChatTargetAgentsModel(
             settingsManager: configuredSettings(),
             makeRepository: { repository },
+            a2aAgentStore: StubA2AAgentStore(),
             isSignedIn: { signedIn },
             performSignIn: { signedIn = true }
         )
@@ -203,7 +210,7 @@ final class ChatTargetAgentsModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(signedIn)
-        XCTAssertEqual(sut.state, .loaded(agents))
+        XCTAssertEqual(sut.state, .loaded(agents.map(ChatTargetAgent.kagent)))
         XCTAssertFalse(sut.isSigningIn)
     }
 

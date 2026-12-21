@@ -113,9 +113,18 @@ final class ConversationListViewModel {
     /// What the kagent server says is running or waiting, by agent, for the agents the list holds
     /// chats with.
     var agentActivity: [String: [KagentActiveSession]] = [:]
+    /// The running and waiting state of each A2A context the list holds chats with, derived from
+    /// the contexts' tasks, by context id.
+    var a2aContextActivity: [String: A2AContextActivity] = [:]
+    /// The A2A contexts each agent's chats group into, by agent id. Every task the agent holds is
+    /// grouped by its context, and each group is one chat the list can name.
+    var agentContextChats: [String: [A2AContextChat]] = [:]
     /// Coalesces the agent-chats read, so a fast refresh does not read twice at once.
     var agentReconcileTask: Task<Void, Never>?
     let makeKagentRepository: @MainActor () -> any KagentRepository
+    /// Builds the A2A repository one agent's chats are read through. It is built per agent, the way
+    /// `makeKagentRepository` builds the kagent one, so each agent is reached at its own endpoint.
+    let makeA2ARepository: @MainActor (String) async throws -> any A2ARepository
     let agentConversationRepository: ConversationRepositoryProtocol
 
     // MARK: - Init
@@ -135,6 +144,9 @@ final class ConversationListViewModel {
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
         makeKagentRepository: @escaping @MainActor () -> any KagentRepository
             = ConnectKagentRepository.liveOrUnconfigured,
+        makeA2ARepository: @escaping @MainActor (String) async throws -> any A2ARepository = { agentID in
+            try await ConversationListViewModel.liveA2ARepository(for: agentID)
+        },
         agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
@@ -151,10 +163,28 @@ final class ConversationListViewModel {
         self.settingsManager = settingsManager
         self.folderRepository = folderRepository
         self.makeKagentRepository = makeKagentRepository
+        self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
         self.cloudRetryDelays = cloudRetryDelays
         observeAppDataReset()
         observeConversationUpdated()
+    }
+
+    /// The A2A repository one agent's chats are read through, built from the configured kagent
+    /// server the way `ConnectKagentRepository.liveOrUnconfigured` builds the kagent one. The
+    /// agent's card is read from the server, its interface chosen by specification 8.3.2, and the
+    /// repository built for that interface, so each agent is reached where its card says.
+    @MainActor static func liveA2ARepository(
+        for agentID: String, settingsManager: SettingsManagerProtocol = SettingsManager()
+    ) async throws -> any A2ARepository {
+        let serverURL = try KagentServerAddress.normalizedBaseURL(
+            from: settingsManager.getKagentServerConfiguration().serverURL
+        )
+        let cardClient = A2AAPIClient(endpoint: serverURL, tenant: agentID)
+        let cardURL = try A2AServerAddress.cardURL(from: serverURL.absoluteString)
+        let card = try await cardClient.agentCard(at: cardURL)
+        let endpoint = try A2AAgentEndpoint.select(from: card)
+        return A2AClientRepository(endpoint: endpoint)
     }
 
     // MARK: - Input functions
@@ -335,29 +365,12 @@ private extension ConversationListViewModel {
     }
 
     func deleteConversation(_ id: UUID) async {
+        agentReconcileTask?.cancel()
         do {
-            // An agent chat's server session goes with it: DeleteSession first, so a run still
-            // going ends and the session leaves the server's lists, as the agent's session list
-            // does. A session already gone counts as deleted. The binding is read from the device
-            // when the list has not read it yet, as when the chat was bound after the list's last
-            // read: left to the device alone, the delete would come back with the next reconcile.
-            let binding: ConversationAgentBinding?
-            if let known = agentBindings[id] {
-                binding = known
-            } else if case .loaded(let loaded) = state,
-                      loaded.conversations.contains(where: { $0.id == id && $0.isAgentChat }) {
-                binding = (try? await agentConversationRepository.loadAgentBindings())?
-                    .first { $0.conversationId == id }
-            } else {
-                binding = nil
-            }
-            if let sessionID = binding?.sessionID {
-                do {
-                    try await makeKagentRepository().deleteSession(id: sessionID)
-                } catch let error as KagentError {
-                    guard case .notFound = error else { throw error }
-                }
-            }
+            // An agent chat's delete is local only: A2A has no call that deletes a context, so the
+            // agent's copy of the conversation stays. The binding is cleared with the chat so the
+            // row stops carrying its mark. A context the server no longer returns keeps the chat's
+            // local place for the same reason: nothing on the server says a context was deleted.
             try await deleteConversationUseCase.execute(id)
             guard case .loaded(var loadedState) = state else { return }
             loadedState.conversations.removeAll { $0.id == id }

@@ -21,8 +21,6 @@ import Observation
 @Observable
 @MainActor
 final class KagentChatViewModel {
-    // MARK: - Types
-
     enum Event {
         case draftChanged(String)
         case sendTapped
@@ -59,8 +57,6 @@ final class KagentChatViewModel {
         case failed(String)
     }
 
-    // MARK: - Properties
-
     let agent: KagentAgentSummary
 
     /// The session the next message goes to. `nil` until the first message creates one.
@@ -92,8 +88,8 @@ final class KagentChatViewModel {
     /// Whether the question on screen is being asked. A question read back with its session
     /// waits in the transcript until the user asks to answer it.
     var isQuestionPresented = false
-
     let repository: any KagentRepository
+    var a2aRepository: (any A2ARepository)?
     private let settingsManager: SettingsManagerProtocol
     private let isSignedIn: @MainActor () -> Bool
     /// Keeps a turn going for a while once the app leaves the foreground.
@@ -162,6 +158,7 @@ final class KagentChatViewModel {
     /// The task of the last turn that settled, kept after the turn's own task id resets, so the
     /// binding can name what the session last ran.
     private(set) var settledTaskID: String?
+    var agentContextID: String?
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
     var mirroredConversation: Conversation?
     /// Coalesces mirror writes, so a fast turn does not write twice at once.
@@ -214,8 +211,6 @@ final class KagentChatViewModel {
         pendingQuestion != nil && phase == .idle
     }
 
-    // MARK: - Init
-
     /// - parameter repository: Defaults to the live repository for the configured server. Without
     ///   a valid server URL every call fails as unconfigured, which the transcript reports.
     /// - parameter isSignedIn: Read while the view renders, so a sign-out or a server change that
@@ -225,6 +220,7 @@ final class KagentChatViewModel {
         session: KagentSessionSummary? = nil,
         conversation: Conversation? = nil,
         repository: (any KagentRepository)? = nil,
+        a2aRepository: (any A2ARepository)? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
@@ -237,6 +233,7 @@ final class KagentChatViewModel {
         awaitsBoundSession = conversation != nil && session == nil
         self.conversationRepository = conversationRepository
         self.repository = repository ?? ConnectKagentRepository.liveOrUnconfigured()
+        self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
         showsTokenUsage = settingsManager.getShowTokenUsage()
@@ -255,7 +252,6 @@ final class KagentChatViewModel {
         resolveSessionTask?.cancel()
         backgroundUseCase.end(success: false)
     }
-
     // MARK: - Input functions
 
     func send(_ event: Event) {
@@ -501,6 +497,7 @@ extension KagentChatViewModel {
         startStreamWatchdog(for: generation)
         for await event in turn.events {
             guard turnGeneration == generation else { break }
+            if agentContextID == nil { agentContextID = session?.id }
             rebuildReplyIfFirst(event)
             apply(event)
             streamFrameCount += 1

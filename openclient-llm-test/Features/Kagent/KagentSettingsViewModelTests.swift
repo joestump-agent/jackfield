@@ -98,18 +98,22 @@ final class KagentSettingsViewModelTests: XCTestCase {
     func test_send_cancelTapped_duringSignIn_returnsToSignedOutWithoutError() async throws {
         // Given: a sign-in suspended on its authorization flow, as when the browser is open.
         let session = SpyExternalUserAgentSession()
+        var authManager: KagentAuthManager?
         let sut = try makeSUT(authorize: { _ in
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<KagentTokenSet, Error>) in
                 Task { @MainActor in
-                    KagentPendingAuthorizationFlows.current["state-cancel"] = .init(
-                        session: session,
-                        continuation: continuation
-                    )
+                    authManager?.pendingAuthorizationFlows.withValue { flows in
+                        flows["state-cancel"] = .init(
+                            session: session,
+                            continuation: unsafeBitCast(continuation, to: CheckedContinuation<AppAuthOIDCTokenSet, Error>.self)
+                        )
+                    }
                 }
             }
         })
+        authManager = sut.authManagerForTesting
         sut.send(.signInTapped)
-        await waitUntil { KagentPendingAuthorizationFlows.current["state-cancel"] != nil }
+        await waitUntil { sut.authManagerForTesting.pendingAuthorizationFlows.withValue { $0["state-cancel"] != nil } }
         XCTAssertTrue(sut.isWorking)
 
         // When: the user abandons the sign-in and taps Cancel.
@@ -120,24 +124,28 @@ final class KagentSettingsViewModelTests: XCTestCase {
         XCTAssertFalse(sut.state.isSignedIn)
         XCTAssertNil(sut.state.errorMessage)
         XCTAssertEqual(session.failedErrors.count, 1)
-        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+        XCTAssertTrue(sut.authManagerForTesting.pendingAuthorizationFlows.withValue { $0.isEmpty })
     }
 
     func test_appDataDidReset_duringSignIn_returnsToSignedOutWithoutError() async throws {
         // Given: a sign-in suspended on its authorization flow, as when the browser is open.
         let session = SpyExternalUserAgentSession()
+        var authManager: KagentAuthManager?
         let sut = try makeSUT(authorize: { _ in
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<KagentTokenSet, Error>) in
                 Task { @MainActor in
-                    KagentPendingAuthorizationFlows.current["state-reset"] = .init(
-                        session: session,
-                        continuation: continuation
-                    )
+                    authManager?.pendingAuthorizationFlows.withValue { flows in
+                        flows["state-reset"] = .init(
+                            session: session,
+                            continuation: unsafeBitCast(continuation, to: CheckedContinuation<AppAuthOIDCTokenSet, Error>.self)
+                        )
+                    }
                 }
             }
         })
+        authManager = sut.authManagerForTesting
         sut.send(.signInTapped)
-        await waitUntil { KagentPendingAuthorizationFlows.current["state-reset"] != nil }
+        await waitUntil { sut.authManagerForTesting.pendingAuthorizationFlows.withValue { $0["state-reset"] != nil } }
         XCTAssertTrue(sut.isWorking)
 
         // When: the user confirms Reset App Data elsewhere in Settings.
@@ -150,7 +158,7 @@ final class KagentSettingsViewModelTests: XCTestCase {
         XCTAssertFalse(sut.state.canCancelSignIn)
         XCTAssertNil(sut.state.errorMessage)
         XCTAssertEqual(session.failedErrors.count, 1)
-        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+        XCTAssertTrue(sut.authManagerForTesting.pendingAuthorizationFlows.withValue { $0.isEmpty })
     }
 
     func test_send_cancelTapped_whileConfigurationLoads_endsWithoutError() async throws {
@@ -306,5 +314,11 @@ private nonisolated final class SlowFailURLProtocol: URLProtocol {
 
     override func stopLoading() {
         client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+    }
+}
+
+private extension CheckedContinuation where T == KagentTokenSet, E == Error {
+    func mapToAppAuthTokenSet() -> CheckedContinuation<AppAuthOIDCTokenSet, Error> {
+        unsafeBitCast(self, to: CheckedContinuation<AppAuthOIDCTokenSet, Error>.self)
     }
 }

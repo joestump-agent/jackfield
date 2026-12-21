@@ -40,7 +40,7 @@ extension SettingsView {
         switch destination {
         case .models, .modelsChat, .modelsImages, .modelsSpeech:
             modelsDestinationPage(destination, settingsLoadedState: loadedState)
-        case .server, .cloudSync, .agents, .personalization:
+        case .server, .cloudSync, .agents, .a2aServers, .personalization:
             serverAndPersonalizationSections(destination, loadedState: loadedState)
         case .tools, .webSearch, .mcpServers, .skills:
             toolsSections(destination, loadedState: loadedState)
@@ -67,6 +67,8 @@ extension SettingsView {
             settingsForm {
                 kagentSection()
             }
+        case .a2aServers:
+            A2AServersView()
         default:
             settingsForm {
                 personalizationSection()

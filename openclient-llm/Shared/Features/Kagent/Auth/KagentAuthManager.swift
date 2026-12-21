@@ -45,6 +45,7 @@ final class KagentAuthManager: KagentAccessTokenProvider {
     private let performRevoke: Revoker
     private let fetchPrincipal: PrincipalFetcher
     private let now: @Sendable () -> Date
+    private let oidcManager: AppAuthOIDCManager
     private var refreshTask: Task<String, Error>?
     private var resetObserver: NSObjectProtocol?
     /// Counts Reset App Data, so a sign-in under way can tell that the session it is building
@@ -77,9 +78,9 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         keychainManager: KeychainManagerProtocol = KeychainManager(),
         discovery: any KagentOIDCDiscovering = KagentOIDCDiscovery(),
         registration: (any KagentClientRegistration)? = nil,
-        performRefresh: @escaping RefreshPerformer = KagentAuthManager.performAppAuthRefresh,
-        authorize: @escaping Authorizer = KagentAuthManager.presentAppAuthAuthorization,
-        performRevoke: @escaping Revoker = KagentAuthManager.performAppAuthRevocation,
+        performRefresh: @escaping RefreshPerformer = KagentAuthManager.defaultRefresh,
+        authorize: @escaping Authorizer = KagentAuthManager.defaultAuthorize,
+        performRevoke: @escaping Revoker = KagentAuthManager.defaultRevoke,
         fetchPrincipal: @escaping PrincipalFetcher = KagentPrincipalResolver.resolve,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
@@ -87,6 +88,11 @@ final class KagentAuthManager: KagentAccessTokenProvider {
         self.keychainManager = keychainManager
         self.discovery = discovery
         self.registration = registration ?? KagentStaticClientRegistration(settingsManager: settingsManager)
+        oidcManager = AppAuthOIDCManager(
+            redirectURL: Self.redirectURL,
+            errorMapper: KagentAppAuthErrorMapper(),
+            presentationProvider: DefaultAppAuthOIDCPresentationProvider()
+        )
         self.performRefresh = performRefresh
         self.authorize = authorize
         self.performRevoke = performRevoke
@@ -211,17 +217,7 @@ final class KagentAuthManager: KagentAccessTokenProvider {
     /// A callback AppAuth refuses ends its flow as a failed sign-in instead of leaving it pending:
     /// the provider redirects to the redirect URI once, so no later callback can complete it.
     func handleCallbackURL(_ url: URL) {
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let state = components.queryItems?.first(where: { $0.name == "state" })?.value,
-              let flow = KagentPendingAuthorizationFlows.current[state] else { return }
-        do {
-            try flow.session.resumeExternalUserAgentFlow(url)
-        } catch {
-            flow.session.failExternalUserAgentFlowWithError(error)
-            // AppAuth reports the failure through the flow's callback; end the flow here if it has not.
-            KagentPendingAuthorizationFlows.current.removeValue(forKey: state)?
-                .continuation.resume(throwing: KagentAuthError.signInFailed)
-        }
+        _ = oidcManager.handleCallbackURL(url)
     }
 
     /// Ends a sign-in abandoned in the browser: fails every pending AppAuth flow with a user
@@ -229,7 +225,11 @@ final class KagentAuthManager: KagentAccessTokenProvider {
     /// way out on macOS when the browser window is closed without the session reporting a
     /// dismissal, which would otherwise leave the sign-in pending with no way to end it.
     func cancelPendingSignIn() {
-        endPendingSignInFlows(failingSessionsWith: .userCanceledAuthorizationFlow)
+        oidcManager.cancelPendingFlows(failingWith: .userCanceledAuthorizationFlow)
+    }
+
+    var pendingAuthorizationFlows: LockedBox<[String: AppAuthOIDCManager.PendingFlow]> {
+        oidcManager.pendingFlows
     }
 
     // MARK: - Private
@@ -365,23 +365,58 @@ final class KagentAuthManager: KagentAccessTokenProvider {
     /// Drops in-memory state only; the Keychain and Settings are cleared by the caller. A sign-in
     /// waiting in the browser ends as cancelled, since the session it is building is being dropped.
     private func discardLocalSession() {
-        endPendingSignInFlows(failingSessionsWith: .programCanceledAuthorizationFlow)
+        oidcManager.cancelPendingFlows(failingWith: .programCanceledAuthorizationFlow)
         refreshTask?.cancel()
         refreshTask = nil
         principal = nil
     }
+}
 
-    /// Fails every pending AppAuth flow and resumes its sign-in as cancelled, so none stays
-    /// suspended on a flow that will never answer. The code tells the user's cancellation from the
-    /// program's; callers need only know the sign-in is over.
-    private func endPendingSignInFlows(failingSessionsWith code: OIDErrorCode) {
-        let flows = KagentPendingAuthorizationFlows.current
-        KagentPendingAuthorizationFlows.current.removeAll()
-        for flow in flows.values {
-            flow.session.failExternalUserAgentFlowWithError(
-                NSError(domain: OIDGeneralErrorDomain, code: code.rawValue)
-            )
-            flow.continuation.resume(throwing: KagentAuthError.signInCancelled)
-        }
+private extension KagentAuthManager {
+    static func defaultAuthorize(_ request: KagentAuthorizationRequest) async throws -> KagentTokenSet {
+        let tokens = try await KagentAuthManager.shared.oidcManager.authorize(AppAuthOIDCAuthorizationRequest(
+            authorizationEndpoint: request.configuration.authorizationEndpoint,
+            tokenEndpoint: request.configuration.tokenEndpoint,
+            issuer: request.configuration.issuer,
+            clientID: request.clientID,
+            redirectURL: request.redirectURL,
+            scopes: request.scopes
+        ))
+        return KagentTokenSet(
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expirationDate: tokens.expirationDate
+        )
+    }
+
+    static func defaultRefresh(_ request: KagentRefreshRequest) async throws -> KagentTokenSet {
+        let tokens = try await KagentAuthManager.shared.oidcManager.refresh(
+            authorizationEndpoint: request.configuration.authorizationEndpoint,
+            tokenEndpoint: request.configuration.tokenEndpoint,
+            issuer: request.configuration.issuer,
+            clientID: request.clientID,
+            refreshToken: request.refreshToken
+        )
+        return KagentTokenSet(
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expirationDate: tokens.expirationDate
+        )
+    }
+
+    static func defaultRevoke(_ endpoint: URL, _ clientID: String, _ refreshToken: String) async {
+        await KagentAuthManager.shared.oidcManager.revoke(endpoint: endpoint, clientID: clientID, refreshToken: refreshToken)
+    }
+}
+
+private struct KagentAppAuthErrorMapper: AppAuthOIDCErrorMapper {
+    @MainActor
+    func authorizationError(from error: Error?) -> Error {
+        KagentAuthManager.signInError(from: error)
+    }
+
+    @MainActor
+    func refreshError(from error: Error?) -> Error {
+        KagentAuthManager.rejectedGrantError(from: error)
     }
 }

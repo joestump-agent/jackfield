@@ -5,7 +5,7 @@ applyTo: "openclient-llm/Shared/Features/Kagent/**, openclient-llm/Shared/Core/M
 
 # kagent
 
-Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server. This spec
+Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server and the per-agent A2A card list. This spec
 is the contract for that integration. Read it with `architecture.instructions.md`, `security.instructions.md`,
 `concurrency.instructions.md`, and `testing.instructions.md`. Decisions that the MVP issues (#82 to #87) have not settled
 yet stay in those issues; record each one here, not in the issue, in the change that settles it.
@@ -63,7 +63,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   short: Connect 1.2.3 trusts a frame's announced length without checking the body holds it and would trap.
 - `ConnectKagentRepository` is the live `KagentRepository`. It follows `page.next_page_token` until it is empty,
   reads 100 sessions per page (kagent defaults to 50 and caps at 100), and asks for every agent in one call.
-- `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
+- `KagentAuthManager` owns the kagent-specific session state around a shared OpenID Connect AppAuth flow, plus token storage, refresh, and sign-out. It follows the shape of
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
   It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server
@@ -283,9 +283,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentOpenChatsViewModel` is owned by `HomeView`, so it outlives every view that shows an agent chat. It keeps one
   `KagentChatViewModel` per agent conversation, by the conversation's id, for as long as the kagent session lasts:
   choosing another chat, starting a new chat, or closing the drawer leaves the previous chat and its turn as they are,
-  and returning to it from recents shows the same chat. A session has one chat: a conversation bound to a session whose
-  chat is already open opens that chat, and a chat that moves to another conversation of its session, as New Chat in
-  place does, is kept under the one it is on. It loads no agents list and polls nothing.
+  and returning to it from recents shows the same chat. A chat is also kept by its A2A context id, the session's id:
+  a conversation bound to a session whose chat is already open opens that chat, and a chat that moves to another
+  conversation of its session, as New Chat in place does, is kept under the one it is on. It loads no agents list and
+  polls nothing. The open chats are restated in A2A terms in `a2a.instructions.md`; the move of this owner onto the
+  A2A engine follows #191.
 - When the kagent sign-in changes, `HomeView` sends `sessionChanged`, which signs every open chat out, closing its
   stream, drops the chats with the session they belonged to and the sessions their bindings named, cancels a
   reconciliation still in flight, and discards the repository built for that server. `HomeView` also forwards the
