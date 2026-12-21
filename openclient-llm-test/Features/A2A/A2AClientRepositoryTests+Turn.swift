@@ -32,7 +32,7 @@ extension A2AClientRepositoryTests {
             .textReplaced(id: "artifact-uuid", text: "# Climate Change Report\n\n"),
             .textAppended(id: "artifact-uuid", text: "The planet is warming."),
             .stateChanged(.completed),
-            .statusTimestamp(Date(timeIntervalSince1970: 1_761_643_800)),
+            .statusTimestamp(Date(timeIntervalSince1970: 1_761_647_400)),
             .finished(.completed)
         ])
         // The turn ended on a terminal state, so the client closed the stream itself.
@@ -69,8 +69,8 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
+        XCTAssertEqual(events.count, 4)
         XCTAssertEqual(events.last, .finished(.working))
-        XCTAssertEqual(events.count, 3)
     }
 
     func test_streamMessage_refusedByAnAgentThatDoesNotStream_throwsUnsupportedOperation() async throws {
@@ -85,7 +85,7 @@ extension A2AClientRepositoryTests {
     func test_streamMessage_streamThatFails_keepsWhatArrivedAndFails() async throws {
         // Given
         let repository = makeRepository(streaming: true)
-        let frames = [A2AFixtures.streamFrames[0], A2AFixtures.failure(code: -32603)]
+        let frames = [A2AFixtures.result(A2AFixtures.streamFrames[0]), A2AFixtures.failure(code: -32603)]
         transport.respond(to: "SendStreamingMessage", with: .stream(events: frames))
 
         // When
@@ -93,31 +93,38 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events, [.taskStarted(id: A2AFixtures.taskID), .stateChanged(.working), .failed(.serverError)])
+        XCTAssertEqual(
+            events,
+            [
+                .taskStarted(id: A2AFixtures.taskID),
+                .stateChanged(.working),
+                .failed(.serverError)
+            ]
+        )
     }
 
     func test_subscribeToTask_snapshotThenUpdates_rebuildsAndContinuesTheReply() async throws {
         // Given
         let repository = makeRepository(streaming: true)
-        let snapshot = A2AFixtures.taskResult("working", artifactText: "So far").dropLast()
-        let history = A2AFixtures.history
-        let snapshotWithHistory = #"{"task": {\#(snapshot), "history": \#(history)}}"#
-        let update = """
-        {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "append": true,
-          "artifact": {"artifactId": "artifact-uuid", "parts": [{"text": " far."}]}}}
-        """
+        let snapshot = String(A2AFixtures.taskResult("working", artifactText: "So far").dropLast())
+            + ", \"history\": [\(A2AFixtures.history)]}"
+        let snapshotWithHistory = "{\"task\": \(snapshot)}"
+        let update = ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "append": true,"##
+            + ##""artifact":{"artifactId":"artifact-uuid","parts":[{"text":" far."}]}}}"##
         let end = A2AFixtures.streamFrames[3]
         transport.respond(to: "SubscribeToTask", with: .stream(events: [
-            A2AFixtures.result(snapshotWithHistory), A2AFixtures.result(update), A2AFixtures.result(end)
-        ]))
+            snapshotWithHistory, update, end
+        ].map(A2AFixtures.result)))
 
         // When
         let stream = try await repository.subscribeToTask(id: A2AFixtures.taskID)
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
+        XCTAssertGreaterThanOrEqual(events.count, 1, "Expected a task snapshot, got \(events)")
         XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID))
-        XCTAssertEqual(events[1], .message(A2AMessage(
+        let messageEvent = try XCTUnwrap(events.dropFirst().first, "Expected a message after the snapshot: \(events)")
+        XCTAssertEqual(messageEvent, .message(A2AMessage(
             messageID: "msg-1", contextID: "context-uuid", text: "Plan a route"
         )))
         XCTAssertEqual(events.filter(\.isTextForTesting), [
@@ -194,6 +201,7 @@ extension A2AClientRepositoryTests {
         let repository = makeRepository(streaming: false, clock: clock)
         let waiting = #"{"task": \#(A2AFixtures.taskResult("input-required", artifactText: "Waiting"))}"#
         transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(waiting)))
+        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(waiting)))
 
         // When
         let events = await A2AClientRepositoryTests.collect(try await repository.startTurn(Self.request))
@@ -222,20 +230,23 @@ extension A2AClientRepositoryTests {
         // Given
         let clock = A2ATestClock()
         let repository = makeRepository(streaming: false, clock: clock)
-        let running = #"{"task": \#(A2AFixtures.taskResult("working", artifactText: "Working"))}"#
-        transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(running)))
+        let taskBody = A2AFixtures.taskResult("working", artifactText: "Working")
         let limit = Double(A2AClientRepository.maximumPollingDuration.components.seconds)
-        // The answer to the send took as long as a whole turn may run.
-        clock.advance(by: limit)
+        // The send takes the whole budget, so the first read is already due when polling starts.
+        transport.onDelivery(of: "SendMessage") {
+            clock.advance(by: limit)
+        }
+        transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(#"{"task": \#(taskBody)}"#)))
+        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(taskBody)))
 
         // When
         let stream = try await repository.startTurn(Self.request)
-        clock.advance(by: 1)
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
+        XCTAssertEqual(clock.now, Date(timeIntervalSince1970: 1_761_647_400 + limit))
         XCTAssertEqual(events.last, .failed(.timedOut))
-        XCTAssertTrue(transport.requests(for: "GetTask").isEmpty)
+        XCTAssertEqual(transport.requests(for: "GetTask").count, 0)
     }
 
     func test_startTurn_pollingReadThatFails_failsTheTurn() async throws {

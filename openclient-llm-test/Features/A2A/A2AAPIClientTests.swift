@@ -92,7 +92,9 @@ final class A2AAPIClientTests: XCTestCase, @unchecked Sendable {
 
     func test_sendMessage_answerWithTaskOrMessage_decodesIt() async throws {
         // Given
-        transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("working"))))
+        transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(
+            #"{"task": \#(A2AFixtures.taskResult("working"))}"#
+        )))
 
         // When
         let asTask = try await client.sendMessage(Self.parameters)
@@ -114,8 +116,8 @@ final class A2AAPIClientTests: XCTestCase, @unchecked Sendable {
 
     func test_getTask_sendsIDHistoryLengthAndTenant() async throws {
         // Given
-        let base = A2AFixtures.taskResult().dropLast()
-        let result = "\(base), \"history\": \(A2AFixtures.history)}"
+        let base = A2AFixtures.taskResult().dropFirst().dropLast()
+        let result = "{\(base), \"history\": [\(A2AFixtures.history)]}"
         transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(result)))
 
         // When

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -198,58 +199,44 @@ nonisolated enum A2AFixtures {
 
     /// The specification's stream frames (section 6.2), each as the `result` of a JSON-RPC event.
     static let streamFrames = [
-        """
-        {"task": {"id": "task-uuid", "contextId": "context-uuid", "status": {"state": "TASK_STATE_WORKING"}}}
-        """,
-        """
-        {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "artifact": {"artifactId": "artifact-uuid", "name": "Report",
-            "parts": [{"text": "# Climate Change Report\n\n"}]}}}
-        """,
-        """
-        {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "artifact": {"artifactId": "artifact-uuid", "parts": [{"text": "The planet is warming."}]},
-          "append": true, "lastChunk": true}}
-        """,
-        """
-        {"statusUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "status": {"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T10:30:00.000Z"}}}
-        """
+        ##"{"task": {"id": "task-uuid", "contextId": "context-uuid", "status": {"state": "TASK_STATE_WORKING"}}}"##,
+        ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "artifact": "##
+            + ##"{"artifactId": "artifact-uuid", "name": "Report", "parts": [{"text": "# Climate Change Report\n\n"}]}}}"##,
+        ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "artifact": "##
+            + ##"{"artifactId": "artifact-uuid", "parts": [{"text": "The planet is warming."}]}, "##
+            + ##""append": true, "lastChunk": true}}"##,
+        ##"{"statusUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "status": "##
+            + ##"{"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T10:30:00.000Z"}}}"##
     ]
 
     /// A task as the specification's JSON carries it, in the state named by its short name, as
     /// the `result` of an answer or of a stream's first event. It carries no artifacts.
     static func taskResult(_ state: String = "completed") -> String {
-        """
-        {"id": "task-uuid", "contextId": "context-uuid",
-         "status": {"state": "TASK_STATE_\(state.uppercased())", "timestamp": "2025-10-28T09:30:00Z"},
-         "metadata": {"team": "routing"}}
-        """
+        let name = state.uppercased().replacingOccurrences(of: "-", with: "_")
+        let status = ##"{"state":"TASK_STATE_\##(name)","timestamp":"2025-10-28T10:30:00.000Z"}"##
+        return ##"{"id":"task-uuid","contextId":"context-uuid","status":\##(status),"metadata":{"team":"routing"}}"##
     }
 
     /// A task with one artifact holding these parts, in the state named by its short name.
     static func taskResult(_ state: String = "completed", artifactParts parts: String) -> String {
-        let artifact = #"{"artifactId": "artifact-uuid", "name": "Report", "parts": \#(parts)}"#
+        let artifact = ##"{"artifactId": "artifact-uuid", "name": "Report", "parts": \##(parts)}"##
         return "{\(taskResult(state).dropFirst().dropLast()), \"artifacts\": [\(artifact)]}"
     }
 
     /// A task with one text artifact, in the state named by its short name.
     static func taskResult(_ state: String = "completed", artifactText text: String) -> String {
-        taskResult(state, artifactParts: #"[{"text": "\#(text)"}]"#)
+        taskResult(state, artifactParts: ##"[{"text": "\##(text)"}]"##)
     }
 
-    /// A task's history: the user's message, and the agent's.
-    static let history = """
-        [
-          {"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "parts": [{"text": "Plan a route"}]},
-          {"messageId": "msg-2", "contextId": "context-uuid", "taskId": "task-uuid", "role": "ROLE_AGENT",
-           "parts": [{"text": "I need a destination."}], "metadata": {"note": true}}
-        ]
-        """
+    /// A task's history: the user's message, and the agent's. It is a comma-separated list with no
+    /// surrounding brackets, because every call site splices it into its own history array.
+    static let history = ##"{"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "##
+        + ##""parts": [{"text": "Plan a route", "mediaType": "text/plain"}]}, {"messageId": "msg-2", "contextId": "context-uuid", "##
+        + ##""taskId": "task-uuid", "role": "ROLE_AGENT", "parts": [{"text": "I need a destination."}], "##
+        + ##""metadata": {"note": true}}"##
 
     /// A direct reply as the `result` of an answer: a message and no task.
-    static let messageResult =
-        ##"{"message": {"messageId": "msg-uuid", "contextId": "context-uuid", "role": "ROLE_AGENT","##
+    static let messageResult = ##"{"message": {"messageId": "msg-uuid", "contextId": "context-uuid", "role": "ROLE_AGENT", "##
         + ##""parts": [{"text": "Hi."}]}}"##
 
     /// Every kind of part the specification defines, as an artifact's content.
@@ -280,7 +267,7 @@ nonisolated enum A2AFixtures {
     /// The JSON of a `ListTasks` request narrowed by every field it has.
     static let listTasksParameters =
         ##"{"tenant":"acme","contextId":"c1","status":"TASK_STATE_WORKING","pageSize":50,"pageToken":"cursor","##
-        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T09:30:00Z","includeArtifacts":false}"##
+        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T10:30:00Z","includeArtifacts":false}"##
 }
 
 // MARK: - A2ATestClock
@@ -296,7 +283,7 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
     private var pauses: [Duration] = []
 
     /// - parameter start: The time the clock begins at.
-    init(start: Date = Date(timeIntervalSince1970: 1_761_643_800)) {
+    init(start: Date = Date(timeIntervalSince1970: 1_761_647_400)) {
         instant = start
     }
 
@@ -320,7 +307,6 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
         }
     }
 
-    /// The pauses taken so far.
     var pauseDurations: [Duration] {
         lock.lock()
         defer { lock.unlock() }
@@ -333,7 +319,7 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
         take(duration)
     }
 
-    /// Records the pause and moves the clock, under the lock.
+    /// Records the pause and advances the clock under the lock, without locking in async context.
     private func take(_ duration: Duration) {
         lock.lock()
         defer { lock.unlock() }
