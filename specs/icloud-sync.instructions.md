@@ -141,17 +141,26 @@ deterministically; persist and verify local then cloud output; and apply deletio
   Initial placement is provisional locally until reconciliation confirms the chat is new to iCloud. A cloud-existing
   chat keeps its placement (including unfiled) over a stale first-save retry; an explicit subsequent move is a normal
   membership edit. The provisional marker is neither synchronized nor exported.
-- Agent session bindings are additive within the conversations category. Each binding carries `conversationId`, the
-  bound agent's `namespace/name`, an optional session id, an optional last task id, an optional sign-in (`signInID`,
-  the kagent server's address and the signed-in principal's subject, which the reconcile records and no export
-  carries), and its own `updatedAt`. Bindings
-  reconcile by conversation UUID, newest revision first; different values at the same revision use canonical JSON byte
-  order and preserve the loser locally. A deleted conversation's binding is removed; a recreated conversation cannot
-  inherit a pre-deletion binding. The binding files participate in the same snapshot, download preflight, coordinated
-  compare-and-apply, metadata observation, and purge category as conversations, and the delete-all and purge barriers
-  reject stale binding payloads. The binding file is one of the items a `ConversationLocalTransaction` rollback
-  restores. Local reset removes the local binding file without publishing a cloud tombstone.
-  Missing directories are valid legacy input.
+- Agent context bindings are one additive record category within conversations, in
+  `ConversationAgentBindings/<conversation UUID>.json`. Each current binding carries `conversationId`, the added A2A
+  agent's **local** `agentID`, an optional `contextID` (nil before the first answer names one), an optional
+  `lastTaskID`, and its own `updatedAt`. A2A writers leave `sessionID` and `signInID` nil. The legacy kagent shape may
+  carry a session id and the kagent server/principal sign-in; the one-shot migration advances the binding's revision,
+  moves the session id to `contextID` when no context is present, and clears both legacy fields. No sign-in is exported.
+  Bindings reconcile by conversation UUID, newest revision first; different values at the same revision use canonical
+  JSON byte order and preserve the loser locally. A deleted conversation's binding is removed; a recreated conversation
+  cannot inherit a pre-deletion binding. Binding files participate in the same snapshot, download preflight,
+  coordinated compare-and-apply, metadata observation, and purge category as conversations, and the delete-all and purge
+  barriers reject stale binding payloads. The binding file is one of the items a `ConversationLocalTransaction`
+  rollback restores. Local reset removes the local binding file without publishing a cloud tombstone. Missing
+  directories are valid legacy input. An older build that rewrites only the conversation cannot discard the binding.
+- A conversation with an A2A target stores `modelId` as `a2a:<local agent id>`. A model with an explicit server
+  identity stores it in the reserved `server:<base64url(server id)>:<model id>` form and in optional `serverId`; nil
+  continues to mean the primary server. These additive forms remain schema Version 1: readers that ignore `serverId`
+  retain the reserved model id and therefore cannot accidentally route the chat to an ordinary model. Device-model
+  suffixes and catalog escaping are unchanged. `ConversationAgentTargetMigration.json` is a local, unsynchronized,
+  unexported completion marker. Each upgraded store migrates its downloaded kagent records once with newer revisions;
+  no empty category or absent marker means deletion.
 - Memory is merged by `MemoryItem.id`, and custom templates by `PromptTemplate.id`, using their modification values and
   durable per-item deletion metadata. Built-in templates are not cloud user data.
 - Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport,
