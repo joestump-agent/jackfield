@@ -40,10 +40,10 @@ extension KagentChatViewModel {
         }
         // A chat opened with a session adopts the conversation bound to it, so a session has one
         // conversation however the chat was opened.
-        if mirroredConversation == nil, let sessionID = session?.id {
+        if mirroredConversation == nil, let contextID = agentContextID ?? session?.id {
             let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
             let localConversations = (try? await conversationRepository.loadLocal()) ?? []
-            if let binding = bindings.first(where: { $0.sessionID == sessionID }),
+            if let binding = bindings.first(where: { $0.contextID == contextID || $0.sessionID == contextID }),
                let conversation = localConversations.first(where: { $0.id == binding.conversationId }) {
                 mirroredConversation = conversation
                 conversationID = conversation.id
@@ -59,7 +59,9 @@ extension KagentChatViewModel {
         var record = mirroredConversation ?? Conversation(
             id: conversationID,
             title: derivedMirrorTitle(),
-            modelId: Conversation.kagentAgentModelID(for: agent.id),
+            modelId: a2aRepository == nil
+                ? Conversation.kagentAgentModelID(for: agent.id)
+                : Conversation.agentModelID(for: agent.id),
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
@@ -101,7 +103,7 @@ extension KagentChatViewModel {
                 ConversationAgentBinding(
                     conversationId: conversationID,
                     agentID: agent.id,
-                    sessionID: sessionID,
+                    sessionID: a2aRepository == nil ? sessionID : nil,
                     contextID: contextID,
                     lastTaskID: lastTaskID
                 )
@@ -261,7 +263,9 @@ private extension KagentChatViewModel {
     /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
-        record.modelId = Conversation.kagentAgentModelID(for: agent.id)
+        record.modelId = a2aRepository == nil
+            ? Conversation.kagentAgentModelID(for: agent.id)
+            : Conversation.agentModelID(for: agent.id)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
         record.updatedAt = Date()

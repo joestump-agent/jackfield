@@ -61,6 +61,7 @@ extension ConversationListViewModel {
             guard !Task.isCancelled else { return }
             self.agentContextChats = contextChats
             self.publishAgentChatState(contextChats)
+            await self.createMissingA2AContextConversations(contextChats, existing: conversations, bindings: bindings)
         }
     }
 
@@ -94,6 +95,48 @@ extension ConversationListViewModel {
         agentSessions = sessions
         agentActivity = activity
         a2aContextActivity = contextActivity
+    }
+
+    /// Creates a local conversation for every context the server lists that the device does not
+    /// already bind. Contexts the server no longer returns are not removed, because A2A exposes no
+    /// deletion signal for them.
+    private func createMissingA2AContextConversations(
+        _ contextChats: [String: [A2AContextChat]],
+        existing conversations: [Conversation],
+        bindings: [ConversationAgentBinding]
+    ) async {
+        var contextKeys = Set(bindings.compactMap { binding -> String? in
+            guard let contextID = binding.contextID ?? binding.sessionID else { return nil }
+            return "\(binding.agentID)|\(contextID)"
+        })
+        let conversationIDs = Set(conversations.map(\.id))
+        for (agentID, chats) in contextChats {
+            for chat in chats {
+                let key = "\(agentID)|\(chat.contextID)"
+                guard !contextKeys.contains(key) else { continue }
+                let saved: Conversation
+                do {
+                    saved = try await agentConversationRepository.save(Conversation(
+                        title: chat.suggestedTitle,
+                        modelId: Conversation.agentModelID(for: agentID),
+                        updatedAt: chat.newestTimestamp ?? Date()
+                    ))
+                    SpotlightManager.index(saved)
+                    try await agentConversationRepository.saveAgentBinding(ConversationAgentBinding(
+                        conversationId: saved.id,
+                        agentID: agentID,
+                        contextID: chat.contextID,
+                        lastTaskID: chat.tasks.first?.id
+                    ))
+                } catch {
+                    LogManager.error("A2A context conversation reconciliation failed category=chat")
+                    continue
+                }
+                guard !conversationIDs.contains(saved.id) else { continue }
+                contextKeys.insert(key)
+            }
+        }
+        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
     }
 
     /// The session a recents row shows for an agent chat, when the list knows its binding. The

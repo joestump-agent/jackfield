@@ -60,7 +60,7 @@ final class KagentChatViewModel {
     let agent: KagentAgentSummary
 
     /// The session the next message goes to. `nil` until the first message creates one.
-    private(set) var session: KagentSessionSummary?
+    var session: KagentSessionSummary?
     var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
     /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
     private(set) var transcriptRevision = 0
@@ -157,14 +157,14 @@ final class KagentChatViewModel {
     var conversationID: UUID
     /// The task of the last turn that settled, kept after the turn's own task id resets, so the
     /// binding can name what the session last ran.
-    private(set) var settledTaskID: String?
+    var settledTaskID: String?
     var agentContextID: String?
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
     var mirroredConversation: Conversation?
     /// Coalesces mirror writes, so a fast turn does not write twice at once.
     var mirrorTask: Task<Void, Never>?
     /// Connects the chat to its session when it was opened from a recents row.
-    private var resolveSessionTask: Task<Void, Never>?
+    var resolveSessionTask: Task<Void, Never>?
     /// Writes the transcript into the local conversation store.
     let conversationRepository: ConversationRepositoryProtocol
     /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many chats
@@ -176,7 +176,7 @@ final class KagentChatViewModel {
     /// Whether the chat is still waiting for the session its conversation is bound to. A chat
     /// opened from a recents row cannot send until that is answered, because a send would start a
     /// new session under the old transcript.
-    private(set) var awaitsBoundSession = false
+    var awaitsBoundSession = false
     /// Whether the lookup of that session is in flight, so a return to the chat does not start a
     /// second one beside it.
     var isResolvingBoundSession = false
@@ -296,8 +296,15 @@ final class KagentChatViewModel {
         // The chat names the message it sends: that id is what a turn whose stream closed before the
         // server named its task is still found by in the session's transcript.
         let messageID = UUID().uuidString
+        let activeA2ARepository = a2aRepository
         beginTurn(showing: text, messageID: messageID) { repository, sessionID, agentID in
-            try await repository.streamTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
+            if let a2aRepository = activeA2ARepository {
+                let message = A2AMessage(messageID: messageID, contextID: sessionID, text: text)
+                return try await Self.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
+            }
+            return try await repository.streamTurn(
+                sessionID: sessionID, agentID: agentID, text: text, messageID: messageID
+            )
         }
         sendRetry = PendingSend(draft: typed, text: text, messageID: messageID)
     }
@@ -336,6 +343,9 @@ final class KagentChatViewModel {
                 let target: String
                 if let existingSessionID {
                     target = existingSessionID
+                } else if self?.a2aRepository != nil {
+                    target = self?.agentContextID ?? ""
+                    if self?.transcript == .notLoaded { self?.transcript = .loaded }
                 } else {
                     let created = try await repository.createSession(agentID: agentID, name: name)
                     guard self?.adopt(created, for: generation) == true else { return }
@@ -359,6 +369,7 @@ final class KagentChatViewModel {
     private func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
         guard turnGeneration == generation else { return false }
         session = created
+        if a2aRepository == nil { agentContextID = created.id }
         // It was created here, empty: there is no stored transcript to load over the turn.
         transcript = .loaded
         awaitsBoundSession = false
@@ -458,7 +469,13 @@ final class KagentChatViewModel {
         // are its notice alone: writing them would replace the local conversation's transcript
         // with nothing, and sync that to the device's other copies.
         let keepsTranscript = failure.map(Self.invalidatesSession) != true
-        if keepsTranscript, !blocks.isEmpty { scheduleMirrorPersistence() }
+        if keepsTranscript, !blocks.isEmpty {
+            if a2aRepository != nil, agentContextID == nil, let runningTaskID {
+                scheduleA2ATaskMirrorPersistence(taskID: runningTaskID)
+            } else {
+                scheduleMirrorPersistence()
+            }
+        }
     }
 }
 
@@ -527,7 +544,7 @@ extension KagentChatViewModel {
         lostTurn = nil
     }
 
-    private func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
+    func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
         abandonTurn()
         resetQuestion()
         if !keepingConversation {
@@ -539,6 +556,7 @@ extension KagentChatViewModel {
         }
         awaitsBoundSession = false
         session = summary
+        agentContextID = summary.id
         blocks = []
         resetSurfaces()
         transcript = .notLoaded
@@ -550,6 +568,7 @@ extension KagentChatViewModel {
         abandonTurn()
         resetQuestion()
         session = nil
+        agentContextID = nil
         blocks = []
         resetSurfaces()
         transcript = .notLoaded
@@ -570,6 +589,7 @@ extension KagentChatViewModel {
     func discardTranscript() {
         resetQuestion()
         session = nil
+        agentContextID = nil
         blocks = []
         resetSurfaces()
         transcript = .notLoaded
@@ -580,68 +600,5 @@ extension KagentChatViewModel {
         awaitsBoundSession = mirroredConversation != nil
     }
 
-    /// Connects the chat to its local conversation and the conversation to its session: a chat
-    /// opened with a session adopts the conversation bound to that session, and a chat opened
-    /// from recents adopts the session its conversation is bound to. Runs when the chat appears,
-    /// and again when the user comes back while a bound session could not be read. A binding the
-    /// server or the device does not hold simply leaves the chat as it was.
-    func resolveBindingSession() {
-        resolveSessionTask?.cancel()
-        let repository = repository
-        let conversationRepository = conversationRepository
-        let knownSessionID = session?.id
-        let knownConversationID = session == nil ? conversationID : nil
-        if session == nil, mirroredConversation != nil { awaitsBoundSession = true }
-        isResolvingBoundSession = true
-        resolveSessionTask = Task { [weak self] in
-            guard let self else { return }
-            defer {
-                // A lookup another one replaced leaves the flag to the one that replaced it.
-                if !Task.isCancelled { self.isResolvingBoundSession = false }
-            }
-            do {
-                let bindings = try await conversationRepository.loadAgentBindings()
-                guard !Task.isCancelled else { return }
-                if let knownSessionID, self.mirroredConversation == nil,
-                   let binding = bindings.first(where: { $0.sessionID == knownSessionID }) {
-                    let conversations = try await conversationRepository.loadLocal()
-                    guard !Task.isCancelled, self.mirroredConversation == nil,
-                          let conversation = conversations.first(where: { $0.id == binding.conversationId }) else {
-                        return
-                    }
-                    self.mirroredConversation = conversation
-                    self.conversationID = conversation.id
-                    self.onTargetChanged?()
-                    return
-                }
-                guard knownSessionID == nil else { return }
-                let boundSessionID = bindings.first { $0.conversationId == knownConversationID }?.sessionID
-                guard let sessionID = boundSessionID else {
-                    // Nothing binds this conversation to a session: a send starts one, under this
-                    // conversation.
-                    self.awaitsBoundSession = false
-                    return
-                }
-                do {
-                    let summary = try await repository.getSession(id: sessionID)
-                    guard !Task.isCancelled, self.session == nil else { return }
-                    self.open(summary, keepingConversation: true)
-                } catch let error as KagentError {
-                    switch error {
-                    case .notFound, .permissionDenied, .failedPrecondition:
-                        // The server no longer holds the session, or will not let this user read
-                        // it, so there is nothing to send into: a send starts one, under this
-                        // conversation.
-                        self.awaitsBoundSession = false
-                    default:
-                        throw error
-                    }
-                }
-            } catch {
-                // A chat with no binding to resolve is the normal state of a new chat. One whose
-                // bound session cannot be read stays unable to send, and asks again when the user
-                // comes back.
-            }
-        }
-    }
+
 }
