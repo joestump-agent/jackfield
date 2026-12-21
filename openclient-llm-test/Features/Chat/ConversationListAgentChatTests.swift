@@ -27,6 +27,7 @@ final class ConversationListAgentChatTests: XCTestCase {
     private var kagentRepository: ScriptedKagentRepository!
     private var conversationsRepository: MockConversationRepository!
     private var a2aTransport: MockA2ATransport!
+    private var agentStore: StubA2AAgentStore!
 
     // MARK: - Setup
 
@@ -45,6 +46,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         kagentRepository = ScriptedKagentRepository()
         conversationsRepository = MockConversationRepository()
         a2aTransport = MockA2ATransport()
+        agentStore = StubA2AAgentStore()
     }
 
     override func tearDown() async throws {
@@ -61,6 +63,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         kagentRepository = nil
         conversationsRepository = nil
         a2aTransport = nil
+        agentStore = nil
         try await super.tearDown()
     }
 
@@ -68,17 +71,19 @@ final class ConversationListAgentChatTests: XCTestCase {
 
     func test_reload_asksListTasksPerAgentAndGroupsByContext() async throws {
         // Given: two agents' chats in recents, and one model chat beside them.
-        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:kagent/coder")
-        let otherAgentChat = Conversation(title: "Other agent chat", modelId: "kagent:other/reviewer")
+        let agentChat = Conversation(title: "Agent chat", modelId: Conversation.agentModelID(for: "agent-coder"))
+        let otherAgentChat = Conversation(
+            title: "Other agent chat", modelId: Conversation.agentModelID(for: "agent-reviewer")
+        )
         let modelChat = Conversation(title: "Model chat", modelId: "gpt-5")
         loadConversations.result = .success([agentChat, otherAgentChat, modelChat])
         syncConversations.result = .synchronized
         conversationsRepository.agentBindings = [
             ConversationAgentBinding(
-                conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1", contextID: "ctx-1"
+                conversationId: agentChat.id, agentID: "agent-coder", sessionID: "s1", contextID: "ctx-1"
             ),
             ConversationAgentBinding(
-                conversationId: otherAgentChat.id, agentID: "other/reviewer", sessionID: "s2", contextID: "ctx-2"
+                conversationId: otherAgentChat.id, agentID: "agent-reviewer", sessionID: "s2", contextID: "ctx-2"
             )
         ]
         // Each agent answers ListTasks with the tasks of its own contexts.
@@ -99,7 +104,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertEqual(sut.agentSession(for: agentChat)?.id, "ctx-1")
         XCTAssertEqual(sut.agentSession(for: otherAgentChat)?.id, "ctx-2")
         XCTAssertEqual(sut.agentSession(for: modelChat), nil)
-        XCTAssertEqual(Set(sut.agentContextChats.keys), ["kagent/coder", "other/reviewer"])
+        XCTAssertEqual(Set(sut.agentContextChats.keys), ["agent-coder", "agent-reviewer"])
         XCTAssertEqual(sut.agentActivity(for: agentChat)?.sessionID, "ctx-1")
         XCTAssertEqual(sut.agentActivity(for: agentChat)?.state, .working)
         XCTAssertEqual(sut.agentActivity(for: otherAgentChat)?.state, .inputRequired)
@@ -334,17 +339,40 @@ final class ConversationListAgentChatTests: XCTestCase {
         let sut = ConversationListView(
             viewModel: ConversationListViewModel(),
             isShowingBackupImporter: .constant(false),
-            onPrivateChatSelected: {}
+            onPrivateChatSelected: {},
+            a2aAgentName: { $0 == "agent-1" ? "Research Assistant" : nil }
         )
-        let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
+        let agentChat = Conversation(title: "Agent chat", modelId: Conversation.agentModelID(for: "agent-1"))
+        let legacyAgentChat = Conversation(title: "Legacy agent chat", modelId: "kagent:default/reviewer")
         let modelChat = Conversation(title: "Model chat", modelId: "provider/gpt-5")
 
-        // When / Then: the target by its last segment, then the date, on one line.
-        XCTAssertTrue(sut.rowTargetLine(agentChat).hasPrefix("reviewer · "))
+        // When / Then: the target by its added card or model id, then the date, on one line.
+        XCTAssertTrue(sut.rowTargetLine(agentChat).hasPrefix("Research Assistant · "))
+        XCTAssertTrue(sut.rowTargetLine(legacyAgentChat).hasPrefix("reviewer · "))
         XCTAssertTrue(sut.rowTargetLine(modelChat).hasPrefix("gpt-5 · "))
     }
 
-    func test_agentRow_carriesTheLifecycleBadgeWhileNothingRuns() {
+    func test_a2aAgentRow_hasNoLifecycleBadge() {
+        // Given
+        let sut = ConversationListView(
+            viewModel: ConversationListViewModel(),
+            isShowingBackupImporter: .constant(false),
+            onPrivateChatSelected: {}
+        )
+        let agentChat = Conversation(title: "Agent chat", modelId: Conversation.agentModelID(for: "agent-1"))
+        sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
+            conversationId: agentChat.id, agentID: "agent-1", contextID: "ctx-1"
+        )
+        sut.viewModel.agentSessions["ctx-1"] = KagentSessionSummary(
+            id: "ctx-1", agentID: "agent-1", name: "Agent chat", state: .creating,
+            updatedAt: nil, failureMessage: nil
+        )
+
+        // When / Then: A2A contexts have no session lifecycle badge.
+        XCTAssertNil(sut.lifecycleBadge(for: agentChat))
+    }
+
+    func test_legacyAgentRow_carriesTheLifecycleBadgeWhileNothingRuns() {
         // Given: a session that is still creating, with nothing running in it.
         let sut = ConversationListView(
             viewModel: ConversationListViewModel(),
@@ -446,6 +474,7 @@ final class ConversationListAgentChatTests: XCTestCase {
             settingsManager: MockSettingsManager(),
             folderRepository: folders,
             makeKagentRepository: { self.kagentRepository },
+            a2aAgentStore: agentStore,
             makeA2ARepository: { agentID in
                 if let a2aRepository { return a2aRepository }
                 return self.makeA2ARepository(for: agentID)

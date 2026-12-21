@@ -122,6 +122,7 @@ final class ConversationListViewModel {
     /// Coalesces the agent-chats read, so a fast refresh does not read twice at once.
     var agentReconcileTask: Task<Void, Never>?
     let makeKagentRepository: @MainActor () -> any KagentRepository
+    let a2aAgentStore: any A2AAgentStoreProtocol
     /// Builds the A2A repository one agent's chats are read through. It is built per agent, the way
     /// `makeKagentRepository` builds the kagent one, so each agent is reached at its own endpoint.
     let makeA2ARepository: @MainActor (String) async throws -> any A2ARepository
@@ -144,6 +145,7 @@ final class ConversationListViewModel {
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
         makeKagentRepository: @escaping @MainActor () -> any KagentRepository
             = ConnectKagentRepository.liveOrUnconfigured,
+        a2aAgentStore: any A2AAgentStoreProtocol = A2AAgentStore.shared,
         makeA2ARepository: @escaping @MainActor (String) async throws -> any A2ARepository = { agentID in
             try await ConversationListViewModel.liveA2ARepository(for: agentID)
         },
@@ -163,6 +165,7 @@ final class ConversationListViewModel {
         self.settingsManager = settingsManager
         self.folderRepository = folderRepository
         self.makeKagentRepository = makeKagentRepository
+        self.a2aAgentStore = a2aAgentStore
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
         self.cloudRetryDelays = cloudRetryDelays
@@ -177,14 +180,10 @@ final class ConversationListViewModel {
     @MainActor static func liveA2ARepository(
         for agentID: String, settingsManager: SettingsManagerProtocol = SettingsManager()
     ) async throws -> any A2ARepository {
-        let serverURL = try KagentServerAddress.normalizedBaseURL(
-            from: settingsManager.getKagentServerConfiguration().serverURL
-        )
-        let cardClient = A2AAPIClient(endpoint: serverURL, tenant: agentID)
-        let cardURL = try A2AServerAddress.cardURL(from: serverURL.absoluteString)
-        let card = try await cardClient.agentCard(at: cardURL)
-        let endpoint = try A2AAgentEndpoint.select(from: card)
-        return A2AClientRepository(endpoint: endpoint)
+        guard let agent = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) else {
+            throw A2AError.agentCardNotFound
+        }
+        return A2AAgentStore.shared.repository(for: agent)
     }
 
     // MARK: - Input functions

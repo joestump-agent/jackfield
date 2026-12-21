@@ -44,8 +44,11 @@ extension ConversationListViewModel {
             }
             self.agentBindings = bindingsByConversation
             var agentIDs = Set(bindingsByConversation.values.map(\.agentID))
+            let addedAgentIDs = Set(self.a2aAgentStore.listAgents().map(\.id))
             for conversation in conversations {
-                if let agentID = conversation.agentID { agentIDs.insert(agentID) }
+                if let agentID = conversation.agentID, addedAgentIDs.contains(agentID) {
+                    agentIDs.insert(agentID)
+                }
             }
             var contextChats: [String: [A2AContextChat]] = [:]
             for agentID in agentIDs.sorted() {

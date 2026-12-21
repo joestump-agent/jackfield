@@ -207,7 +207,7 @@ struct HomeView: View {
             onPrivateChatSelected: startPrivateChat,
             onOpenSettings: openSettings,
             onClose: closeDrawer,
-            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, session: sessionID) },
+            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
             activeConversationId: selectedConversation?.id,
             searchText: $searchText,
             searchFocusRequest: searchFocusRequest
@@ -236,7 +236,7 @@ struct HomeView: View {
                 onPrivateChatSelected: startPrivateChat,
                 onOpenSettings: openSettings,
                 onClose: {},
-                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, session: sessionID) },
+                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
                 activeConversationId: selectedConversation?.id,
                 searchText: $searchText,
                 searchFocusRequest: searchFocusRequest
@@ -272,7 +272,7 @@ struct HomeView: View {
         let placement = conversation.flatMap { candidate in
             newChatPlacement?.conversationID == candidate.id ? newChatPlacement?.folderID : nil
         }
-        let agent = conversation.flatMap { newChatAgent ?? $0.kagentChatTarget }
+        let agent = conversation.flatMap { newChatAgent ?? agentTarget(for: $0) }
         if conversation?.isAgentChat == true, newChatAgent == nil, agent == nil {
             // A reserved id that names no agent cannot be opened: as a model chat it would
             // send the transcript to the chat server and have its id rewritten.
@@ -354,6 +354,14 @@ struct HomeView: View {
         #else
         showsSettings = true
         #endif
+    }
+
+    func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
+        if let agentID = conversation.a2aAgentID,
+           let record = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) {
+            return KagentAgentSummary(id: record.id, namespace: record.id, name: record.name)
+        }
+        return conversation.kagentChatTarget
     }
 }
 
