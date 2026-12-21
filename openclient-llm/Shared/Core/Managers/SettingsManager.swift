@@ -44,6 +44,8 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
         static let personalMCPServers = "personalMCPServers"
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
+        static let a2aAgents = "a2aAgents"
+        static let a2aAgentOAuthPrefix = "a2aAgentOAuth."
         static let kagentServerConfiguration = "kagentServerConfiguration"
         static let kagentOAuthMetadata = "kagentOAuthMetadata"
         static let speechServerBaseURL = "speechServerBaseURL"
@@ -53,6 +55,10 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
         static func ttsVoiceKey(forModelId modelId: String) -> String {
             ttsVoicePrefix + LLMModel.serverWireID(for: modelId)
+        }
+
+        static func a2aAgentOAuthKey(agentID: String) -> String {
+            a2aAgentOAuthPrefix + agentID
         }
     }
 

@@ -50,6 +50,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
     var kagentServerConfiguration: KagentServerConfiguration = .empty
     var kagentOAuthMetadata: KagentOAuthMetadata?
+    var a2aAgents: [A2AAgentRecord] = []
+    var a2aAgentOAuthMetadata: [String: A2AAgentOAuthMetadata] = [:]
     var enabledSkillIds: [String] = []
     var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
@@ -483,4 +485,11 @@ extension MockSettingsManager {
         enabledSkillWriteCount += 1
         enabledSkillIds = ids
     }
+}
+
+extension MockSettingsManager {
+    func getA2AAgents() -> [A2AAgentRecord] { a2aAgents }
+    func setA2AAgents(_ agents: [A2AAgentRecord]) { a2aAgents = agents }
+    func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? { a2aAgentOAuthMetadata[agentID] }
+    func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) { a2aAgentOAuthMetadata[agentID] = metadata }
 }
