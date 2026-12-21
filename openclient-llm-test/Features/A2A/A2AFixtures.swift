@@ -198,33 +198,24 @@ nonisolated enum A2AFixtures {
 
     /// The specification's stream frames (section 6.2), each as the `result` of a JSON-RPC event.
     static let streamFrames = [
-        """
-        {"task": {"id": "task-uuid", "contextId": "context-uuid", "status": {"state": "TASK_STATE_WORKING"}}}
-        """,
-        """
-        {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "artifact": {"artifactId": "artifact-uuid", "name": "Report",
-            "parts": [{"text": "# Climate Change Report\n\n"}]}}}
-        """,
-        """
-        {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "artifact": {"artifactId": "artifact-uuid", "parts": [{"text": "The planet is warming."}]},
-          "append": true, "lastChunk": true}}
-        """,
-        """
-        {"statusUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "status": {"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T10:30:00.000Z"}}}
-        """
+        ##"{"task": {"id": "task-uuid", "contextId": "context-uuid", "status": {"state": "TASK_STATE_WORKING"}}}"##,
+        ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid","##
+            + ##" "artifact": {"artifactId": "artifact-uuid", "name": "Report","##
+            + ##" "parts": [{"text": "# Climate Change Report\n\n"}]}}}"##,
+        ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid","##
+            + ##" "artifact": {"artifactId": "artifact-uuid","##
+            + ##" "parts": [{"text": "The planet is warming."}],"##
+            + ##" "append": true, "lastChunk": true}}}"##,
+        ##"{"statusUpdate": {"taskId": "task-uuid", "contextId": "context-uuid","##
+            + ##" "status": {"state": "TASK_STATE_COMPLETED","##
+            + ##" "timestamp": "2025-10-28T10:30:00.000Z"}}}"##
     ]
 
     /// A task as the specification's JSON carries it, in the state named by its short name, as
     /// the `result` of an answer or of a stream's first event. It carries no artifacts.
     static func taskResult(_ state: String = "completed") -> String {
-        """
-        {"id": "task-uuid", "contextId": "context-uuid",
-         "status": {"state": "TASK_STATE_\(state.uppercased())", "timestamp": "2025-10-28T10:30:00.000Z"},
-         "metadata": {"team": "routing"}}
-        """
+        ##"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_\#(state.uppercased())","##
+        + ##"timestamp":"2025-10-28T10:30:00.000Z"},"metadata":{"team":"routing"}}"##
     }
 
     /// A task with one artifact holding these parts, in the state named by its short name.
@@ -277,10 +268,20 @@ nonisolated enum A2AFixtures {
         ##"{"tenant":"acme","message":{"messageId":"m1","contextId":"c1","taskId":"t1","role":"ROLE_USER","part"##
         + ##"s":[{"text":"Hello","mediaType":"text/plain"}]},"configuration":{"acceptedOutputModes":["text/plain""##
         + ##"],"returnImmediately":true}}"##
+
+    static func decodedStreamText(at index: Int) throws -> String {
+        let data = Data(streamFrames[index].utf8)
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let update = object?["artifactUpdate"] as? [String: Any]
+        let artifact = update?["artifact"] as? [String: Any]
+        let parts = artifact?["parts"] as? [[String: Any]]
+        return parts?.first?["text"] as? String ?? ""
+    }
+
     /// The JSON of a `ListTasks` request narrowed by every field it has.
     static let listTasksParameters =
         ##"{"tenant":"acme","contextId":"c1","status":"TASK_STATE_WORKING","pageSize":50,"pageToken":"cursor","##
-        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T09:30:00Z","includeArtifacts":false}"##
+        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T10:30:00Z","includeArtifacts":false}"##
 }
 
 // MARK: - A2ATestClock
