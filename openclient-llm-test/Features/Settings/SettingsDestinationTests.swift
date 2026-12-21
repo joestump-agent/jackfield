@@ -21,7 +21,7 @@ final class SettingsDestinationTests: XCTestCase {
         // Then
         XCTAssertEqual(groups.count, 3)
         XCTAssertEqual(groups[0], [.server, .cloudSync])
-        XCTAssertEqual(groups[1], [.models, .agents, .personalization, .tools, .skills])
+        XCTAssertEqual(groups[1], [.models, .agents, .a2aServers, .personalization, .tools, .skills])
 #if DEBUG
         XCTAssertEqual(groups[2], [.general, .supportAbout, .a2uiSamples])
 #else

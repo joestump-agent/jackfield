@@ -83,6 +83,10 @@ protocol SettingsManagerProtocol: Sendable {
     func setKagentServerConfiguration(_ configuration: KagentServerConfiguration)
     func getKagentOAuthMetadata() -> KagentOAuthMetadata?
     func setKagentOAuthMetadata(_ metadata: KagentOAuthMetadata?)
+    func getA2AAgents() -> [A2AAgentRecord]
+    func setA2AAgents(_ agents: [A2AAgentRecord])
+    func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata?
+    func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String)
     func getMCPToolPermissionRawValue(for key: String) -> String?
     func setMCPToolPermissionRawValue(_ value: String, for key: String)
     func setMCPToolPermissionRawValues(_ value: String, for keys: [String])
