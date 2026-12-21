@@ -65,8 +65,18 @@ extension ConversationListView {
                     }
                 }
             } message: {
-                Text("Are you sure you want to delete this conversation? This action cannot be undone.")
+                Text(deleteConfirmationMessage)
             }
+    }
+
+    /// The delete confirmation's message. An agent chat's delete is local only — A2A has no call
+    /// that deletes a context — so the agent's copy of the conversation stays; a model chat is just
+    /// removed.
+    var deleteConfirmationMessage: String {
+        guard let conversation = conversationToDelete, conversation.isAgentChat else {
+            return "Are you sure you want to delete this conversation? This action cannot be undone."
+        }
+        return "Are you sure you want to delete this conversation? The agent's copy stays with the agent."
     }
 
     /// What the More menu's Import and Export Backup end in: the count of what an import brought

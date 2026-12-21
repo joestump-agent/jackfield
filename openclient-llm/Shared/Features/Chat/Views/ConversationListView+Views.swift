@@ -144,7 +144,8 @@ extension ConversationListView {
     /// the session when there is one, and the server's answer otherwise.
     func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
-        let tabActivity = binding.sessionID.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
+        let key = binding.contextID ?? binding.sessionID
+        let tabActivity = key.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
         return tabActivity ?? viewModel.agentActivity(for: conversation)
     }
 

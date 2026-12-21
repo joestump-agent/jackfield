@@ -200,8 +200,7 @@ nonisolated enum A2AFixtures {
     static let streamFrames = [
         ##"{"task": {"id": "task-uuid", "contextId": "context-uuid", "status": {"state": "TASK_STATE_WORKING"}}}"##,
         ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "artifact": "##
-            + ##"{"artifactId": "artifact-uuid", "name": "Report", "##
-            + ##""parts": [{"text": "# Climate Change Report\n\n"}]}}}"##,
+            + ##"{"artifactId": "artifact-uuid", "name": "Report", "parts": [{"text": "# Climate Change Report\n\n"}]}}}"##,
         ##"{"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "artifact": "##
             + ##"{"artifactId": "artifact-uuid", "parts": [{"text": "The planet is warming."}]}, "##
             + ##""append": true, "lastChunk": true}}"##,
@@ -219,13 +218,13 @@ nonisolated enum A2AFixtures {
 
     /// A task with one artifact holding these parts, in the state named by its short name.
     static func taskResult(_ state: String = "completed", artifactParts parts: String) -> String {
-        let artifact = #"{"artifactId": "artifact-uuid", "name": "Report", "parts": \#(parts)}"#
+        let artifact = ##"{"artifactId": "artifact-uuid", "name": "Report", "parts": \##(parts)}"##
         return "{\(taskResult(state).dropFirst().dropLast()), \"artifacts\": [\(artifact)]}"
     }
 
     /// A task with one text artifact, in the state named by its short name.
     static func taskResult(_ state: String = "completed", artifactText text: String) -> String {
-        taskResult(state, artifactParts: #"[{"text": "\#(text)"}]"#)
+        taskResult(state, artifactParts: ##"[{"text": "\##(text)"}]"##)
     }
 
     /// A task's history: the user's message, and the agent's. It is a comma-separated list with no
@@ -267,7 +266,7 @@ nonisolated enum A2AFixtures {
     /// The JSON of a `ListTasks` request narrowed by every field it has.
     static let listTasksParameters =
         ##"{"tenant":"acme","contextId":"c1","status":"TASK_STATE_WORKING","pageSize":50,"pageToken":"cursor","##
-        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T09:30:00Z","includeArtifacts":false}"##
+        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T10:30:00Z","includeArtifacts":false}"##
 }
 
 // MARK: - A2ATestClock
@@ -283,7 +282,7 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
     private var pauses: [Duration] = []
 
     /// - parameter start: The time the clock begins at.
-    init(start: Date = Date(timeIntervalSince1970: 1_761_643_800)) {
+    init(start: Date = Date(timeIntervalSince1970: 1_761_647_400)) {
         instant = start
     }
 
@@ -307,24 +306,19 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
         }
     }
 
-    /// The pauses taken so far.
     var pauseDurations: [Duration] {
         lock.lock()
         defer { lock.unlock() }
         return pauses
     }
 
-    /// Waits as the repository asks it to: the clock moves, and nothing sleeps.
     func pause(for duration: Duration) async throws {
+        let seconds = Double(duration.components.seconds)
         try Task.checkCancellation()
-        take(duration)
-    }
-
-    /// Records the pause and moves the clock, under the lock.
-    private func take(_ duration: Duration) {
-        lock.lock()
-        defer { lock.unlock() }
-        pauses.append(duration)
-        instant = instant.addingTimeInterval(Double(duration.components.seconds))
+        lock.withLock {
+            pauses.append(duration)
+            instant = instant.addingTimeInterval(seconds)
+        }
+        try Task.checkCancellation()
     }
 }

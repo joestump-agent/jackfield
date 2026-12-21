@@ -196,25 +196,20 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
   the events rebuild the reply so far before they continue it. A task that already ended, or an agent that does not
   stream, is refused with `unsupportedOperation`.
 
-## Open chats
+## Open chats and contexts as chats
 
-- The agent chats that are open live in `KagentOpenChatsViewModel`'s successor, keyed by A2A context id. One chat
-  is kept per context, plus one unsaved new chat per agent until its first message names a context; an agent's screen
-  shows the chat of its current context. Leaving a chat, starting a new one, or opening another context from History
-  leaves the previous chat as it is, still streaming; returning to it shows the same chat with nothing lost. The move
-  of this owner onto the A2A engine follows #191; until then it reuses the kagent machinery
-  (`maximumStreamingChats`, `chats[conversation.id]`, the reconcile passes, and the stream cap).
-- At most `maximumStreamingChats` (three) chats stream at once across the app. When the cap is reached the oldest
-  stream is closed with `A2ATurnStream.cancel()`, which closes what feeds it but does not stop the agent's run on
-  the server; its state then comes from the tasks' states below, and reopening the chat attaches to the run again
-  through `subscribeToTask(id:)`.
-- The running and waiting marks a chat-list row shows are derived per context from the contexts' tasks
-  (`A2ATaskState.isRunning`, `isWaitingForUser`), so two contexts of one agent each read as running or waiting on
-  their own. `A2AContextActivity.derive(contextID:from:)` names one context's mark, and the list reads every context
-  through `listTasks` for the agents it holds chats with, the way it reads the kagent `activeSessions` for those.
-- A chat whose agent is removed from the agent store (#212) drops its live state the way a sign-out drops a chat's
-  session: its stream closes without stopping the run, its running mark goes, and a context the agent is later
-  re-added under is found again by its transcript.
+An agent's chats are its A2A contexts. A context is the collection of interactions a message belongs to, and the chat list, the chat, and its transcript are all read through the context's tasks.
+
+- The agent chats that are open live in `KagentOpenChatsViewModel`'s successor, keyed by A2A context id. One chat is kept per context, plus one unsaved new chat per agent until its first message names a context; an agent's screen shows the chat of its current context. Leaving a chat, starting a new one, or opening another context from History leaves the previous chat as it is, still streaming; returning to it shows the same chat with nothing lost. Until the kagent feature is removed, this owner reuses the kagent machinery (`maximumStreamingChats`, `chats[conversation.id]`, the reconcile passes, and the stream cap).
+- At most `maximumStreamingChats` (three) chats stream at once across the app. When the cap is reached the oldest stream is closed with `A2ATurnStream.cancel()`, which closes what feeds it but does not stop the agent's run on the server; its state then comes from the tasks' states below, and reopening the chat attaches to the run again through `subscribeToTask(id:)`.
+- The running and waiting marks a chat-list row shows are derived per context from the contexts' tasks (`A2ATaskState.isRunning`, `isWaitingForUser`), so two contexts of one agent each read as running or waiting on their own. `A2AContextActivity.derive(contextID:from:)` names one context's mark, and the list reads every context through `listTasks` for the agents it holds chats with.
+- A chat whose agent is removed from the agent store drops its live state the way a sign-out drops a chat's session: its stream closes without stopping the run, its running mark goes, and a context the agent is later re-added under is found again by its transcript.
+- The agent's chat list is `ListTasks` with no context and no artifacts. `A2AChatListUseCase` asks for every task of an agent — an empty `contextId`, `includeArtifacts: false` — and follows every page, because `ListTasks` returns newest first (specification 3.1.4). The tasks are grouped by `contextId`: one group is one chat. A task with no context names no chat and is left out of the grouping.
+- Order inside a group comes from the tasks' histories. A task's place in its context is its newest history timestamp, falling back to its status timestamp; groups are ordered by their newest task. This is what keeps a chat's rows in the order the agent worked, not the order the server happened to page them.
+- A chat has no server-side name: its title is local. The title is the first user message the tasks' history kept, trimmed and bounded; when the history did not keep it — the specification does not guarantee every message is kept in a task's history (specification 3.7) — the title falls back to the first artifact text. A chat is never named by the server.
+- Opening a chat loads its transcript with `ListTasks` for its context. The context narrows the read to one chat, and `historyLength` is left to the server so the whole conversation comes back. The transcript is rebuilt from the tasks' histories and artifacts.
+- The first answer names the context. A new chat has no context id until the agent's first answer carries one. The chat stores it with its agent binding and sends it on every later message, so the agent keeps the conversation in one context. A turn answered with a `Message` and no `Task` belongs to no context that can be listed, so it stays in the local conversation and names no context of its own.
+- Deleting a chat is local only. A2A has no call that deletes a context, so the agent's copy of the conversation stays. The delete confirmation says so: an agent chat's dialog reads that the agent's copy stays with the agent. A context the server no longer returns keeps the chat's local place, because nothing on the server says a context was deleted.
 
 ## Tests
 
