@@ -95,6 +95,13 @@ struct HomeView: View {
             .onChange(of: kagentAuthManager.isSignedIn, initial: true) {
                 agentChats.send(.sessionChanged)
             }
+            .task {
+                let notifications = NotificationCenter.default.notifications(named: .a2aAgentDidDelete)
+                for await notification in notifications {
+                    guard let agentID = notification.object as? String else { continue }
+                    agentChats.dropChats(forAgent: agentID)
+                }
+            }
             .onChange(of: rootNeedsChat, initial: true) {
                 ensureRootChat()
             }

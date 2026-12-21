@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 16/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -48,8 +49,14 @@ final class KagentOpenChatsViewModel {
     var repository: (any KagentRepository)?
     private let makeChat: MakeChat
     /// Each open chat, by the id of the conversation it is on. A view asks for one while it
-    /// renders, so creating it is not a change anything observes.
+    /// renders, so creating it is not a change anything observes. A chat on a context also lives
+    /// in `contextChats`, by that context's id; a chat with no context yet, the unsaved new chat
+    /// an agent keeps until its first message names one, lives here alone.
     @ObservationIgnored var chats: [UUID: KagentChatViewModel] = [:]
+    /// Each context's chat, by the A2A context id. A context has one chat: a second conversation
+    /// that opens the same context finds the chat already open. An unsaved new chat has no
+    /// context and is not kept here.
+    @ObservationIgnored var contextChats: [String: KagentChatViewModel] = [:]
     /// The session each bound conversation names, by conversation id, as the last reconciliation
     /// of the server's sessions read it.
     @ObservationIgnored var boundSessionIDs: [UUID: String] = [:]
@@ -86,7 +93,11 @@ final class KagentOpenChatsViewModel {
     init(
         makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
         makeChat: @escaping MakeChat = { agent, session, conversation in
-            KagentChatViewModel(agent: agent, session: session, conversation: conversation)
+            let store = A2AAgentStore.shared
+            let repository = store.listAgents().first { $0.id == agent.id }.map { store.repository(for: $0) }
+            return KagentChatViewModel(
+                agent: agent, session: session, conversation: conversation, a2aRepository: repository
+            )
         },
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
         signInID: @escaping SignInID = { KagentAuthManager.shared.signInID },
@@ -129,6 +140,7 @@ final class KagentOpenChatsViewModel {
             // A chat streaming off screen would hold its stream open after it is dropped.
             openChats.forEach { $0.send(.signedOut) }
             chats = [:]
+            contextChats = [:]
             boundSessionIDs = [:]
             streamingChats = []
             reconcileAgentChatHistory()
@@ -147,10 +159,10 @@ final class KagentOpenChatsViewModel {
         Array(chats.values)
     }
 
-    /// The chat of an agent conversation: the one opened before, the one already open on the
-    /// session the conversation is bound to, or a new one for it. A session has one chat, so a
-    /// second conversation bound to the same session, which the reconciliation removes, opens the
-    /// chat that is already open.
+    /// The chat of an agent conversation: the one opened before, the chat already open on the
+    /// context it is bound to, or a new one for it. A context has one chat, so a second
+    /// conversation bound to the same session, which the reconciliation removes, opens the chat
+    /// that is already open.
     func chat(for conversation: Conversation, agent: KagentAgentSummary) -> KagentChatViewModel {
         if let chat = chats[conversation.id] { return chat }
         if let sessionID = boundSessionIDs[conversation.id],
@@ -163,6 +175,20 @@ final class KagentOpenChatsViewModel {
         return chat
     }
 
+    /// Drops the chats of one agent, because the agent is gone from the agent store: its live
+    /// state is no longer this device's to keep, the way a sign-out drops a chat's session.
+    /// Each dropped chat closes its stream without stopping the agent's run, so a context that an
+    /// agent is later re-added under is found again by its transcript.
+    func dropChats(forAgent agentID: String) {
+        let dropped = openChats.filter { $0.agent.id == agentID }
+        for chat in dropped {
+            chat.send(.signedOut)
+        }
+        chats = chats.filter { $0.value.agent.id != agentID }
+        contextChats = contextChats.filter { $0.value.agent.id != agentID }
+        streamingChats.removeAll { $0.chat.agent.id == agentID }
+    }
+
     /// What is running or waiting in one of the open chats: `nil` when no open chat holds that
     /// session. An open chat counts before any read of the server can say it, so a turn started on
     /// this device shows up in recents at once.
@@ -170,6 +196,17 @@ final class KagentOpenChatsViewModel {
         guard let chat = openChats.first(where: { $0.agent.id == agentID && $0.session?.id == sessionID }) else {
             return nil
         }
+        return activity(of: chat, sessionID: sessionID)
+    }
+
+    /// What is running or waiting in an open chat on a context, by the context id.
+    func activity(agentID: String, contextID: String) -> KagentActiveSession? {
+        guard let chat = contextChats[contextID], chat.agent.id == agentID else { return nil }
+        return activity(of: chat, sessionID: contextID)
+    }
+
+    /// The running or waiting state a chat shows, or `nil` when it is idle.
+    private func activity(of chat: KagentChatViewModel, sessionID: String) -> KagentActiveSession? {
         if chat.isTurnActive {
             let taskIDs = chat.taskID.map { [$0] } ?? []
             return KagentActiveSession(sessionID: sessionID, state: .working, taskIDs: taskIDs)

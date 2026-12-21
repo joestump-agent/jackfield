@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 19/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -246,6 +247,12 @@ private extension KagentOpenChatsViewModel {
     func noteChatTargetChanged(_ chat: KagentChatViewModel) {
         chats = chats.filter { $0.value !== chat }
         chats[chat.conversationID] = chat
+        // A context has one chat: the chat leaves the context it is no longer on, and a chat
+        // that now names a context is the one its context is found by.
+        contextChats = contextChats.filter { $0.value !== chat }
+        if let contextID = chat.session?.id {
+            contextChats[contextID] = chat
+        }
     }
 
     func noteChatStartedStreaming(_ chat: KagentChatViewModel) {

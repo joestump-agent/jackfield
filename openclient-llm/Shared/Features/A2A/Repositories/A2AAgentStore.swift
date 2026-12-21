@@ -58,6 +58,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         keychainManager.deleteA2AAgentCredential(agentID: agentID)
         keychainManager.deleteA2AAgentOIDCCredentials(agentID: agentID)
         oidcManagers.withValue { $0.removeValue(forKey: agentID) }
+        NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
     }
 
     func repository(for agent: A2AAgentRecord) -> any A2ARepository {
