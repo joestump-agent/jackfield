@@ -59,6 +59,12 @@ extension ConversationListViewModel {
                     sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
                 )
                 self.agentActivity = activity
+                // The A2A running and waiting marks, derived per context from the contexts' tasks.
+                // A context holds one chat and its mark is one mark; two contexts of one agent
+                // each read as running or waiting on their own, however many agents share a server.
+                if let a2a = await self.readA2AContextActivity() {
+                    self.a2aContextActivity = a2a
+                }
             } catch {
                 // A failed read leaves the rows what they had: the marks and badges stay until
                 // the next read, and nothing is stripped because the server did not answer.
@@ -75,6 +81,24 @@ extension ConversationListViewModel {
     /// What the server says is running or waiting in an agent chat's session.
     func agentActivity(for conversation: Conversation) -> KagentActiveSession? {
         guard let binding = agentBindings[conversation.id] else { return nil }
+        if let contextID = binding.contextID, let a2a = a2aContextActivity[contextID] {
+            return KagentActiveSession(
+                sessionID: contextID,
+                state: a2a.isWaitingForUser ? .inputRequired : .working,
+                taskIDs: a2a.taskIDs
+            )
+        }
         return agentActivity[binding.agentID]?.first { $0.sessionID == binding.sessionID }
+    }
+
+    /// Reads the running and waiting state of every A2A context from the A2A client's `ListTasks`,
+    /// or `nil` when no A2A repository is configured. Each task's state names what its context is
+    /// doing, so two contexts of one agent each get their own mark.
+    private func readA2AContextActivity() async -> [String: A2AContextActivity]? {
+        guard let repository = makeA2ARepository() else { return nil }
+        var query = A2ATaskQuery()
+        query.includeArtifacts = false
+        guard let tasks = try? await repository.listTasks(query) else { return nil }
+        return A2AContextActivity.derive(from: tasks)
     }
 }
