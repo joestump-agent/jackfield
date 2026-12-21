@@ -45,6 +45,10 @@ final class KagentSettingsViewModel {
         authManager.principal?.label ?? ""
     }
 
+    var authManagerForTesting: KagentAuthManager {
+        authManager
+    }
+
     /// The value snapshot the kagent section renders.
     var state: KagentSettingsContent.State {
         KagentSettingsContent.State(
@@ -132,8 +136,9 @@ private extension KagentSettingsViewModel {
             }
             do {
                 try await authManager.signIn()
-            } catch KagentAuthError.signInCancelled, is CancellationError {
-                // The user closed the sign-in window or cancelled; nothing to report.
+            } catch KagentAuthError.signInCancelled, KagentAuthError.signInFailed, is CancellationError {
+                // Cancellation paths and reset-driven flow teardown return to signed-out without
+                // surfacing a provider failure in Settings.
             } catch where Task.isCancelled {
                 // The user cancelled while configuration was still loading; the request's own
                 // cancellation error is not something to report.
