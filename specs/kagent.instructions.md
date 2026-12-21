@@ -556,10 +556,13 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   `specs/security.instructions.md`.
 ## Relationship To Local Conversations
 
-- An agent chat is a local `Conversation` like any model chat, and its content also lives on the kagent server, owned
-  by the signed-in principal. The conversation carries the bound agent in a reserved `modelId`,
-  `kagent:<namespace>/<name>`, which no chat server lists, so an older build shows an unknown model instead of sending
-  the chat to the chat server.
+- This section describes the **legacy kagent mirror**, not the `a2a:` target in `a2a.instructions.md`. A kagent mirror
+  is a local `Conversation` like any model chat, and its content also lives on the kagent server, owned by the
+  signed-in principal. New mirror writes use `Conversation.kagentAgentModelID(for:)`: the conversation carries the
+  bound agent as `kagent:<namespace>/<name>`, which no chat server lists, so an older build shows an unknown model
+  instead of sending the chat to the chat server. A marker-guarded one-time migration converts pre-A2A stores to the
+  target and context binding described in the A2A spec, then stays out of subsequent mirror writes until #214. A
+  migrated row is not reopened through the kagent repository and never falls back to a model chat.
 - The session binding is its own synced record, keyed by conversation id: the agent's `namespace/name`, the session id
   (nil until the first message creates one), the last task id the chat saw, the sign-in it belongs to once one has
   been recorded for it, and an `updatedAt`. The sign-in is the kagent server's address and the signed-in principal's
@@ -573,9 +576,10 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   version 1, which older builds still read; drafts, folders, tags and attachments work as for model chats; widgets
   include agent conversations, naming the agent where a model chat names its model and previewing the last message
   that says something rather than a tool's result; and every mirror write refreshes the conversation's Spotlight item.
-- The drawer's recents list agent chats beside model chats, and so does its search, which opens a result as recents
-  opens it, through `KagentOpenChatsViewModel` and its stream cap. A reserved id that names no agent is not opened as
-  a model chat, which would send the transcript to the chat server.
+- The drawer's recents list legacy agent chats beside model chats, and so does its search, which opens a result as
+  recents opens it, through `KagentOpenChatsViewModel` and its stream cap. A reserved id that names no agent is not
+  opened as a model chat, which would send the transcript to the chat server. `reloadAgentChatsState` makes kagent
+  server reads only for `kagent:` rows; an `a2a:` row never queries the kagent endpoint.
 - Every row names its target and date; an agent row carries the session's running, waiting and lifecycle state, read
   with the list by `reloadAgentChatsState`: `listSessions` gives the sessions' states, and `activeSessions(agentID:)` is
   asked only for the agents the list holds chats with, when the list loads and when it is reloaded. The bindings are

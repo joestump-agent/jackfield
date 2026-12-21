@@ -154,6 +154,9 @@ nonisolated struct A2AClientRepository: A2ARepository {
     private func pollTurn(_ request: A2ASendRequest) async throws -> A2ATurnStream {
         var request = request
         request.configuration.returnImmediately = true
+        let (pause, now) = (self.pause, self.now)
+        // The polling budget starts when the turn starts, so a slow send counts against it.
+        let started = now()
         let first: A2ATask
         switch try await sendMessage(request) {
         case .task(let task): first = task
@@ -166,10 +169,8 @@ nonisolated struct A2AClientRepository: A2ARepository {
         }
         let taskID = first.id
         let apiClient = apiClient
-        let (pause, now) = (self.pause, self.now)
         return A2ATurnStream { continuation in
             var mapper = A2ATurnEventMapper.Turn()
-            let started = now()
             var task = first
             while true {
                 do {

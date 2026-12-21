@@ -14,14 +14,14 @@ bindings for a full backup are read together in one local storage snapshot.
 
 ## Interoperable Contract
 
-The current document version is `2`, which a document takes when it carries `agentBindings`. Every other document
-is written as version `1`, which older builds and OpenClient read. Version 1 documents remain importable; see
-Versioning.
+The current document version is `3`, which a document takes when it carries an A2A context binding in
+`agentBindings`. A legacy kagent-binding document is still written as version `2`; a document with no bindings is
+written as version `1`, which older builds and OpenClient read. Versions 1 and 2 remain importable; see Versioning.
 
 ```json
 {
   "format": "com.artcc.openclient-llm.conversations",
-  "version": 2,
+  "version": 3,
   "exportedAt": "2026-07-13T08:00:00Z",
   "conversations": [
     {
@@ -44,8 +44,8 @@ Versioning.
   "agentBindings": [
     {
       "conversationId": "Conversation UUID",
-      "agentID": "default/reviewer",
-      "sessionID": "session id string",
+      "agentID": "local added-agent UUID",
+      "contextID": "A2A context id string",
       "lastTaskID": "task id string",
       "updatedAt": "2026-07-13T08:00:00Z"
     }
@@ -56,7 +56,7 @@ Versioning.
 | Field | Type | Required | Contract |
 |---|---|---|---|
 | `format` | String | Yes | Exactly `com.artcc.openclient-llm.conversations`. This names the format, not the app, so OpenClient and Jackfield exports stay interchangeable. |
-| `version` | Integer | Yes | `2` for a document that carries `agentBindings`, otherwise `1`; the importer also accepts `1`. |
+| `version` | Integer | Yes | `3` with an A2A context binding, `2` with only legacy kagent bindings, otherwise `1`. The importer accepts all three; it accepts no future version. |
 | `exportedAt` | ISO 8601 date | Yes | Document creation time. |
 | `conversations` | Array | Yes | Zero or more exported conversations. |
 | `conversation` | Object | Yes | A persisted `Conversation` encoded by the Version 1 model contract. |
@@ -66,24 +66,27 @@ Versioning.
 | `attachments[].data` | Base64 string | Yes | Binary attachment content. |
 | `folders` | Array | No | Live folders, including empty ones; each has `id` (UUID), `name` (string), and `updatedAt` (ISO 8601 date). |
 | `memberships` | Array | No | Placement records with `conversationId` (UUID), optional `folderId` (UUID), and `updatedAt` (ISO 8601 date). |
-| `agentBindings` | Array | No | Session bindings with `conversationId` (UUID), `agentID` (string, `namespace/name`), optional `sessionID` and `lastTaskID` (strings), and `updatedAt` (ISO 8601 date). No sign-in is exported: the device that imports the document records its own. |
+| `agentBindings` | Array | No | A2A bindings have `conversationId` (UUID), the added agent's local `agentID` (string), optional `contextID` and `lastTaskID` (strings), and `updatedAt` (ISO 8601 date). Version 2 kagent records instead have `namespace/name` and optional `sessionID`. No sign-in is exported. |
 
 Contract rules:
 
 - Dates are ISO 8601. Required fields must decode; unknown JSON keys are ignored.
 - `folders`, `memberships` and `agentBindings` are independent, additive fields. Missing arrays mean no records. A
-  reader that predates a field ignores it; a version 1 reader also ignores `folders` and `memberships` but rejects a
-  version 2 document, so only a document that carries bindings is written as version 2. A single-conversation
-  export carries its own conversation's `agentBindings` when it has one and omits the other two fields;
-  complete backups omit empty arrays and can contain only empty folders, or no conversations or folders at all.
+  reader that predates a field ignores it; a version 1 reader also ignores `folders` and `memberships` but rejects
+  versions 2 and 3, and a version 2 reader rejects version 3. The writer therefore uses version 3 only for an A2A
+  binding belonging to an exported `a2a:` conversation, version 2 only for legacy kagent bindings, and version 1 when
+  there are none. A single-conversation export carries its own conversation's `agentBindings` when it has one and
+  omits the other two fields; complete backups omit empty arrays and can contain only empty folders, or no
+  conversations or folders at all. An A2A chat still waiting for its first context has no binding and exports as 1.
 - Folder IDs must be unique. Names must be non-empty after trimming whitespace and newlines. Names need not be unique.
   Each membership references a conversation in the document, at most once; a non-null `folderId` references a folder
   in the same document. A missing/null `folderId` or absent membership means unfiled. Complete exports exclude
   memberships for unavailable conversations and represent assignments to a deleted folder as unfiled. Deletion markers
   and internal synchronization records are never exported.
-- Each binding references a conversation in the document, at most once, and its `agentID` is non-empty. A binding whose
-  conversation has a reserved `kagent:` `modelId` names the same agent in its `agentID`. Complete exports exclude
-  bindings for conversations that are not exported.
+- Each binding references a conversation in the document, at most once, and its `agentID` is non-empty. A binding
+  whose conversation has a reserved `a2a:` or legacy `kagent:` `modelId` names the same id in `agentID`. Current A2A
+  bindings never carry a session or sign-in; an imported pre-migration binding retains its version 2 session and
+  context fields. Complete exports exclude bindings for conversations that are not exported.
 - A conversation requires `id`, `title`, `modelId`, `messages`, `createdAt`, and `updatedAt`. Each message requires `id`,
   `role`, `content`, and `timestamp`. Attachment metadata requires `id`, `type`, and `fileName`. Their decoders supply the
   compatible defaults for fields added during Version 1.
@@ -91,12 +94,16 @@ Contract rules:
   catalog ID. This survives older clients re-encoding the conversation. Other IDs are literal server IDs, including
   leading tildes. If a server uses the same reserved namespace and exact conversation suffix, retain the catalog's
   extra leading `~` in storage. Decode before remapping conversation UUIDs and re-encode with the new UUID.
+  `a2a:<local agent id>` is reserved and receives neither suffix nor catalog remapping. A model with optional
+  `serverId` uses `server:<base64url(server id)>:<stored model id>` on disk; decoding returns the bare request id and
+  identity, import copies both, and an older rewrite that drops `serverId` still preserves the reserved modelId.
 - Conversation and message UUIDs are unique across the document. Each payload references attachment metadata on its
   declared message, and a message cannot contain duplicate payload entries for the same attachment UUID.
 - Attachment bytes live in `attachments`; metadata `fileRelativePath` is retained only for Codable compatibility and is
   never a portable restore location. An unreadable local file may be omitted without preventing conversation export.
 - Optional fields remain optional for older Version 1 documents. This includes model parameters, pin state, tags,
-  `tagColors`, branch references, compacted-context metadata, `imageGenerationAttempted`, and `imageOperationAttempted`;
+  `tagColors`, branch references, compacted-context metadata, `serverId`, `imageGenerationAttempted`, and
+  `imageOperationAttempted`;
   their model decoders define
   defaults. Tags without a color use orange.
 - `contextWindowTokens`, when present, is greater than zero. A context summary and its inclusive cursor are an indivisible
@@ -117,8 +124,8 @@ Contract rules:
 
 - The importer decodes the complete document with ISO 8601 dates, then validates `format`, `version`, identifiers,
   attachment references, and context metadata before persisting anything. Malformed UUIDs, dates, or required fields
-  invalidate the document; the importer accepts document versions 1 and 2 and rejects any other version explicitly
-  after decoding.
+  invalidate the document; the importer accepts document versions 1, 2, and 3 and rejects any other version
+  explicitly after decoding.
 - Imported conversations, messages, and attachments receive new UUIDs. Existing conversations are never overwritten.
   Parent-conversation and branched-message references are remapped independently when their UUID exists in the imported
   document; references without a mapped UUID are removed. Summary cursors use the message UUID map.
@@ -130,8 +137,9 @@ Contract rules:
   Existing same-named folders are not reused. Invalid organization rejects the whole document
   before persistence. The import result includes the count of restored folders, even when the conversation count is zero.
 - Imported agent bindings are rewritten with the imported conversation IDs and use the import time for their revision;
-  a binding without a mapped conversation invalidates the document. Version 1 documents carry no bindings, so their
-  import restores conversations only.
+  `contextID` and `lastTaskID` are preserved, along with `sessionID` when importing a pre-migration version 2 record.
+  A binding without a mapped conversation invalidates the document. Version 1 documents carry no bindings, so their
+  import restores conversations only. No imported binding acquires a sign-in; current A2A bindings have no session.
 - Attachment payloads are decoded and written to new local paths; exported paths are ignored. Missing or invalid base64
   for declared attachment metadata skips that attachment and increments `skippedAttachmentCount`; a missing required
   `data` field or an invalid payload reference invalidates the document.

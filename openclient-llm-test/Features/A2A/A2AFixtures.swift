@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -212,8 +213,8 @@ nonisolated enum A2AFixtures {
     /// the `result` of an answer or of a stream's first event. It carries no artifacts.
     static func taskResult(_ state: String = "completed") -> String {
         let name = state.uppercased().replacingOccurrences(of: "-", with: "_")
-        let status = #"{"state":"TASK_STATE_\#(name)","timestamp":"2025-10-28T10:30:00.000Z"}"#
-        return #"{"id":"task-uuid","contextId":"context-uuid","status":\#(status),"metadata":{"team":"routing"}}"#
+        let status = ##"{"state":"TASK_STATE_\##(name)","timestamp":"2025-10-28T10:30:00.000Z"}"##
+        return ##"{"id":"task-uuid","contextId":"context-uuid","status":\##(status),"metadata":{"team":"routing"}}"##
     }
 
     /// A task with one artifact holding these parts, in the state named by its short name.
@@ -229,14 +230,14 @@ nonisolated enum A2AFixtures {
 
     /// A task's history: the user's message, and the agent's. It is a comma-separated list with no
     /// surrounding brackets, because every call site splices it into its own history array.
-    static let history = #"{"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "#
-        + #""parts": [{"text": "Plan a route"}]}, {"messageId": "msg-2", "contextId": "context-uuid", "#
-        + #""taskId": "task-uuid", "role": "ROLE_AGENT", "parts": [{"text": "I need a destination."}], "#
-        + #""metadata": {"note": true}}"#
+    static let history = ##"{"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "##
+        + ##""parts": [{"text": "Plan a route", "mediaType": "text/plain"}]}, {"messageId": "msg-2", "contextId": "context-uuid", "##
+        + ##""taskId": "task-uuid", "role": "ROLE_AGENT", "parts": [{"text": "I need a destination."}], "##
+        + ##""metadata": {"note": true}}"##
 
     /// A direct reply as the `result` of an answer: a message and no task.
-    static let messageResult = #"{"message": {"messageId": "msg-uuid", "contextId": "context-uuid", "#
-        + #""role": "ROLE_AGENT", "parts": [{"text": "Hi."}]}}"#
+    static let messageResult = ##"{"message": {"messageId": "msg-uuid", "contextId": "context-uuid", "role": "ROLE_AGENT", "##
+        + ##""parts": [{"text": "Hi."}]}}"##
 
     /// Every kind of part the specification defines, as an artifact's content.
     static let everyPartJSON = """

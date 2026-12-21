@@ -29,6 +29,7 @@ nonisolated struct ConversationLocalTransaction {
         "Conversations",
         ConversationFolderState.fileName,
         ConversationAgentBinding.fileName,
+        ConversationStorage.agentTargetMigrationFileName,
         ConversationStorage.pendingDraftRemovalFile,
         "ConversationTombstones.json",
         "ConversationDeleteAll.json",

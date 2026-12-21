@@ -122,8 +122,10 @@ extension ConversationListView {
     /// model chat, each by its last path segment.
     func targetName(for conversation: Conversation) -> String {
         if conversation.isAgentChat {
-            let agentID = conversation.agentID ?? conversation.modelId
-            return agentID.split(separator: "/").last.map(String.init) ?? agentID
+            let agentID = conversation.kagentAgentID ?? conversation.agentName ?? conversation.modelId
+            return conversation.isA2AChat
+                ? agentID
+                : agentID.split(separator: "/").last.map(String.init) ?? agentID
         }
         return conversation.modelId == LLMModel.appleDeviceID
             ? String(localized: "Apple Intelligence")

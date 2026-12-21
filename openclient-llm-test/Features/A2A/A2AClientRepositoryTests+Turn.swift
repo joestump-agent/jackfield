@@ -118,8 +118,8 @@ extension A2AClientRepositoryTests {
             + #""artifact":{"artifactId":"artifact-uuid","parts":[{"text":" far."}]}}}"#
         let end = A2AFixtures.streamFrames[3]
         transport.respond(to: "SubscribeToTask", with: .stream(events: [
-            A2AFixtures.result(snapshotWithHistory), A2AFixtures.result(update), A2AFixtures.result(end)
-        ]))
+            snapshotWithHistory, update, end
+        ].map(A2AFixtures.result)))
 
         // When
         let stream = try await repository.subscribeToTask(id: A2AFixtures.taskID)
