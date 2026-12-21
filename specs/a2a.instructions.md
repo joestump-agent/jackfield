@@ -73,7 +73,20 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 - `capabilities.streaming` is read as `false` when it is absent. It decides how a turn is run; see Turns.
 - An HTTP 404 on the card is `A2AError.agentCardNotFound`; a body that is not a card is `A2AError.invalidResponse`.
 - The card's signatures are not verified and its security schemes are not used to authenticate yet: adding an agent
-  by its card and signing in to it are later issues (#212). Reading them now is what lets those decide.
+  by its card and signing in to it are in scope. The app stores one agent record per card, previews the fetched card before saving, and binds credentials to that agent's endpoint origin only.
+
+
+## Agent list and sign-in
+
+- Settings owns an **A2A Servers** page that stores a list of agent cards in `SettingsManager`, while credentials for each agent stay in `KeychainManager`.
+- A user may add an agent from either a server URL or a direct card URL. The app fetches the card first, shows the agent's name, description, and skills, and only saves after confirmation.
+- A card with no `security` requirement needs no sign-in.
+- A card whose chosen requirement names an `apiKeySecurityScheme` stores the secret in the Keychain under that agent's id and sends it only in the header name the card declared.
+- A card whose chosen requirement names an HTTP auth scheme is supported only when `scheme` is `Bearer` (case-insensitive). The token is stored in the Keychain and sent as `Authorization: Bearer <token>`.
+- A card whose chosen requirement names `openIdConnectSecurityScheme` signs in through the shared AppAuth authorization-code flow with PKCE, using the issuer URL the card declares. The flow code is shared with kagent, but the stored credentials are separate per agent.
+- OAuth 2.0 metadata schemes, mTLS, unknown HTTP auth schemes, and any unknown security scheme are refused before the agent is saved, with a localized reason that does not expose server text.
+- The authenticated transport validates the request origin before adding a header. If the request URL does not match the saved agent endpoint origin exactly by scheme, host, and port, the request is refused instead of sending another agent's credential.
+- The chat target picker includes the saved A2A agents alongside the existing kagent agents while the kagent feature still exists.
 
 ## Wire contract
 
