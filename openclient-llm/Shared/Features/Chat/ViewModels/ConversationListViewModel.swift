@@ -113,9 +113,17 @@ final class ConversationListViewModel {
     /// What the kagent server says is running or waiting, by agent, for the agents the list holds
     /// chats with.
     var agentActivity: [String: [KagentActiveSession]] = [:]
+    /// The running and waiting state of each A2A context the list holds chats with, derived from
+    /// the contexts' tasks, by context id. It feeds the same marks `agentActivity` does, for the
+    /// agents reached through the A2A client rather than the kagent backend.
+    var a2aContextActivity: [String: A2AContextActivity] = [:]
     /// Coalesces the agent-chats read, so a fast refresh does not read twice at once.
     var agentReconcileTask: Task<Void, Never>?
     let makeKagentRepository: @MainActor () -> any KagentRepository
+    /// Builds the A2A repository that reads an agent's tasks for the running marks, or `nil` where
+    /// no A2A agent store is configured. It is asked once per read; a store that has no agent
+    /// answers `nil` and the list falls back to the kagent path.
+    let makeA2ARepository: @MainActor () -> (any A2ARepository)?
     let agentConversationRepository: ConversationRepositoryProtocol
 
     // MARK: - Init
@@ -135,6 +143,7 @@ final class ConversationListViewModel {
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
         makeKagentRepository: @escaping @MainActor () -> any KagentRepository
             = ConnectKagentRepository.liveOrUnconfigured,
+        makeA2ARepository: @escaping @MainActor () -> (any A2ARepository)? = { nil },
         agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
@@ -151,6 +160,7 @@ final class ConversationListViewModel {
         self.settingsManager = settingsManager
         self.folderRepository = folderRepository
         self.makeKagentRepository = makeKagentRepository
+        self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
         self.cloudRetryDelays = cloudRetryDelays
         observeAppDataReset()

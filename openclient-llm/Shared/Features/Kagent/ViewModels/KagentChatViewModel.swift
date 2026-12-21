@@ -92,8 +92,8 @@ final class KagentChatViewModel {
     /// Whether the question on screen is being asked. A question read back with its session
     /// waits in the transcript until the user asks to answer it.
     var isQuestionPresented = false
-
     let repository: any KagentRepository
+    var a2aRepository: (any A2ARepository)?
     private let settingsManager: SettingsManagerProtocol
     private let isSignedIn: @MainActor () -> Bool
     /// Keeps a turn going for a while once the app leaves the foreground.
@@ -225,6 +225,7 @@ final class KagentChatViewModel {
         session: KagentSessionSummary? = nil,
         conversation: Conversation? = nil,
         repository: (any KagentRepository)? = nil,
+        a2aRepository: (any A2ARepository)? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
@@ -237,13 +238,13 @@ final class KagentChatViewModel {
         awaitsBoundSession = conversation != nil && session == nil
         self.conversationRepository = conversationRepository
         self.repository = repository ?? ConnectKagentRepository.liveOrUnconfigured()
+        self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
         self.isSignedIn = isSignedIn
     }
-
     isolated deinit {
         // Closing the stream leaves the agent's run going: reopening the session finds it.
         activeTurn?.cancel()
@@ -255,7 +256,6 @@ final class KagentChatViewModel {
         resolveSessionTask?.cancel()
         backgroundUseCase.end(success: false)
     }
-
     // MARK: - Input functions
 
     func send(_ event: Event) {

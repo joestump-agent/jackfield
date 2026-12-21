@@ -48,11 +48,12 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertEqual(bindingOnB.conversationId, chat.id)
         XCTAssertEqual(bindingOnB.agentID, "default/reviewer")
         XCTAssertNil(bindingOnB.sessionID)
+        XCTAssertNil(bindingOnB.contextID)
         XCTAssertNil(bindingOnB.lastTaskID)
         try await harness.deviceB.conversations.saveAgentBinding(
             ConversationAgentBinding(
                 conversationId: chat.id, agentID: "default/reviewer",
-                sessionID: "session-1", lastTaskID: "task-1"
+                sessionID: "session-1", contextID: "context-1", lastTaskID: "task-1"
             )
         )
         _ = await harness.deviceB.conversations.synchronize()
@@ -64,6 +65,7 @@ final class ConversationAgentBindingTests: XCTestCase {
         let onA = try await harness.deviceA.conversations.loadAgentBindings()
         let binding = try XCTUnwrap(onA.first)
         XCTAssertEqual(binding.sessionID, "session-1")
+        XCTAssertEqual(binding.contextID, "context-1")
         XCTAssertEqual(binding.lastTaskID, "task-1")
         let settledOnB = try await harness.deviceB.conversations.loadAgentBindings()
         XCTAssertEqual(onA, settledOnB)
@@ -118,6 +120,7 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertEqual(onA.agentBindings.count, 1)
         XCTAssertEqual(onA.agentBindings, onB.agentBindings)
         XCTAssertEqual(onA.agentBindings.first?.sessionID, nil)
+        XCTAssertEqual(onA.agentBindings.first?.contextID, nil)
         XCTAssertEqual(onA.agentBindings.first?.agentID, "default/reviewer")
     }
 
@@ -262,6 +265,7 @@ final class ConversationAgentBindingTests: XCTestCase {
         let document = try decoder.decode(ConversationExportDocument.self, from: backup)
         XCTAssertEqual(document.version, 2)
         XCTAssertEqual(document.agentBindings?.first?.sessionID, "session-1")
+        XCTAssertNil(document.agentBindings?.first?.contextID)
         XCTAssertNil(document.agentBindings?.first?.signInID)
     }
 
@@ -281,8 +285,61 @@ final class ConversationAgentBindingTests: XCTestCase {
         // Then: an agent chat keeps its session through an export of its own.
         XCTAssertEqual(document.version, 2)
         XCTAssertEqual(document.agentBindings?.map(\.sessionID), ["session-1"])
+        XCTAssertEqual(document.agentBindings?.map(\.contextID), [nil])
+        XCTAssertEqual(document.agentBindings?.map(\.contextID), [nil])
         XCTAssertNil(document.folders)
         XCTAssertNil(document.memberships)
+    }
+
+    func test_binding_withoutContextID_decodesFromThePreviousShape() throws {
+        // Given
+        let json = """
+            {
+              "conversationId": "00000000-0000-0000-0000-000000000001",
+              "agentID": "default/reviewer",
+              "sessionID": "session-1",
+              "lastTaskID": "task-1",
+              "signInID": "https://kagent.example|user-1",
+              "updatedAt": "2026-12-20T00:00:00Z"
+            }
+            """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        // When
+        let binding = try decoder.decode(ConversationAgentBinding.self, from: Data(json.utf8))
+
+        // Then
+        XCTAssertEqual(binding.agentID, "default/reviewer")
+        XCTAssertEqual(binding.sessionID, "session-1")
+        XCTAssertNil(binding.contextID)
+        XCTAssertEqual(binding.lastTaskID, "task-1")
+    }
+
+    func test_binding_withContextID_roundTrips() throws {
+        // Given
+        let binding = ConversationAgentBinding(
+            conversationId: try XCTUnwrap(UUID(uuidString: "00000000-0000-0000-0000-000000000001")),
+            agentID: "default/reviewer",
+            sessionID: "session-1",
+            contextID: "context-1",
+            lastTaskID: "task-1",
+            signInID: "https://kagent.example|user-1",
+            updatedAt: Date(timeIntervalSince1970: 1_766_188_800)
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        // When
+        let data = try encoder.encode(binding)
+        let decoded = try decoder.decode(ConversationAgentBinding.self, from: data)
+
+        // Then
+        XCTAssertEqual(decoded, binding)
+        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(json.contains("\"contextID\":\"context-1\""))
     }
 
     func test_localTransactionRollback_restoresTheBindings() async throws {

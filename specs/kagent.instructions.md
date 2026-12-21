@@ -283,9 +283,11 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
 - `KagentOpenChatsViewModel` is owned by `HomeView`, so it outlives every view that shows an agent chat. It keeps one
   `KagentChatViewModel` per agent conversation, by the conversation's id, for as long as the kagent session lasts:
   choosing another chat, starting a new chat, or closing the drawer leaves the previous chat and its turn as they are,
-  and returning to it from recents shows the same chat. A session has one chat: a conversation bound to a session whose
-  chat is already open opens that chat, and a chat that moves to another conversation of its session, as New Chat in
-  place does, is kept under the one it is on. It loads no agents list and polls nothing.
+  and returning to it from recents shows the same chat. A chat is also kept by its A2A context id, the session's id:
+  a conversation bound to a session whose chat is already open opens that chat, and a chat that moves to another
+  conversation of its session, as New Chat in place does, is kept under the one it is on. It loads no agents list and
+  polls nothing. The open chats are restated in A2A terms in `a2a.instructions.md`; the move of this owner onto the
+  A2A engine follows #191.
 - When the kagent sign-in changes, `HomeView` sends `sessionChanged`, which signs every open chat out, closing its
   stream, drops the chats with the session they belonged to and the sessions their bindings named, cancels a
   reconciliation still in flight, and discards the repository built for that server. `HomeView` also forwards the

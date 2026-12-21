@@ -69,6 +69,7 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
             conversationId: binding.conversationId,
             agentID: binding.agentID,
             sessionID: binding.sessionID,
+            contextID: binding.contextID,
             lastTaskID: binding.lastTaskID,
             updatedAt: binding.updatedAt
         )
