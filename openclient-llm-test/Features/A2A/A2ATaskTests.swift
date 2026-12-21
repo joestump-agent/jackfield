@@ -228,7 +228,7 @@ final class A2ATaskTests: XCTestCase {
         query.status = .working
         query.pageSize = 50
         query.historyLength = 0
-        query.statusTimestampAfter = Date(timeIntervalSince1970: 1_761_643_800)
+        query.statusTimestampAfter = Date(timeIntervalSince1970: 1_761_647_400)
         query.includeArtifacts = false
 
         // When

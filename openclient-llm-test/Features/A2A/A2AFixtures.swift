@@ -214,8 +214,9 @@ nonisolated enum A2AFixtures {
     /// A task as the specification's JSON carries it, in the state named by its short name, as
     /// the `result` of an answer or of a stream's first event. It carries no artifacts.
     static func taskResult(_ state: String = "completed") -> String {
-        ##"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_\#(state.uppercased())","##
-        + ##"timestamp":"2025-10-28T10:30:00.000Z"},"metadata":{"team":"routing"}}"##
+        let name = state.uppercased().replacingOccurrences(of: "-", with: "_")
+        return ##"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_\##(name)","##
+            + ##"timestamp":"2025-10-28T10:30:00.000Z"},"metadata":{"team":"routing"}}"##
     }
 
     /// A task with one artifact holding these parts, in the state named by its short name.
@@ -232,9 +233,9 @@ nonisolated enum A2AFixtures {
     /// A task's history: the user's message, and the agent's.
     static let history = """
         [
-          {"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "parts": [{"text": "Plan a route"}]},
-          {"messageId": "msg-2", "contextId": "context-uuid", "taskId": "task-uuid", "role": "ROLE_AGENT",
-           "parts": [{"text": "I need a destination."}], "metadata": {"note": true}}
+        {"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "parts": [{"text": "Plan a route"}]},
+        {"messageId": "msg-2", "contextId": "context-uuid", "taskId": "task-uuid", "role": "ROLE_AGENT",
+         "parts": [{"text": "I need a destination."}], "metadata": {"note": true}}
         ]
         """
 
@@ -297,7 +298,7 @@ nonisolated final class A2ATestClock: @unchecked Sendable {
     private var pauses: [Duration] = []
 
     /// - parameter start: The time the clock begins at.
-    init(start: Date = Date(timeIntervalSince1970: 1_761_643_800)) {
+    init(start: Date = Date(timeIntervalSince1970: 1_761_647_400)) {
         instant = start
     }
 
