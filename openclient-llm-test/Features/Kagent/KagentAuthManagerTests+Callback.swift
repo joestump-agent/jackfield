@@ -21,7 +21,6 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         fixture = KagentAuthTestFixture()
-        KagentPendingAuthorizationFlows.current.removeAll()
     }
 
     // MARK: - Tests
@@ -32,8 +31,8 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         let matching = SpyExternalUserAgentSession()
         let other = SpyExternalUserAgentSession()
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: matching)
-        await register(state: "state-2", session: other)
+        await register(state: "state-1", session: matching, manager: sut)
+        await register(state: "state-2", session: other, manager: sut)
 
         // When
         sut.handleCallbackURL(callback)
@@ -49,7 +48,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=unknown"))
         let pending = SpyExternalUserAgentSession()
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: pending)
+        await register(state: "state-1", session: pending, manager: sut)
 
         // When
         sut.handleCallbackURL(callback)
@@ -57,7 +56,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         // Then: the flow stays pending for the real callback.
         XCTAssertEqual(pending.resumedURLs, [])
         XCTAssertEqual(pending.failedErrors.count, 0)
-        XCTAssertEqual(Set(KagentPendingAuthorizationFlows.current.keys), ["state-1"])
+        XCTAssertEqual(Set(sut.pendingAuthorizationFlows.withValue { Array($0.keys) }), ["state-1"])
     }
 
     func test_handleCallbackURL_withoutState_consumesNothing() async throws {
@@ -65,14 +64,14 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc"))
         let pending = SpyExternalUserAgentSession()
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: pending)
+        await register(state: "state-1", session: pending, manager: sut)
 
         // When
         sut.handleCallbackURL(callback)
 
         // Then
         XCTAssertEqual(pending.resumedURLs, [])
-        XCTAssertEqual(Set(KagentPendingAuthorizationFlows.current.keys), ["state-1"])
+        XCTAssertEqual(Set(sut.pendingAuthorizationFlows.withValue { Array($0.keys) }), ["state-1"])
     }
 
     func test_handleCallbackURL_callbackCarryingProviderError_resumesTheFlowWithIt() async throws {
@@ -82,7 +81,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         )
         let pending = SpyExternalUserAgentSession()
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: pending)
+        await register(state: "state-1", session: pending, manager: sut)
 
         // When
         sut.handleCallbackURL(callback)
@@ -98,8 +97,8 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=state-1"))
         let pending = SpyExternalUserAgentSession()
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: pending)
-        let flow = KagentPendingAuthorizationFlows.current.removeValue(forKey: "state-1")
+        await register(state: "state-1", session: pending, manager: sut)
+        let flow = sut.pendingAuthorizationFlows.withValue { $0.removeValue(forKey: "state-1") }
         flow?.continuation.resume(throwing: KagentAuthError.signInCancelled)
 
         // When
@@ -107,7 +106,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
 
         // Then
         XCTAssertEqual(pending.resumedURLs, [])
-        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+        XCTAssertTrue(sut.pendingAuthorizationFlows.withValue { $0.isEmpty })
     }
 
     func test_handleCallbackURL_appAuthRefusesTheCallback_failsTheFlow() async throws {
@@ -119,7 +118,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
             domain: OIDGeneralErrorDomain, code: OIDErrorCode.programCanceledAuthorizationFlow.rawValue
         ))
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: pending)
+        await register(state: "state-1", session: pending, manager: sut)
 
         // When
         sut.handleCallbackURL(callback)
@@ -127,7 +126,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         // Then: the sign-in waiting on the flow fails instead of staying pending forever.
         XCTAssertEqual(pending.resumedURLs, [])
         XCTAssertEqual(pending.failedErrors.count, 1)
-        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+        XCTAssertTrue(sut.pendingAuthorizationFlows.withValue { $0.isEmpty })
     }
 
     func test_parser_kagentCallbackCannotBeReadAsMCPCallback() throws {
@@ -151,8 +150,8 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         let first = SpyExternalUserAgentSession()
         let second = SpyExternalUserAgentSession()
         let sut = fixture.makeSUT()
-        await register(state: "state-1", session: first)
-        await register(state: "state-2", session: second)
+        await register(state: "state-1", session: first, manager: sut)
+        await register(state: "state-2", session: second, manager: sut)
 
         // When: the user abandons the sign-in and taps Cancel.
         sut.cancelPendingSignIn()
@@ -161,7 +160,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         // signed-out instead of waiting on a flow that will never complete.
         XCTAssertEqual(first.failedErrors.count, 1)
         XCTAssertEqual(second.failedErrors.count, 1)
-        XCTAssertTrue(KagentPendingAuthorizationFlows.current.isEmpty)
+        XCTAssertTrue(sut.pendingAuthorizationFlows.withValue { $0.isEmpty })
         let error = try XCTUnwrap(first.failedErrors.first as? NSError)
         XCTAssertEqual(error.domain, OIDGeneralErrorDomain)
         XCTAssertEqual(error.code, OIDErrorCode.userCanceledAuthorizationFlow.rawValue)
@@ -175,17 +174,14 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         // Its reset observer is what ends the flows, so it has to stay alive for the reset.
         let sut = fixture.makeSUT()
         XCTAssertTrue(sut.isSignedIn)
-        await register(state: "state-1", session: pending)
-        await register(state: "state-2", session: other)
+        await register(state: "state-1", session: pending, manager: sut)
+        await register(state: "state-2", session: other, manager: sut)
         var outcome: Result<Void, Error>?
         let resumed = expectation(description: "sign-in resumed")
         Task { @MainActor in
             do {
                 _ = try await withCheckedThrowingContinuation { (continuation: TokenContinuation) in
-                    KagentPendingAuthorizationFlows.current["state-3"] = .init(
-                        session: suspended,
-                        continuation: continuation
-                    )
+                    sut.pendingAuthorizationFlows.withValue { $0["state-3"] = .init(session: suspended, continuation: continuation) }
                 }
                 outcome = .success(())
             } catch {
@@ -193,11 +189,11 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
             }
             resumed.fulfill()
         }
-        await waitUntil { KagentPendingAuthorizationFlows.current["state-3"] != nil }
+        await waitUntil { sut.pendingAuthorizationFlows.withValue { $0["state-3"] != nil } }
 
         // When: the user confirms Reset App Data elsewhere in Settings.
         NotificationCenter.default.post(name: .appDataDidReset, object: nil)
-        await waitUntil { KagentPendingAuthorizationFlows.current.isEmpty }
+        await waitUntil { sut.pendingAuthorizationFlows.withValue { $0.isEmpty } }
 
         // Then: the sign-in ends as cancelled instead of staying suspended on a flow that was
         // dropped, and the sessions end as the program's doing, not the user's.
@@ -221,7 +217,6 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
         for flow in KagentPendingAuthorizationFlows.current.values {
             flow.continuation.resume(throwing: KagentAuthError.signInCancelled)
         }
-        KagentPendingAuthorizationFlows.current.removeAll()
         fixture = nil
         try await super.tearDown()
     }
@@ -235,15 +230,12 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
     }
 
     /// Registers a pending sign-in the way `presentAppAuthAuthorization` does, without opening a browser.
-    private func register(state: String, session: SpyExternalUserAgentSession) async {
+    private func register(state: String, session: SpyExternalUserAgentSession, manager: KagentAuthManager? = nil) async {
         let registered = expectation(description: "flow \(state) registered")
         Task { @MainActor in
             do {
                 _ = try await withCheckedThrowingContinuation { (continuation: TokenContinuation) in
-                    KagentPendingAuthorizationFlows.current[state] = .init(
-                        session: session,
-                        continuation: continuation
-                    )
+                    manager?.pendingAuthorizationFlows.withValue { $0[state] = .init(session: session, continuation: continuation) }
                     registered.fulfill()
                 }
             } catch {
@@ -254,7 +246,7 @@ final class KagentAuthManagerCallbackTests: XCTestCase {
     }
 }
 
-private typealias TokenContinuation = CheckedContinuation<KagentTokenSet, Error>
+private typealias TokenContinuation = CheckedContinuation<AppAuthOIDCTokenSet, Error>
 
 // MARK: - SpyExternalUserAgentSession
 

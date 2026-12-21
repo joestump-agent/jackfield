@@ -30,7 +30,7 @@ extension A2AClientRepositoryTests {
             .taskStarted(id: A2AFixtures.taskID),
             .stateChanged(.working),
             .textReplaced(id: "artifact-uuid", text: "# Climate Change Report\n\n"),
-            .textReplaced(id: "artifact-uuid", text: "The planet is warming."),
+            .textAppended(id: "artifact-uuid", text: "The planet is warming."),
             .stateChanged(.completed),
             .statusTimestamp(Date(timeIntervalSince1970: 1_761_647_400)),
             .finished(.completed)
@@ -69,8 +69,8 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events.last, .finished(.working))
         XCTAssertEqual(events.count, 4)
+        XCTAssertEqual(events.last, .finished(.working))
     }
 
     func test_streamMessage_refusedByAnAgentThatDoesNotStream_throwsUnsupportedOperation() async throws {
@@ -85,7 +85,7 @@ extension A2AClientRepositoryTests {
     func test_streamMessage_streamThatFails_keepsWhatArrivedAndFails() async throws {
         // Given
         let repository = makeRepository(streaming: true)
-        let frames = [A2AFixtures.streamFrames[0], A2AFixtures.failure(code: -32603)]
+        let frames = [A2AFixtures.result(A2AFixtures.streamFrames[0]), A2AFixtures.failure(code: -32603)]
         transport.respond(to: "SendStreamingMessage", with: .stream(events: frames))
 
         // When
@@ -93,31 +93,33 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events, [
-            .taskStarted(id: A2AFixtures.taskID),
-            .stateChanged(.working),
-            .statusTimestamp(Date(timeIntervalSince1970: 1_761_647_400)),
-            .failed(.serverError)
-        ])
+        XCTAssertEqual(
+            events,
+            [
+                .taskStarted(id: A2AFixtures.taskID),
+                .stateChanged(.working),
+                .failed(.serverError)
+            ]
+        )
     }
 
     func test_subscribeToTask_snapshotThenUpdates_rebuildsAndContinuesTheReply() async throws {
         // Given
         let repository = makeRepository(streaming: true)
-        let snapshot = ##"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_WORKING","##
-            + ##"timestamp":"2025-10-28T10:30:00.000Z"},"artifacts":[{"artifactId":"artifact-uuid","##
-            + ##"name":"Report","parts":[{"text":"So far"}]}],"metadata":{"team":"routing"}}"##
-        let history = ##"{"messageId":"msg-1","contextId":"context-uuid","role":"ROLE_USER","##
-            + ##""parts":[{"text":"Plan a route"}]},{"messageId":"msg-2","contextId":"context-uuid","##
-            + ##""taskId":"task-uuid","role":"ROLE_AGENT","parts":[{"text":"I need a destination."}],##
-            + ##""metadata":{"note":true}}"##
-        let snapshotWithHistory = #"{"task": \#(snapshot.dropFirst().dropLast()), "history": [\#(history)]}"#
-        let update = ##"{"artifactUpdate":{"taskId":"task-uuid","contextId":"context-uuid","append":true,"##
-            + ##""artifact":{"artifactId":"artifact-uuid","parts":[{"text":" far."}]}}}"##
+        let snapshot = #"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_WORKING"},"#
+            + #""artifacts":[{"artifactId":"artifact-uuid","name":"Report","parts":[{"text":"So far"}]}],"#
+            + #""metadata":{"team":"routing"}}"#
+        let history = #"{"messageId":"msg-1","contextId":"context-uuid","role":"ROLE_USER","#
+            + #""parts":[{"text":"Plan a route"}]},{"messageId":"msg-2","contextId":"context-uuid","#
+            + #""taskId":"task-uuid","role":"ROLE_AGENT","parts":[{"text":"I need a destination."}],"#
+            + #""metadata":{"note":true}}"#
+        let snapshotWithHistory = #"{"task": {\#(snapshot.dropFirst().dropLast()), "history": [\#(history)]}}"#
+        let update = #"{"artifactUpdate":{"taskId":"task-uuid","contextId":"context-uuid","append":true,"#
+            + #""artifact":{"artifactId":"artifact-uuid","parts":[{"text":" far."}]}}}"#
         let end = A2AFixtures.streamFrames[3]
         transport.respond(to: "SubscribeToTask", with: .stream(events: [
-            A2AFixtures.result(snapshotWithHistory), A2AFixtures.result(update), A2AFixtures.result(end)
-        ]))
+            snapshotWithHistory, update, end
+        ].map(A2AFixtures.result)))
 
         // When
         let stream = try await repository.subscribeToTask(id: A2AFixtures.taskID)
@@ -128,7 +130,14 @@ extension A2AClientRepositoryTests {
         XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID))
         XCTAssertGreaterThanOrEqual(events.count, 2, "Expected a message after the snapshot, got \(events)")
         XCTAssertEqual(events[1], .message(A2AMessage(
-            messageID: "msg-1", contextID: "context-uuid", text: "Plan a route"
+            messageID: "msg-1",
+            contextID: "context-uuid",
+            taskID: "",
+            role: .user,
+            parts: [.text(A2ATextPart(text: "Plan a route", mediaType: "", metadata: [:]))],
+            metadata: [:],
+            extensions: [],
+            referenceTaskIDs: []
         )))
         XCTAssertEqual(events.filter(\.isTextForTesting), [
             .textReplaced(id: "artifact-uuid", text: "So far"),
@@ -202,7 +211,7 @@ extension A2AClientRepositoryTests {
         // Given
         let clock = A2ATestClock()
         let repository = makeRepository(streaming: false, clock: clock)
-        let waiting = #"{"task": \#(A2AFixtures.taskResult("input-required", artifactText: "Waiting"))}"#
+        let waiting = #"{"task": \#(A2AFixtures.taskResult("input_required", artifactText: "Waiting"))}"#
         transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(waiting)))
         transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(waiting)))
 
@@ -235,19 +244,21 @@ extension A2AClientRepositoryTests {
         let repository = makeRepository(streaming: false, clock: clock)
         let running = #"{"task": \#(A2AFixtures.taskResult("working", artifactText: "Working"))}"#
         transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(running)))
-        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(running)))
+        let polled = A2AFixtures.taskResult("working", artifactText: "Working")
+        for _ in 0..<900 {
+            transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(polled)))
+        }
         let limit = Double(A2AClientRepository.maximumPollingDuration.components.seconds)
-        // The answer to the send took as long as a whole turn may run.
-        clock.advance(by: limit)
 
         // When
         let stream = try await repository.startTurn(Self.request)
-        clock.advance(by: 1)
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
+        XCTAssertEqual(clock.now, Date(timeIntervalSince1970: 1_761_647_400 + limit))
         XCTAssertEqual(events.last, .failed(.timedOut))
-        XCTAssertTrue(transport.requests(for: "GetTask").isEmpty)
+        XCTAssertEqual(transport.requests(for: "GetTask").count, 900)
+        XCTAssertEqual(clock.pauseDurations.count, 900)
     }
 
     func test_startTurn_pollingReadThatFails_failsTheTurn() async throws {

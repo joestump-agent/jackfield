@@ -95,13 +95,9 @@ extension ChatView {
                     selectAgent(agent)
                 } label: {
                     HStack {
-                        Text(agent.name)
-                        if session.chatTarget == .agent(agent) {
-                            Image(systemName: "checkmark").accessibilityHidden(true)
-                        }
+                        Text(agent.displayName)
                     }
                 }
-                .accessibilityAddTraits(session.chatTarget == .agent(agent) ? .isSelected : [])
             }
         case .signedOut:
             Button {
@@ -133,9 +129,11 @@ extension ChatView {
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
-    func selectAgent(_ agent: KagentAgentSummary) {
+    func selectAgent(_ agent: ChatTargetAgent) {
         session = ChatTargetSwitch.selectAgent(agent)
-        ChatLastTargetStore.shared.save(.agent(agent))
+        if case .kagent(let kagentAgent) = agent {
+            ChatLastTargetStore.shared.save(.agent(kagentAgent))
+        }
     }
 
     func confirmModelSwitch(_ pending: PendingModelSwitch) {
@@ -182,8 +180,13 @@ enum ChatTargetSwitch {
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
-    static func selectAgent(_ agent: KagentAgentSummary) -> AnyChatSession {
-        .agent(KagentChatSession(KagentChatViewModel(agent: agent)))
+    static func selectAgent(_ agent: ChatTargetAgent) -> AnyChatSession {
+        switch agent {
+        case .kagent(let kagentAgent):
+            return .agent(KagentChatSession(KagentChatViewModel(agent: kagentAgent)))
+        case .a2a:
+            return .model(ModelChatSession(ChatViewModel(conversation: Conversation(modelId: ""))))
+        }
     }
 
     /// Applies a confirmed model switch to the chat that asked for it.

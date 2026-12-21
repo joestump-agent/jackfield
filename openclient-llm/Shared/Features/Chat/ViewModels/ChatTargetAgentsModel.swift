@@ -23,7 +23,7 @@ final class ChatTargetAgentsModel {
     enum State: Equatable {
         case idle
         case loading
-        case loaded([KagentAgentSummary])
+        case loaded([ChatTargetAgent])
         /// The list could not be loaded. The message is localized and never carries a server payload.
         case failed(String)
         /// There is no signed-in kagent session, so the section offers sign-in.
@@ -39,6 +39,7 @@ final class ChatTargetAgentsModel {
 
     private let settingsManager: SettingsManagerProtocol
     private let makeRepository: @MainActor () -> any KagentRepository
+    private let a2aAgentStore: A2AAgentStoreProtocol
     private let isSignedIn: @MainActor () -> Bool
     private let performSignIn: @MainActor () async throws -> Void
     private var loadTask: Task<Void, Never>?
@@ -49,11 +50,13 @@ final class ChatTargetAgentsModel {
     init(
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         makeRepository: @escaping @MainActor () -> any KagentRepository = ConnectKagentRepository.liveOrUnconfigured,
+        a2aAgentStore: A2AAgentStoreProtocol = A2AAgentStore.shared,
         isSignedIn: @escaping @MainActor () -> Bool = { KagentAuthManager.shared.isSignedIn },
         performSignIn: @escaping @MainActor () async throws -> Void = { try await KagentAuthManager.shared.signIn() }
     ) {
         self.settingsManager = settingsManager
         self.makeRepository = makeRepository
+        self.a2aAgentStore = a2aAgentStore
         self.isSignedIn = isSignedIn
         self.performSignIn = performSignIn
     }
@@ -92,15 +95,19 @@ final class ChatTargetAgentsModel {
         if !hasLoaded { state = .loading }
         hasLoaded = true
         let repository = makeRepository()
+        let storedAgents = a2aAgentStore.listAgents().map(ChatTargetAgent.a2a)
         loadTask = Task { [weak self] in
             do {
-                let agents = try await repository.listAgents(namespace: nil)
+                let agents = try await repository.listAgents(namespace: nil).map(ChatTargetAgent.kagent)
                 guard let self, !Task.isCancelled else { return }
-                self.state = .loaded(agents)
+                self.state = .loaded(storedAgents + agents)
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 let failure = error as? KagentError ?? .unknown(code: .unknown)
-                self.state = .failed(failure.localizedDescription)
+                self.state = .loaded(storedAgents)
+                if storedAgents.isEmpty {
+                    self.state = .failed(failure.localizedDescription)
+                }
             }
         }
     }
@@ -121,6 +128,26 @@ final class ChatTargetAgentsModel {
             } catch {
                 self.state = .failed(error.localizedDescription)
             }
+        }
+    }
+}
+
+
+nonisolated enum ChatTargetAgent: Identifiable, Equatable, Sendable {
+    case kagent(KagentAgentSummary)
+    case a2a(A2AAgentRecord)
+
+    var id: String {
+        switch self {
+        case .kagent(let agent): agent.id
+        case .a2a(let agent): agent.id
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .kagent(let agent): agent.name
+        case .a2a(let agent): agent.name
         }
     }
 }

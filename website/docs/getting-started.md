@@ -31,6 +31,10 @@ Jackfield adds paths such as `/models` and `/chat/completions` to the URL you en
 
 If the test fails, check that the server listens on your network and not only on `localhost`. Many model servers start that way.
 
+## Find your chats
+
+The app opens on a chat. The rest is in the drawer: **Pinned**, the **Projects** toggles, **Recents**, and a bar at the bottom with **Settings**, a search field and **New Chat**. On iPhone, tap the button at the top left of a chat or swipe in from the left edge to open it. On iPad at regular width and on Mac it is the sidebar.
+
 ## Pick a layout
 
 **One model server.** Connect Jackfield straight to [Ollama](./ollama.mdx), vLLM, llama.cpp or LM Studio. This is enough for chat, and you can add [personal MCP servers](./mcp-servers.md).
@@ -56,7 +60,7 @@ Dictation also works without a speech model on your server, with Apple's speech 
 
 Tools and pictures are offered only to models that can use them. Ollama and LiteLLM report that to the app. vLLM, llama.cpp and LM Studio do not when you connect to them directly, so set it yourself:
 
-1. Open **Models** and select the model.
+1. Open **Settings → Models → Chat** and select the model.
 2. Turn off **Automatic capabilities**.
 3. Turn on what the model can do, such as **Tools** or **Vision**, and choose **Done**.
 

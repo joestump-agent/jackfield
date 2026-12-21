@@ -30,7 +30,8 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
 
     /// Names the file format, not the app. Keep it so OpenClient and Jackfield can read each other's exports.
     static let formatIdentifier = "com.artcc.openclient-llm.conversations"
-    static let currentVersion = 2
+    static let currentVersion = 3
+    static let legacyAgentBindingVersion = 2
 
     let format: String
     let version: Int
@@ -51,9 +52,17 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
         // A backup names no sign-in, which is the server address and principal of the account it
         // came from: the device that imports it records its own for each session it sees.
         let exportedBindings = agentBindings.flatMap { $0.isEmpty ? nil : $0.map(Self.exported) }
-        // Only a document that carries bindings needs version 2. Every other document is written
-        // as version 1, which older builds and OpenClient still read.
-        let writtenVersion = exportedBindings == nil ? 1 : Self.currentVersion
+        // A2A context bindings need version 3. Keep legacy kagent documents at version 2 and
+        // documents without bindings at version 1 for the readers that already understand them.
+        let agentConversationIDs = Set(conversations.filter { $0.conversation.isA2AChat }.map {
+            $0.conversation.id
+        })
+        let hasA2ABindings = exportedBindings?.contains {
+            agentConversationIDs.contains($0.conversationId)
+        } == true
+        let writtenVersion = hasA2ABindings
+            ? Self.currentVersion
+            : (exportedBindings == nil ? 1 : Self.legacyAgentBindingVersion)
         format = Self.formatIdentifier
         version = writtenVersion
         self.exportedAt = exportedAt
@@ -69,6 +78,7 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
             conversationId: binding.conversationId,
             agentID: binding.agentID,
             sessionID: binding.sessionID,
+            contextID: binding.contextID,
             lastTaskID: binding.lastTaskID,
             updatedAt: binding.updatedAt
         )

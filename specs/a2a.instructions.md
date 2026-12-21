@@ -73,7 +73,20 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 - `capabilities.streaming` is read as `false` when it is absent. It decides how a turn is run; see Turns.
 - An HTTP 404 on the card is `A2AError.agentCardNotFound`; a body that is not a card is `A2AError.invalidResponse`.
 - The card's signatures are not verified and its security schemes are not used to authenticate yet: adding an agent
-  by its card and signing in to it are later issues (#212). Reading them now is what lets those decide.
+  by its card and signing in to it are in scope. The app stores one agent record per card, previews the fetched card before saving, and binds credentials to that agent's endpoint origin only.
+
+
+## Agent list and sign-in
+
+- Settings owns an **A2A Servers** page that stores a list of agent cards in `SettingsManager`, while credentials for each agent stay in `KeychainManager`.
+- A user may add an agent from either a server URL or a direct card URL. The app fetches the card first, shows the agent's name, description, and skills, and only saves after confirmation.
+- A card with no `security` requirement needs no sign-in.
+- A card whose chosen requirement names an `apiKeySecurityScheme` stores the secret in the Keychain under that agent's id and sends it only in the header name the card declared.
+- A card whose chosen requirement names an HTTP auth scheme is supported only when `scheme` is `Bearer` (case-insensitive). The token is stored in the Keychain and sent as `Authorization: Bearer <token>`.
+- A card whose chosen requirement names `openIdConnectSecurityScheme` signs in through the shared AppAuth authorization-code flow with PKCE, using the issuer URL the card declares. The flow code is shared with kagent, but the stored credentials are separate per agent.
+- OAuth 2.0 metadata schemes, mTLS, unknown HTTP auth schemes, and any unknown security scheme are refused before the agent is saved, with a localized reason that does not expose server text.
+- The authenticated transport validates the request origin before adding a header. If the request URL does not match the saved agent endpoint origin exactly by scheme, host, and port, the request is refused instead of sending another agent's credential.
+- The chat target picker includes the saved A2A agents alongside the existing kagent agents while the kagent feature still exists.
 
 ## Wire contract
 
@@ -157,6 +170,47 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - Every string an agent wrote, every file name and URL, and every tool or data payload is content: it is shown as
   data and never read as an instruction or fetched on the agent's say-so.
 
+## Local conversations
+
+- An A2A chat is a local `Conversation` whose target is `ConversationTarget.agent(agentID:)`. Its persisted `modelId`
+  is `a2a:<agent id>`, where the id is the **local** id of an agent added in Settings (`A2AAgentRecord.id`), not an id
+  or name supplied by the agent server. `Conversation.agentModelID(for:)` writes that reserved id and
+  `agentID`/`agentChatTarget` read the same local id. No chat server lists it, so an older build shows an unknown model
+  rather than sending the transcript to the configured chat server. A reserved id with no agent is still not a model
+  target and must not be opened as one.
+- `Conversation.target` also has a model form with the model's bare request id and an optional `serverId`, the local
+  server identity needed by #124. Nil means the primary server and preserves every pre-#124 conversation. A model with
+  an explicit server identity is stored as `server:<base64url(server id)>:<stored model id>` and also carries the
+  optional additive `serverId` field. Decoding restores the bare model id and the server identity. The reserved storage
+  form is the compatibility barrier: an older build that drops `serverId` still retains it in `modelId`, and an older
+  build that rewrites the record sees an unknown model instead of sending it to the primary server. The suffix and
+  catalog-escape rules for on-device and ordinary server models apply inside that stored model id. Import preserves it.
+- The context binding is `ConversationAgentBinding`, a separate record keyed by conversation id in
+  `ConversationAgentBindings.json` locally and the `ConversationAgentBindings` cloud directory. For A2A it carries the
+  added agent's local `agentID`, optional `contextID` and `lastTaskID`, and its own `updatedAt`; `sessionID` and
+  `signInID` are nil. It reconciles and participates in deletion, purge, compare-and-apply, and local rollback like a
+  folder membership. Because it is not a new field on `Conversation`, an older build's conversation rewrite cannot
+  discard it. `icloud-sync.instructions.md` owns the conflict rules.
+- `SaveA2AConversationUseCase` writes the conversation before a response and writes its binding only when a task from
+  the agent supplies a non-empty context id. A new chat therefore has no fabricated context between its user message
+  and the first answer. Once bound, a task naming another context is refused rather than moving the transcript. The
+  last task id is the task just observed; the binding carries no sign-in or credential.
+- **Widgets and Spotlight include agent chats.** They use only the local mirror: neither performs an agent request,
+  and neither sends the transcript to a chat model. The widget uses the generic localized label `Agent` for an opaque
+  local id and previews the last non-tool, non-empty message. Saving an A2A conversation goes through
+  `SaveConversationUseCase`, which refreshes its Spotlight item; deletion follows the ordinary deindex path. Opening a
+  result still requires the target to resolve as an agent and never falls back to a model chat.
+- The existing kagent mirror predates this target. A one-time, marker-guarded store migration changes its
+  `kagent:<namespace>/<name>` records to reserved A2A targets, maps the kagent session id (already its A2A context) to
+  `contextID`, keeps `lastTaskID`, and drops session and sign-in fields. kagent supplies no card/local-id mapping, so
+  the old identifier is retained as an unavailable legacy local id rather than inventing an added-agent record or an
+  endpoint. The rewritten records get newer revisions, pending mutation bases migrate too, and the conversation,
+  binding, and marker are verified in one rollback-capable local transaction. Once the marker is written, new kagent
+  mirror writes stay on the legacy adapter until that transport is removed (#214); they are never served by the A2A
+  repository. `specs/kagent.instructions.md` remains authoritative for that transport.
+- Backup version 3 carries these context bindings. Versions 1 and 2 remain importable; see
+  `conversation-backup-format.instructions.md` for the selective writer-version rules.
+
 ## Turns
 
 - `A2ATurnStream` is one turn in progress, however its events arrive. Its `events` end after `finished` or
@@ -183,6 +237,21 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
   the events rebuild the reply so far before they continue it. A task that already ended, or an agent that does not
   stream, is refused with `unsupportedOperation`.
 
+## Open chats and contexts as chats
+
+An agent's chats are its A2A contexts. A context is the collection of interactions a message belongs to, and the chat list, the chat, and its transcript are all read through the context's tasks.
+
+- The agent chats that are open live in `KagentOpenChatsViewModel`'s successor, keyed by A2A context id. One chat is kept per context, plus one unsaved new chat per agent until its first message names a context; an agent's screen shows the chat of its current context. Leaving a chat, starting a new one, or opening another context from History leaves the previous chat as it is, still streaming; returning to it shows the same chat with nothing lost. Until the kagent feature is removed, this owner reuses the kagent machinery (`maximumStreamingChats`, `chats[conversation.id]`, the reconcile passes, and the stream cap).
+- At most `maximumStreamingChats` (three) chats stream at once across the app. When the cap is reached the oldest stream is closed with `A2ATurnStream.cancel()`, which closes what feeds it but does not stop the agent's run on the server; its state then comes from the tasks' states below, and reopening the chat attaches to the run again through `subscribeToTask(id:)`.
+- The running and waiting marks a chat-list row shows are derived per context from the contexts' tasks (`A2ATaskState.isRunning`, `isWaitingForUser`), so two contexts of one agent each read as running or waiting on their own. `A2AContextActivity.derive(contextID:from:)` names one context's mark, and the list reads every context through `listTasks` for the agents it holds chats with.
+- A chat whose agent is removed from the agent store drops its live state the way a sign-out drops a chat's session: its stream closes without stopping the run, its running mark goes, and a context the agent is later re-added under is found again by its transcript.
+- The agent's chat list is `ListTasks` with no context and no artifacts. `A2AChatListUseCase` asks for every task of an agent — an empty `contextId`, `includeArtifacts: false` — and follows every page, because `ListTasks` returns newest first (specification 3.1.4). The tasks are grouped by `contextId`: one group is one chat. A task with no context names no chat and is left out of the grouping.
+- Order inside a group comes from the tasks' histories. A task's place in its context is its newest history timestamp, falling back to its status timestamp; groups are ordered by their newest task. This is what keeps a chat's rows in the order the agent worked, not the order the server happened to page them.
+- A chat has no server-side name: its title is local. The title is the first user message the tasks' history kept, trimmed and bounded; when the history did not keep it — the specification does not guarantee every message is kept in a task's history (specification 3.7) — the title falls back to the first artifact text. A chat is never named by the server.
+- Opening a chat loads its transcript with `ListTasks` for its context. The context narrows the read to one chat, and `historyLength` is left to the server so the whole conversation comes back. The transcript is rebuilt from the tasks' histories and artifacts.
+- The first answer names the context. A new chat has no context id until the agent's first answer carries one. The chat stores it with its agent binding and sends it on every later message, so the agent keeps the conversation in one context. A turn answered with a `Message` and no `Task` belongs to no context that can be listed, so it stays in the local conversation and names no context of its own.
+- Deleting a chat is local only. A2A has no call that deletes a context, so the agent's copy of the conversation stays. The delete confirmation says so: an agent chat's dialog reads that the agent's copy stays with the agent. A context the server no longer returns keeps the chat's local place, because nothing on the server says a context was deleted.
+
 ## Tests
 
 - `A2AAgentCardTests` cover the specification's sample card, every security scheme kind, the `security` and
@@ -201,6 +270,13 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - `A2AClientRepositoryTests` and its `+Turn` part cover every operation in feature models, `ListTasks` paging, a
   turn streamed from the specification's own frames, stopping a turn with `cancelTask`, attaching again with
   `subscribeToTask`, and the polled path with an injected clock.
+- `ConversationTargetTests` cover the reserved A2A and server-target encodings, primary-model compatibility, and
+  backup restoration; `WidgetSnapshotTests` cover widget inclusion. `SaveA2AConversationUseCaseTests` decode a
+  recorded task through
+  `MockA2ATransport`, `A2AFixtures`, and the real repository, then cover a context arriving after the first user
+  turn. `ConversationAgentBindingTests` cover two-device binding sync and an older conversation rewrite;
+  `ConversationA2ABackupTests` and the retained legacy tests cover versions 3, 2, and 1.
+  `ConversationAgentTargetMigrationTests` open and reopen the kagent-shape store and prove the migration is idempotent.
 - Fixtures in `A2AFixtures` are the specification's published examples, copied as it prints them, and bodies built
   in the same shape for what the examples leave out. None was captured from a live A2A server, and none may be
   replaced by a hand-edited capture without saying so here.

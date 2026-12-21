@@ -87,7 +87,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
         // Given
         let repository = makeRepository()
         let task = A2AFixtures.taskResult("completed", artifactParts: A2AFixtures.everyPartJSON)
-        let withHistory = String(task.dropLast()) + ", \"history\": \(A2AFixtures.history)}"
+        let withHistory = String(task.dropLast()) + ", \"history\": [\(A2AFixtures.history)]}"
         transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(withHistory)))
 
         // When
@@ -170,13 +170,13 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
     func test_listTasks_pageThatRepeatsItsToken_isInvalidResponse() async throws {
         // Given
         let repository = makeRepository()
-        let first = #"{"tasks": [], "nextPageToken": "again"}"#
-        let second = #"{"tasks": [], "nextPageToken": "again"}"#
-        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(first)))
-        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(second)))
+        let page = #"{"tasks": [], "nextPageToken": "again"}"#
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(page)))
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(page)))
 
         // When / Then
         await assertThrowsEqual(try await repository.listTasks(Self.query), .invalidResponse)
+        XCTAssertEqual(transport.requests(for: "ListTasks").count, 2)
     }
 
     func test_cancelTask_answersTheTaskInTheStateTheServerLeftIt() async throws {

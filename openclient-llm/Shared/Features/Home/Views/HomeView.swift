@@ -95,6 +95,13 @@ struct HomeView: View {
             .onChange(of: kagentAuthManager.isSignedIn, initial: true) {
                 agentChats.send(.sessionChanged)
             }
+            .task {
+                let notifications = NotificationCenter.default.notifications(named: .a2aAgentDidDelete)
+                for await notification in notifications {
+                    guard let agentID = notification.object as? String else { continue }
+                    agentChats.dropChats(forAgent: agentID)
+                }
+            }
             .onChange(of: rootNeedsChat, initial: true) {
                 ensureRootChat()
             }
@@ -265,7 +272,7 @@ struct HomeView: View {
         let placement = conversation.flatMap { candidate in
             newChatPlacement?.conversationID == candidate.id ? newChatPlacement?.folderID : nil
         }
-        let agent = conversation.flatMap { newChatAgent ?? $0.agentChatTarget }
+        let agent = conversation.flatMap { newChatAgent ?? $0.kagentChatTarget }
         if conversation?.isAgentChat == true, newChatAgent == nil, agent == nil {
             // A reserved id that names no agent cannot be opened: as a model chat it would
             // send the transcript to the chat server and have its id rewritten.

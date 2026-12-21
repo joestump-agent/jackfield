@@ -55,6 +55,20 @@ nonisolated struct KagentTurnStream: Sendable {
         continuation.onTermination = { [mappingTask] _ in mappingTask.cancel() }
     }
 
+    init(
+        cancel: @escaping @Sendable () -> Void,
+        produce: @escaping @Sendable (AsyncStream<KagentTurnEvent>.Continuation) async -> Void
+    ) {
+        cancelStream = cancel
+        let (stream, continuation) = AsyncStream<KagentTurnEvent>.makeStream()
+        events = stream
+        mappingTask = Task {
+            await produce(continuation)
+            continuation.finish()
+        }
+        continuation.onTermination = { [mappingTask] _ in mappingTask.cancel() }
+    }
+
     /// Closes the client stream. It does not cancel the agent's run on the server: that is
     /// `KagentRepository.cancelTurn(sessionID:agentID:taskID:)`.
     func cancel() {

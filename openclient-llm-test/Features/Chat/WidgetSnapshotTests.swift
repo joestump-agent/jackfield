@@ -78,6 +78,7 @@ final class WidgetSnapshotTests: XCTestCase {
                 )
             ]
         )
+        _ = try await sut.loadAll() // Complete the one-time migration before this new mirror write.
         try saveLocally(agentChat)
 
         // When
@@ -88,6 +89,26 @@ final class WidgetSnapshotTests: XCTestCase {
         let snapshot = try XCTUnwrap(AppGroupStore.loadConversations().first { $0.id == agentChat.id })
         XCTAssertEqual(snapshot.modelId, "coder")
         XCTAssertEqual(snapshot.lastMessagePreview, "Here is what I found")
+    }
+
+    func test_loadAll_a2aAgentChat_staysInSnapshotWithoutToolOnlyPreview() async throws {
+        // Given
+        let agentChat = Conversation(
+            modelId: Conversation.agentModelID(for: UUID().uuidString),
+            messages: [
+                ChatMessage(role: .user, content: "Question"),
+                ChatMessage(role: .tool, content: "Private tool output")
+            ]
+        )
+        try saveLocally(agentChat)
+
+        // When
+        _ = try await sut.loadAll()
+
+        // Then
+        let snapshot = try XCTUnwrap(AppGroupStore.loadConversations().first { $0.id == agentChat.id })
+        XCTAssertEqual(snapshot.modelId, String(localized: "Agent"))
+        XCTAssertEqual(snapshot.lastMessagePreview, "Question")
     }
 
     func test_saveConversations_unchangedSnapshot_doesNotWriteAgain() {

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 19/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -126,7 +127,7 @@ private extension KagentOpenChatsViewModel {
                 if namesAnotherAgent, var held = conversationsByID[binding.conversationId] {
                     // The conversation's model id is what opens the chat, so it names the server's
                     // agent too, as the backup expects the two to agree.
-                    held.modelId = Conversation.agentModelID(for: agentID)
+                    held.modelId = Conversation.kagentAgentModelID(for: agentID)
                     let saved = try await conversationRepository.save(held)
                     SpotlightManager.index(saved)
                     conversationsByID[saved.id] = saved
@@ -146,7 +147,7 @@ private extension KagentOpenChatsViewModel {
             let saved = try await conversationRepository.save(
                 Conversation(
                     title: session.name,
-                    modelId: Conversation.agentModelID(for: agentID),
+                    modelId: Conversation.kagentAgentModelID(for: agentID),
                     updatedAt: session.updatedAt ?? Date()
                 )
             )
@@ -246,6 +247,12 @@ private extension KagentOpenChatsViewModel {
     func noteChatTargetChanged(_ chat: KagentChatViewModel) {
         chats = chats.filter { $0.value !== chat }
         chats[chat.conversationID] = chat
+        // A context has one chat: the chat leaves the context it is no longer on, and a chat
+        // that now names a context is the one its context is found by.
+        contextChats = contextChats.filter { $0.value !== chat }
+        if let contextID = chat.session?.id {
+            contextChats[contextID] = chat
+        }
     }
 
     func noteChatStartedStreaming(_ chat: KagentChatViewModel) {

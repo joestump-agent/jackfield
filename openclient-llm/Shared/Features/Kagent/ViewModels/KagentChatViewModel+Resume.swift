@@ -238,18 +238,18 @@ extension KagentChatViewModel {
     func reattach(to taskID: String) {
         guard let sessionID = session?.id, !isTurnActive else { return }
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         let generation = beginTurn(taskID: taskID)
         rebuildsReplyOnFirstEvent = true
         turnTask = Task { [weak self] in
             do {
-                let turn = try await repository.subscribeToTurn(
-                    sessionID: sessionID, agentID: agentID, taskID: taskID
-                )
-                guard let self else {
-                    turn.cancel()
-                    return
+                let turn = if let a2aRepository {
+                    try await Self.kagentTurnStream(from: a2aRepository.subscribeToTask(id: taskID))
+                } else {
+                    try await repository.subscribeToTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
                 }
+                guard let self else { turn.cancel(); return }
                 await self.follow(turn, for: generation)
             } catch {
                 self?.turnDidEnd(for: generation, failingWith: error)
@@ -345,6 +345,53 @@ extension KagentChatViewModel {
         case .toolCall, .toolResult: .usingTools
         case .a2ui: .responding
         case .questionAsked, .usageReported, .statusTimestamp, .finished, .failed: nil
+        }
+    }
+
+    nonisolated private static func kagentTurnStream(from stream: A2ATurnStream) -> KagentTurnStream {
+        KagentTurnStream(cancel: stream.cancel) { continuation in
+            for await event in stream.events { continuation.yield(kagentEvent(from: event)) }
+            continuation.finish()
+        }
+    }
+
+    nonisolated private static func kagentEvent(from event: A2ATurnEvent) -> KagentTurnEvent {
+        switch event {
+        case .taskStarted(let id): .taskStarted(id: id)
+        case .stateChanged(let state): .stateChanged(kagentState(from: state))
+        case .statusTimestamp(let date): .statusTimestamp(date)
+        case .textAppended(let id, let text): .textAppended(id: id, text: text)
+        case .textReplaced(let id, let text): .textReplaced(id: id, text: text)
+        case .part: .stateChanged(.working)
+        case .message(let message):
+            .textReplaced(id: message.messageID, text: message.parts.compactMap(\.text).joined())
+        case .finished(let state): .finished(kagentState(from: state))
+        case .failed(let error): .failed(kagentError(from: error))
+        }
+    }
+
+    nonisolated private static func kagentState(from state: A2ATaskState) -> KagentTurnState {
+        switch state {
+        case .submitted: .submitted
+        case .working: .working
+        case .completed: .completed
+        case .failed: .failed
+        case .canceled: .cancelled
+        case .inputRequired: .inputRequired
+        case .authRequired: .authRequired
+        case .rejected: .rejected
+        case .unspecified: .unknown
+        }
+    }
+
+    nonisolated private static func kagentError(from error: A2AError) -> KagentError {
+        switch error {
+        case .authenticationRequired: .unauthenticated
+        case .permissionDenied: .permissionDenied
+        case .taskNotFound, .agentCardNotFound: .notFound
+        case .transportFailure, .timedOut: .unavailable
+        case .invalidResponse, .invalidURL: .invalidResponse
+        default: .unknown(code: .unknown)
         }
     }
 }

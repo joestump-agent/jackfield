@@ -122,8 +122,10 @@ extension ConversationListView {
     /// model chat, each by its last path segment.
     func targetName(for conversation: Conversation) -> String {
         if conversation.isAgentChat {
-            let agentID = conversation.agentID ?? conversation.modelId
-            return agentID.split(separator: "/").last.map(String.init) ?? agentID
+            let agentID = conversation.kagentAgentID ?? conversation.agentName ?? conversation.modelId
+            return conversation.isA2AChat
+                ? agentID
+                : agentID.split(separator: "/").last.map(String.init) ?? agentID
         }
         return conversation.modelId == LLMModel.appleDeviceID
             ? String(localized: "Apple Intelligence")
@@ -144,7 +146,8 @@ extension ConversationListView {
     /// the session when there is one, and the server's answer otherwise.
     func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
-        let tabActivity = binding.sessionID.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
+        let key = binding.contextID ?? binding.sessionID
+        let tabActivity = key.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
         return tabActivity ?? viewModel.agentActivity(for: conversation)
     }
 
