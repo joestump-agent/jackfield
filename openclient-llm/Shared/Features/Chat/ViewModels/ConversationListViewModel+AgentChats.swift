@@ -11,9 +11,9 @@ import Foundation
 // MARK: - Agent chats in recents
 
 extension ConversationListViewModel {
-    /// Reads what the agent chats in the list need that model chats do not: the session each is
-    /// bound to, the sessions' lifecycle states, and what the server says is running or waiting.
-    /// Running state is asked only for the agents the list holds chats with.
+    /// Reads what the agent chats in the list need that model chats do not: the A2A context each
+    /// is bound to, the contexts the server groups its tasks into, and what the tasks' states say
+    /// is running or waiting. Contexts are asked only for the agents the list holds chats with.
     func reloadAgentChatsState() {
         guard case .loaded(let loaded) = state else { return }
         let conversations = loaded.conversations
@@ -23,14 +23,17 @@ extension ConversationListViewModel {
                 self?.agentBindings = [:]
                 self?.agentSessions = [:]
                 self?.agentActivity = [:]
+                self?.a2aContextActivity = [:]
+                self?.agentContextChats = [:]
             }
             return
         }
         agentReconcileTask = Task { [weak self] in
             guard let self else { return }
             // The bindings are the device's own and are published whether or not the server
-            // answers: a delete needs the session id to send `deleteSession` for, offline or not,
-            // and a delete that only reaches the device comes back with the next reconcile.
+            // answers: a delete needs the context to keep the chat's place, offline or not, and a
+            // context the server no longer returns leaves the local conversation in place, because
+            // A2A has no call that says a context was deleted.
             guard let bindings = try? await self.agentConversationRepository.loadAgentBindings(),
                   !Task.isCancelled else { return }
             let conversationIDs = Set(conversations.map(\.id))
@@ -43,62 +46,88 @@ extension ConversationListViewModel {
             for conversation in conversations {
                 if let agentID = conversation.agentID { agentIDs.insert(agentID) }
             }
-            do {
-                let repository = self.makeKagentRepository()
-                let sessions = try await repository.listSessions(agentID: nil)
-                // What the server answers replaces what the list had, and what it does not answer
-                // leaves it, so a dropped read does not report a run stopped.
-                var activity = self.agentActivity.filter { agentIDs.contains($0.key) }
-                for agentID in agentIDs {
-                    if let answer = try? await repository.activeSessions(agentID: agentID) {
-                        activity[agentID] = answer
-                    }
+            var contextChats: [String: [A2AContextChat]] = [:]
+            for agentID in agentIDs.sorted() {
+                do {
+                    let repository = try await self.makeA2ARepository(agentID)
+                    contextChats[agentID] = try await A2AChatListUseCase(repository: repository).execute()
+                } catch {
+                    // A failed read leaves that agent's contexts what they had: the marks and
+                    // badges stay until the next read, and nothing is stripped because the server
+                    // did not answer.
                 }
-                guard !Task.isCancelled else { return }
-                self.agentSessions = Dictionary(
-                    sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
-                )
-                self.agentActivity = activity
-                // The A2A running and waiting marks, derived per context from the contexts' tasks.
-                // A context holds one chat and its mark is one mark; two contexts of one agent
-                // each read as running or waiting on their own, however many agents share a server.
-                if let a2a = await self.readA2AContextActivity() {
-                    self.a2aContextActivity = a2a
-                }
-            } catch {
-                // A failed read leaves the rows what they had: the marks and badges stay until
-                // the next read, and nothing is stripped because the server did not answer.
             }
+            guard !Task.isCancelled else { return }
+            self.agentContextChats = contextChats
+            self.publishAgentChatState(contextChats)
         }
     }
 
-    /// The session a recents row shows for an agent chat, when the list knows its binding.
-    func agentSession(for conversation: Conversation) -> KagentSessionSummary? {
-        guard let sessionID = agentBindings[conversation.id]?.sessionID else { return nil }
-        return agentSessions[sessionID]
+    /// Builds the session rows and the running/waiting activity from the grouped contexts. The
+    /// running and waiting marks come from the tasks' states: a context whose tasks include one
+    /// waiting for the user is waiting, and one whose tasks only run is running.
+    private func publishAgentChatState(_ contextChats: [String: [A2AContextChat]]) {
+        var sessions: [String: KagentSessionSummary] = [:]
+        var activity: [String: [KagentActiveSession]] = [:]
+        var contextActivity: [String: A2AContextActivity] = [:]
+        for (agentID, chats) in contextChats {
+            var agentActivityEntries: [KagentActiveSession] = []
+            for chat in chats {
+                sessions[chat.contextID] = KagentSessionSummary(
+                    id: chat.contextID,
+                    agentID: agentID,
+                    name: chat.suggestedTitle,
+                    state: .ready,
+                    updatedAt: chat.newestTimestamp,
+                    failureMessage: nil
+                )
+                if let active = Self.activeSession(for: chat) {
+                    agentActivityEntries.append(active)
+                }
+                if let a2a = A2AContextActivity.derive(contextID: chat.contextID, from: chat.tasks) {
+                    contextActivity[chat.contextID] = a2a
+                }
+            }
+            activity[agentID] = agentActivityEntries.sorted { $0.sessionID < $1.sessionID }
+        }
+        agentSessions = sessions
+        agentActivity = activity
+        a2aContextActivity = contextActivity
     }
 
-    /// What the server says is running or waiting in an agent chat's session.
+    /// The session a recents row shows for an agent chat, when the list knows its binding. The
+    /// context the binding names is the session the row shows; the session id is the fallback for a
+    /// binding written before contexts were captured.
+    func agentSession(for conversation: Conversation) -> KagentSessionSummary? {
+        guard let binding = agentBindings[conversation.id] else { return nil }
+        let key = binding.contextID ?? binding.sessionID
+        guard let key else { return nil }
+        return agentSessions[key]
+    }
+
+    /// What the server says is running or waiting in an agent chat's context.
     func agentActivity(for conversation: Conversation) -> KagentActiveSession? {
         guard let binding = agentBindings[conversation.id] else { return nil }
-        if let contextID = binding.contextID, let a2a = a2aContextActivity[contextID] {
-            return KagentActiveSession(
-                sessionID: contextID,
-                state: a2a.isWaitingForUser ? .inputRequired : .working,
-                taskIDs: a2a.taskIDs
-            )
-        }
-        return agentActivity[binding.agentID]?.first { $0.sessionID == binding.sessionID }
+        let key = binding.contextID ?? binding.sessionID
+        return agentActivity[binding.agentID]?.first { $0.sessionID == key }
     }
 
-    /// Reads the running and waiting state of every A2A context from the A2A client's `ListTasks`,
-    /// or `nil` when no A2A repository is configured. Each task's state names what its context is
-    /// doing, so two contexts of one agent each get their own mark.
-    private func readA2AContextActivity() async -> [String: A2AContextActivity]? {
-        guard let repository = makeA2ARepository() else { return nil }
-        var query = A2ATaskQuery()
-        query.includeArtifacts = false
-        guard let tasks = try? await repository.listTasks(query) else { return nil }
-        return A2AContextActivity.derive(from: tasks)
+    /// The session's unfinished claim on a context, derived from the context's tasks' states. A
+    /// task waiting for the user marks the context waiting, and one that only runs marks it
+    /// running; a context whose tasks have all settled claims nothing.
+    private static func activeSession(for chat: A2AContextChat) -> KagentActiveSession? {
+        let waiting = chat.tasks.first { $0.status.state.isWaitingForUser }
+        let running = chat.tasks.first { $0.status.state.isRunning }
+        let state: KagentTurnState?
+        if let waiting {
+            state = waiting.status.state == .authRequired ? .authRequired : .inputRequired
+        } else if let running {
+            state = running.status.state == .submitted ? .submitted : .working
+        } else {
+            state = nil
+        }
+        guard let state else { return nil }
+        let taskIDs = chat.tasks.map(\.id).filter { !$0.isEmpty }
+        return KagentActiveSession(sessionID: chat.contextID, state: state, taskIDs: taskIDs)
     }
 }

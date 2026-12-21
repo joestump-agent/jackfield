@@ -84,12 +84,19 @@ extension KagentChatViewModel {
         // Only a conversation the store took is indexed: a refused write leaves Spotlight with
         // the item it had rather than one the store does not hold.
         SpotlightManager.index(saved)
+        // The context the chat's turns run in. The first answer names it; a chat opened from
+        // recents keeps the one its binding already holds, and a brand-new chat has none until the
+        // first answer arrives, when the session id stands in for it.
+        let existingContextID = (try? await conversationRepository.loadAgentBindings())?
+            .first { $0.conversationId == conversationID }?.contextID
+        let contextID = agentContextID ?? existingContextID ?? sessionID
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
                     conversationId: conversationID,
                     agentID: agent.id,
                     sessionID: sessionID,
+                    contextID: contextID,
                     lastTaskID: lastTaskID
                 )
             )

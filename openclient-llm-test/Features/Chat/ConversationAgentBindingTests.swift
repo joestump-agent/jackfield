@@ -286,7 +286,7 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertEqual(document.version, 2)
         XCTAssertEqual(document.agentBindings?.map(\.sessionID), ["session-1"])
         XCTAssertEqual(document.agentBindings?.map(\.contextID), [nil])
-        XCTAssertEqual(document.agentBindings?.map(\.contextID), [nil])
+        XCTAssertEqual(document.agentBindings?.map(\.lastTaskID), [nil])
         XCTAssertNil(document.folders)
         XCTAssertNil(document.memberships)
     }

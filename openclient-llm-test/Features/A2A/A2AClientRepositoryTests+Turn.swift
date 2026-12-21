@@ -69,8 +69,8 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events.last, .finished(.working))
         XCTAssertEqual(events.count, 4)
+        XCTAssertEqual(events.last, .finished(.working))
     }
 
     func test_streamMessage_refusedByAnAgentThatDoesNotStream_throwsUnsupportedOperation() async throws {
@@ -93,23 +93,29 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events, [.taskStarted(id: A2AFixtures.taskID), .stateChanged(.working), .failed(.serverError)])
+        XCTAssertEqual(
+            events,
+            [
+                .taskStarted(id: A2AFixtures.taskID),
+                .stateChanged(.working),
+                .failed(.serverError)
+            ]
+        )
     }
 
     func test_subscribeToTask_snapshotThenUpdates_rebuildsAndContinuesTheReply() async throws {
         // Given
         let repository = makeRepository(streaming: true)
-        let snapshot = #"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_WORKING", "#
-            + #""timestamp":"2025-10-28T10:30:00.000Z"},"artifacts":[{"artifactId":"artifact-uuid", "#
-            + #""name":"Report","parts":[{"text":"So far"}]}],"metadata":{"team":"routing"}}"#
-        let history = #"{"messageId":"msg-1","contextId":"context-uuid","role":"ROLE_USER", "#
-            + #""parts":[{"text":"Plan a route"}]},{"messageId":"msg-2","contextId":"context-uuid", "#
-            + #""taskId":"task-uuid","role":"ROLE_AGENT","parts":[{"text":"I need a destination."}], "#
+        let snapshot = #"{"id":"task-uuid","contextId":"context-uuid","status":{"state":"TASK_STATE_WORKING"},"#
+            + #""artifacts":[{"artifactId":"artifact-uuid","name":"Report","parts":[{"text":"So far"}]}],"#
+            + #""metadata":{"team":"routing"}}"#
+        let history = #"{"messageId":"msg-1","contextId":"context-uuid","role":"ROLE_USER","#
+            + #""parts":[{"text":"Plan a route"}]},{"messageId":"msg-2","contextId":"context-uuid","#
+            + #""taskId":"task-uuid","role":"ROLE_AGENT","parts":[{"text":"I need a destination."}],"#
             + #""metadata":{"note":true}}"#
-        let snapshotWithHistory =
-            #"{"task": {\#(snapshot.dropFirst().dropLast()), "history": [\#(history)]}}"#
-        let update = #"{"artifactUpdate":{"taskId":"task-uuid","contextId":"context-uuid", "#
-            + #""artifact":{"artifactId":"artifact-uuid","parts":[{"text":" far."}]},"append":true}}"#
+        let snapshotWithHistory = #"{"task": {\#(snapshot.dropFirst().dropLast()), "history": [\#(history)]}}"#
+        let update = #"{"artifactUpdate":{"taskId":"task-uuid","contextId":"context-uuid","append":true,"#
+            + #""artifact":{"artifactId":"artifact-uuid","parts":[{"text":" far."}]}}}"#
         let end = A2AFixtures.streamFrames[3]
         transport.respond(to: "SubscribeToTask", with: .stream(events: [
             A2AFixtures.result(snapshotWithHistory), A2AFixtures.result(update), A2AFixtures.result(end)
@@ -242,12 +248,14 @@ extension A2AClientRepositoryTests {
         for _ in 0..<900 {
             transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(polled)))
         }
+        let limit = Double(A2AClientRepository.maximumPollingDuration.components.seconds)
 
         // When
         let stream = try await repository.startTurn(Self.request)
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
+        XCTAssertEqual(clock.now, Date(timeIntervalSince1970: 1_761_647_400 + limit))
         XCTAssertEqual(events.last, .failed(.timedOut))
         XCTAssertEqual(transport.requests(for: "GetTask").count, 900)
         XCTAssertEqual(clock.pauseDurations.count, 900)

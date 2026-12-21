@@ -176,6 +176,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
 
         // When / Then
         await assertThrowsEqual(try await repository.listTasks(Self.query), .invalidResponse)
+        XCTAssertEqual(transport.requests(for: "ListTasks").count, 2)
     }
 
     func test_cancelTask_answersTheTaskInTheStateTheServerLeftIt() async throws {

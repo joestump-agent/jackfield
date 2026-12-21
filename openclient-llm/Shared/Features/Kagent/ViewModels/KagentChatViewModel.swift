@@ -21,8 +21,6 @@ import Observation
 @Observable
 @MainActor
 final class KagentChatViewModel {
-    // MARK: - Types
-
     enum Event {
         case draftChanged(String)
         case sendTapped
@@ -58,8 +56,6 @@ final class KagentChatViewModel {
         case loaded
         case failed(String)
     }
-
-    // MARK: - Properties
 
     let agent: KagentAgentSummary
 
@@ -162,6 +158,7 @@ final class KagentChatViewModel {
     /// The task of the last turn that settled, kept after the turn's own task id resets, so the
     /// binding can name what the session last ran.
     private(set) var settledTaskID: String?
+    var agentContextID: String?
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
     var mirroredConversation: Conversation?
     /// Coalesces mirror writes, so a fast turn does not write twice at once.
@@ -214,8 +211,6 @@ final class KagentChatViewModel {
         pendingQuestion != nil && phase == .idle
     }
 
-    // MARK: - Init
-
     /// - parameter repository: Defaults to the live repository for the configured server. Without
     ///   a valid server URL every call fails as unconfigured, which the transcript reports.
     /// - parameter isSignedIn: Read while the view renders, so a sign-out or a server change that
@@ -245,6 +240,7 @@ final class KagentChatViewModel {
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
         self.isSignedIn = isSignedIn
     }
+
     isolated deinit {
         // Closing the stream leaves the agent's run going: reopening the session finds it.
         activeTurn?.cancel()
@@ -501,6 +497,7 @@ extension KagentChatViewModel {
         startStreamWatchdog(for: generation)
         for await event in turn.events {
             guard turnGeneration == generation else { break }
+            if agentContextID == nil { agentContextID = session?.id }
             rebuildReplyIfFirst(event)
             apply(event)
             streamFrameCount += 1
