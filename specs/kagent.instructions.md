@@ -5,7 +5,7 @@ applyTo: "openclient-llm/Shared/Features/Kagent/**, openclient-llm/Shared/Core/M
 
 # kagent
 
-Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server. This spec
+Jackfield talks to a user-configured [kagent](https://kagent.dev/docs/kagent/latest/) server as a second-class backend beside the LiteLLM server and the per-agent A2A card list. This spec
 is the contract for that integration. Read it with `architecture.instructions.md`, `security.instructions.md`,
 `concurrency.instructions.md`, and `testing.instructions.md`. Decisions that the MVP issues (#82 to #87) have not settled
 yet stay in those issues; record each one here, not in the issue, in the change that settles it.
@@ -63,7 +63,7 @@ View -> ViewModel -> UseCase -> KagentRepository -> KagentAPIClient -> Connect t
   short: Connect 1.2.3 trusts a frame's announced length without checking the body holds it and would trap.
 - `ConnectKagentRepository` is the live `KagentRepository`. It follows `page.next_page_token` until it is empty,
   reads 100 sessions per page (kagent defaults to 50 and caps at 100), and asks for every agent in one call.
-- `KagentAuthManager` owns OpenID Connect sign-in, token storage, refresh, and sign-out. It follows the shape of
+- `KagentAuthManager` owns the kagent-specific session state around a shared OpenID Connect AppAuth flow, plus token storage, refresh, and sign-out. It follows the shape of
   `MCPOAuthManager`: a `@MainActor` class that injects `SettingsManagerProtocol` and `KeychainManagerProtocol`, presents
   the authorization request through `AppAuth`, and shares one in-flight refresh so a rotating refresh token is used once.
   It is also the `KagentAccessTokenProvider` the transport obtains tokens from. It must not reuse the MCP per-server

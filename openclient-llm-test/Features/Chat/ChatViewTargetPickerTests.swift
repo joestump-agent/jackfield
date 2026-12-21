@@ -185,7 +185,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         let session = AnyChatSession.model(ModelChatSession(viewModel))
 
         // When
-        let agentSession = ChatTargetSwitch.selectAgent(agent)
+        let agentSession = ChatTargetSwitch.selectAgent(.kagent(agent))
 
         // Then: the agent chat is new, empty, and carries the agent as its target.
         guard case .agent(let session) = agentSession else {
@@ -232,7 +232,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         XCTAssertTrue(modelSession.isPrivateChat)
 
         // When
-        let agentSession = ChatTargetSwitch.selectAgent(agent)
+        let agentSession = ChatTargetSwitch.selectAgent(.kagent(agent))
 
         // Then: the agent chat has no private state, so the chat is no longer private.
         guard case .agent(let agentChat) = agentSession else {

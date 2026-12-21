@@ -45,7 +45,8 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
         var requests: [Request] = []
         var replies: [String: [Reply]] = [:]
         var deliveryClosures: [String: [@Sendable () -> Void]] = [:]
-        var deliveryExpectations: [XCTestExpectation] = []
+        var deliveryExpectations: [String: [XCTestExpectation]] = [:]
+        var deliveredCounts: [String: Int] = [:]
         var cancelledStreams = 0
         let lock = NSLock()
     }
@@ -84,7 +85,16 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
 
     func expectationForDelivery(to method: String) -> XCTestExpectation {
         let expectation = XCTestExpectation(description: "\(method) delivered")
-        withLock { $0.deliveryExpectations.append(expectation) }
+        let alreadyDelivered = withLock { state -> Bool in
+            let delivered = (state.deliveredCounts[method] ?? 0) > 0
+            if !delivered {
+                state.deliveryExpectations[method, default: []].append(expectation)
+            }
+            return delivered
+        }
+        if alreadyDelivered {
+            expectation.fulfill()
+        }
         return expectation
     }
 
@@ -100,10 +110,10 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             try await Task.sleep(nanoseconds: 3_600_000_000_000)
             throw CancellationError()
         case .stream(let events, let ending):
-            let body = events.map { "data: \($0)\(ending)\(ending)" }.joined()
+            let body = sseBody(events: events, lineEnding: ending)
             return response(for: request, status: 200, contentType: "text/event-stream", body: body, key: recorded.envelope?.method)
         case .openStream(let events):
-            let body = events.map { "data: \($0)\n\n" }.joined()
+            let body = sseBody(events: events, lineEnding: "\n")
             return response(for: request, status: 200, contentType: "text/event-stream", body: body, key: recorded.envelope?.method)
         case .json(let status, let contentType, let body):
             return response(for: request, status: status, contentType: contentType, body: body, key: recorded.envelope?.method ?? recorded.httpMethod)
@@ -132,7 +142,7 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             return (A2AByteStream(bytes: stream), response)
         case .stream(let events, let ending):
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let body = events.map { "data: \($0)\(ending)\(ending)" }.joined()
+            let body = sseBody(events: events, lineEnding: ending)
             let payload = bodyBytes(body, requestID: recorded.envelope?.id ?? "")
             let stream = AsyncThrowingStream<UInt8, Error> { continuation in
                 for byte in payload { continuation.yield(byte) }
@@ -142,7 +152,7 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             return (A2AByteStream(bytes: stream), response)
         case .openStream(let events):
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let body = events.map { "data: \($0)\n\n" }.joined()
+            let body = sseBody(events: events, lineEnding: "\n")
             let payload = bodyBytes(body, requestID: recorded.envelope?.id ?? "")
             let stream = AsyncThrowingStream<UInt8, Error> { continuation in
                 for byte in payload { continuation.yield(byte) }
@@ -155,6 +165,14 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
     }
 
     // MARK: Private
+
+    private func sseBody(events: [String], lineEnding: String) -> String {
+        events.map { event in
+            let lines = event.split(separator: "\n", omittingEmptySubsequences: false)
+            let fields = lines.map { "data: \($0)\(lineEnding)" }.joined()
+            return "\(fields)\(lineEnding)"
+        }.joined()
+    }
 
     private func takeReply(for request: Request) -> Reply {
         withLock { state in
@@ -195,15 +213,14 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
 
     private func noteDelivered(_ key: String?) {
         let (closures, expectations) = withLock { state -> ([@Sendable () -> Void], [XCTestExpectation]) in
-            let closures: [@Sendable () -> Void]
+            var closures: [@Sendable () -> Void] = []
+            var expectations: [XCTestExpectation] = []
             if let key {
                 closures = state.deliveryClosures[key] ?? []
                 state.deliveryClosures[key] = []
-            } else {
-                closures = []
+                expectations = state.deliveryExpectations.removeValue(forKey: key) ?? []
+                state.deliveredCounts[key, default: 0] += 1
             }
-            let expectations = state.deliveryExpectations
-            state.deliveryExpectations = []
             return (closures, expectations)
         }
         closures.forEach { $0() }
