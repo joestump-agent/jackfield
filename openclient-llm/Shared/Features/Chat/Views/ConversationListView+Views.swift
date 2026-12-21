@@ -122,10 +122,11 @@ extension ConversationListView {
     /// model chat, each by its last path segment.
     func targetName(for conversation: Conversation) -> String {
         if conversation.isAgentChat {
+            if let agentID = conversation.a2aAgentID {
+                return a2aAgentName?(agentID) ?? conversation.agentName ?? String(localized: "Agent")
+            }
             let agentID = conversation.kagentAgentID ?? conversation.agentName ?? conversation.modelId
-            return conversation.isA2AChat
-                ? agentID
-                : agentID.split(separator: "/").last.map(String.init) ?? agentID
+            return agentID.split(separator: "/").last.map(String.init) ?? agentID
         }
         return conversation.modelId == LLMModel.appleDeviceID
             ? String(localized: "Apple Intelligence")
@@ -136,7 +137,7 @@ extension ConversationListView {
     /// A session that is not plainly ready gets a badge: its state, or the lifecycle operation in
     /// progress that explains it. A session that is running or waiting shows that in the mark.
     func lifecycleBadge(for conversation: Conversation) -> String? {
-        guard conversation.isAgentChat,
+        guard conversation.isKagentChat,
               let session = viewModel.agentSession(for: conversation),
               session.activityMark(for: viewModel.agentActivity(for: conversation)) == nil else { return nil }
         return session.lifecycleBadge
@@ -147,8 +148,8 @@ extension ConversationListView {
     func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
         let key = binding.contextID ?? binding.sessionID
-        let tabActivity = key.flatMap { sessionID in kagentActivity?(binding.agentID, sessionID) }
-        return tabActivity ?? viewModel.agentActivity(for: conversation)
+        let openActivity = key.flatMap { contextID in kagentActivity?(binding.agentID, contextID) }
+        return openActivity ?? viewModel.agentActivity(for: conversation)
     }
 
     /// A run going on spins; under Reduce Motion it is a word instead. A run waiting for the user

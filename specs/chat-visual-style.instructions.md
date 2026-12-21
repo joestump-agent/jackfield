@@ -76,11 +76,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
 - Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the
-  last-message preview is gone, and search still matches message text. Agent rows carry the running and waiting marks
-  and the lifecycle badge: a run going on spins, a word instead under Reduce Motion, a run waiting for the user is a
-  word the whole time, and a session that is not plainly ready gets its state or its operation's name as a badge.
-  Running state is asked only for the agents the history holds chats with, when the list loads and reloads, and a row's
-  mark comes from the open agent chat when one holds that session. See `kagent.instructions.md`.
+  last-message preview is gone, and search still matches message text. A2A agent rows name the agent from the added
+  agent's card, carry the running and waiting marks, and do not show lifecycle badges because A2A has no session
+  lifecycle. A run going on spins, a word instead under Reduce Motion, and a run waiting for the user is a word the
+  whole time. Running state is asked only for the agents the history holds chats with, when the list loads and reloads,
+  and a row's mark comes from the open agent chat when one holds that context. See `a2a.instructions.md`.
 - The drawer's search field filters the drawer's list in place by title and by the text of a chat's messages, within
   the projects on. There is no separate Search screen, no iPad sidebar search field, and no Mac toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
