@@ -33,11 +33,13 @@ nonisolated final class A2AWireStream: Sendable {
                 for try await byte in byteStream.bytes {
                     buffer.append(byte)
                     if buffer.count >= Self.chunkSize {
-                        Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
+                        let parsed = parser.feed(buffer)
+                        Self.deliver(parsed, requestID: requestID, to: continuation)
                         buffer.removeAll(keepingCapacity: true)
                     }
                 }
-                Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
+                let parsed = parser.feed(buffer)
+                Self.deliver(parsed, requestID: requestID, to: continuation)
                 continuation.finish()
             } catch {
                 if !Task.isCancelled {

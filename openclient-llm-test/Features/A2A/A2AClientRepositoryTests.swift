@@ -87,7 +87,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
         // Given
         let repository = makeRepository()
         let task = A2AFixtures.taskResult("completed", artifactParts: A2AFixtures.everyPartJSON)
-        let withHistory = String(task.dropLast()) + ", \"history\": \(A2AFixtures.history)}"
+        let withHistory = String(task.dropLast()) + ", \"history\": [\(A2AFixtures.history)]}"
         transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(withHistory)))
 
         // When
@@ -171,6 +171,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
         // Given
         let repository = makeRepository()
         let page = #"{"tasks": [], "nextPageToken": "again"}"#
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(page)))
         transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(page)))
 
         // When / Then
