@@ -197,6 +197,60 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertEqual(sut.agentSession(for: agentChat)?.id, "s1")
     }
 
+    // MARK: - A2A running state per context
+
+    func test_reload_readsA2ATasks_andDerivesTwoContextsOfOneAgentAsRunningEach() async throws {
+        // Given: two conversations of one agent, bound to two contexts, and an A2A client that
+        // lists a running task in each.
+        let first = Conversation(title: "Context one", modelId: "kagent:kagent/coder")
+        let second = Conversation(title: "Context two", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([first, second])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(
+                conversationId: first.id, agentID: "kagent/coder", sessionID: "s1", contextID: "c1"
+            ),
+            ConversationAgentBinding(
+                conversationId: second.id, agentID: "kagent/coder", sessionID: "s2", contextID: "c2"
+            )
+        ]
+        let a2a = StubA2ARepository(tasks: [
+            Self.a2aTask(id: "t1", context: "c1", state: .working),
+            Self.a2aTask(id: "t2", context: "c2", state: .working)
+        ])
+        let sut = makeSUT(a2aRepository: a2a)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { !sut.a2aContextActivity.isEmpty }
+
+        // Then: each context reads as running on its own.
+        XCTAssertEqual(sut.a2aContextActivity["c1"]?.kind, .running)
+        XCTAssertEqual(sut.a2aContextActivity["c2"]?.kind, .running)
+        XCTAssertEqual(sut.agentActivity(for: first)?.sessionID, "c1")
+        XCTAssertEqual(sut.agentActivity(for: second)?.sessionID, "c2")
+    }
+
+    func test_reload_readsA2ATasks_andAWaitingContextReadsAsWaiting() async throws {
+        // Given: one conversation bound to a context whose task parks on a question.
+        let chat = Conversation(title: "Waiting", modelId: "kagent:kagent/coder")
+        loadConversations.result = .success([chat])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: chat.id, agentID: "kagent/coder", sessionID: "s1", contextID: "c1")
+        ]
+        let a2a = StubA2ARepository(tasks: [Self.a2aTask(id: "t1", context: "c1", state: .inputRequired)])
+        let sut = makeSUT(a2aRepository: a2a)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { !sut.a2aContextActivity.isEmpty }
+
+        // Then
+        XCTAssertEqual(sut.a2aContextActivity["c1"]?.kind, .waiting)
+        XCTAssertEqual(sut.agentActivity(for: chat)?.state, .inputRequired)
+    }
+
     // MARK: - Delete
 
     func test_delete_agentChat_sendsDeleteSessionBeforeTheLocalDelete() async throws {
@@ -371,7 +425,7 @@ final class ConversationListAgentChatTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeSUT() -> ConversationListViewModel {
+    private func makeSUT(a2aRepository: (any A2ARepository)? = nil) -> ConversationListViewModel {
         ConversationListViewModel(
             loadConversationsUseCase: loadConversations,
             deleteConversationUseCase: deleteConversation,
@@ -385,6 +439,7 @@ final class ConversationListAgentChatTests: XCTestCase {
             settingsManager: MockSettingsManager(),
             folderRepository: folders,
             makeKagentRepository: { self.kagentRepository },
+            makeA2ARepository: { a2aRepository },
             agentConversationRepository: conversationsRepository,
             cloudRetryDelays: [.zero]
         )
@@ -405,4 +460,52 @@ final class ConversationListAgentChatTests: XCTestCase {
     private func settle() async {
         for _ in 0..<50 { await Task.yield() }
     }
+
+    private static func a2aTask(id: String, context: String, state: A2ATaskState) -> A2ATask {
+        A2ATask(
+            id: id, contextID: context,
+            status: A2ATaskStatus(state: state, message: nil, timestamp: nil),
+            artifacts: [], history: [], metadata: [:]
+        )
+    }
 }
+
+/// An A2A repository that answers one scripted `ListTasks`.
+@MainActor
+private final class StubA2ARepository: A2ARepository {
+    let tasks: [A2ATask]
+
+    init(tasks: [A2ATask]) {
+        self.tasks = tasks
+    }
+
+    func sendMessage(_ request: A2ASendRequest) async throws -> A2ASendResult {
+        throw StubError()
+    }
+
+    func streamMessage(_ request: A2ASendRequest) async throws -> A2ATurnStream {
+        throw StubError()
+    }
+
+    func startTurn(_ request: A2ASendRequest) async throws -> A2ATurnStream {
+        throw StubError()
+    }
+
+    func subscribeToTask(id: String) async throws -> A2ATurnStream {
+        throw StubError()
+    }
+
+    func getTask(id: String, historyLength: Int?) async throws -> A2ATask {
+        throw StubError()
+    }
+
+    func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] {
+        tasks
+    }
+
+    func cancelTask(id: String) async throws -> A2ATask {
+        throw StubError()
+    }
+}
+
+private struct StubError: Error {}

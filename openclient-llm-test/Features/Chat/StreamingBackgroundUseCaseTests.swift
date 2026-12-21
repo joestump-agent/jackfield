@@ -106,6 +106,24 @@ final class StreamingBackgroundUseCaseTests: XCTestCase {
         // Then
         XCTAssertTrue(shouldSend)
     }
+
+    func test_severalStreams_eachHoldTheirOwnBackgroundTask_independentEnds() {
+        // Given: each streaming turn holds its own background use case, so several streams at
+        // once means several tasks; the stream cap closing the oldest ends only its own.
+        let first = MockStreamingBackgroundUseCase()
+        let second = MockStreamingBackgroundUseCase()
+        first.begin(expirationHandler: {})
+        second.begin(expirationHandler: {})
+
+        // When: the cap closes the oldest stream, whose run goes on.
+        first.end(success: false)
+
+        // Then: only the closed chat's task ended; the other is still going.
+        XCTAssertFalse(first.isActive)
+        XCTAssertTrue(second.isActive)
+        XCTAssertEqual(first.completionResults, [false])
+        XCTAssertTrue(second.completionResults.isEmpty)
+    }
 }
 
 @MainActor

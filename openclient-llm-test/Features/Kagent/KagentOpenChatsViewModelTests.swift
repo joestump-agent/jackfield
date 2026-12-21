@@ -71,6 +71,61 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         XCTAssertEqual(chat.conversationID, conversation.id)
     }
 
+    // MARK: - Tests - one chat per context
+
+    func test_chat_twoConversationsOfOneContext_openTheSameChat() {
+        // Given: the reconcile bound two conversations to one session, whose id is the context.
+        let sut = makeSUT(makeChat: { agent, _, conversation in
+            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id), conversation: conversation)
+        })
+        let first = Conversation(title: "First", modelId: "kagent:default/reviewer")
+        let second = Conversation(title: "Second", modelId: "kagent:default/reviewer")
+        sut.boundSessionIDs[first.id] = Self.sessionID
+        sut.boundSessionIDs[second.id] = Self.sessionID
+        let opened = sut.chat(for: first, agent: Self.agents[0])
+
+        // When: a second conversation bound to the same context opens.
+        let reopened = sut.chat(for: second, agent: Self.agents[0])
+
+        // Then: a context has one chat, so both conversations find the same one.
+        XCTAssertTrue(opened === reopened)
+    }
+
+    func test_dropChatsForAgent_removesItsChatsAndClosesTheirStreams() async {
+        // Given: two agents' chats open, one of them streaming.
+        let chatRepository = ScriptedKagentRepository()
+        chatRepository.willStream(
+            events: [.taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let sut = makeSUT(makeChat: { agent, _, conversation in
+            Self.makeChat(
+                agent: agent, session: Self.session(agentID: agent.id), conversation: conversation,
+                repository: chatRepository
+            )
+        })
+        let reviewer = sut.chat(
+            for: Conversation(title: "Reviewer", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+        let support = sut.chat(
+            for: Conversation(title: "Support", modelId: "kagent:team-support/support"), agent: Self.agents[1]
+        )
+        XCTAssertEqual(sut.openChats.count, 2)
+        reviewer.send(.draftChanged("Hello"))
+        reviewer.send(.sendTapped)
+        await waitUntil { reviewer.streamingBlockID == "a" }
+
+        // When: the agent is removed from the store.
+        sut.dropChats(forAgent: Self.agents[0].id)
+
+        // Then: its chat and its live state are gone, its stream closed without stopping the run,
+        // and the other agent's chat stays.
+        XCTAssertEqual(sut.openChats.count, 1)
+        XCTAssertTrue(sut.openChats.contains { $0 === support })
+        XCTAssertNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
+        XCTAssertTrue(chatRepository.isClientStreamCancelled)
+        XCTAssertEqual(chatRepository.recordedCancelledRuns, [])
+    }
+
     // MARK: - Tests - session change
 
     func test_send_sessionChanged_dropsTheOpenChats_andForwardsSignedOutToEach() {
