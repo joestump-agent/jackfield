@@ -18,7 +18,8 @@ extension ConversationListViewModel {
         guard case .loaded(let loaded) = state else { return }
         let conversations = loaded.conversations
         agentReconcileTask?.cancel()
-        guard conversations.contains(where: { $0.isAgentChat }) else {
+        let kagentConversations = conversations.filter(\.isKagentChat)
+        guard !kagentConversations.isEmpty else {
             agentReconcileTask = Task { [weak self] in
                 self?.agentBindings = [:]
                 self?.agentSessions = [:]
@@ -39,10 +40,10 @@ extension ConversationListViewModel {
                 bindingsByConversation[binding.conversationId] = binding
             }
             self.agentBindings = bindingsByConversation
-            var agentIDs = Set(bindingsByConversation.values.map(\.agentID))
-            for conversation in conversations {
-                if let agentID = conversation.agentID { agentIDs.insert(agentID) }
-            }
+            let agentIDs = kagentAgentIDs(
+                conversations: kagentConversations,
+                bindings: Array(bindingsByConversation.values)
+            )
             do {
                 let repository = self.makeKagentRepository()
                 let sessions = try await repository.listSessions(agentID: nil)
@@ -76,5 +77,17 @@ extension ConversationListViewModel {
     func agentActivity(for conversation: Conversation) -> KagentActiveSession? {
         guard let binding = agentBindings[conversation.id] else { return nil }
         return agentActivity[binding.agentID]?.first { $0.sessionID == binding.sessionID }
+    }
+
+    private func kagentAgentIDs(
+        conversations: [Conversation],
+        bindings: [ConversationAgentBinding]
+    ) -> Set<String> {
+        let conversationIDs = Set(conversations.map(\.id))
+        var agentIDs = Set(bindings.filter { conversationIDs.contains($0.conversationId) }.map(\.agentID))
+        for conversation in conversations {
+            if let agentID = conversation.kagentAgentID { agentIDs.insert(agentID) }
+        }
+        return agentIDs
     }
 }

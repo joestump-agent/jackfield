@@ -13,8 +13,9 @@ import XCTest
 final class ConversationAgentBindingTests: XCTestCase {
     func test_reservedAgentModelID_survivesConversationCodableRoundTrip() throws {
         // Given
+        let agentID = UUID().uuidString
         let conversation = Conversation(
-            modelId: Conversation.agentModelID(for: "default/reviewer"),
+            modelId: Conversation.agentModelID(for: agentID),
             messages: [ChatMessage(role: .user, content: "hello")]
         )
 
@@ -24,8 +25,8 @@ final class ConversationAgentBindingTests: XCTestCase {
 
         // Then
         XCTAssertTrue(decoded.isAgentChat)
-        XCTAssertEqual(decoded.modelId, "kagent:default/reviewer")
-        XCTAssertEqual(decoded.agentID, "default/reviewer")
+        XCTAssertEqual(decoded.modelId, "a2a:\(agentID)")
+        XCTAssertEqual(decoded.agentID, agentID)
         let modelChat = Conversation(modelId: "gpt-5")
         XCTAssertFalse(modelChat.isAgentChat)
         XCTAssertNil(modelChat.agentID)
@@ -34,9 +35,12 @@ final class ConversationAgentBindingTests: XCTestCase {
     func test_saveAgentBinding_roundTripsThroughICloudSync() async throws {
         // Given
         let harness = try TwoDeviceCloudHarness()
-        let chat = try await harness.deviceA.conversations.save(Conversation(modelId: "kagent:default/reviewer"))
+        let agentID = UUID().uuidString
+        let chat = try await harness.deviceA.conversations.save(
+            Conversation(modelId: Conversation.agentModelID(for: agentID))
+        )
         try await harness.deviceA.conversations.saveAgentBinding(
-            ConversationAgentBinding(conversationId: chat.id, agentID: "default/reviewer")
+            ConversationAgentBinding(conversationId: chat.id, agentID: agentID)
         )
         let firstSync = await harness.deviceA.conversations.synchronize()
         XCTAssertEqual(firstSync, .synchronized)
@@ -46,14 +50,14 @@ final class ConversationAgentBindingTests: XCTestCase {
         let onB = try await harness.deviceB.conversations.loadAgentBindings()
         let bindingOnB = try XCTUnwrap(onB.first)
         XCTAssertEqual(bindingOnB.conversationId, chat.id)
-        XCTAssertEqual(bindingOnB.agentID, "default/reviewer")
+        XCTAssertEqual(bindingOnB.agentID, agentID)
         XCTAssertNil(bindingOnB.sessionID)
         XCTAssertNil(bindingOnB.contextID)
         XCTAssertNil(bindingOnB.lastTaskID)
         try await harness.deviceB.conversations.saveAgentBinding(
             ConversationAgentBinding(
-                conversationId: chat.id, agentID: "default/reviewer",
-                sessionID: "session-1", contextID: "context-1", lastTaskID: "task-1"
+                conversationId: chat.id, agentID: agentID,
+                contextID: "context-1", lastTaskID: "task-1"
             )
         )
         _ = await harness.deviceB.conversations.synchronize()
@@ -64,7 +68,7 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertEqual(secondSync, .synchronized)
         let onA = try await harness.deviceA.conversations.loadAgentBindings()
         let binding = try XCTUnwrap(onA.first)
-        XCTAssertEqual(binding.sessionID, "session-1")
+        XCTAssertNil(binding.sessionID)
         XCTAssertEqual(binding.contextID, "context-1")
         XCTAssertEqual(binding.lastTaskID, "task-1")
         let settledOnB = try await harness.deviceB.conversations.loadAgentBindings()
@@ -101,9 +105,15 @@ final class ConversationAgentBindingTests: XCTestCase {
     func test_olderBuildRewriteOfSyncedAgentConversation_keepsBinding() async throws {
         // Given
         let harness = try TwoDeviceCloudHarness()
-        let chat = try await harness.deviceA.conversations.save(Conversation(modelId: "kagent:default/reviewer"))
+        let agentID = UUID().uuidString
+        let chat = try await harness.deviceA.conversations.save(
+            Conversation(modelId: Conversation.agentModelID(for: agentID))
+        )
         try await harness.deviceA.conversations.saveAgentBinding(
-            ConversationAgentBinding(conversationId: chat.id, agentID: "default/reviewer")
+            ConversationAgentBinding(
+                conversationId: chat.id, agentID: agentID,
+                contextID: "context-1", lastTaskID: "task-1"
+            )
         )
         _ = await harness.deviceA.conversations.synchronize()
         _ = await harness.deviceB.conversations.synchronize()
@@ -119,9 +129,10 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertEqual(onA.conversations.first?.title, "Renamed on the old build")
         XCTAssertEqual(onA.agentBindings.count, 1)
         XCTAssertEqual(onA.agentBindings, onB.agentBindings)
-        XCTAssertEqual(onA.agentBindings.first?.sessionID, nil)
-        XCTAssertEqual(onA.agentBindings.first?.contextID, nil)
-        XCTAssertEqual(onA.agentBindings.first?.agentID, "default/reviewer")
+        XCTAssertNil(onA.agentBindings.first?.sessionID)
+        XCTAssertEqual(onA.agentBindings.first?.contextID, "context-1")
+        XCTAssertEqual(onA.agentBindings.first?.lastTaskID, "task-1")
+        XCTAssertEqual(onA.agentBindings.first?.agentID, agentID)
     }
 
     func test_backupV2_carriesAgentBindingsAndRemapsOnImport() async throws {

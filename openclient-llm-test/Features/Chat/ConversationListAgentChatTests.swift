@@ -347,7 +347,7 @@ final class ConversationListAgentChatTests: XCTestCase {
 
     // MARK: - Opening
 
-    func test_agentChatTarget_namesTheAgentAResultOpensWith() {
+    func test_kagentChatTarget_namesTheAgentALegacyResultOpensWith() {
         // Given: the chats a search can list.
         let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
         let wholeName = Conversation(title: "Whole name", modelId: "kagent:reviewer")
@@ -357,16 +357,16 @@ final class ConversationListAgentChatTests: XCTestCase {
         // Then: an agent chat opens with its agent, a model chat with none, and an id that names
         // no agent with none either, so neither is opened as a model chat.
         XCTAssertEqual(
-            agentChat.agentChatTarget,
+            agentChat.kagentChatTarget,
             KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "reviewer")
         )
         XCTAssertEqual(
-            wholeName.agentChatTarget,
+            wholeName.kagentChatTarget,
             KagentAgentSummary(id: "reviewer", namespace: "reviewer", name: "reviewer")
         )
-        XCTAssertNil(malformed.agentChatTarget)
+        XCTAssertNil(malformed.kagentChatTarget)
         XCTAssertTrue(malformed.isAgentChat)
-        XCTAssertNil(modelChat.agentChatTarget)
+        XCTAssertNil(modelChat.kagentChatTarget)
     }
 
     // MARK: - Helpers
