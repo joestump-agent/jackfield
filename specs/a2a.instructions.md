@@ -196,6 +196,26 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
   the events rebuild the reply so far before they continue it. A task that already ended, or an agent that does not
   stream, is refused with `unsupportedOperation`.
 
+## Open chats
+
+- The agent chats that are open live in `KagentOpenChatsViewModel`'s successor, keyed by A2A context id. One chat
+  is kept per context, plus one unsaved new chat per agent until its first message names a context; an agent's screen
+  shows the chat of its current context. Leaving a chat, starting a new one, or opening another context from History
+  leaves the previous chat as it is, still streaming; returning to it shows the same chat with nothing lost. The move
+  of this owner onto the A2A engine follows #191; until then it reuses the kagent machinery
+  (`maximumStreamingChats`, `chats[conversation.id]`, the reconcile passes, and the stream cap).
+- At most `maximumStreamingChats` (three) chats stream at once across the app. When the cap is reached the oldest
+  stream is closed with `A2ATurnStream.cancel()`, which closes what feeds it but does not stop the agent's run on
+  the server; its state then comes from the tasks' states below, and reopening the chat attaches to the run again
+  through `subscribeToTask(id:)`.
+- The running and waiting marks a chat-list row shows are derived per context from the contexts' tasks
+  (`A2ATaskState.isRunning`, `isWaitingForUser`), so two contexts of one agent each read as running or waiting on
+  their own. `A2AContextActivity.derive(contextID:from:)` names one context's mark, and the list reads every context
+  through `listTasks` for the agents it holds chats with, the way it reads the kagent `activeSessions` for those.
+- A chat whose agent is removed from the agent store (#212) drops its live state the way a sign-out drops a chat's
+  session: its stream closes without stopping the run, its running mark goes, and a context the agent is later
+  re-added under is found again by its transcript.
+
 ## Tests
 
 - `A2AAgentCardTests` cover the specification's sample card, every security scheme kind, the `security` and
