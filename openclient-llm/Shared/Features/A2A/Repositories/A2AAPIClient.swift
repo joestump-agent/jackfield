@@ -256,7 +256,7 @@ nonisolated struct A2AAPIClient: Sendable {
     }
 
     static func decodeStreamEvent(_ data: String, requestID: String) -> Result<A2AWireStreamItem, A2AError> {
-        let bytes = Data(data.replacingOccurrences(of: "\\n", with: "\\\\n").utf8)
+        let bytes = Data(data.utf8)
         let decoded: A2AWire.StreamResult? = try? decodeResult(bytes, requestID: requestID)
         guard let result = decoded else {
             let code = (try? JSONDecoder().decode(A2AWire.Response<A2AJSONValue>.self, from: bytes))?.error?.code
