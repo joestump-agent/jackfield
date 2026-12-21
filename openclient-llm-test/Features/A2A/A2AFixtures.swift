@@ -239,6 +239,11 @@ nonisolated enum A2AFixtures {
     static let messageResult = ##"{"message": {"messageId": "msg-uuid", "contextId": "context-uuid", "role": "ROLE_AGENT", "##
         + ##""parts": [{"text": "Hi."}]}}"##
 
+    /// A recorded ListTasks page shape, with the caller supplying the task JSON array.
+    static func listTasksResult(tasks: String, nextPageToken: String = "") -> String {
+        ##"{\"tasks\": [\#(tasks)], \"nextPageToken\": \"\#(nextPageToken)\"}"##
+    }
+
     /// Every kind of part the specification defines, as an artifact's content.
     static let everyPartJSON = """
         [

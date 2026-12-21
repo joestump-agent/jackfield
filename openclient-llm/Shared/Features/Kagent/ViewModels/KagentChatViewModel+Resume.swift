@@ -48,10 +48,16 @@ extension KagentChatViewModel {
         transcriptTask?.cancel()
         transcript = .loading
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         transcriptTask = Task { [weak self] in
             do {
-                let loaded = try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
+                let loaded = if let a2aRepository {
+                    try await self?.loadA2ATranscript(contextID: sessionID, repository: a2aRepository)
+                        ?? KagentTranscript(entries: [], lastActivityAt: nil)
+                } else {
+                    try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
+                }
                 guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
                 self.noteActivity(at: loaded.lastActivityAt)
                 // A turn that never named its task is only the server's when its transcript holds
@@ -156,13 +162,22 @@ extension KagentChatViewModel {
               let sessionID = session?.id else { return }
         isCheckingActivity = true
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         let after = latestActivityAt ?? .distantPast
         let generation = turnGeneration
         Task { [weak self] in
             let newest: Date?
             do {
-                newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+                if let a2aRepository {
+                    var query = A2ATaskQuery()
+                    query.contextID = sessionID
+                    query.statusTimestampAfter = after
+                    query.includeArtifacts = false
+                    newest = try await a2aRepository.listTasks(query).compactMap { $0.status.timestamp }.max()
+                } else {
+                    newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+                }
             } catch {
                 self?.isCheckingActivity = false
                 return
@@ -348,7 +363,7 @@ extension KagentChatViewModel {
         }
     }
 
-    nonisolated private static func kagentTurnStream(from stream: A2ATurnStream) -> KagentTurnStream {
+    nonisolated static func kagentTurnStream(from stream: A2ATurnStream) -> KagentTurnStream {
         KagentTurnStream(cancel: stream.cancel) { continuation in
             for await event in stream.events { continuation.yield(kagentEvent(from: event)) }
             continuation.finish()
@@ -370,7 +385,7 @@ extension KagentChatViewModel {
         }
     }
 
-    nonisolated private static func kagentState(from state: A2ATaskState) -> KagentTurnState {
+    nonisolated static func kagentState(from state: A2ATaskState) -> KagentTurnState {
         switch state {
         case .submitted: .submitted
         case .working: .working
