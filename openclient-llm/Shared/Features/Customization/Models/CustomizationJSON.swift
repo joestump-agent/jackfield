@@ -11,20 +11,22 @@ import Foundation
 // Customization JSON Parsing
 //
 // Tolerant parsing of customization answers. Models wrap their JSON in code fences or
-// surrounding prose, so the parser locates the first balanced JSON object in the reply
-// and decodes it. Field values are sanitized afterwards: control characters are
-// stripped, oversized fields are rejected, and single-line fields are collapsed. The
-// transcript, tag, project and agent-card text inside an answer is untrusted data and
-// is only ever read as data.
+// surrounding prose, so the parser walks the balanced JSON objects in the reply and
+// takes the first one that decodes as an answer. Field values are sanitized afterwards:
+// control characters are stripped, oversized fields are rejected, and single-line fields
+// are collapsed. The transcript, tag, project and agent-card text inside an answer is
+// untrusted data and is only ever read as data.
 //
 // @joestump 12/20/2026 - Added with the customization model setting and generator.
+// @joestump 12/22/2026 - Skip stray braces in prose instead of stopping at the first object.
 
 nonisolated enum CustomizationJSON {
     // MARK: - Extraction
 
-    /// The first balanced JSON object in `text`, ignoring code fences and prose.
-    /// Returns nil when the reply holds no decodable object.
-    static func firstJSONObject(from text: String) -> Data? {
+    /// The first balanced JSON object in `text` that `interpret` accepts. Prose can hold
+    /// braces of its own ("use {name} as a placeholder") before the answer, so a candidate
+    /// that does not interpret as an answer is skipped rather than ending the search.
+    static func firstAnswer<Answer>(in text: String, interpret: (Data) -> Answer?) -> Answer? {
         let characters = Array(text)
         var index = 0
         while index < characters.count {
@@ -32,8 +34,9 @@ nonisolated enum CustomizationJSON {
                 index += 1
                 continue
             }
-            if let object = balancedObject(startingAt: index, in: characters) {
-                return object
+            if let object = balancedObject(startingAt: index, in: characters),
+               let answer = interpret(object) {
+                return answer
             }
             index += 1
         }

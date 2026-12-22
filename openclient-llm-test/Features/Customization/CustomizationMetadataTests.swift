@@ -145,4 +145,38 @@ final class CustomizationMetadataTests: XCTestCase {
         // Then
         XCTAssertNil(metadata)
     }
+
+    func test_parse_strayBracesInProseBeforeJson_skipsThemAndReturnsFields() {
+        // Given
+        let answer = #"Use {name} as a placeholder, or {}. {"title": "Trip", "tags": ["a"], "project": null}"#
+
+        // When
+        let metadata = CustomizationMetadata.parse(from: answer)
+
+        // Then
+        XCTAssertEqual(metadata?.title, "Trip")
+        XCTAssertEqual(metadata?.tags, ["a"])
+    }
+
+    func test_parse_emptyObjectOnly_returnsNil() {
+        // Given
+        let answer = "Nothing to add {}"
+
+        // When
+        let metadata = CustomizationMetadata.parse(from: answer)
+
+        // Then
+        XCTAssertNil(metadata)
+    }
+
+    func test_parse_duplicateTags_ignoresCaseAndKeepsFirst() {
+        // Given
+        let answer = #"{"title": "Trip", "tags": ["Travel", "travel", "TRAVEL", "japan"]}"#
+
+        // When
+        let metadata = CustomizationMetadata.parse(from: answer)
+
+        // Then
+        XCTAssertEqual(metadata?.tags, ["Travel", "japan"])
+    }
 }
