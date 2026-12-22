@@ -551,6 +551,17 @@ extension KagentChatViewModel {
         lostTurn = nil
     }
 
+    /// Lets go of a chat that is off screen and idle: its pending writes and lookups end with
+    /// it, and the next opening makes a fresh chat that catches up from the server.
+    func release() {
+        mirrorTask?.cancel()
+        resolveSessionTask?.cancel()
+        transcriptTask?.cancel()
+        historyTask?.cancel()
+        streamWatchdogTask?.cancel()
+        backgroundUseCase.end(success: false)
+    }
+
     func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
         abandonTurn()
         resetQuestion()

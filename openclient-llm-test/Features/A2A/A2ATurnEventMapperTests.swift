@@ -195,6 +195,14 @@ final class A2ATurnEventMapperTests: XCTestCase {
         XCTAssertEqual(mapper.streamEnded(), [.finished(.completed)])
     }
 
+    func test_streamEnded_beforeAnyFrame_failsTheTurn() {
+        // Given: a stream that closed cleanly before its first frame.
+        var mapper = A2ATurnEventMapper.Turn()
+
+        // When / Then
+        XCTAssertEqual(mapper.streamEnded(), [.failed(.transportFailure)])
+    }
+
     func test_events_forMessage_sameMessageSeenTwice_isToldOnce() {
         // Given
         var mapper = A2ATurnEventMapper.Turn()

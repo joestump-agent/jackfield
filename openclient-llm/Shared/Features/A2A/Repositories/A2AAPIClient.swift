@@ -32,12 +32,14 @@ nonisolated final class A2AWireStream: Sendable {
                 var buffer = Data()
                 for try await byte in byteStream.bytes {
                     buffer.append(byte)
-                    let parsed = parser.feed(buffer)
-                    Self.deliver(parsed, requestID: requestID, to: continuation)
-                    buffer.removeAll(keepingCapacity: true)
+                    // Feeding on every line end keeps events arriving as they complete; the
+                    // chunk bound keeps one parser pass bounded when a line runs long.
+                    if byte == Self.lineFeed || byte == Self.carriageReturn || buffer.count >= Self.chunkSize {
+                        Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
+                        buffer.removeAll(keepingCapacity: true)
+                    }
                 }
-                let parsed = parser.feed(buffer)
-                Self.deliver(parsed, requestID: requestID, to: continuation)
+                Self.deliver(parser.feed(buffer), requestID: requestID, to: continuation)
                 continuation.finish()
             } catch {
                 if !Task.isCancelled {
@@ -57,6 +59,8 @@ nonisolated final class A2AWireStream: Sendable {
     }
 
     private static let chunkSize = 16_384
+    private static let lineFeed: UInt8 = 0x0A
+    private static let carriageReturn: UInt8 = 0x0D
 
     private static func deliver(
         _ events: [String], requestID: String, to continuation: AsyncStream<A2AWireStreamItem>.Continuation
@@ -204,7 +208,10 @@ nonisolated struct A2AAPIClient: Sendable {
             throw A2AError.transport(error)
         }
         guard Self.isEventStream(response) else {
-            throw failure(status: response.statusCode, body: try await Self.errorBody(stream))
+            // A body read that fails mid-way leaves the status mapping the failure; no raw
+            // transport error escapes from reading the error body as one.
+            let body = (try? await Self.errorBody(stream)) ?? Data()
+            throw failure(status: response.statusCode, body: body)
         }
         return A2AWireStream(stream: stream, requestID: id)
     }

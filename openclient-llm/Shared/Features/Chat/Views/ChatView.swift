@@ -47,6 +47,10 @@ struct ChatView: View {
     var onOpenDrawer: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
+    /// The owner of the open agent chats, which keeps agent chats built here and by the target
+    /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
+    /// the presentations that own no root, such as previews.
+    var agentChatsOwner: KagentOpenChatsViewModel?
 
     // MARK: - Init
 
@@ -68,7 +72,8 @@ struct ChatView: View {
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
         onURLSchemeTextProcessed: (() -> Void)? = nil,
-        onOpenDrawer: (() -> Void)? = nil
+        onOpenDrawer: (() -> Void)? = nil,
+        agentChatsOwner: KagentOpenChatsViewModel? = nil
     ) {
         if let agent {
             let chat = kagentViewModel ?? KagentChatViewModel(
@@ -76,11 +81,13 @@ struct ChatView: View {
             )
             _session = State(initialValue: .agent(KagentChatSession(chat)))
             ChatLastTargetStore.shared.save(.agent(agent))
+            agentChatsOwner?.adopt(chat)
         } else if let kagentViewModel {
             // An injected kagent view model makes an agent chat even without an `agent` parameter,
             // taking the agent from the view model itself.
             _session = State(initialValue: .agent(KagentChatSession(kagentViewModel)))
             ChatLastTargetStore.shared.save(.agent(kagentViewModel.agent))
+            agentChatsOwner?.adopt(kagentViewModel)
         } else {
             let chat = viewModel ?? ChatViewModel(
                 conversation: conversation,
@@ -101,6 +108,7 @@ struct ChatView: View {
         self.onShareItemProcessed = onShareItemProcessed
         self.onURLSchemeTextProcessed = onURLSchemeTextProcessed
         self.onOpenDrawer = onOpenDrawer
+        self.agentChatsOwner = agentChatsOwner
     }
 
     // MARK: - View
