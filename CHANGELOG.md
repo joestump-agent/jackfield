@@ -26,6 +26,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Debug builds add an A2UI Samples page to Settings: the bundled A2UI v1.0 sample streams run through the official Swift SDK, and the resulting surface renders natively, selectable between Jackfield's catalog and the Basic Catalog fallback.
 - A new A2UI surface store gives the A2A and model chat paths one place to fold A2UI message batches into surface state, look up surfaces by id, build renderer-to-agent action envelopes, and advertise renderer capabilities for protocol version 1.0, reporting per-message errors instead of failing a whole batch.
 - A new Jackfield Liquid Glass A2UI catalog registers alongside the Basic Catalog for every supported protocol version — glass buttons and text fields, plain card surfaces, glass tab pills — and a new showcase sample streams a form, a card list and a confirm dialog through it.
+- Settings > Models gains a Customization page: choose the chat-capable model that writes conversation metadata and proposes session starters, or None to keep customization off and retain the static starters.
 
 ### Fixed
 - Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
