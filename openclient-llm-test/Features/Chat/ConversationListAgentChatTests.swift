@@ -24,7 +24,6 @@ final class ConversationListAgentChatTests: XCTestCase {
     private var exportBackup: MockExportBackupUseCase!
     private var importConversations: MockImportConversationsUseCase!
     private var folders: ListFolderStoreDouble!
-    private var kagentRepository: ScriptedKagentRepository!
     private var conversationsRepository: MockConversationRepository!
     private var a2aTransport: MockA2ATransport!
     private var agentStore: StubA2AAgentStore!
@@ -43,7 +42,6 @@ final class ConversationListAgentChatTests: XCTestCase {
         exportBackup = MockExportBackupUseCase()
         importConversations = MockImportConversationsUseCase()
         folders = ListFolderStoreDouble()
-        kagentRepository = ScriptedKagentRepository()
         conversationsRepository = MockConversationRepository()
         a2aTransport = MockA2ATransport()
         agentStore = StubA2AAgentStore()
@@ -60,7 +58,6 @@ final class ConversationListAgentChatTests: XCTestCase {
         exportBackup = nil
         importConversations = nil
         folders = nil
-        kagentRepository = nil
         conversationsRepository = nil
         a2aTransport = nil
         agentStore = nil
@@ -221,9 +218,12 @@ final class ConversationListAgentChatTests: XCTestCase {
         sut.send(.viewAppeared)
         await waitUntil { !a2aTransport.requests(for: "ListTasks").isEmpty }
 
-        // Then: the kagent SessionService was not asked for sessions or active sessions.
-        XCTAssertFalse(kagentRepository.recordedCalls.contains("listSessions"))
-        XCTAssertTrue(kagentRepository.recordedActiveSessionAgentIDs.isEmpty)
+        // Then: the agent was read through A2A ListTasks — the one call that replaces the kagent
+        // session service's session list and active-session reads.
+        let listRequests = a2aTransport.requests(for: "ListTasks")
+        XCTAssertFalse(listRequests.isEmpty)
+        let envelope = try XCTUnwrap(listRequests.first?.envelope)
+        XCTAssertEqual(envelope.parameter("tenant")?.string, "kagent/coder")
     }
 
     // MARK: - A2A running state per context
@@ -300,9 +300,9 @@ final class ConversationListAgentChatTests: XCTestCase {
         sut.send(.deleteConversation(agentChat.id))
         await waitUntil { deleteConversation.deletedIds == [agentChat.id] }
 
-        // Then: the chat is deleted on the device only. A2A has no delete-context call, so no
-        // kagent session delete is asked for, and the agent's copy stays.
-        XCTAssertTrue(kagentRepository.recordedDeletedSessionIDs.isEmpty)
+        // Then: the chat is deleted on the device only. A2A has no delete-context call, so the
+        // agent's copy stays and deleting is never conflated with stopping a run.
+        XCTAssertTrue(a2aTransport.requests(for: "CancelTask").isEmpty)
         guard case .loaded(let loaded) = sut.state else { return XCTFail("Expected loaded state") }
         XCTAssertTrue(loaded.conversations.isEmpty)
         XCTAssertNil(sut.agentBindings[agentChat.id])
@@ -473,7 +473,6 @@ final class ConversationListAgentChatTests: XCTestCase {
             importConversationsUseCase: importConversations,
             settingsManager: MockSettingsManager(),
             folderRepository: folders,
-            makeKagentRepository: { self.kagentRepository },
             a2aAgentStore: agentStore,
             makeA2ARepository: { agentID in
                 if let a2aRepository { return a2aRepository }
