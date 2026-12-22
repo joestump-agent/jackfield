@@ -278,9 +278,10 @@ slot them in.
   `questionAsked`, `usageReported`, `statusTimestamp`, `finished`, and `failed`. `KagentTurnStream` is one turn in
   progress, however its events arrive.
 - `kagentTurnStream(from:)` bridges an `A2ATurnStream` to a `KagentTurnStream`, and `kagentEvents(from:)` maps each
-  `A2ATurnEvent` to the `KagentTurnEvent`s it carries: a data part whose `part-type` is `function_call` or
+  `A2ATurnEvent` to the `KagentTurnEvent`s it carries: a data part whose metadata `part-type` is `function_call` or
   `function_response` becomes a tool call or its result, an A2UI part becomes an `a2ui` batch, and a message becomes a
-  thought, text, question, or usage report as its metadata says.
+  thought, text, question, or usage report as its metadata says. Tool calls are read by
+  `KagentTurnEventMapper.toolActivity`, the same reading a reloaded task gets.
 - `KagentTurnEventMapper` maps the A2A feature models to kagent turn events and transcript entries. Outside
   `Generated/`, it is the one place that names the wire shapes of the kagent extensions.
 
@@ -293,8 +294,10 @@ slot them in.
   next turn.
 - **Usage** (#218): token usage rides the task metadata under `https://kagent.dev/extensions/usage/v1` and the artifact
   metadata under `kagent.dev/a2a/usage`. A finished turn stamps its usage onto the last agent text block.
-- **Tool calls** (#216): a tool call is a data part with `kagent.dev/a2a/part-type` `function_call` and its result is
-  one of `function_response`; the payload is bounded JSON.
+- **Tool calls** (#216): a tool call is a data part whose metadata has `kagent.dev/a2a/part-type` `function_call`, and
+  its result is one whose metadata has `function_response`. The payload holds the call (`id`, `name`, and `args` or
+  `response`) and is shown as bounded JSON; the key is never read from the payload. `ask_user`'s `pending` result is
+  not the call's result.
 - **Thinking** (#217): a thought is an artifact carrying `kagent.dev/a2a/thought`; its text replaces the previous
   thought of the same id.
 - **A2UI**: a surface is an A2UI batch under `https://a2ui.org/a2a-extension/a2ui/v1.0`. A batch creates or deletes a
