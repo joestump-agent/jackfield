@@ -34,6 +34,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Reset App Data during a kagent sign-in now ends that sign-in as cancelled, so the kagent Settings section returns to signed-out with no error instead of staying stuck on a spinner that Cancel cannot clear.
 - Hundreds of strings added since the last string-catalog batch — the kagent sign-in and error messages, session-state labels, the chat drawer's Projects controls, tool-call and user-question UI, speech-server settings and the memory cloud statuses — now carry their translations in all ten catalog languages instead of falling back to English.
 
+### Security
+- The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
+
 ## [1.9.0-build-154] - 2026-12-18
 
 ### Added

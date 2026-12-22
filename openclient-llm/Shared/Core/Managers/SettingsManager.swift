@@ -45,6 +45,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let personalMCPServers = "personalMCPServers"
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
         static let a2aAgents = "a2aAgents"
+        static let legacyKagentDefaults = ["kagentServerConfiguration", "kagentOAuthMetadata"]
         static let a2aAgentOAuthPrefix = "a2aAgentOAuth."
         static let speechServerBaseURL = "speechServerBaseURL"
         static let speechServerTranscriptionModelId = "speechServerTranscriptionModelId"
@@ -272,6 +273,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     private func removeAllUserPreferenceDefaults() {
         defaults.removeObject(forKey: Keys.isOnboardingCompleted)
+        Keys.legacyKagentDefaults.forEach(defaults.removeObject(forKey:))
         resetSelectedModel()
         defaults.removeObject(forKey: Keys.isCloudSyncEnabled)
         defaults.removeObject(forKey: Keys.lastSuccessfulCloudSyncDate)
