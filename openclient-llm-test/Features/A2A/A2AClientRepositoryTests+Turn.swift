@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
@@ -27,7 +28,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertEqual(events, [
-            .taskStarted(id: A2AFixtures.taskID),
+            .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID),
             .stateChanged(.working),
             .textReplaced(id: "artifact-uuid", text: "# Climate Change Report\n\n"),
             .textAppended(id: "artifact-uuid", text: "The planet is warming."),
@@ -53,8 +54,9 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events.count, 2)
-        XCTAssertEqual(events.first, .message(A2AClientRepositoryTests.directReply))
+        XCTAssertEqual(events.count, 3)
+        XCTAssertEqual(events.first, .taskStarted(id: "msg-uuid", contextID: "context-uuid"))
+        XCTAssertEqual(events[1], .message(A2AClientRepositoryTests.directReply))
         XCTAssertEqual(events.last, .finished(.completed))
     }
 
@@ -96,7 +98,7 @@ extension A2AClientRepositoryTests {
         XCTAssertEqual(
             events,
             [
-                .taskStarted(id: A2AFixtures.taskID),
+                .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID),
                 .stateChanged(.working),
                 .failed(.serverError)
             ]
@@ -127,7 +129,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertGreaterThanOrEqual(events.count, 1, "Expected a task snapshot, got \(events)")
-        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID))
+        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID))
         XCTAssertGreaterThanOrEqual(events.count, 2, "Expected a message after the snapshot, got \(events)")
         XCTAssertEqual(events[1], .message(A2AMessage(
             messageID: "msg-1",
@@ -190,7 +192,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertEqual(events, [
-            .taskStarted(id: A2AFixtures.taskID),
+            .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID),
             .stateChanged(.working),
             .statusTimestamp(A2AClientRepositoryTests.timestamp),
             .stateChanged(.completed),

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -14,7 +15,7 @@ extension KagentChatViewModel {
     /// Adds what one event of the current turn brought to the transcript.
     func apply(_ event: KagentTurnEvent) {
         switch event {
-        case .taskStarted(let id):
+        case .taskStarted(let id, _):
             taskID = id
         case .stateChanged:
             break

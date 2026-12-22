@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 #if DEBUG
@@ -263,7 +264,7 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
 
     func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
         KagentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.taskStarted(id: taskID))
+            continuation.yield(.taskStarted(id: taskID, contextID: sessionID))
             continuation.yield(.finished(.completed))
             continuation.finish()
         }

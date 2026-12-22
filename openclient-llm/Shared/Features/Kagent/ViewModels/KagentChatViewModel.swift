@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -522,6 +523,9 @@ extension KagentChatViewModel {
         for await event in turn.events {
             guard turnGeneration == generation else { break }
             if agentContextID == nil { agentContextID = session?.id }
+            if agentContextID == nil, case .taskStarted(_, let contextID) = event, !contextID.isEmpty {
+                adoptContext(contextID)
+            }
             rebuildReplyIfFirst(event)
             apply(event)
             streamFrameCount += 1
@@ -529,6 +533,25 @@ extension KagentChatViewModel {
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
         }
         turnDidEnd(for: generation)
+    }
+
+    /// Keys the chat by a context a frame named, as soon as it arrives: a new chat has no context
+    /// until its first turn's frames name the server-assigned one, and the chat is keyed by it
+    /// from there, so the turn's binding names it, the next turn opens the same context, and a
+    /// stream that closes mid-reply is caught up on it instead of reading as interrupted.
+    private func adoptContext(_ contextID: String) {
+        agentContextID = contextID
+        if session == nil {
+            session = KagentSessionSummary(
+                id: contextID,
+                agentID: agent.id,
+                name: derivedMirrorTitle(),
+                state: .ready,
+                updatedAt: nil,
+                failureMessage: nil
+            )
+        }
+        onTargetChanged?()
     }
 
     /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
@@ -554,6 +577,9 @@ extension KagentChatViewModel {
     func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
         abandonTurn()
         resetQuestion()
+        // A mirror write of the previous target, still in flight, must not bind the chat this
+        // one opens to the context the previous one ran in.
+        mirrorTask?.cancel()
         if !keepingConversation {
             // Another session is another conversation. The next write adopts the one bound to
             // this session or makes it a new one, instead of writing this session's turns over the
@@ -574,6 +600,9 @@ extension KagentChatViewModel {
     private func startNewChat() {
         abandonTurn()
         resetQuestion()
+        // A mirror write of the previous chat, still in flight, must not bind the blank chat to
+        // the context the previous one ran in.
+        mirrorTask?.cancel()
         session = nil
         agentContextID = nil
         blocks = []
