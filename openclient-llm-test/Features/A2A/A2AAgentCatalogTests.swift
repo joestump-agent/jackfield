@@ -124,4 +124,72 @@ final class A2AAgentCatalogTests: XCTestCase {
         XCTAssertEqual(store.agents.first?.id, saved.id)
         XCTAssertEqual(store.agents.first?.authentication, .bearerToken)
     }
+
+    func test_save_keepsTheCardsStreamingCapability() {
+        let store = StubA2AAgentStore()
+        let catalog = A2AAgentCatalog(
+            settingsManager: MockSettingsManager(), store: store, fetchCard: { _ in fatalError() }
+        )
+        let endpointURL = URL(string: "https://agent.example.com/rpc") ?? URL(fileURLWithPath: "/")
+        let draft = A2AAgentDraft(
+            cardURL: URL(string: "https://agent.example.com/.well-known/agent-card.json") ?? URL(fileURLWithPath: "/"),
+            endpoint: A2AAgentEndpoint(url: endpointURL, tenant: "", supportsStreaming: false),
+            name: "Polled agent",
+            description: "",
+            skills: [],
+            authentication: .none,
+            headerName: nil,
+            securitySchemeName: nil,
+            openIDConnectURL: nil
+        )
+
+        let saved = catalog.save(draft)
+
+        XCTAssertFalse(saved.supportsStreaming)
+        XCTAssertEqual(store.agents.first?.supportsStreaming, false)
+    }
+
+    func test_record_savedBeforeTheCapabilityWasKept_decodesAsStreaming() throws {
+        let legacy = #"""
+        {"id": "agent-1", "cardURL": "https://agent.example.com/.well-known/agent-card.json",
+         "endpointURL": "https://agent.example.com/rpc", "tenant": "", "name": "Agent",
+         "description": "", "skills": [], "authentication": "none"}
+        """#
+
+        let record = try JSONDecoder().decode(A2AAgentRecord.self, from: Data(legacy.utf8))
+
+        XCTAssertTrue(record.supportsStreaming)
+        let roundTripped = A2AAgentRecord(
+            id: record.id, cardURL: record.cardURL, endpointURL: record.endpointURL, tenant: "", name: record.name,
+            description: "", skills: [], authentication: .none, supportsStreaming: false
+        )
+        let decoded = try JSONDecoder().decode(A2AAgentRecord.self, from: JSONEncoder().encode(roundTripped))
+        XCTAssertEqual(decoded, roundTripped)
+    }
+
+    func test_storeRepository_agentThatDoesNotStream_pollsItsTurns() async throws {
+        let transport = MockA2ATransport(baseURL: URL(string: "https://agent.example.com") ?? URL(fileURLWithPath: "/"))
+        transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(A2AFixtures.messageResult)))
+        let store = A2AAgentStore(
+            settingsManager: MockSettingsManager(),
+            keychainManager: MockKeychainManager(),
+            transportFactory: { transport }
+        )
+        let agent = A2AAgentRecord(
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: "https://agent.example.com/rpc",
+            tenant: "",
+            name: "Polled agent",
+            description: "",
+            skills: [],
+            authentication: .none,
+            supportsStreaming: false
+        )
+
+        let stream = try await store.repository(for: agent).startTurn(A2AClientRepositoryTests.request)
+        _ = await A2AClientRepositoryTests.collect(stream)
+
+        XCTAssertEqual(transport.requests(for: "SendMessage").count, 1)
+        XCTAssertTrue(transport.requests(for: "SendStreamingMessage").isEmpty)
+    }
 }

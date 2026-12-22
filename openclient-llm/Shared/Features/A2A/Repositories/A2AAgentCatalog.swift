@@ -98,7 +98,8 @@ final class A2AAgentCatalog {
             authentication: draft.authentication,
             headerName: draft.headerName,
             securitySchemeName: draft.securitySchemeName,
-            cardOpenIDConnectURL: draft.openIDConnectURL
+            cardOpenIDConnectURL: draft.openIDConnectURL,
+            supportsStreaming: draft.endpoint.supportsStreaming
         )
         store.save(record)
         return record
