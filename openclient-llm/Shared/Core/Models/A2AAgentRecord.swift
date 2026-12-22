@@ -23,6 +23,9 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
     let headerName: String?
     let securitySchemeName: String?
     let cardOpenIDConnectURL: String?
+    /// The card's `capabilities.streaming`. An agent that does not stream refuses both streaming
+    /// operations, so its turns are polled instead.
+    let supportsStreaming: Bool
 
     init(
         id: String = UUID().uuidString,
@@ -35,7 +38,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         authentication: A2AAgentAuthentication,
         headerName: String? = nil,
         securitySchemeName: String? = nil,
-        cardOpenIDConnectURL: String? = nil
+        cardOpenIDConnectURL: String? = nil,
+        supportsStreaming: Bool = true
     ) {
         self.id = id
         self.cardURL = cardURL
@@ -48,6 +52,25 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         self.headerName = headerName
         self.securitySchemeName = securitySchemeName
         self.cardOpenIDConnectURL = cardOpenIDConnectURL
+        self.supportsStreaming = supportsStreaming
+    }
+
+    /// A record saved before the streaming capability was kept decodes as streaming, which is how
+    /// every agent was reached until then.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        cardURL = try container.decode(String.self, forKey: .cardURL)
+        endpointURL = try container.decode(String.self, forKey: .endpointURL)
+        tenant = try container.decode(String.self, forKey: .tenant)
+        name = try container.decode(String.self, forKey: .name)
+        description = try container.decode(String.self, forKey: .description)
+        skills = try container.decode([A2AAgentSkillRecord].self, forKey: .skills)
+        authentication = try container.decode(A2AAgentAuthentication.self, forKey: .authentication)
+        headerName = try container.decodeIfPresent(String.self, forKey: .headerName)
+        securitySchemeName = try container.decodeIfPresent(String.self, forKey: .securitySchemeName)
+        cardOpenIDConnectURL = try container.decodeIfPresent(String.self, forKey: .cardOpenIDConnectURL)
+        supportsStreaming = try container.decodeIfPresent(Bool.self, forKey: .supportsStreaming) ?? true
     }
 }
 
