@@ -400,20 +400,10 @@ extension KagentChatViewModel {
     /// The feature events one stream part carries: a tool call or its result, and an A2UI batch.
     nonisolated private static func partEvents(id: String, part: A2APart) -> [KagentTurnEvent] {
         var events: [KagentTurnEvent] = []
-        if case .data(let dataPart) = part, case .object(let fields) = dataPart.data {
-            let partType = KagentTurnEventMapper.string(fields[KagentTurnEventMapper.partTypeKey])
-            if partType == "function_call" || partType == "function_response",
-               let name = KagentTurnEventMapper.string(fields["name"]) {
-                let isResult = partType == "function_response"
-                let activity = KagentToolActivity(
-                    id: id,
-                    callID: KagentTurnEventMapper.string(fields["id"]) ?? "",
-                    name: name,
-                    arguments: KagentTurnEventMapper.boundedJSON(fields[isResult ? "response" : "args"]),
-                    response: isResult ? KagentTurnEventMapper.boundedJSON(fields["response"]) : nil
-                )
-                events.append(isResult ? .toolResult(activity) : .toolCall(activity))
-            }
+        // The mapper reads a tool call the same way for the stream and for a reloaded task, so the
+        // two never disagree about which parts are calls or about `ask_user`'s waiting result.
+        if let activity = KagentTurnEventMapper.toolActivity(part, id: id) {
+            events.append(activity.response == nil ? .toolCall(activity) : .toolResult(activity))
         }
         if KagentTurnEventMapper.isA2UI(part) {
             let messages = KagentTurnEventMapper.a2uiMessages(in: part)
