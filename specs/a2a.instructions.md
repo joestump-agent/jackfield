@@ -1,6 +1,6 @@
 ---
-description: "Use when changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming turns, polling, or the A2A error mapping."
-applyTo: "openclient-llm/Shared/Features/A2A/**, openclient-llm-test/Features/A2A/**"
+description: "Use when changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming turns, polling, the A2A error mapping, or the kagent plugin layer that rides A2A turns."
+applyTo: "openclient-llm/Shared/Features/A2A/**, openclient-llm/Shared/Features/Kagent/**, openclient-llm-test/Features/A2A/**, openclient-llm-test/Features/Kagent/**"
 ---
 
 # A2A specification client
@@ -10,10 +10,10 @@ that knows the specification and nothing else. This spec is the contract for tha
 `architecture.instructions.md`, `security.instructions.md`, `concurrency.instructions.md`, and
 `testing.instructions.md`.
 
-Until the kagent code is removed (#214), Jackfield also reaches kagent through its own API, as
-`kagent.instructions.md` describes. The two live side by side and share no type: the kagent chat still runs on
-`KagentRepository`, and nothing above `A2ARepository` depends on the kagent feature. `kagent.instructions.md` stays
-the contract for that path until then.
+Jackfield reaches its agents through this client. The kagent feature (`Shared/Features/Kagent/`) is the plugin layer
+that rides A2A turns: human-in-the-loop questions, token usage, tool calls, thinking, A2UI, and the agent chat view
+models that consume them. `KagentRepository` is a narrow compatibility seam for the pieces issue #192 renames; the live
+agent path is `A2ARepository`, built per saved agent card. See the kagent plugin layer section below.
 
 ## Binding decision
 
@@ -251,6 +251,77 @@ An agent's chats are its A2A contexts. A context is the collection of interactio
 - Opening a chat loads its transcript with `ListTasks` for its context. The context narrows the read to one chat, and `historyLength` is left to the server so the whole conversation comes back. The transcript is rebuilt from the tasks' histories and artifacts, then written over the local conversation copy. If the server cannot be reached, the existing local copy remains visible for offline reading.
 - The first answer names the context. A new chat has no context id until the agent's first answer carries one. The chat stores it with its agent binding and sends it on every later message, so the agent keeps the conversation in one context. A turn answered with a `Message` and no `Task` belongs to no context that can be listed, so it stays in the local conversation and names no context of its own.
 - Deleting a chat is local only. A2A has no call that deletes a context, so the agent's copy of the conversation stays. The delete confirmation says so: an agent chat's dialog reads that the agent's copy stays with the agent. A context the server no longer returns keeps the chat's local place, because nothing on the server says a context was deleted.
+
+## kagent plugin layer
+
+The kagent feature lives in `openclient-llm/Shared/Features/Kagent/`, in `Models/`, `Repositories/`, `ViewModels/`,
+`Views/`, `Services/`, and `Generated/`. It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets
+only. `KagentRepository` is a narrow compatibility seam for the pieces issue #192 renames; the live agent path is
+`A2ARepository`, built per saved agent card. The plugins below are organized so the extension framework of #215 can
+slot them in.
+
+### Turn events and the bridge
+
+- `KagentTurnEvent` is the event shape the agent chat's view models consume: `taskStarted`, `stateChanged`,
+  `textAppended`, `textReplaced`, `thoughtAppended`, `thoughtReplaced`, `toolCall`, `toolResult`, `a2ui`,
+  `questionAsked`, `usageReported`, `statusTimestamp`, `finished`, and `failed`. `KagentTurnStream` is one turn in
+  progress, however its events arrive.
+- `kagentTurnStream(from:)` bridges an `A2ATurnStream` to a `KagentTurnStream`, and `kagentEvents(from:)` maps each
+  `A2ATurnEvent` to the `KagentTurnEvent`s it carries: a data part whose `part-type` is `function_call` or
+  `function_response` becomes a tool call or its result, an A2UI part becomes an `a2ui` batch, and a message becomes a
+  thought, text, question, or usage report as its metadata says.
+- `KagentTurnEventMapper` maps the A2A feature models to kagent turn events and transcript entries. Outside
+  `Generated/`, it is the one place that names the wire shapes of the kagent extensions.
+
+### Plugins
+
+- **Human-in-the-loop** (#133): a question is an `ask_user` tool call under the extension
+  `https://kagent.dev/extensions/hitl/v1`. A task whose status message carries a data part of that extension and type
+  `ask_user_request` is a question; the answer is a user message with a data part of type `ask_user_response` whose
+  metadata maps each question to its answers. The chat shows the question, collects the answers, and sends them as the
+  next turn.
+- **Usage** (#218): token usage rides the task metadata under `https://kagent.dev/extensions/usage/v1` and the artifact
+  metadata under `kagent.dev/a2a/usage`. A finished turn stamps its usage onto the last agent text block.
+- **Tool calls** (#216): a tool call is a data part with `kagent.dev/a2a/part-type` `function_call` and its result is
+  one of `function_response`; the payload is bounded JSON.
+- **Thinking** (#217): a thought is an artifact carrying `kagent.dev/a2a/thought`; its text replaces the previous
+  thought of the same id.
+- **A2UI**: a surface is an A2UI batch under `https://a2ui.org/a2a-extension/a2ui/v1.0`. A batch creates or deletes a
+  surface; the chat folds batches into its surface store and shows one row per batch that creates a surface.
+
+### Metadata keys
+
+The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire formats read them:
+
+| Key | Reads |
+|---|---|
+| `kagent.dev/a2a/part-type` | Tool calls: `function_call`, `function_response`. |
+| `kagent.dev/a2a/timeline-position` | A part's place in the transcript. |
+| `kagent.dev/a2a/task-created-at` | A task's creation time. |
+| `kagent.dev/a2a/usage` | Artifact token usage. |
+| `kagent.dev/a2a/thought` | A thought artifact. |
+| `https://kagent.dev/extensions/usage/v1` | Task token usage. |
+| `https://kagent.dev/extensions/hitl/v1` | Human-in-the-loop questions. |
+
+### Agent chat view models
+
+- `KagentChatViewModel` is one agent chat. It sends a turn, follows its stream, folds the events into transcript rows,
+  mirrors a finished turn into the local conversation, and answers questions. Its parts cover send, resume,
+  transcript, mirror, A2A, binding, history, stream, questions, sessions, and lifecycle.
+- `KagentOpenChatsViewModel` keeps the open agent chats keyed by conversation, enforces the cap of three streaming
+  chats, reconciles the agent's contexts into conversations, and forwards scene events. Its `+History` part covers the
+  reconciliation of the agent's contexts into conversations and bindings.
+- A chat's transcript is `KagentChatBlock`s — user and agent text, thought, a tool call and its result as one row, an
+  A2UI surface row, and a notice — rebuilt by `KagentChatTranscriptBuilder` from a task's history and artifacts.
+  `KagentChatCheckpoint` is the compaction checkpoint row that marks the point a transcript was compacted.
+- The local mirror writes a finished turn into the conversation's messages: the user's text, the reply with its
+  reasoning and tool calls and results, and token usage. Message ids hash the kagent block ids, so the same block maps
+  to the same message across reloads.
+
+### Generated clients
+
+`Generated/` holds the checked-in generated clients; today it holds only `api/ateapi/v1/ateapi.pb.swift`. Generated
+files have target membership in the app targets only, are not hand-edited, and carry no repository header.
 
 ## Tests
 
