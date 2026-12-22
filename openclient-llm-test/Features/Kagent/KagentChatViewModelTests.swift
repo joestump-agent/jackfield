@@ -202,14 +202,17 @@ final class KagentChatViewModelTests: XCTestCase, @unchecked Sendable {
     func test_viewAppeared_reopenKeepsThinkingToolsAndReplyApart() async throws {
         // Given: a context whose task holds a user message, and an artifact with a thought part,
         // a tool call with its result, and the reply text.
-        let task = #"{"id":"task-uuid","contextId":"ctx-1","status":{"state":"TASK_STATE_COMPLETED","#
-            + #""timestamp":"2025-10-28T10:30:00.000Z"},"artifacts":[{"artifactId":"art-1","name":"Reply","#
-            + #""parts":[{"text":"Weighing the options","metadata":{"kagent.dev/a2a/thought":true}},"#
-            + #"{"data":{"kagent.dev/a2a/part-type":"function_call","id":"call-1","name":"get_weather","#
-            + #""args":{"city":"Paris"}}},"#
-            + #"{"data":{"kagent.dev/a2a/part-type":"function_response","id":"call-1","name":"get_weather","#
-            + #""response":{"temp":18}}},{"text":"It is 18°."}]}],"#
-            + #""history":[{"messageId":"m1","contextId":"ctx-1","role":"ROLE_USER","parts":[{"text":"Hello"}]}],"#
+        let task = #"{"id":"task-uuid","contextId":"ctx-1","#
+            + #""status":{"state":"TASK_STATE_COMPLETED","timestamp":"2025-10-28T10:30:00.000Z"},"#
+            + #""artifacts":[{"artifactId":"art-1","name":"Reply","parts":["#
+            + #"{"text":"Weighing the options","metadata":{"kagent.dev/a2a/thought":true}},"#
+            + #"{"data":{"id":"call-1","name":"get_weather","args":{"city":"Paris"}},"metadata":"#
+            + #"{"kagent.dev/a2a/part-type":"function_call"}},"#
+            + #"{"data":{"id":"call-1","name":"get_weather","response":{"temp":18}},"metadata":"#
+            + #"{"kagent.dev/a2a/part-type":"function_response"}},"#
+            + #"{"text":"It is 18°."}]}],"#
+            + #""history":[{"messageId":"m1","contextId":"ctx-1","role":"ROLE_USER","#
+            + #""parts":[{"text":"Hello"}]}],"#
             + #""metadata":{}}"#
         transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(
             #"{"tasks": [\#(task)], "nextPageToken": ""}"#
