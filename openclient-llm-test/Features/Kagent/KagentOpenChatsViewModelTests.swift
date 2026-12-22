@@ -205,10 +205,27 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(conversationsRepository.deletedIds, [conversationID])
     }
 
+    func test_sessionChanged_cancelsAReconcileStillInFlight() async throws {
+        // Given: a reconcile in flight, waiting on the server's session listing.
+        let repository = GatedKagentRepository()
+        let viewModel = makeOpenChats(repository: repository)
+        viewModel.send(.viewAppeared)
+        await waitUntil { repository.listSessionsCallCount == 1 }
+
+        // When: the session changes while the reconcile is in flight.
+        viewModel.send(.sessionChanged)
+        repository.releaseGate()
+        await viewModel.settleHistoryReconciliation()
+
+        // Then: the first reconcile was cancelled in flight, and the second one ran.
+        XCTAssertTrue(repository.recordedCancellationWhileInFlight)
+        XCTAssertEqual(repository.listSessionsCallCount, 2)
+    }
+
     // MARK: - Helpers
 
     private func makeOpenChats(
-        repository: FakeKagentRepository? = nil,
+        repository: (any KagentRepository)? = nil,
         signInID: String? = nil
     ) -> KagentOpenChatsViewModel {
         KagentOpenChatsViewModel(
@@ -225,6 +242,17 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
             connectivity: FakeConnectivity()
         )
     }
+
+    private func waitUntil(
+        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while !condition(), clock.now < deadline {
+            await Task.yield()
+        }
+        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
+    }
 }
 
 // MARK: - Doubles
@@ -238,6 +266,88 @@ private final class FakeKagentRepository: KagentRepository, @unchecked Sendable 
     }
 
     func listSessions(agentID: String?) async throws -> [KagentSessionSummary] { sessions }
+
+    func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> KagentTurnStream {
+        KagentTurnStream { _ in }
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        KagentTurnStream { _ in }
+    }
+
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState { .cancelled }
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
+        KagentTranscript(entries: [], lastActivityAt: nil)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] { [] }
+
+    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: "sess-new", agentID: agentID, name: name, state: .ready, updatedAt: nil, failureMessage: nil
+        )
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: id, agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
+        )
+    }
+
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        KagentTurnStream { _ in }
+    }
+}
+
+/// A kagent repository whose first `listSessions` waits on a gate the test releases, so a test can
+/// drive a reconcile that is still in flight.
+///
+/// Safety: `lock` guards every stored property. The view model's reconcile task and the test touch
+/// them from different tasks, and the lock is what makes those accesses safe.
+private final class GatedKagentRepository: KagentRepository, @unchecked Sendable {
+    private let lock = NSLock()
+    private var callCount = 0
+    private var gate: CheckedContinuation<Void, Never>?
+    private var cancellationRecorded = false
+
+    var listSessionsCallCount: Int {
+        lock.withLock { callCount }
+    }
+
+    var recordedCancellationWhileInFlight: Bool {
+        lock.withLock { cancellationRecorded }
+    }
+
+    /// Lets the first `listSessions` return.
+    func releaseGate() {
+        let gate = lock.withLock {
+            let gate = self.gate
+            self.gate = nil
+            return gate
+        }
+        gate?.resume()
+    }
+
+    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+        let call = lock.withLock {
+            callCount += 1
+            return callCount
+        }
+        guard call == 1 else { return [] }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                lock.withLock { gate = continuation }
+            }
+        } onCancel: {
+            lock.withLock { cancellationRecorded = true }
+        }
+        return []
+    }
 
     func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> KagentTurnStream {
         KagentTurnStream { _ in }
