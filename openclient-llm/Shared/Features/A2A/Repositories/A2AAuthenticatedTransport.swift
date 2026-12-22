@@ -41,7 +41,21 @@ nonisolated struct A2AAuthenticatedTransport: A2ATransport {
         }
         guard let header = try await headerProvider() else { return request }
         var request = request
-        request.setValue(header.value, forHTTPHeaderField: header.name)
+        switch header.location {
+        case .header:
+            request.setValue(header.value, forHTTPHeaderField: header.name)
+        case .query:
+            guard var components = URLComponents(url: requestURL, resolvingAgainstBaseURL: false) else {
+                throw A2AError.invalidURL
+            }
+            var queryItems = components.queryItems ?? []
+            queryItems.append(URLQueryItem(name: header.name, value: header.value))
+            components.queryItems = queryItems
+            guard let url = components.url else { throw A2AError.invalidURL }
+            request.url = url
+        case .cookie:
+            request.setValue("\(header.name)=\(header.value)", forHTTPHeaderField: "Cookie")
+        }
         return request
     }
 }
@@ -49,8 +63,17 @@ nonisolated struct A2AAuthenticatedTransport: A2ATransport {
 // MARK: - A2ARequestHeader
 
 nonisolated struct A2ARequestHeader: Equatable, Sendable {
+    /// Where an API key travels: set as a header field, appended to the URL's query, or sent as a
+    /// Cookie header. Bearer and OpenID Connect tokens always travel as the `Authorization` field.
+    enum Location: Equatable, Sendable {
+        case header
+        case query
+        case cookie
+    }
+
     let name: String
     let value: String
+    var location: Location = .header
 }
 
 // MARK: - A2AAgentOrigin

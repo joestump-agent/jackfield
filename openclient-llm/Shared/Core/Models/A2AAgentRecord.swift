@@ -26,6 +26,10 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
     /// The card's `capabilities.streaming`. An agent that does not stream refuses both streaming
     /// operations, so its turns are polled instead.
     let supportsStreaming: Bool
+    /// The scopes the chosen security requirement asked for, in the card's order.
+    let scopes: [String]
+    /// Where an API key travels: `"header"`, `"query"` or `"cookie"`, per the card's scheme.
+    let apiKeyLocation: String?
 
     init(
         id: String = UUID().uuidString,
@@ -39,7 +43,9 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         headerName: String? = nil,
         securitySchemeName: String? = nil,
         cardOpenIDConnectURL: String? = nil,
-        supportsStreaming: Bool = true
+        supportsStreaming: Bool = true,
+        scopes: [String] = [],
+        apiKeyLocation: String? = nil
     ) {
         self.id = id
         self.cardURL = cardURL
@@ -53,6 +59,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         self.securitySchemeName = securitySchemeName
         self.cardOpenIDConnectURL = cardOpenIDConnectURL
         self.supportsStreaming = supportsStreaming
+        self.scopes = scopes
+        self.apiKeyLocation = apiKeyLocation
     }
 
     /// A record saved before the streaming capability was kept decodes as streaming, which is how
@@ -71,6 +79,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         securitySchemeName = try container.decodeIfPresent(String.self, forKey: .securitySchemeName)
         cardOpenIDConnectURL = try container.decodeIfPresent(String.self, forKey: .cardOpenIDConnectURL)
         supportsStreaming = try container.decodeIfPresent(Bool.self, forKey: .supportsStreaming) ?? true
+        scopes = try container.decodeIfPresent([String].self, forKey: .scopes) ?? []
+        apiKeyLocation = try container.decodeIfPresent(String.self, forKey: .apiKeyLocation)
     }
 }
 

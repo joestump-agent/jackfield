@@ -98,6 +98,20 @@ extension ChatView {
                         Text(agent.displayName)
                     }
                 }
+                if case .a2a(let record) = agent, record.authentication == .openIDConnect {
+                    Button {
+                        pickerAgents.signInTapped(for: agent)
+                    } label: {
+                        HStack {
+                            Text(String(localized: "Sign In to \(agent.displayName)"))
+                            if pickerAgents.signingInAgentID == record.id {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
+                    .disabled(pickerAgents.signingInAgentID != nil)
+                }
             }
         case .failed(let message):
             Text(verbatim: message)

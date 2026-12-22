@@ -44,6 +44,40 @@ final class A2AAuthenticatedTransportTests: XCTestCase {
         XCTAssertEqual(base.requests.first?.header("Authorization"), "Bearer token")
     }
 
+    func test_data_apiKeyInQueryTravelsAsAQueryItem() async throws {
+        let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
+        base.respond(to: "GET", with: .json(body: A2AFixtures.specificationCard))
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: "https://agent.example.com",
+            headerProvider: { A2ARequestHeader(name: "key", value: "secret", location: .query) }
+        )
+        var request = URLRequest(url: URL(string: "https://agent.example.com/.well-known/agent-card.json")!)
+        request.httpMethod = "GET"
+
+        _ = try await transport.data(for: request)
+
+        let sent = try XCTUnwrap(base.requests.first)
+        XCTAssertEqual(sent.url.query, "key=secret")
+        XCTAssertNil(sent.header("key"))
+    }
+
+    func test_data_apiKeyInCookieTravelsAsACookieHeader() async throws {
+        let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
+        base.respond(to: "GET", with: .json(body: A2AFixtures.specificationCard))
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: "https://agent.example.com",
+            headerProvider: { A2ARequestHeader(name: "session", value: "secret", location: .cookie) }
+        )
+        var request = URLRequest(url: URL(string: "https://agent.example.com/.well-known/agent-card.json")!)
+        request.httpMethod = "GET"
+
+        _ = try await transport.data(for: request)
+
+        XCTAssertEqual(base.requests.first?.header("Cookie"), "session=secret")
+    }
+
     func test_data_crossOriginRequestIsRefused() async {
         let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
         let transport = A2AAuthenticatedTransport(

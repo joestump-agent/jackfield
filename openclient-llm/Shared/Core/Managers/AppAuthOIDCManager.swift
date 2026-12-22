@@ -93,7 +93,9 @@ final class AppAuthOIDCManager {
         return try await withCheckedThrowingContinuation { continuation in
             let callback = makeAuthorizationCallback(flowState: flowState)
             do {
-                let session = try presentationProvider.presentAuthorizationRequest(authorizationRequest, callback: callback)
+                let session = try presentationProvider.presentAuthorizationRequest(
+                    authorizationRequest, callback: callback
+                )
                 pendingFlows.withValue { $0[flowState] = PendingFlow(session: session, continuation: continuation) }
             } catch {
                 continuation.resume(throwing: error)
@@ -165,7 +167,12 @@ final class AppAuthOIDCManager {
         }
     }
 
-    nonisolated func revoke(endpoint: URL, clientID: String, refreshToken: String) async {
+    nonisolated static func revoke(
+        endpoint: URL,
+        clientID: String,
+        refreshToken: String,
+        session: URLSession = .shared
+    ) async {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 10
@@ -177,7 +184,7 @@ final class AppAuthOIDCManager {
             .init(name: "client_id", value: clientID)
         ]
         request.httpBody = body.percentEncodedQuery?.data(using: .utf8)
-        _ = try? await URLSession.shared.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
+        _ = try? await session.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
     }
 
     private func makeAuthorizationCallback(flowState: String) -> OIDAuthStateAuthorizationCallback {
