@@ -274,6 +274,51 @@ extension A2AClientRepositoryTests {
         XCTAssertEqual(events.last, .failed(.taskNotFound))
         XCTAssertEqual(transport.requests(for: "GetTask").count, 1)
     }
+
+    func test_streamMessage_streamThatClosesBeforeTheFirstFrame_failsTheTurn() async throws {
+        // Given: the server answers an event stream and says nothing at all.
+        let repository = makeRepository(streaming: true)
+        transport.respond(to: "SendStreamingMessage", with: .stream(events: []))
+
+        // When
+        let stream = try await repository.streamMessage(Self.request)
+        let events = await A2AClientRepositoryTests.collect(stream)
+
+        // Then
+        XCTAssertEqual(events, [.failed(.transportFailure)])
+    }
+
+    func test_streamMessage_cancelledStream_endsWithoutAFinishedEvent() async throws {
+        // Given
+        let repository = makeRepository(streaming: true)
+        let first = A2AFixtures.result(#"{"task": \#(A2AFixtures.taskResult("working"))}"#)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: [first]))
+        let stream = try await repository.streamMessage(Self.request)
+        let delivery = transport.expectationForDelivery(to: "SendStreamingMessage")
+        let collected = Task { await A2AClientRepositoryTests.collect(stream) }
+
+        // When
+        await fulfillment(of: [delivery], timeout: 5)
+        stream.cancel()
+
+        // Then: the turn ends without a word more.
+        let events = await collected.value
+        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID))
+        XCTAssertTrue(events.contains { if case .stateChanged(.working) = $0 { true } else { false } })
+        XCTAssertFalse(events.contains { if case .finished = $0 { true } else { false } })
+    }
+
+    func test_stream_answerThatIsNotAnEventStream_whoseBodyReadFails_mapsTheStatus() async throws {
+        // Given: the connection dies while the error body is being read.
+        let repository = makeRepository(streaming: true)
+        transport.respond(
+            to: "SendStreamingMessage",
+            with: .jsonThrowing(status: 404, body: "<html>Not here</html>", error: URLError(.networkConnectionLost))
+        )
+
+        // When / Then: the status still maps, and no raw transport error escapes as one.
+        await assertThrowsEqual(try await repository.streamMessage(Self.request), .httpStatus(code: 404))
+    }
 }
 
 extension A2ATurnEvent {
