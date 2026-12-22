@@ -124,10 +124,9 @@ final class ConversationListViewModel {
     var agentContextChats: [String: [A2AContextChat]] = [:]
     /// Coalesces the agent-chats read, so a fast refresh does not read twice at once.
     var agentReconcileTask: Task<Void, Never>?
-    let makeKagentRepository: @MainActor () -> any KagentRepository
     let a2aAgentStore: any A2AAgentStoreProtocol
-    /// Builds the A2A repository one agent's chats are read through. It is built per agent, the way
-    /// `makeKagentRepository` builds the kagent one, so each agent is reached at its own endpoint.
+    /// Builds the A2A repository one agent's chats are read through, per agent, so each agent is
+    /// reached at its own endpoint.
     let makeA2ARepository: @MainActor (String) async throws -> any A2ARepository
     let agentConversationRepository: ConversationRepositoryProtocol
 
@@ -148,7 +147,6 @@ final class ConversationListViewModel {
         importConversationsUseCase: ImportConversationsUseCaseProtocol = ImportConversationsUseCase(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
-        makeKagentRepository: @escaping @MainActor () -> any KagentRepository = { UnavailableKagentRepository() },
         a2aAgentStore: any A2AAgentStoreProtocol = A2AAgentStore.shared,
         makeA2ARepository: @escaping @MainActor (String) async throws -> any A2ARepository = { agentID in
             try await ConversationListViewModel.liveA2ARepository(for: agentID)
@@ -169,7 +167,6 @@ final class ConversationListViewModel {
         self.importConversationsUseCase = importConversationsUseCase
         self.settingsManager = settingsManager
         self.folderRepository = folderRepository
-        self.makeKagentRepository = makeKagentRepository
         self.a2aAgentStore = a2aAgentStore
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
