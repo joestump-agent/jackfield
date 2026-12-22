@@ -95,7 +95,6 @@ final class KagentChatViewModel {
     let repository: any KagentRepository
     var a2aRepository: (any A2ARepository)?
     private let settingsManager: SettingsManagerProtocol
-    private let isSignedIn: @MainActor () -> Bool
     let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
@@ -197,17 +196,13 @@ final class KagentChatViewModel {
         phase != .idle
     }
 
-    var isSignedOut: Bool {
-        !isSignedIn()
-    }
-
     var canSend: Bool {
         // A transcript still loading would replace the turn when it arrives, and a turn that
         // waits for an answer is not over: a new message would leave it parked for good. And a
         // session whose lifecycle refuses messages, such as one that failed, is not offered a
         // send the server would reject. And a chat still waiting for the session its conversation
         // is bound to waits as well: a send would start a new session under the old transcript.
-        phase == .idle && transcript != .loading && !isSignedOut && pendingQuestion == nil
+        phase == .idle && transcript != .loading && pendingQuestion == nil
             && !sessionRefusesMessages && !awaitsBoundSession
             && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -217,10 +212,8 @@ final class KagentChatViewModel {
         pendingQuestion != nil && phase == .idle
     }
 
-    /// - parameter repository: Defaults to the live repository for the configured server. Without
-    ///   a valid server URL every call fails as unconfigured, which the transcript reports.
-    /// - parameter isSignedIn: Read while the view renders, so a sign-out or a server change that
-    ///   ends the session updates the view.
+    /// - parameter repository: The fallback repository, read when no A2A repository is set. It
+    ///   defaults to `UnavailableKagentRepository`, whose operations fail as unavailable.
     init(
         agent: KagentAgentSummary,
         session: KagentSessionSummary? = nil,
@@ -232,8 +225,7 @@ final class KagentChatViewModel {
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
             UpdateConversationMetadataUseCase(),
-        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase(),
-        isSignedIn: @escaping @MainActor () -> Bool = { true }
+        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase()
     ) {
         self.agent = agent
         self.session = session
@@ -252,7 +244,6 @@ final class KagentChatViewModel {
             : []
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-        self.isSignedIn = isSignedIn
     }
 
     isolated deinit {

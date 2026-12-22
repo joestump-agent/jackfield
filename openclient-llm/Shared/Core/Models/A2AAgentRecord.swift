@@ -7,6 +7,7 @@
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
+import CryptoKit
 import Foundation
 
 // MARK: - A2AAgentRecord
@@ -26,9 +27,12 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
     /// The card's `capabilities.streaming`. An agent that does not stream refuses both streaming
     /// operations, so its turns are polled instead.
     let supportsStreaming: Bool
+    /// Ids this record carried before its id became the one derived from its card. Agent chats
+    /// written with those ids stay findable on a device that re-keyed the record.
+    let legacyIDs: [String]
 
     init(
-        id: String = UUID().uuidString,
+        id: String? = nil,
         cardURL: String,
         endpointURL: String,
         tenant: String,
@@ -39,9 +43,10 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         headerName: String? = nil,
         securitySchemeName: String? = nil,
         cardOpenIDConnectURL: String? = nil,
-        supportsStreaming: Bool = true
+        supportsStreaming: Bool = true,
+        legacyIDs: [String] = []
     ) {
-        self.id = id
+        self.id = id ?? Self.stableID(cardURL: cardURL, tenant: tenant)
         self.cardURL = cardURL
         self.endpointURL = endpointURL
         self.tenant = tenant
@@ -53,10 +58,12 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         self.securitySchemeName = securitySchemeName
         self.cardOpenIDConnectURL = cardOpenIDConnectURL
         self.supportsStreaming = supportsStreaming
+        self.legacyIDs = legacyIDs
     }
 
     /// A record saved before the streaming capability was kept decodes as streaming, which is how
-    /// every agent was reached until then.
+    /// every agent was reached until then. A record saved before the id was derived from the card
+    /// decodes without legacy ids.
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -71,6 +78,56 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         securitySchemeName = try container.decodeIfPresent(String.self, forKey: .securitySchemeName)
         cardOpenIDConnectURL = try container.decodeIfPresent(String.self, forKey: .cardOpenIDConnectURL)
         supportsStreaming = try container.decodeIfPresent(Bool.self, forKey: .supportsStreaming) ?? true
+        legacyIDs = try container.decodeIfPresent([String].self, forKey: .legacyIDs) ?? []
+    }
+}
+
+// MARK: - A2AAgentRecord Identity
+
+nonisolated extension A2AAgentRecord {
+    /// The id every device derives for the same agent: its card URL in the normalized form below
+    /// and the tenant the endpoint names, hashed into a UUID. Two devices that add the same agent
+    /// agree on the id without the agent records themselves being synchronized.
+    static func stableID(cardURL: String, tenant: String) -> String {
+        let seed = normalizedCardURL(cardURL)
+        let digest = SHA256.hash(data: Data("\(seed)\n\(tenant)".utf8))
+        let bytes = Array(digest.prefix(16))
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        )).uuidString
+    }
+
+    /// The id derived from this record's own card.
+    var derivedID: String { Self.stableID(cardURL: cardURL, tenant: tenant) }
+
+    /// The card URL as the identity sees it: lowercased scheme and host, the scheme's default port
+    /// dropped, query and fragment removed, and a trailing slash kept only where the path is the
+    /// root. The same card reached through a server address and through its well-known URL
+    /// normalizes to one string.
+    static func normalizedCardURL(_ cardURL: String) -> String {
+        let trimmed = cardURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var components = URLComponents(string: trimmed) else { return trimmed }
+        components.scheme = components.scheme?.lowercased()
+        components.host = components.host?.lowercased()
+        if components.scheme == "https", components.port == 443 { components.port = nil }
+        if components.scheme == "http", components.port == 80 { components.port = nil }
+        components.query = nil
+        components.fragment = nil
+        if components.path.count > 1, components.path.hasSuffix("/") {
+            components.path = String(components.path.dropLast())
+        }
+        return components.url?.absoluteString ?? trimmed
+    }
+}
+
+// MARK: - A2AAgentRecord Lookup
+
+nonisolated extension Array where Element == A2AAgentRecord {
+    /// The record an agent id names: the one that carries the id, or the one that carried it
+    /// before its id became the one derived from its card.
+    func record(named agentID: String) -> A2AAgentRecord? {
+        first(where: { $0.id == agentID }) ?? first(where: { $0.legacyIDs.contains(agentID) })
     }
 }
 

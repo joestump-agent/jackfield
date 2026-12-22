@@ -66,7 +66,7 @@ protocol KagentConnectivityMonitoring: AnyObject {
 
 /// Watches the system for the moments `scenePhase` stays silent on: the Mac waking from sleep,
 /// and a satisfied path moving to other interfaces. The stream's URL session gives up only
-/// after an hour without a byte (`KagentHTTPClient.streamIdleTimeout`), so without these events
+/// after an hour without a byte (`A2AAPIClient.streamIdleTimeout`), so without these events
 /// a chat goes on waiting for a connection the system has already thrown away.
 ///
 /// Changes are not delivered as they land: a wake and the handoff it causes report themselves

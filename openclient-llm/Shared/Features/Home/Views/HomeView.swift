@@ -354,7 +354,7 @@ struct HomeView: View {
 
     func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
         if let agentID = conversation.a2aAgentID,
-           let record = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) {
+           let record = A2AAgentStore.shared.listAgents().record(named: agentID) {
             return KagentAgentSummary(id: record.id, namespace: record.id, name: record.name)
         }
         return conversation.kagentChatTarget

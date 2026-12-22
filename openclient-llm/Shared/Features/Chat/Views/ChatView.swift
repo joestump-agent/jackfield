@@ -129,9 +129,6 @@ struct ChatView: View {
                 )
         case .agent(let agentSession):
             platformBody(agentSession)
-                .onChange(of: agentSession.viewModel.isSignedOut) { _, isSignedOut in
-                    if isSignedOut { agentSession.viewModel.send(.signedOut) }
-                }
                 .sheet(isPresented: agentQuestionBinding(agentSession)) {
                     if let question = agentSession.presentedQuestion {
                         agentQuestionView(question, session: agentSession)

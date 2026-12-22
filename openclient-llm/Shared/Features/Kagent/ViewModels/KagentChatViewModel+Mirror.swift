@@ -41,14 +41,7 @@ extension KagentChatViewModel {
         // A chat opened with a session adopts the conversation bound to it, so a session has one
         // conversation however the chat was opened.
         if mirroredConversation == nil, let contextID = agentContextID ?? session?.id {
-            let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
-            let localConversations = (try? await conversationRepository.loadLocal()) ?? []
-            if let binding = bindings.first(where: { $0.contextID == contextID || $0.sessionID == contextID }),
-               let conversation = localConversations.first(where: { $0.id == binding.conversationId }) {
-                mirroredConversation = conversation
-                conversationID = conversation.id
-                onTargetChanged?()
-            }
+            await adoptBinding(forContext: contextID)
         }
         guard !Task.isCancelled else { return }
         // The session and the transcript are read before the first wait: a sign-out that lands
@@ -56,6 +49,40 @@ extension KagentChatViewModel {
         let sessionID = session?.id
         let lastTaskID = taskID ?? settledTaskID
         let messages = mirroredMessages()
+        guard await saveMirrorRecord(messages: messages) != nil else { return }
+        await writeMirrorBinding(sessionID: sessionID, lastTaskID: lastTaskID)
+        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+        let currentID = conversationID
+        Task {
+            _ = try? await updateConversationMetadataUseCase.execute(
+                conversationId: currentID,
+                isAutomaticRun: true
+            )
+        }
+    }
+
+    /// The conversation a session adopts: the binding that names the context, preferring the one
+    /// for the chat's own agent. Two agents can name the same context, and adopting the other
+    /// agent's conversation would rewrite it onto this one.
+    private func adoptBinding(forContext contextID: String) async {
+        let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
+        let localConversations = (try? await conversationRepository.loadLocal()) ?? []
+        func namesContext(_ binding: ConversationAgentBinding) -> Bool {
+            binding.contextID == contextID || binding.sessionID == contextID
+        }
+        guard let binding = bindings.first(where: { namesContext($0) && $0.agentID == agent.id })
+            ?? bindings.first(where: namesContext),
+              let conversation = localConversations.first(where: { $0.id == binding.conversationId }) else { return }
+        mirroredConversation = conversation
+        conversationID = conversation.id
+        onTargetChanged?()
+    }
+
+    /// The conversation the transcript is written into: the adopted one when the chat holds it,
+    /// otherwise a new conversation for the chat. A write the store refuses is written once more
+    /// over what the store holds, because the server's transcript is where this copy comes from.
+    /// Returns the conversation the store took, or nil when the write failed for good.
+    private func saveMirrorRecord(messages: [ChatMessage]) async -> Conversation? {
         var record = mirroredConversation ?? Conversation(
             id: conversationID,
             title: derivedMirrorTitle(),
@@ -72,12 +99,11 @@ extension KagentChatViewModel {
         } catch {
             // Another writer changed the conversation since this chat's base, or the store refused
             // the write. What the store holds becomes the base and the transcript is written over
-            // it once more, because the server's transcript is where this copy comes from. A
-            // conversation the store no longer holds is not brought back.
+            // it once more. A conversation the store no longer holds is not brought back.
             LogManager.error("Kagent chat mirror persistence failed category=chat")
             let stored = try? await conversationRepository.loadLocal()
             guard !Task.isCancelled,
-                  let current = stored?.first(where: { $0.id == conversationID }) else { return }
+                  let current = stored?.first(where: { $0.id == conversationID }) else { return nil }
             mirroredConversation = current
             record = current
             applyMirror(to: &record, messages: messages)
@@ -85,19 +111,24 @@ extension KagentChatViewModel {
                 saved = try await conversationRepository.save(record, expectedBase: current)
             } catch {
                 LogManager.error("Kagent chat mirror persistence retry failed category=chat")
-                return
+                return nil
             }
         }
         mirroredConversation = saved
         // Only a conversation the store took is indexed: a refused write leaves Spotlight with
         // the item it had rather than one the store does not hold.
         SpotlightManager.index(saved)
-        // The context the chat's turns run in. The first answer names it; a chat opened from
-        // recents keeps the one its binding already holds, and a brand-new chat has none until the
-        // first answer arrives, when the session id stands in for it.
+        return saved
+    }
+
+    /// The binding that ties the conversation to the agent, its session, and the context the
+    /// chat's turns run in. The card URL lets another device find this agent even while its
+    /// store gave the agent a different id.
+    private func writeMirrorBinding(sessionID: String?, lastTaskID: String?) async {
         let existingContextID = (try? await conversationRepository.loadAgentBindings())?
             .first { $0.conversationId == conversationID }?.contextID
         let contextID = agentContextID ?? existingContextID ?? sessionID
+        let cardURL = A2AAgentStore.shared.listAgents().record(named: agent.id)?.cardURL
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
@@ -105,19 +136,12 @@ extension KagentChatViewModel {
                     agentID: agent.id,
                     sessionID: a2aRepository == nil ? sessionID : nil,
                     contextID: contextID,
-                    lastTaskID: lastTaskID
+                    lastTaskID: lastTaskID,
+                    cardURL: cardURL
                 )
             )
         } catch {
             LogManager.error("Kagent chat binding persistence failed category=chat")
-        }
-        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
-        let currentID = conversationID
-        Task {
-            _ = try? await updateConversationMetadataUseCase.execute(
-                conversationId: currentID,
-                isAutomaticRun: true
-            )
         }
     }
 
