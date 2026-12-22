@@ -122,6 +122,9 @@ nonisolated struct A2AClientRepository: A2ARepository {
                     return
                 }
             }
+            // A cancelled stream ends without a word more: the end-of-stream events belong to
+            // a stream that ended on its own.
+            guard !Task.isCancelled else { return }
             for event in mapper.streamEnded() { continuation.yield(event) }
         }
     }

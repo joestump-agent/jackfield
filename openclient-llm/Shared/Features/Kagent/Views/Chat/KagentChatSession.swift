@@ -260,7 +260,13 @@ final class KagentChatSession: @MainActor ChatSession {
 
     // MARK: Options menu
 
-    func optionsMenuActions() -> [ChatView.MenuAction] { [.newChat] }
+    func optionsMenuActions() -> [ChatView.MenuAction] {
+        var actions: [ChatView.MenuAction] = [.newChat]
+        if viewModel.mirroredConversation != nil {
+            actions.append(.updateMetadata)
+        }
+        return actions
+    }
 
     var menuExportedData: Data? { nil }
 
@@ -268,6 +274,10 @@ final class KagentChatSession: @MainActor ChatSession {
 
     func startNewChatInPlace() {
         viewModel.send(.newChatTapped)
+    }
+
+    func updateMetadata() {
+        viewModel.send(.updateMetadataTapped)
     }
 
     // MARK: Screen plumbing

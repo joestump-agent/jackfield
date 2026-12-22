@@ -27,6 +27,7 @@ final class ConversationListViewModel {
         static func pinToggled(_ id: UUID) -> Self { .conversation(.pinToggled(id)) }
         static func tagsUpdated(_ id: UUID, _ tags: [ConversationTag]) -> Self { .conversation(.tagsUpdated(id, tags)) }
         static func titleEdited(_ id: UUID, _ title: String) -> Self { .conversation(.titleEdited(id, title)) }
+        static func updateMetadata(_ id: UUID) -> Self { .conversation(.updateMetadata(id)) }
         static func searchChanged(_ query: String) -> Self { .filter(.searchChanged(query)) }
         static func tagFilterChanged(_ tag: String?) -> Self { .filter(.tagChanged(tag)) }
         static var exportBackupTapped: Self { .backup(.exportTapped) }
@@ -44,6 +45,7 @@ final class ConversationListViewModel {
         case pinToggled(UUID)
         case tagsUpdated(UUID, [ConversationTag])
         case titleEdited(UUID, String)
+        case updateMetadata(UUID)
     }
 
     enum BackupEvent {
@@ -93,6 +95,7 @@ final class ConversationListViewModel {
     private let pinConversationUseCase: PinConversationUseCaseProtocol
     private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
     private let renameConversationUseCase: RenameConversationUseCaseProtocol
+    private let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
     private let exportBackupUseCase: ExportBackupUseCaseProtocol
@@ -136,6 +139,8 @@ final class ConversationListViewModel {
         pinConversationUseCase: PinConversationUseCaseProtocol = PinConversationUseCase(),
         updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol = UpdateConversationTagsUseCase(),
         renameConversationUseCase: RenameConversationUseCaseProtocol = RenameConversationUseCase(),
+        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
+            UpdateConversationMetadataUseCase(),
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
         syncConversationsUseCase: SyncConversationsUseCaseProtocol = SyncConversationsUseCase(),
         exportBackupUseCase: ExportBackupUseCaseProtocol = ExportBackupUseCase(),
@@ -155,6 +160,7 @@ final class ConversationListViewModel {
         self.pinConversationUseCase = pinConversationUseCase
         self.updateConversationTagsUseCase = updateConversationTagsUseCase
         self.renameConversationUseCase = renameConversationUseCase
+        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.fetchModelsUseCase = fetchModelsUseCase
         self.syncConversationsUseCase = syncConversationsUseCase
         self.exportBackupUseCase = exportBackupUseCase
@@ -307,6 +313,8 @@ private extension ConversationListViewModel {
             Task { await updateTags(id, tags: tags) }
         case .titleEdited(let id, let title):
             Task { await renameConversation(id, newTitle: title) }
+        case .updateMetadata(let id):
+            Task { await updateMetadata(id) }
         }
     }
 
@@ -443,6 +451,28 @@ private extension ConversationListViewModel {
             loadedState.conversations[index].updatedAt = Date()
             applySearchFilter(&loadedState)
             state = .loaded(loadedState)
+        } catch {
+            guard case .loaded(var loadedState) = state else { return }
+            loadedState.errorMessage = error.localizedDescription
+            state = .loaded(loadedState)
+            scheduleErrorDismiss()
+        }
+    }
+
+    func updateMetadata(_ id: UUID) async {
+        guard case .loaded(let initialState) = state,
+              initialState.conversations.contains(where: { $0.id == id }) else { return }
+        do {
+            if let updated = try await updateConversationMetadataUseCase.execute(
+                conversationId: id,
+                isAutomaticRun: false
+            ) {
+                guard case .loaded(var loadedState) = state,
+                      let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
+                loadedState.conversations[index] = updated
+                applySearchFilter(&loadedState)
+                state = .loaded(loadedState)
+            }
         } catch {
             guard case .loaded(var loadedState) = state else { return }
             loadedState.errorMessage = error.localizedDescription
