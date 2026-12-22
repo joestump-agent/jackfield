@@ -38,10 +38,7 @@ extension ConversationListViewModel {
             guard let bindings = try? await self.agentConversationRepository.loadAgentBindings(),
                   !Task.isCancelled else { return }
             let conversationIDs = Set(conversations.map(\.id))
-            var bindingsByConversation: [UUID: ConversationAgentBinding] = [:]
-            for binding in bindings where conversationIDs.contains(binding.conversationId) {
-                bindingsByConversation[binding.conversationId] = binding
-            }
+            let bindingsByConversation = Self.bindingsByConversation(bindings, in: conversationIDs)
             self.agentBindings = bindingsByConversation
             var agentIDs = Set(bindingsByConversation.values.map(\.agentID))
             let addedAgentIDs = Set(self.a2aAgentStore.listAgents().map(\.id))
@@ -64,8 +61,25 @@ extension ConversationListViewModel {
             guard !Task.isCancelled else { return }
             self.agentContextChats = contextChats
             self.publishAgentChatState(contextChats)
-            await self.createMissingA2AContextConversations(contextChats, bindings: bindings)
+            // A first turn can name its context and bind the open chat while every agent was
+            // being read. The bindings are read again so the reconcile skips a context the
+            // binding now names, instead of giving it a second conversation.
+            let currentBindings = (try? await self.agentConversationRepository.loadAgentBindings()) ?? bindings
+            self.agentBindings = Self.bindingsByConversation(currentBindings, in: conversationIDs)
+            await self.createMissingA2AContextConversations(contextChats, bindings: currentBindings)
         }
+    }
+
+    /// The bindings whose conversation is in the list, keyed by that conversation.
+    private static func bindingsByConversation(
+        _ bindings: [ConversationAgentBinding],
+        in conversationIDs: Set<UUID>
+    ) -> [UUID: ConversationAgentBinding] {
+        var byConversation: [UUID: ConversationAgentBinding] = [:]
+        for binding in bindings where conversationIDs.contains(binding.conversationId) {
+            byConversation[binding.conversationId] = binding
+        }
+        return byConversation
     }
 
     /// Builds the session rows and the running/waiting activity from the grouped contexts. The

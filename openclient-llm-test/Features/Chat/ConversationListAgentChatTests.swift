@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -14,19 +15,19 @@ import XCTest
 final class ConversationListAgentChatTests: XCTestCase {
     // MARK: - Properties
 
-    private var loadConversations: MockLoadConversationsUseCase!
-    private var deleteConversation: MockDeleteConversationUseCase!
-    private var pinConversation: MockPinConversationUseCase!
-    private var updateTags: MockUpdateConversationTagsUseCase!
-    private var renameConversation: MockRenameConversationUseCase!
-    private var fetchModels: MockFetchModelsUseCase!
-    private var syncConversations: MockSyncConversationsUseCase!
-    private var exportBackup: MockExportBackupUseCase!
-    private var importConversations: MockImportConversationsUseCase!
-    private var folders: ListFolderStoreDouble!
-    private var conversationsRepository: MockConversationRepository!
-    private var a2aTransport: MockA2ATransport!
-    private var agentStore: StubA2AAgentStore!
+    var loadConversations: MockLoadConversationsUseCase!
+    var deleteConversation: MockDeleteConversationUseCase!
+    var pinConversation: MockPinConversationUseCase!
+    var updateTags: MockUpdateConversationTagsUseCase!
+    var renameConversation: MockRenameConversationUseCase!
+    var fetchModels: MockFetchModelsUseCase!
+    var syncConversations: MockSyncConversationsUseCase!
+    var exportBackup: MockExportBackupUseCase!
+    var importConversations: MockImportConversationsUseCase!
+    var folders: ListFolderStoreDouble!
+    var conversationsRepository: MockConversationRepository!
+    var a2aTransport: MockA2ATransport!
+    var agentStore: StubA2AAgentStore!
 
     // MARK: - Setup
 
@@ -243,7 +244,7 @@ final class ConversationListAgentChatTests: XCTestCase {
                 conversationId: second.id, agentID: "kagent/coder", sessionID: "s2", contextID: "c2"
             )
         ]
-        let a2a = StubA2ARepository(tasks: [
+        let a2a = GatedStubA2ARepository(tasks: [
             Self.a2aTask(id: "t1", context: "c1", state: .working),
             Self.a2aTask(id: "t2", context: "c2", state: .working)
         ])
@@ -268,7 +269,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         conversationsRepository.agentBindings = [
             ConversationAgentBinding(conversationId: chat.id, agentID: "kagent/coder", sessionID: "s1", contextID: "c1")
         ]
-        let a2a = StubA2ARepository(tasks: [Self.a2aTask(id: "t1", context: "c1", state: .inputRequired)])
+        let a2a = GatedStubA2ARepository(tasks: [Self.a2aTask(id: "t1", context: "c1", state: .inputRequired)])
         let sut = makeSUT(a2aRepository: a2a)
 
         // When
@@ -330,6 +331,57 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertNil(sut.agentBindings[agentChat.id])
         guard case .loaded(let loaded) = sut.state else { return XCTFail("Expected loaded state") }
         XCTAssertNil(loaded.errorMessage)
+    }
+
+    func test_delete_agentChatWhoseAgentStillListsItsContext_doesNotComeBackOnReload() async throws {
+        // Given: a store holding two chats of one agent, each bound to a context the agent's
+        // ListTasks still returns. The store is the real one, so the delete goes the way it goes
+        // on the device: the conversation goes, and its binding stays behind.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = ConversationStorage(cloudSyncManager: MockCloudSyncManager(), baseDirectory: directory)
+        let store = ConversationRepository(settingsManager: MockSettingsManager(), storage: storage)
+        let deleted = Conversation(title: "Deleted", modelId: Conversation.agentModelID(for: "agent-coder"))
+        let sibling = Conversation(title: "Sibling", modelId: Conversation.agentModelID(for: "agent-coder"))
+        _ = try await store.save(deleted)
+        _ = try await store.save(sibling)
+        try await store.saveAgentBinding(
+            ConversationAgentBinding(conversationId: deleted.id, agentID: "agent-coder", contextID: "ctx-1")
+        )
+        try await store.saveAgentBinding(
+            ConversationAgentBinding(conversationId: sibling.id, agentID: "agent-coder", contextID: "ctx-2")
+        )
+        loadConversations.result = .success([deleted, sibling])
+        syncConversations.result = .synchronized
+        let a2a = GatedStubA2ARepository(tasks: [
+            Self.a2aTask(id: "t1", context: "ctx-1", state: .completed),
+            Self.a2aTask(id: "t2", context: "ctx-2", state: .completed)
+        ])
+        let sut = makeSUT(
+            a2aRepository: a2a,
+            deleteUseCase: DeleteConversationUseCase(repository: store),
+            agentRepository: store
+        )
+        await appearAndSettle(sut)
+        await waitUntil { sut.agentBindings[deleted.id] != nil }
+
+        // When: the chat is deleted, and the list reloads the way returning to it does.
+        sut.send(.deleteConversation(deleted.id))
+        await waitUntil {
+            guard case .loaded(let loaded) = sut.state else { return false }
+            return !loaded.conversations.contains { $0.id == deleted.id }
+        }
+        loadConversations.result = .success([sibling])
+        await sut.refreshAsync()
+        await settle()
+
+        // Then: the deleted chat's context gets no new conversation. The binding the delete left
+        // behind names it, so the reconcile skips it instead of making the chat come back.
+        let remaining = try await store.loadLocal()
+        XCTAssertEqual(remaining.map(\.id), [sibling.id])
+        guard case .loaded(let loaded) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertEqual(loaded.conversations.map(\.id), [sibling.id])
+        XCTAssertEqual(sut.agentBindings[sibling.id]?.contextID, "ctx-2")
     }
 
     // MARK: - Row content
@@ -457,13 +509,19 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertTrue(malformed.isAgentChat)
         XCTAssertNil(modelChat.kagentChatTarget)
     }
+}
 
+extension ConversationListAgentChatTests {
     // MARK: - Helpers
 
-    private func makeSUT(a2aRepository: (any A2ARepository)? = nil) -> ConversationListViewModel {
+    func makeSUT(
+        a2aRepository: (any A2ARepository)? = nil,
+        deleteUseCase: DeleteConversationUseCaseProtocol? = nil,
+        agentRepository: ConversationRepositoryProtocol? = nil
+    ) -> ConversationListViewModel {
         ConversationListViewModel(
             loadConversationsUseCase: loadConversations,
-            deleteConversationUseCase: deleteConversation,
+            deleteConversationUseCase: deleteUseCase ?? deleteConversation,
             pinConversationUseCase: pinConversation,
             updateConversationTagsUseCase: updateTags,
             renameConversationUseCase: renameConversation,
@@ -478,14 +536,14 @@ final class ConversationListAgentChatTests: XCTestCase {
                 if let a2aRepository { return a2aRepository }
                 return self.makeA2ARepository(for: agentID)
             },
-            agentConversationRepository: conversationsRepository,
+            agentConversationRepository: agentRepository ?? conversationsRepository,
             cloudRetryDelays: [.zero]
         )
     }
 
     /// Builds the A2A repository one agent is read through, over the shared mock server, so the
     /// list exercises the real client and repository path.
-    private func makeA2ARepository(for agentID: String) -> any A2ARepository {
+    func makeA2ARepository(for agentID: String) -> any A2ARepository {
         let host = agentID.replacingOccurrences(of: "/", with: "-")
         let url = URL(string: "https://\(host).test/a2a") ?? URL(fileURLWithPath: "/")
         let endpoint = A2AAgentEndpoint(url: url, tenant: agentID, supportsStreaming: true)
@@ -494,12 +552,12 @@ final class ConversationListAgentChatTests: XCTestCase {
     }
 
     /// A task as ListTasks answers it, in the state named by its wire name.
-    private static func task(id: String, contextID: String, state: String) -> String {
+    static func task(id: String, contextID: String, state: String) -> String {
         let state = state.uppercased().replacingOccurrences(of: "-", with: "_")
         return #"{"id":"\#(id)","contextId":"\#(contextID)","status":{"state":"TASK_STATE_\#(state)"},"metadata":{}}"#
     }
 
-    private func waitUntil(
+    func waitUntil(
         _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {
         let clock = ContinuousClock()
@@ -511,11 +569,11 @@ final class ConversationListAgentChatTests: XCTestCase {
     }
 
     /// Lets what a notification started finish before the test reads the list again.
-    private func settle() async {
+    func settle() async {
         for _ in 0..<50 { await Task.yield() }
     }
 
-    private static func a2aTask(id: String, context: String, state: A2ATaskState) -> A2ATask {
+    static func a2aTask(id: String, context: String, state: A2ATaskState) -> A2ATask {
         A2ATask(
             id: id, contextID: context,
             status: A2ATaskStatus(state: state, message: nil, timestamp: nil),
@@ -523,90 +581,3 @@ final class ConversationListAgentChatTests: XCTestCase {
         )
     }
 }
-
-// MARK: - Reconcile Reload
-
-extension ConversationListAgentChatTests {
-    func test_reload_reconcileFindsNothingNew_readsTheAgentOnceAndStops() async throws {
-        // Given: an agent chat already bound to the only context its agent returns, so the
-        // reconcile has no conversation to create.
-        let agentChat = Conversation(title: "Agent chat", modelId: Conversation.agentModelID(for: "agent-coder"))
-        loadConversations.result = .success([agentChat])
-        syncConversations.result = .synchronized
-        conversationsRepository.agentBindings = [
-            ConversationAgentBinding(
-                conversationId: agentChat.id, agentID: "agent-coder", sessionID: nil, contextID: "ctx-1"
-            )
-        ]
-        let a2a = StubA2ARepository(tasks: [Self.a2aTask(id: "t1", context: "ctx-1", state: .completed)])
-        let sut = makeSUT(a2aRepository: a2a)
-        await appearAndSettle(sut)
-        await waitUntil { !sut.agentContextChats.isEmpty }
-        await settle()
-        let reads = a2a.listTasksCallCount
-
-        // When: nothing else happens.
-        await settle()
-
-        // Then: a reconcile that created nothing announces nothing, so the list does not reload
-        // and read every agent again. Before the fix each reconcile posted
-        // .conversationDidUpdate, the list reloaded on it, and the reload reconciled again: an
-        // endless ListTasks loop against every agent for as long as an agent chat was in recents.
-        XCTAssertEqual(a2a.listTasksCallCount, reads)
-        XCTAssertLessThanOrEqual(reads, 2)
-    }
-
-    /// Shows the list and waits for its first load to run to the end: the local read, the iCloud
-    /// sync and the reload after it, then the model fetch. A delete sent before the reload lands
-    /// races it: the mock reads the chat back and the reload puts the deleted row back in the list.
-    private func appearAndSettle(_ sut: ConversationListViewModel) async {
-        var modelsFetched = false
-        fetchModels.onExecute = { modelsFetched = true }
-        sut.send(.viewAppeared)
-        await waitUntil { modelsFetched }
-        fetchModels.onExecute = nil
-    }
-}
-
-/// An A2A repository that answers one scripted `ListTasks`.
-@MainActor
-private final class StubA2ARepository: A2ARepository {
-    let tasks: [A2ATask]
-
-    init(tasks: [A2ATask]) {
-        self.tasks = tasks
-    }
-
-    func sendMessage(_ request: A2ASendRequest) async throws -> A2ASendResult {
-        throw StubError()
-    }
-
-    func streamMessage(_ request: A2ASendRequest) async throws -> A2ATurnStream {
-        throw StubError()
-    }
-
-    func startTurn(_ request: A2ASendRequest) async throws -> A2ATurnStream {
-        throw StubError()
-    }
-
-    func subscribeToTask(id: String) async throws -> A2ATurnStream {
-        throw StubError()
-    }
-
-    func getTask(id: String, historyLength: Int?) async throws -> A2ATask {
-        throw StubError()
-    }
-
-    nonisolated(unsafe) private(set) var listTasksCallCount = 0
-
-    func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] {
-        listTasksCallCount += 1
-        return tasks
-    }
-
-    func cancelTask(id: String) async throws -> A2ATask {
-        throw StubError()
-    }
-}
-
-private struct StubError: Error {}
