@@ -138,7 +138,7 @@ extension ChatView {
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
     func selectAgent(_ agent: ChatTargetAgent) {
-        session = ChatTargetSwitch.selectAgent(agent)
+        session = ChatTargetSwitch.selectAgent(agent, owner: agentChatsOwner)
         if case .a2a(let a2aAgent) = agent {
             ChatLastTargetStore.shared.save(.agent(KagentAgentSummary(a2a: a2aAgent)))
         }
@@ -187,13 +187,20 @@ enum ChatTargetSwitch {
     }
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
-    /// message. Picking an agent turns private off, as agent chats have no private state.
-    static func selectAgent(_ agent: ChatTargetAgent) -> AnyChatSession {
+    /// message. Picking an agent turns private off, as agent chats have no private state. The
+    /// chat goes through the owner of the open agent chats when there is one, so it is kept,
+    /// capped, and released like any other.
+    static func selectAgent(
+        _ agent: ChatTargetAgent, owner: KagentOpenChatsViewModel? = nil
+    ) -> AnyChatSession {
         switch agent {
         case .a2a(let a2aAgent):
             let agent = KagentAgentSummary(a2a: a2aAgent)
             let repository = A2AAgentStore.shared.repository(for: a2aAgent)
-            return .agent(KagentChatSession(KagentChatViewModel(agent: agent, a2aRepository: repository)))
+            let chat = KagentChatViewModel(agent: agent, a2aRepository: repository)
+            owner?.adopt(chat)
+            owner?.markVisible(chat)
+            return .agent(KagentChatSession(chat))
         }
     }
 

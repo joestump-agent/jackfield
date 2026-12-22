@@ -119,4 +119,43 @@ final class A2ASSEParserTests: XCTestCase {
         // Then
         XCTAssertEqual(events, [""])
     }
+
+    func test_feed_bareDataField_isAnEmptyDataField() {
+        // Given
+        var parser = A2ASSEParser()
+
+        // When
+        let events = parser.feed(Data("data\n\ndata: x\n\n".utf8))
+
+        // Then
+        XCTAssertEqual(events, ["", "x"])
+    }
+
+    func test_feed_lineWithUndecodableBytes_doesNotEndTheEvent() {
+        // Given: 0xFF is not a valid UTF-8 start, and the line carries on past it.
+        var parser = A2ASSEParser()
+        var bytes = Array("data: ".utf8)
+        bytes.append(0xFF)
+        bytes.append(contentsOf: Array("x\"\n\n".utf8))
+
+        // When
+        let events = parser.feed(Data(bytes))
+
+        // Then
+        XCTAssertEqual(events, ["\u{FFFD}x\""])
+    }
+
+    func test_feed_lineThatNeverEnds_isDroppedAtTheBoundAndTheStreamGoesOn() {
+        // Given: a server that never sends a line ending.
+        var parser = A2ASSEParser()
+        let overflow = Data(repeating: 0x61, count: A2ASSEParser.maximumLineBytes + 1_000)
+
+        // When
+        parser.feed(overflow)
+        parser.feed(Data("\n".utf8))
+        let events = parser.feed(Data("data: x\n\n".utf8))
+
+        // Then: the bound holds, the dropped line ends, and the next event is read whole.
+        XCTAssertEqual(events, ["x"])
+    }
 }
