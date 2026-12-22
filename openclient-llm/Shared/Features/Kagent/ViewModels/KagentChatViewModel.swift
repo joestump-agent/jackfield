@@ -122,7 +122,7 @@ final class KagentChatViewModel {
     var sendRetryWait: @Sendable (TimeInterval) async -> Void = KagentChatViewModel.awaitSendRetry
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
-    private var isCancelRequested = false
+    var isCancelRequested = false
     /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
     var streamWatchdogTask: Task<Void, Never>?
     /// How many events of the current turn's stream arrived, which the silence watch compares with
@@ -151,7 +151,7 @@ final class KagentChatViewModel {
     var rebuildsReplyOnFirstEvent = false
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
     /// count is still theirs, so a turn the user left cannot write into what came after it.
-    private(set) var turnGeneration = 0
+    var turnGeneration = 0
     /// The local conversation this chat mirrors its transcript into. It changes with the chat's
     /// target: New Chat in place and opening another session give a new conversation, a chat
     /// opened from a recents row keeps the row's conversation, a chat opened with a session adopts
