@@ -63,4 +63,30 @@ final class A2AAuthenticatedTransportTests: XCTestCase {
             XCTFail("Unexpected error \(error)")
         }
     }
+
+    func test_client_missingCredential_reachesTheCallerAsAuthenticationRequired() async {
+        // Given: an agent the device holds no credential for, reached through the API client.
+        let base = MockA2ATransport()
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: A2AAgentOrigin.originString(from: A2AFixtures.endpoint),
+            headerProvider: { throw A2AError.authenticationRequired }
+        )
+        let client = A2AAPIClient(endpoint: A2AFixtures.endpoint, tenant: A2AFixtures.tenant, transport: transport)
+        let request = A2AWire.SendParameters(
+            tenant: nil,
+            message: A2AWire.Message(A2AMessage(messageID: "m1", contextID: "c1", text: "Hello")),
+            configuration: nil,
+            metadata: nil
+        )
+
+        // When / Then
+        do {
+            _ = try await client.sendMessage(request)
+            XCTFail("Expected the send to be refused")
+        } catch {
+            XCTAssertEqual(error as? A2AError, .authenticationRequired)
+        }
+        XCTAssertTrue(base.requests.isEmpty)
+    }
 }
