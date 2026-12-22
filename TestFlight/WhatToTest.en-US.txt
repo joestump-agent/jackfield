@@ -1,7 +1,7 @@
 Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
-• Sign in to a kagent server under Agents in Settings, then pick an agent from the chat's target picker on iPhone, iPad and Mac. Agent chats live in the drawer's Recents beside your model chats. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
-• When you come back to a kagent chat, it catches up on everything the agent did while you were away.
+• Add A2A agents under Agents in Settings, then pick an agent from the chat's target picker on iPhone, iPad and Mac. Agent chats live in the drawer's Recents beside your model chats. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
+• When you come back to an A2A agent chat, it catches up on everything the agent did while you were away.
 • In Recents, swipe an agent chat to delete it, and a chat the agent is still working in or waiting for an answer from shows a Running or Waiting for you mark.
 • An agent chat shows a reply's tokens per second, like any chat.
 • Tool calls now appear as an activity feed in the chat: a card for each round with the model's thinking and one row for each tool, with arguments and results when you expand a row.

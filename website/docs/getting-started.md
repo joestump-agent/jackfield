@@ -54,7 +54,7 @@ To use a speech server without LiteLLM, such as [Speaches](https://speaches.ai),
 
 Dictation also works without a speech model on your server, with Apple's speech recognition.
 
-**Agents.** To chat with agents that run on [kagent](./kagent.md), sign in to it as well. It is separate from your chat server and works with either layout.
+**Agents.** To chat with A2A agents, add them in Settings under Agents. They are separate from your chat server and work with either layout.
 
 ## Tell Jackfield what a model can do
 
@@ -76,4 +76,4 @@ Chats go straight to the server you set. If that server has cloud providers behi
 - [Add MCP servers](./mcp-servers.md) so models can use your tools.
 - [Choose what the built-in tools may do](./built-in-tools.mdx), such as reading your location or setting a reminder.
 - [Turn on Skills](./skills.md) from your LiteLLM server.
-- [Sign in to kagent](./kagent.md) to chat with its agents.
+- [Connect A2A agents](./kagent.md) to chat with agents.
