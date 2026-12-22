@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelLifecycleTests.swift
+//  A2ATurnEngineLifecycleTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 17/12/2026.
@@ -12,17 +12,17 @@ import XCTest
 
 /// What the chat shows of its open session's lifecycle, and what it refuses to send.
 @MainActor
-final class KagentChatViewModelLifecycleTests: XCTestCase {
+final class A2ATurnEngineLifecycleTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
 
     // MARK: - Setup
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: summary(state: .ready))
     }
 
@@ -191,9 +191,9 @@ final class KagentChatViewModelLifecycleTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

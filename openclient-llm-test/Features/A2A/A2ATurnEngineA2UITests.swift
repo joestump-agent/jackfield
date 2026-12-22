@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelA2UITests.swift
+//  A2ATurnEngineA2UITests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 19/12/2026.
@@ -13,10 +13,10 @@ import XCTest
 /// How a kagent chat shows A2UI: the batches a turn or a stored transcript brings are folded
 /// into the chat's surfaces, and a surface a batch creates is a row.
 @MainActor
-final class KagentChatViewModelA2UITests: XCTestCase {
+final class A2ATurnEngineA2UITests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Dashboards", state: .ready, updatedAt: nil,
@@ -41,7 +41,7 @@ final class KagentChatViewModelA2UITests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
     }
 
@@ -149,9 +149,9 @@ final class KagentChatViewModelA2UITests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT() -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT() -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

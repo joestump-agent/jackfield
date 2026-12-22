@@ -336,7 +336,7 @@ extension KagentOpenChatsViewModelTests {
 /// One test's server and local store, so no test depends on another's.
 @MainActor
 private final class HistoryFixture {
-    let repository = ScriptedKagentRepository()
+    let repository = ScriptedA2ARepository()
     let conversations = MockConversationRepository()
     let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     let signIn = "https://kagent.example|user-1"
@@ -354,11 +354,14 @@ private final class HistoryFixture {
 
     func makeChat(
         agent: KagentAgentSummary, session: KagentSessionSummary?, conversation: Conversation
-    ) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+    ) -> KagentChatSession {
+        let engine = A2ATurnEngine(
+            agentID: agent.id, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
+        )
+        return KagentChatSession(
+            ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
         )
     }
 

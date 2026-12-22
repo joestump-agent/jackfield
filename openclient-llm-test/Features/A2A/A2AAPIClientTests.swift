@@ -92,7 +92,10 @@ final class A2AAPIClientTests: XCTestCase, @unchecked Sendable {
 
     func test_sendMessage_answerWithTaskOrMessage_decodesIt() async throws {
         // Given
-        transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("working"))))
+        transport.respond(
+            to: "SendMessage",
+            with: .json(body: A2AFixtures.result(#"{"task": \#(A2AFixtures.taskResult("working"))}"#))
+        )
 
         // When
         let asTask = try await client.sendMessage(Self.parameters)

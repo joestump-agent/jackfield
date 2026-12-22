@@ -183,7 +183,8 @@ enum ChatTargetSwitch {
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
     static func selectAgent(_ agent: KagentAgentSummary) -> AnyChatSession {
-        .agent(KagentChatSession(KagentChatViewModel(agent: agent)))
+        let engine = A2ATurnEngine(agentID: agent.id)
+        return .agent(KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent))
     }
 
     /// Applies a confirmed model switch to the chat that asked for it.

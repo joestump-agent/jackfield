@@ -1,14 +1,14 @@
 //
-//  KagentChatViewModel+Transcript.swift
+//  A2ATurnEngine+Transcript.swift
 //  openclient-llm
 //
-//  Created by Joe Stump on 15/12/2026.
-//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Created by Joe Stump on 20/12/2026.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
 
-extension KagentChatViewModel {
+extension A2ATurnEngine {
     // MARK: - Stream events
 
     /// Adds what one event of the current turn brought to the transcript.
@@ -18,8 +18,19 @@ extension KagentChatViewModel {
             taskID = id
         case .stateChanged:
             break
-        case .textAppended, .textReplaced, .thoughtAppended, .thoughtReplaced:
+        case .statusTimestamp(let date):
+            noteActivity(at: date)
+        case .textAppended, .textReplaced:
             applyText(event)
+        case .thoughtAppended(let id, let text):
+            let blockID = scopedBlockID(id)
+            if case .thought(_, let existing)? = blocks.last(where: { $0.id == blockID }) {
+                setThought(id: blockID, text: existing + text)
+            } else {
+                setThought(id: blockID, text: text)
+            }
+        case .thoughtReplaced(let id, let text):
+            setThought(id: scopedBlockID(id), text: text)
         case .toolCall(let activity), .toolResult(let activity):
             mergeTool(activity)
         case .a2ui(let batch):
@@ -28,8 +39,6 @@ extension KagentChatViewModel {
             ask(request)
         case .usageReported(let usage):
             turnUsage = usage
-        case .statusTimestamp(let date):
-            noteActivity(at: date)
         case .finished(let state):
             turnOutcome = state
         case .failed(let error):
@@ -37,28 +46,68 @@ extension KagentChatViewModel {
         }
     }
 
-    /// Adds text to the row it belongs to: what the agent said, or what it thought.
+    /// Adds text to the row it belongs to: what the agent said, or what it thought. A thought goes
+    /// by an id of its own, beside the reply, and grows as the stream carries more of it.
     private func applyText(_ event: KagentTurnEvent) {
         switch event {
         case .textAppended(let id, let text):
-            if case .agentText(_, let existing, _, _, _) = blocks.last(where: { $0.id == id }) {
-                setAgentText(id: id, text: existing + text)
+            let blockID = scopedBlockID(id)
+            if id.hasSuffix("/thought") {
+                if case .thought(_, let existing)? = blocks.last(where: { $0.id == blockID }) {
+                    setThought(id: blockID, text: existing + text)
+                } else {
+                    setThought(id: blockID, text: text)
+                }
+            } else if case .agentText(_, let existing, _, _, _)? = blocks.last(where: { $0.id == blockID }) {
+                setAgentText(id: blockID, text: existing + text)
             } else {
-                setAgentText(id: id, text: text)
+                setAgentText(id: blockID, text: text)
             }
         case .textReplaced(let id, let text):
-            setAgentText(id: id, text: text)
-        case .thoughtAppended(let id, let text):
-            if case .thought(_, let existing) = blocks.last(where: { $0.id == id }) {
-                setThought(id: id, text: existing + text)
+            let blockID = scopedBlockID(id)
+            if id.hasSuffix("/thought") {
+                setThought(id: blockID, text: text)
             } else {
-                setThought(id: id, text: text)
+                setAgentText(id: blockID, text: text)
             }
-        case .thoughtReplaced(let id, let text):
-            setThought(id: id, text: text)
         default:
             break
         }
+    }
+
+    /// Places a part of an artifact: a file joins the reply as an image row when it holds bytes,
+    /// and its data goes to the surfaces or to a tool row by what it carries.
+    private func applyPart(id: String, part: A2APart) {
+        switch part {
+        case .text(let textPart):
+            setAgentText(id: scopedBlockID(id), text: textPart.text)
+        case .file(let file):
+            guard case .bytes = file.content else { return }
+            // A file is shown beside the reply it arrived with; the bytes join it as data.
+        case .data(let dataPart):
+            applyDataPart(id: id, dataPart: dataPart)
+        }
+    }
+
+    /// Folds a data part into the transcript: the A2UI messages it holds go to the surfaces, and
+    /// the tool call or result it carries goes to its row.
+    func applyDataPart(id: String, dataPart: A2ADataPart) {
+        if Self.isA2UIPart(dataPart) {
+            applyA2UI(Self.a2uiBatch(id: "\(scopedBlockID(id))/a2ui", part: dataPart))
+            return
+        }
+        if let activity = Self.toolActivity(partID: scopedBlockID(id), dataPart: dataPart) {
+            mergeTool(activity)
+        }
+    }
+
+    /// Places a message of the task: a direct reply or a note attached to its state.
+    private func applyMessage(_ message: A2AMessage) {
+        guard message.role == .agent else { return }
+        let text = message.text
+        guard !text.isEmpty else { return }
+        let id = message.messageID.isEmpty ? UUID().uuidString : message.messageID
+        setAgentText(id: scopedBlockID(id), text: text)
     }
 
     /// Folds a batch of A2UI messages into the chat's surfaces, and shows the surfaces it
@@ -138,13 +187,8 @@ extension KagentChatViewModel {
         resetQuestion()
         for (index, entry) in entries.enumerated() {
             switch entry {
-            case .message(let id, let role, let text, let sentAt, let usage):
-                switch role {
-                case .user:
-                    blocks.append(.userMessage(id: id, text: text, sentAt: sentAt ?? loadedAt))
-                case .agent:
-                    blocks.append(.agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage))
-                }
+            case .message:
+                appendLoadedMessage(entry, loadedAt: loadedAt)
             case .thought(let id, let text):
                 blocks.append(.thought(id: id, text: text))
             case .tool(let activity):
@@ -165,6 +209,17 @@ extension KagentChatViewModel {
         // As at a turn's end, a transcript with no rows writes nothing: a copy the device already
         // holds is not emptied by a load that came back bare.
         if !blocks.isEmpty { scheduleMirrorPersistence() }
+    }
+
+    /// Adds one stored message to the transcript: the user's row, or the agent's done writing.
+    private func appendLoadedMessage(_ entry: KagentTranscriptEntry, loadedAt: Date) {
+        guard case .message(let id, let role, let text, let sentAt, let usage) = entry else { return }
+        switch role {
+        case .user:
+            blocks.append(.userMessage(id: id, text: text, sentAt: sentAt ?? loadedAt))
+        case .agent:
+            blocks.append(.agentText(id: id, text: text, isStreaming: false, sentAt: sentAt, usage: usage))
+        }
     }
 
     /// Places a stored question: only the turn the session ends on still waits, and one the
@@ -212,7 +267,7 @@ extension KagentChatViewModel {
 
     // MARK: - Private
 
-    private func setAgentText(id: String, text: String) {
+    func setAgentText(id: String, text: String) {
         // Only the row being written streams: the one before it is done once another starts.
         if let previous = streamingBlockID, previous != id,
            let index = blocks.lastIndex(where: { $0.id == previous }),
@@ -301,27 +356,139 @@ extension KagentChatViewModel {
     }
 }
 
-// MARK: - Presentation
+// MARK: - Questions
 
-extension KagentChatViewModel {
-    /// Whether the transcript shows no row yet.
-    var isEmpty: Bool {
-        blocks.isEmpty
+/// The questions an agent asks with its `ask_user` tool. The turn that asks is parked on the
+/// server and its stream has ended, so a question can wait for as long as the session exists.
+/// The questions of one request are asked one at a time and answered together.
+extension A2ATurnEngine {
+    /// The question on screen: the first one of the waiting request without an answer.
+    var currentQuestion: UserQuestion? {
+        guard let request = pendingQuestion, questionAnswers.count < request.questions.count else { return nil }
+        let index = questionAnswers.count
+        let question = request.questions[index]
+        return UserQuestion(
+            id: KagentChatBlockView.uuid(for: "\(request.id)/\(index)"),
+            toolCallId: request.id,
+            toolName: Self.askUserToolName,
+            content: UserQuestionContent(
+                prompt: question.prompt,
+                choices: question.choices,
+                // The agent takes any text as an answer, whatever choices it offered.
+                allowsFreeText: true,
+                allowsMultipleChoices: question.allowsMultiple
+            )
+        )
     }
 
-    /// What the shared transcript scroll view follows. Another session is another transcript, each user message
-    /// starts a response, and every change to the rows is streamed content. A turn caught up in the background starts
-    /// no response, so it leaves a reader who scrolled away where they are.
-    var scrollSnapshot: ChatScrollState.Snapshot {
-        ChatScrollState.Snapshot(
-            sessionId: "kagent/\(agent.id)/\(session?.id ?? "new")",
-            lastMessageId: blocks.last?.id,
-            responseRevision: blocks.reduce(0) { count, block in
-                if case .userMessage = block { return count + 1 }
-                return count
-            },
-            streamingRevision: transcriptRevision,
-            isStreaming: isTurnActive
+    /// Where the question on screen stands among those of its request, when there are several.
+    var questionProgress: (number: Int, count: Int)? {
+        guard let request = pendingQuestion, request.questions.count > 1 else { return nil }
+        return (min(questionAnswers.count + 1, request.questions.count), request.questions.count)
+    }
+
+    /// The name of the tool that asks, which the chat itself answers.
+    static let askUserToolName = "ask_user"
+
+    // MARK: - Turn
+
+    /// Takes the questions a turn asked. They are answered once the turn's stream has ended.
+    func ask(_ request: KagentQuestionRequest) {
+        pendingQuestion = request
+        questionAnswers = []
+        isQuestionPresented = false
+    }
+
+    func resetQuestion() {
+        pendingQuestion = nil
+        questionAnswers = []
+        isQuestionPresented = false
+    }
+
+    /// Stops the run of a turn that waits for an answer, which no stream is open for.
+    func stopWaitingForAnswer() {
+        guard isWaitingForAnswer, let request = pendingQuestion else { return }
+        resetQuestion()
+        endOpenToolRows()
+        appendTurnEnded(.cancelled)
+        let taskID = request.taskID
+        let sessionID = session?.id ?? contextID ?? ""
+        let agentID = agentID
+        let generation = turnGeneration
+        Task { [weak self] in
+            do {
+                guard let self else { return }
+                let repository = try await self.activeRepository()
+                _ = try await repository.cancelTurn(
+                    sessionID: sessionID, agentID: agentID, taskID: taskID
+                )
+            } catch KagentError.notFound, KagentError.failedPrecondition {
+                // The run had already ended: there is nothing left to stop.
+            } catch {
+                guard let self, self.turnGeneration == generation else { return }
+                self.appendFailure(String(localized: "The agent may still be running on the server."))
+            }
+        }
+    }
+
+    // MARK: - Private
+
+    /// Keeps the answer to the question on screen, and sends them all once the last is in. A
+    /// session that refuses messages is not sent an answer either, as the composer sends it nothing.
+    func record(_ answer: KagentQuestionAnswer) {
+        guard isWaitingForAnswer, let request = pendingQuestion, currentQuestion != nil,
+              !sessionRefusesMessages else { return }
+        questionAnswers.append(answer)
+        guard questionAnswers.count == request.questions.count else { return }
+        let answers = questionAnswers
+        resetQuestion()
+        beginTurn()
+        blocks.append(
+            .userMessage(id: UUID().uuidString, text: KagentQuestionAnswer.text(answers), sentAt: Date())
         )
+        let generation = turnGeneration
+        let agentID = agentID
+        let sessionID = session?.id ?? contextID ?? ""
+        turnTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let repository = try await self.activeRepository()
+                let turn = try await repository.answerQuestion(
+                    sessionID: sessionID, agentID: agentID, request: request, answers: answers
+                )
+                guard self.turnGeneration == generation else {
+                    turn.cancel()
+                    return
+                }
+                let continuation = self.turnContinuation ?? Self.makeContinuation()
+                self.turnContinuation = continuation
+                await self.follow(turn, for: generation, into: continuation)
+            } catch {
+                self.turnDidEnd(for: generation, failingWith: error)
+            }
+        }
+    }
+
+    /// The message that answers a request: the answers as prose, and the structured answers in
+    /// the message's metadata, one entry per question in the request's order.
+    private func makeAnswerSendRequest(
+        request: KagentQuestionRequest, answers: [KagentQuestionAnswer], contextID: String
+    ) -> A2ASendRequest {
+        var metadata: [String: A2AJSONValue] = Self.a2uiRendererMetadata()
+        metadata["askUserResponse"] = .object([
+            "type": .string("ask_user_response"),
+            "id": .string(request.id),
+            "answers": .array(answers.map { answer in
+                .object(["answer": .array(answer.values.map { .string($0) })])
+            })
+        ])
+        let message = A2AMessage(
+            messageID: UUID().uuidString, contextID: contextID, taskID: request.taskID, role: .user,
+            parts: [
+                .text(A2ATextPart(text: KagentQuestionAnswer.text(answers), mediaType: "text/plain", metadata: [:]))
+            ],
+            metadata: metadata, extensions: [], referenceTaskIDs: []
+        )
+        return A2ASendRequest(message)
     }
 }

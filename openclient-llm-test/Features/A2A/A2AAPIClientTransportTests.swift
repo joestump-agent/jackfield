@@ -51,7 +51,9 @@ final class A2AAPIClientTransportTests: XCTestCase {
 
     func test_sendStreamingMessage_usesInjectedTransport() async throws {
         // Given
-        transport.respond(to: "SendStreamingMessage", with: .stream(events: A2AFixtures.streamFrames.map(A2AFixtures.result)))
+        transport.respond(
+            to: "SendStreamingMessage", with: .stream(events: A2AFixtures.streamFrames.map(A2AFixtures.result))
+        )
         let request = A2AWire.SendParameters(
             tenant: nil,
             message: A2AWire.Message(A2AMessage(messageID: "m1", contextID: "c1", text: "Hello")),

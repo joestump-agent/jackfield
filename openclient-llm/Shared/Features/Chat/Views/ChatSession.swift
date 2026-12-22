@@ -58,10 +58,10 @@ nonisolated struct ChatComposerNotice: Equatable {
 
 // MARK: - ChatSession
 
-/// The chat the shell renders. Two adapters wrap the two view models: one over `ChatViewModel`,
+/// The chat the shell renders. Two adapters wrap the two kinds of chat: one over `ChatViewModel`,
 /// driving the chat server's `/v1/chat/completions` with the on-device tool loop, and one over
-/// `KagentChatViewModel`, driving a kagent agent over A2A. Neither view model changes beyond what
-/// its adapter needs.
+/// `ChatViewModel` driving its `A2ATurnEngine`, driving an agent over A2A. Neither view model
+/// changes beyond what its adapter needs.
 @MainActor
 protocol ChatSession: AnyObject {
     /// The transcript value the shared scroll view carries: everything the content closure needs.

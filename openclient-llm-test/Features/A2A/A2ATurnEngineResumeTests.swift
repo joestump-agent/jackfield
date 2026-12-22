@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelResumeTests.swift
+//  A2ATurnEngineResumeTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 15/12/2026.
@@ -13,10 +13,10 @@ import XCTest
 /// stops the run, and a stream that closes while the run goes on is caught up by reloading the
 /// session and attaching to the run again.
 @MainActor
-final class KagentChatViewModelResumeTests: XCTestCase {
+final class A2ATurnEngineResumeTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -38,7 +38,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
         background = MockStreamingBackgroundUseCase()
     }
@@ -91,7 +91,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
             .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
         ])
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -103,7 +103,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         // Then: the reply the run went on writing, once, and no notice of the drop.
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
-        XCTAssertEqual(sut.blocks.last, .agentText(id: "a", text: "Partial and the rest", isStreaming: false))
+        XCTAssertEqual(sut.blocks.last, .agentText(id: "task-9:a", text: "Partial and the rest", isStreaming: false))
         XCTAssertEqual(repository.recordedCancelledRuns, [])
     }
 
@@ -114,7 +114,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
             .message(id: "a", role: .agent, text: "Partial and the rest")
         ], for: session.id)
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -135,7 +135,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         sut.send(.sceneEnteredBackground)
 
         // When
-        repository.dropOpenStreams(failingWith: .unavailable)
+        repository.dropOpenStreams(failingWith: .transportFailure)
         await waitUntil { sut.phase == .idle }
         await settle()
 
@@ -150,7 +150,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // Then
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
@@ -162,7 +162,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         // Given
         repository.willFailTranscript(with: .unavailable)
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
@@ -193,9 +193,9 @@ final class KagentChatViewModelResumeTests: XCTestCase {
     func test_attachingKeepsFailing_stopsTryingOnItsOwn_andKeepsTheStoredReply() async throws {
         // Given: the run goes on, and every attempt to attach to it fails before a frame arrives.
         repository.willLoad(transcript: runningTranscript, for: session.id)
-        repository.willSubscribe(events: [.failed(.unavailable)])
+        repository.willSubscribe(events: [.failed(.transportFailure)])
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -207,7 +207,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
 
         // Then
         let attempts = Array(
-            repeating: ["loadTranscript", "subscribeToTurn"], count: KagentChatViewModel.maximumAutomaticResumes
+            repeating: ["loadTranscript", "subscribeToTurn"], count: A2ATurnEngine.maximumAutomaticResumes
         ).flatMap { $0 }
         XCTAssertEqual(repository.recordedCalls, ["streamTurn"] + attempts)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
@@ -229,7 +229,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(events: [.failed(.sendNotAccepted(retryAfter: nil))])
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unavailable)
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -256,7 +256,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
 
         // When
         sut.send(.viewAppeared)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // Then: the snapshot replaced the stored reply rather than adding to it.
         XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "subscribeToTurn"])
@@ -313,7 +313,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // Then
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
@@ -330,7 +330,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
             keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // Then: the connection the chat kept is replaced once, without stopping the run, and the
         // snapshot rebuilds the reply rather than adding to it.
@@ -355,7 +355,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
         // Then
         XCTAssertFalse(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
-        XCTAssertEqual(sut.streamingBlockID, "a")
+        XCTAssertEqual(sut.streamingBlockID, "task-9:a")
         XCTAssertEqual(sut.phase, .streaming)
     }
 
@@ -372,7 +372,7 @@ final class KagentChatViewModelResumeTests: XCTestCase {
             keepingStreamOpen: true
         )
         sut.send(.connectionMayHaveDropped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // Then: unlike the scene's return without a background, this replaces the connection the
         // chat kept, without stopping the run, and the snapshot rebuilds the reply.
@@ -401,27 +401,27 @@ final class KagentChatViewModelResumeTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
     /// A chat whose turn is streaming in an open session, with the run's task known.
-    private func streamingSUT() async throws -> KagentChatViewModel {
+    private func streamingSUT() async throws -> A2ATurnEngine {
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
         return sut
     }
 
-    private func failureNotices(in sut: KagentChatViewModel) -> [String] {
+    private func failureNotices(in sut: A2ATurnEngine) -> [String] {
         sut.blocks.compactMap { block in
             if case .notice(.failure(_, let message)) = block { return message }
             return nil

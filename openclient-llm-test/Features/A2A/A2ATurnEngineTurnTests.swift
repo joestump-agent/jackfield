@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelTurnTests.swift
+//  A2ATurnEngineTurnTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 15/12/2026.
@@ -12,10 +12,10 @@ import XCTest
 /// How a kagent chat ends and replaces its turns: what a turn the user stopped or left may still
 /// write, which rows keep streaming, and how a stored transcript loads beside them.
 @MainActor
-final class KagentChatViewModelTurnTests: XCTestCase {
+final class A2ATurnEngineTurnTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
@@ -26,7 +26,7 @@ final class KagentChatViewModelTurnTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
     }
 
@@ -48,19 +48,19 @@ final class KagentChatViewModelTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "b" }
+        await waitUntil { sut.streamingBlockID == "task-9:b" }
 
         // Then: only the row being written streams.
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "One", isStreaming: false))
-        XCTAssertEqual(sut.blocks[2], .agentText(id: "b", text: "Two", isStreaming: true))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9:a", text: "One", isStreaming: false))
+        XCTAssertEqual(sut.blocks[2], .agentText(id: "task-9:b", text: "Two", isStreaming: true))
 
         // When
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle }
 
         // Then
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "One", isStreaming: false))
-        XCTAssertEqual(sut.blocks[2], .agentText(id: "b", text: "Two", isStreaming: false))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9:a", text: "One", isStreaming: false))
+        XCTAssertEqual(sut.blocks[2], .agentText(id: "task-9:b", text: "Two", isStreaming: false))
     }
 
     // MARK: - Leaving a turn
@@ -73,7 +73,7 @@ final class KagentChatViewModelTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // When
         sut.send(.newChatTapped)
@@ -166,7 +166,7 @@ final class KagentChatViewModelTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
 
@@ -263,29 +263,29 @@ final class KagentChatViewModelTurnTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
     /// A chat whose streaming turn the user just stopped, once the server was asked to stop it.
-    private func stoppedSUT() async throws -> KagentChatViewModel {
+    private func stoppedSUT() async throws -> A2ATurnEngine {
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
         return sut
     }
 
-    private func failureNotices(in sut: KagentChatViewModel) -> [String] {
+    private func failureNotices(in sut: A2ATurnEngine) -> [String] {
         sut.blocks.compactMap { block in
             if case .notice(.failure(_, let message)) = block { return message }
             return nil

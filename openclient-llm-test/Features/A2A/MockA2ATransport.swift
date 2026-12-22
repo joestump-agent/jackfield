@@ -100,13 +100,22 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             try await Task.sleep(nanoseconds: 3_600_000_000_000)
             throw CancellationError()
         case .stream(let events, let ending):
-            let body = events.map { "data: \($0)\(ending)\(ending)" }.joined()
-            return response(for: request, status: 200, contentType: "text/event-stream", body: body, key: recorded.envelope?.method)
+            let body = Self.sseBody(events, ending: ending)
+            return response(
+                for: request, status: 200, contentType: "text/event-stream", body: body,
+                key: recorded.envelope?.method
+            )
         case .openStream(let events):
-            let body = events.map { "data: \($0)\n\n" }.joined()
-            return response(for: request, status: 200, contentType: "text/event-stream", body: body, key: recorded.envelope?.method)
+            let body = Self.sseBody(events, ending: "\n")
+            return response(
+                for: request, status: 200, contentType: "text/event-stream", body: body,
+                key: recorded.envelope?.method
+            )
         case .json(let status, let contentType, let body):
-            return response(for: request, status: status, contentType: contentType, body: body, key: recorded.envelope?.method ?? recorded.httpMethod)
+            return response(
+                for: request, status: status, contentType: contentType, body: body,
+                key: recorded.envelope?.method ?? recorded.httpMethod
+            )
         }
     }
 
@@ -132,7 +141,7 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             return (A2AByteStream(bytes: stream), response)
         case .stream(let events, let ending):
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let body = events.map { "data: \($0)\(ending)\(ending)" }.joined()
+            let body = Self.sseBody(events, ending: ending)
             let payload = bodyBytes(body, requestID: recorded.envelope?.id ?? "")
             let stream = AsyncThrowingStream<UInt8, Error> { continuation in
                 for byte in payload { continuation.yield(byte) }
@@ -142,7 +151,7 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             return (A2AByteStream(bytes: stream), response)
         case .openStream(let events):
             let response = try httpResponse(for: request, status: 200, contentType: "text/event-stream")
-            let body = events.map { "data: \($0)\n\n" }.joined()
+            let body = Self.sseBody(events, ending: "\n")
             let payload = bodyBytes(body, requestID: recorded.envelope?.id ?? "")
             let stream = AsyncThrowingStream<UInt8, Error> { continuation in
                 for byte in payload { continuation.yield(byte) }
@@ -181,6 +190,16 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
     private func bodyBytes(_ body: String, requestID: String) -> Data {
         let text = body.replacingOccurrences(of: A2AFixtures.idPlaceholder, with: requestID)
         return Data(text.utf8)
+    }
+
+    /// The SSE body of events, each physical line of an event carrying its own `data:` field, so a
+    /// frame that spans lines is read back as one event.
+    private static func sseBody(_ events: [String], ending: String) -> String {
+        events.map { event in
+            event.components(separatedBy: "\n")
+                .map { "data: \($0)" }
+                .joined(separator: ending) + ending + ending
+        }.joined()
     }
 
     private func httpResponse(for request: URLRequest, status: Int, contentType: String) throws -> HTTPURLResponse {

@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelUsageTests.swift
+//  A2ATurnEngineUsageTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 15/12/2026.
@@ -12,10 +12,10 @@ import XCTest
 
 /// The token usage and the times a kagent chat shows on its rows.
 @MainActor
-final class KagentChatViewModelUsageTests: XCTestCase {
+final class A2ATurnEngineUsageTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var settingsManager: MockSettingsManager!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -28,7 +28,7 @@ final class KagentChatViewModelUsageTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         settingsManager = MockSettingsManager()
     }
 
@@ -56,8 +56,8 @@ final class KagentChatViewModelUsageTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sut.blocks.count, 4)
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "Looking", isStreaming: false))
-        XCTAssertEqual(sut.blocks[3], .agentText(id: "b", text: "Found it", isStreaming: false, usage: usage))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1:a", text: "Looking", isStreaming: false))
+        XCTAssertEqual(sut.blocks[3], .agentText(id: "task-1:b", text: "Found it", isStreaming: false, usage: usage))
     }
 
     func test_turn_reportingUsageWithoutAnyText_leavesTheTurnBeforeItAlone() async throws {
@@ -78,7 +78,7 @@ final class KagentChatViewModelUsageTests: XCTestCase {
         await waitUntil { sut.phase == .idle && sut.blocks.count == 3 }
 
         // Then
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "One", isStreaming: false, usage: usage))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1:a", text: "One", isStreaming: false, usage: usage))
     }
 
     // MARK: - Stored transcripts
@@ -122,10 +122,10 @@ final class KagentChatViewModelUsageTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         repository.willCreate(session: self.session)
-        return KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: settingsManager,
+        return A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: settingsManager,
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

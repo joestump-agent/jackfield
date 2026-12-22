@@ -1,33 +1,16 @@
 //
-//  KagentChatViewModel+Resume.swift
+//  A2ATurnEngine+Resume.swift
 //  openclient-llm
 //
-//  Created by Joe Stump on 15/12/2026.
-//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Created by Joe Stump on 20/12/2026.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Connect
 import Foundation
 
 /// How a chat keeps up with an agent's run it is not streaming: the run goes on on the server
 /// when the stream closes, and the chat reloads the session and attaches to it again.
-extension KagentChatViewModel {
-    /// The catch-ups a chat starts on its own before it waits for the user to come back to it, so
-    /// that a server that keeps closing the stream is not asked again and again.
-    static let maximumAutomaticResumes = 3
-
-    /// A turn whose stream closed before any frame named the task it runs as, which the chat looks
-    /// for in the session's transcript by the message it sent. A transcript that holds that message
-    /// shows the turn; one that does not is the server's answer that it never took the message,
-    /// which is what `failure` then says.
-    struct LostTurn: Equatable {
-        /// The A2A id the chat sent the turn's message under.
-        let messageID: String
-        /// The error the stream failed with, when it failed with one. Nothing means the run simply
-        /// went quiet, which the chat reports as an interrupted turn.
-        let failure: KagentError?
-    }
-
+extension A2ATurnEngine {
     // MARK: - Stored transcripts
 
     /// A stored session's transcript loads once, the first time its chat appears.
@@ -44,15 +27,17 @@ extension KagentChatViewModel {
     /// - parameter resuming: Whether the chat is catching up with a turn whose stream closed. Its
     ///   rows stay on screen when the load fails, and the chat tries again when it is next in front.
     func loadTranscript(resuming: Bool = false) {
-        guard let sessionID = session?.id else { return }
+        guard let contextID = session?.id ?? self.contextID else { return }
         transcriptTask?.cancel()
         transcript = .loading
-        let repository = repository
-        let agentID = agent.id
         transcriptTask = Task { [weak self] in
             do {
-                let loaded = try await repository.loadTranscript(sessionID: sessionID, agentID: agentID)
-                guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
+                guard let self else { return }
+                let repository = try await self.activeRepository()
+                let loaded = try await repository.loadTranscript(sessionID: contextID, agentID: agentID)
+                guard (self.session?.id ?? self.contextID) == contextID, !Task.isCancelled else {
+                    return
+                }
                 self.noteActivity(at: loaded.lastActivityAt)
                 // A turn that never named its task is only the server's when its transcript holds
                 // the message the chat sent for it. Without that message the server has nothing of
@@ -70,8 +55,10 @@ extension KagentChatViewModel {
                 if case .turnRunning(let taskID)? = loaded.entries.last { self.reattach(to: taskID) }
             } catch {
                 // A load another one replaced was cancelled, which is not a failure to show.
-                guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
-                let failure = error as? KagentError ?? .unknown(code: .unknown)
+                guard let self, (self.session?.id ?? self.contextID) == contextID, !Task.isCancelled else {
+                    return
+                }
+                let failure = error as? KagentError ?? .invalidResponse
                 if Self.invalidatesSession(failure) {
                     self.discardTranscript()
                     self.appendFailure(failure.localizedDescription)
@@ -91,8 +78,8 @@ extension KagentChatViewModel {
 
     // MARK: - Catching up
 
-    /// The app came to the foreground, where a turn that lost its stream catches up, left it,
-    /// or had its connection change under it by a wake or a path handoff that never moved. Leaving
+    /// The app came to the foreground, where a turn that lost its stream catches up, left it, or
+    /// had its connection change under it by a wake or a path handoff that never moved. Leaving
     /// the foreground also stops a streaming turn's silence watch: what an app away from the front
     /// missed is what its return reads, not what the watch would ask.
     func sceneChanged(_ event: Event) {
@@ -153,22 +140,25 @@ extension KagentChatViewModel {
     /// says nothing: the next time the chat is in front tries again.
     func checkSessionActivity() {
         guard !isCheckingActivity, !isTurnActive, transcript == .loaded,
-              let sessionID = session?.id else { return }
+              let contextID = session?.id ?? self.contextID else { return }
         isCheckingActivity = true
-        let repository = repository
-        let agentID = agent.id
         let after = latestActivityAt ?? .distantPast
+        let agentID = agentID
         let generation = turnGeneration
         Task { [weak self] in
             let newest: Date?
             do {
-                newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+                guard let self else { return }
+                let repository = try await self.activeRepository()
+                newest = try await repository.latestTaskStatus(
+                    sessionID: contextID, agentID: agentID, after: after
+                )
             } catch {
                 self?.isCheckingActivity = false
                 return
             }
-            guard let self, self.session?.id == sessionID, self.turnGeneration == generation,
-                  !Task.isCancelled else {
+            guard let self, (self.session?.id ?? self.contextID) == contextID,
+                  self.turnGeneration == generation, !Task.isCancelled else {
                 self?.isCheckingActivity = false
                 return
             }
@@ -228,7 +218,8 @@ extension KagentChatViewModel {
     }
 
     func resumeIfNeeded() {
-        guard needsResume, session != nil, !isTurnActive, transcript != .loading else { return }
+        guard needsResume, session != nil || contextID != nil, !isTurnActive,
+              transcript != .loading else { return }
         needsResume = false
         loadTranscript(resuming: true)
     }
@@ -236,23 +227,21 @@ extension KagentChatViewModel {
     /// Attaches to the session's last turn, whose run is still going on the server. The reply the
     /// transcript showed stays until the first frame, a snapshot of the task, rebuilds it.
     func reattach(to taskID: String) {
-        guard let sessionID = session?.id, !isTurnActive else { return }
-        let repository = repository
-        let agentID = agent.id
+        guard session != nil || contextID != nil, !isTurnActive else { return }
         let generation = beginTurn(taskID: taskID)
         rebuildsReplyOnFirstEvent = true
         turnTask = Task { [weak self] in
+            guard let self else { return }
             do {
+                let repository = try await self.activeRepository()
                 let turn = try await repository.subscribeToTurn(
-                    sessionID: sessionID, agentID: agentID, taskID: taskID
+                    sessionID: session?.id ?? contextID ?? "", agentID: agentID, taskID: taskID
                 )
-                guard let self else {
-                    turn.cancel()
-                    return
-                }
-                await self.follow(turn, for: generation)
+                let continuation = self.turnContinuation ?? Self.makeContinuation()
+                self.turnContinuation = continuation
+                await self.follow(turn, for: generation, into: continuation)
             } catch {
-                self?.turnDidEnd(for: generation, failingWith: error)
+                self.turnDidEnd(for: generation, failingWith: error)
             }
         }
     }
@@ -299,7 +288,7 @@ extension KagentChatViewModel {
         guard isTurnActive else { return }
         let runningTaskID = taskID
         let sentMessageID = turnMessageID
-        let knowsTheSession = session != nil
+        let knowsTheSession = session != nil || contextID != nil
         closeTurnStream()
         if knowsTheSession, runningTaskID != nil {
             needsResume = true
@@ -322,7 +311,7 @@ extension KagentChatViewModel {
         guard isTurnActive else { return }
         let runningTaskID = taskID
         let sentMessageID = turnMessageID
-        let knowsTheSession = session != nil
+        let knowsTheSession = session != nil || contextID != nil
         closeTurnStream()
         if knowsTheSession, runningTaskID != nil {
             needsResume = true
@@ -340,11 +329,207 @@ extension KagentChatViewModel {
     /// What a turn's event tells the system the app is still doing in the background.
     static func backgroundPhase(for event: KagentTurnEvent) -> StreamingBackgroundPhase? {
         switch event {
-        case .taskStarted, .stateChanged, .thoughtAppended, .thoughtReplaced: .thinking
-        case .textAppended, .textReplaced: .responding
-        case .toolCall, .toolResult: .usingTools
-        case .a2ui: .responding
-        case .questionAsked, .usageReported, .statusTimestamp, .finished, .failed: nil
+        case .taskStarted, .stateChanged: .thinking
+        case .textAppended, .textReplaced, .thoughtAppended, .thoughtReplaced: .responding
+        case .toolCall, .toolResult, .a2ui: .usingTools
+        case .statusTimestamp, .finished, .failed, .questionAsked, .usageReported: nil
         }
+    }
+
+    // MARK: - Transcripts from tasks
+
+    /// Whether the task's history holds the user message sent under this A2A id. A stored message
+    /// keeps the id it was sent with, so this is how a chat finds a turn whose stream closed
+    /// before any frame named the task it runs as.
+    /// - Note: carried on the task itself as an extension of the feature model.
+}
+
+extension A2ATask {
+    /// Whether the task's history holds the user message sent under this A2A id.
+    func holds(messageID: String) -> Bool {
+        history.contains { message in
+            message.role == .user && message.messageID == messageID
+        }
+    }
+}
+
+extension A2ATurnEngine {
+    /// The transcript of the session's tasks, oldest first: each task's history, its status
+    /// message, and its artifacts, in the order the transcript shows them.
+    static func transcriptEntries(from tasks: [A2ATask]) -> [KagentTranscriptEntry] {
+        tasks.flatMap(transcriptEntries(for:))
+    }
+
+    /// The entries of one stored task. A task that asked a question parks on it, and a task whose
+    /// run is still going reports it, so the chat attaches to the run.
+    static func transcriptEntries(for task: A2ATask) -> [KagentTranscriptEntry] {
+        var entries: [KagentTranscriptEntry] = []
+        for (index, message) in task.history.enumerated() {
+            let text = message.text
+            guard !text.isEmpty else { continue }
+            let id = message.messageID.isEmpty ? "\(task.id)/history/\(index)" : message.messageID
+            entries.append(
+                .message(
+                    id: id, role: message.role == .user ? .user : .agent, text: text,
+                    sentAt: Self.messageDate(message, fallback: task.status.timestamp)
+                )
+            )
+        }
+        if let statusMessage = task.status.message, statusMessage.role == .agent {
+            let text = statusMessage.text
+            if !text.isEmpty {
+                let id = statusMessage.messageID.isEmpty ? "\(task.id)/status" : statusMessage.messageID
+                entries.append(
+                    .message(
+                        id: id, role: .agent, text: text,
+                        sentAt: Self.messageDate(statusMessage, fallback: task.status.timestamp)
+                    )
+                )
+            }
+        }
+        entries.append(contentsOf: artifactEntries(for: task))
+        // The tokens the task used ride its last agent text, where the chat shows them.
+        if let usage = Self.storedUsage(for: task) {
+            attachStoredUsage(usage, to: &entries)
+        }
+        let state = KagentTurnState(task.status.state)
+        if state.isTerminal, state != .completed {
+            entries.append(.turnEnded(id: "\(task.id)/end", state: state))
+        } else if state == .submitted || state == .working {
+            entries.append(.turnRunning(taskID: task.id))
+        }
+        return entries
+    }
+
+    /// A message's own time when it carries one on its metadata, and the task's status time
+    /// otherwise, so a turn's rows keep the times the server gave them.
+    private static func messageDate(_ message: A2AMessage, fallback: Date?) -> Date? {
+        switch message.metadata["createdAt"] {
+        case .string(let wire)?:
+            return A2ATimestamp.date(from: wire) ?? fallback
+        case .number(let seconds)?:
+            return Date(timeIntervalSince1970: seconds)
+        default:
+            return fallback
+        }
+    }
+
+    /// The tokens the task used: its own count, or the last model call of its artifacts that
+    /// carried one.
+    private static func storedUsage(for task: A2ATask) -> TokenUsage? {
+        A2ATurnEventMapper.taskUsage(in: task.metadata)
+            ?? A2ATurnEventMapper.latestArtifactUsage(in: task.artifacts)
+    }
+
+    /// Puts the usage on the last agent message, rebuilding that entry with the usage attached.
+    private static func attachStoredUsage(_ usage: TokenUsage, to entries: inout [KagentTranscriptEntry]) {
+        guard let index = entries.lastIndex(where: { entry in
+            if case .message(_, .agent, _, _, _) = entry { return true }
+            return false
+        }) else { return }
+        guard case .message(let id, let role, let text, let sentAt, _) = entries[index] else { return }
+        entries[index] = .message(id: id, role: role, text: text, sentAt: sentAt, usage: usage)
+    }
+
+    /// The entries of one stored task's artifacts: their text as messages of the agent, and their
+    /// data parts as A2UI batches or tool rows.
+    private static func artifactEntries(for task: A2ATask) -> [KagentTranscriptEntry] {
+        var entries: [KagentTranscriptEntry] = []
+        for artifact in task.artifacts where !artifact.artifactID.isEmpty {
+            let text = artifact.parts.compactMap(\.text).joined()
+            if !text.isEmpty {
+                entries.append(
+                    .message(
+                        id: "\(task.id):\(artifact.artifactID)", role: .agent, text: text,
+                        sentAt: task.status.timestamp
+                    )
+                )
+            }
+            for (index, part) in artifact.parts.enumerated() where part.text == nil {
+                let partID = artifact.parts.count == 1
+                    ? artifact.artifactID
+                    : "\(artifact.artifactID)#\(index)"
+                if case .data(let dataPart) = part {
+                    if isA2UIPart(dataPart) {
+                        entries.append(.a2ui(a2uiBatch(id: "\(task.id):\(partID)", part: dataPart)))
+                    } else if let activity = toolActivity(partID: partID, dataPart: dataPart) {
+                        entries.append(.tool(activity))
+                    }
+                }
+            }
+        }
+        return entries
+    }
+
+    /// Whether a data part is one the A2UI extension defines: its media type names the A2UI JSON.
+    nonisolated static func isA2UIPart(_ dataPart: A2ADataPart) -> Bool {
+        if case .string(let mimeType)? = dataPart.metadata["mimeType"] {
+            return mimeType == "application/a2ui+json"
+        }
+        return dataPart.mediaType == "application/a2ui+json"
+    }
+
+    /// The A2UI batch a data part holds: its messages as JSON, and the surfaces they make or
+    /// remove. A part whose data is not a list of messages holds no batch.
+    nonisolated static func a2uiBatch(id: String, part dataPart: A2ADataPart) -> KagentA2UIBatch {
+        guard let messages = optionalArray(dataPart.data) else {
+            return KagentA2UIBatch(id: id, messages: [], surfaceIDs: [])
+        }
+        let jsonMessages = messages.prefix(256).compactMap { message -> Data? in
+            guard case .object = message else { return nil }
+            guard let data = try? JSONEncoder().encode(message) else { return nil }
+            return data.count <= 1_048_576 ? data : nil
+        }
+        let created = jsonMessages.compactMap { surfaceID(in: $0, named: "createSurface") }
+        let deleted = jsonMessages.compactMap { surfaceID(in: $0, named: "deleteSurface") }
+        return KagentA2UIBatch(id: id, messages: jsonMessages, surfaceIDs: created, deletedSurfaceIDs: deleted)
+    }
+
+    nonisolated private static func optionalArray(_ value: A2AJSONValue) -> [A2AJSONValue]? {
+        guard case .array(let items) = value else { return nil }
+        return items
+    }
+
+    /// The surface a message makes or removes, when it is the message `key` names and says one.
+    nonisolated private static func surfaceID(in message: Data, named key: String) -> String? {
+        guard let object = try? JSONDecoder().decode([String: A2AJSONValue].self, from: message),
+              case .object(let changed)? = object[key],
+              case .string(let id)? = changed["surfaceId"], !id.isEmpty else {
+            return nil
+        }
+        return id
+    }
+
+    /// The tool call or result a data part carries: a JSON object naming the tool, with its
+    /// arguments and, once it arrived, its response.
+    nonisolated static func toolActivity(partID: String, dataPart: A2ADataPart) -> KagentToolActivity? {
+        guard case .object(let fields) = dataPart.data,
+              case .string(let name)? = fields["name"], !name.isEmpty else { return nil }
+        let callID: String
+        if case .string(let id)? = fields["id"] {
+            callID = id
+        } else {
+            callID = ""
+        }
+        let arguments = jsonText(fields["args"]) ?? jsonText(fields["arguments"]) ?? ""
+        if let response = fields["response"], !isJSONNull(response) {
+            return KagentToolActivity(
+                id: partID, callID: callID, name: name, arguments: arguments,
+                response: jsonText(response) ?? "", usage: nil
+            )
+        }
+        return KagentToolActivity(
+            id: partID, callID: callID, name: name, arguments: arguments, response: nil, usage: nil
+        )
+    }
+
+    nonisolated private static func jsonText(_ value: A2AJSONValue?) -> String? {
+        guard let value, let data = try? JSONEncoder().encode(value) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    nonisolated private static func isJSONNull(_ value: A2AJSONValue) -> Bool {
+        if case .null = value { return true }
+        return false
     }
 }

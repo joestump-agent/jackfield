@@ -10,7 +10,7 @@ import Foundation
 
 /// The agent chats that are open, wherever the app shows them.
 ///
-/// One `KagentChatViewModel` is kept per agent conversation for as long as the kagent session lasts:
+/// One agent chat is kept per agent conversation for as long as the kagent session lasts:
 /// leaving a chat closes nothing, a turn keeps streaming, and the conversation's chat is the same one
 /// when the user returns to it from the drawer. The scene, sign-out and connectivity events every
 /// open chat needs arrive here, because a chat that is off screen hears none of them itself. The
@@ -39,7 +39,7 @@ final class KagentOpenChatsViewModel {
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
     typealias SignInID = @MainActor @Sendable () -> String?
     typealias MakeRepository = @MainActor () -> any KagentRepository
-    typealias MakeChat = @MainActor (KagentAgentSummary, KagentSessionSummary?, Conversation) -> KagentChatViewModel
+    typealias MakeChat = @MainActor (KagentAgentSummary, KagentSessionSummary?, Conversation) -> KagentChatSession
 
     // MARK: - Properties
 
@@ -49,7 +49,7 @@ final class KagentOpenChatsViewModel {
     private let makeChat: MakeChat
     /// Each open chat, by the id of the conversation it is on. A view asks for one while it
     /// renders, so creating it is not a change anything observes.
-    @ObservationIgnored var chats: [UUID: KagentChatViewModel] = [:]
+    @ObservationIgnored var chats: [UUID: KagentChatSession] = [:]
     /// The session each bound conversation names, by conversation id, as the last reconciliation
     /// of the server's sessions read it.
     @ObservationIgnored var boundSessionIDs: [UUID: String] = [:]
@@ -62,7 +62,7 @@ final class KagentOpenChatsViewModel {
     /// Coalesces the reconciliation of the server's sessions into local conversations.
     var historyReconcileTask: Task<Void, Never>?
     /// The chats streaming right now, oldest first, which the stream cap enforces against.
-    @ObservationIgnored var streamingChats: [(chat: KagentChatViewModel, startedAt: Date)] = []
+    @ObservationIgnored var streamingChats: [(chat: KagentChatSession, startedAt: Date)] = []
 
     /// How many chats may stream at once across the app. When the cap is reached, the oldest
     /// stream is closed without stopping its run: its state then comes from the server's answer,
@@ -86,7 +86,10 @@ final class KagentOpenChatsViewModel {
     init(
         makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
         makeChat: @escaping MakeChat = { agent, session, conversation in
-            KagentChatViewModel(agent: agent, session: session, conversation: conversation)
+            let engine = A2ATurnEngine(agentID: agent.id, session: session, conversation: conversation)
+            return KagentChatSession(
+                ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
+            )
         },
         isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
         signInID: @escaping SignInID = { KagentAuthManager.shared.signInID },
@@ -143,7 +146,7 @@ final class KagentOpenChatsViewModel {
         }
     }
 
-    var openChats: [KagentChatViewModel] {
+    var openChats: [KagentChatSession] {
         Array(chats.values)
     }
 
@@ -151,7 +154,7 @@ final class KagentOpenChatsViewModel {
     /// session the conversation is bound to, or a new one for it. A session has one chat, so a
     /// second conversation bound to the same session, which the reconciliation removes, opens the
     /// chat that is already open.
-    func chat(for conversation: Conversation, agent: KagentAgentSummary) -> KagentChatViewModel {
+    func chat(for conversation: Conversation, agent: KagentAgentSummary) -> KagentChatSession {
         if let chat = chats[conversation.id] { return chat }
         if let sessionID = boundSessionIDs[conversation.id],
            let chat = openChats.first(where: { $0.session?.id == sessionID }) {

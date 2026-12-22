@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelStreamWatchdogTests.swift
+//  A2ATurnEngineStreamWatchdogTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 18/12/2026.
@@ -7,6 +7,7 @@
 //
 
 import Connect
+import SwiftProtobuf
 import XCTest
 @testable import openclient_llm
 
@@ -17,10 +18,10 @@ import XCTest
 /// beats here run on an injected interval, and the decisions are taken one at a time by calling
 /// the tick, so nothing in the suite waits on the clock.
 @MainActor
-final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
+final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -34,8 +35,7 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
-        repository.willCreate(session: session)
+        repository = ScriptedA2ARepository()
         background = MockStreamingBackgroundUseCase()
     }
 
@@ -112,7 +112,7 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
         let sut = try await quietStreamingSUT()
 
         // When: the server does not answer the ask.
-        repository.willFailActivityCheck(with: .unavailable)
+        repository.willFailActivityCheck(with: .transportFailure)
         let keeps = await sut.streamWatchdogTick(for: sut.turnGeneration)
         await settle()
 
@@ -120,19 +120,22 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
         XCTAssertTrue(keeps)
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
         XCTAssertFalse(repository.isClientStreamCancelled)
-        XCTAssertEqual(sut.streamingBlockID, "a")
+        XCTAssertEqual(sut.streamingBlockID, "task-7:a")
         XCTAssertEqual(failureNotices(in: sut), [])
     }
 
     func test_streamWatchdogTick_runAlreadyFinished_catchupReadsTheWholeReplyBack() async throws {
         // Given: a quiet stream whose run finished on the server, which no frame brought here.
         let sut = try await quietStreamingSUT()
-        repository.willLoad(transcript: [
-            .message(id: "user-1", role: .user, text: "Hello"),
-            .message(id: "a", role: .agent, text: "The whole answer")
-        ], for: session.id)
+        repository.willLoad(
+            transcript: Self.storedEntries(messages: [
+                (messageID: "user-1", role: .user, text: "Hello"),
+                (messageID: "a", role: .agent, text: "The whole answer")
+            ]),
+            for: session.id
+        )
         // A task that already ended refuses a stream, as the server says.
-        repository.willSubscribe(events: [.failed(.failedPrecondition)])
+        repository.willSubscribe(events: [.failed(.unsupportedOperation)])
 
         // When
         repository.willFindActivity(changedAt)
@@ -150,12 +153,19 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
 
     func test_streamFramesCarryTheirTimestamp_watchAsksFromItNotTheWiderWatermark() async throws {
         // Given: a chat holding a wider watermark, and a stream whose own frames say newer ones.
-        let (raw, continuation) = AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.makeStream()
+        let (raw, events) = AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.makeStream()
         let sut = makeSUT(session: session)
         sut.noteActivity(at: Date(timeIntervalSince1970: 500))
         let generation = sut.turnGeneration
-        let followTask = Task { await sut.follow(KagentTurnStream(responses: raw, cancel: {}), for: generation) }
-        continuation.yield(.message(KagentTurnFixtures.statusUpdate(.working, taskID: "task-7", timestamp: changedAt)))
+        let followTask = Task {
+            await sut.follow(
+                KagentTurnStream(responses: raw, cancel: {}),
+                for: generation,
+                into: A2ATurnEngine.makeContinuation()
+            )
+        }
+        events.yield(.message(KagentTurnFixtures.statusUpdate(.working, taskID: "task-7")))
+        events.yield(.message(KagentTurnFixtures.statusUpdate(.working, taskID: "task-7", timestamp: changedAt)))
         await waitUntil { sut.streamStatusAt == changedAt }
         await waitUntil { sut.taskID == "task-7" }
 
@@ -167,7 +177,7 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
         XCTAssertEqual(repository.recordedActivityChecks, [changedAt])
 
         // Then: the stream ending leaves the turn, and its watch, ended with it.
-        continuation.finish()
+        events.finish()
         await followTask.value
         XCTAssertNil(sut.streamWatchdogTask)
     }
@@ -232,9 +242,9 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -242,7 +252,7 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
 
     /// A chat whose turn streams an open session on a named task, with the stream left open and
     /// its next ask answered by nobody, so that the test can drive one beat at a time.
-    private func quietStreamingSUT(interval: Duration = .seconds(600)) async throws -> KagentChatViewModel {
+    private func quietStreamingSUT(interval: Duration = .seconds(600)) async throws -> A2ATurnEngine {
         repository.willStream(
             events: [.taskStarted(id: "task-7"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -250,11 +260,22 @@ final class KagentChatViewModelStreamWatchdogTests: XCTestCase {
         sut.streamSilenceInterval = interval
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-7:a" }
         return sut
     }
 
-    private func failureNotices(in sut: KagentChatViewModel) -> [String] {
+    /// The entries a stored task's history holds, oldest first.
+    private static func storedEntries(
+        messages: [(messageID: String, role: A2ARole, text: String)]
+    ) -> [KagentTranscriptEntry] {
+        messages.map { message in
+            .message(
+                id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text
+            )
+        }
+    }
+
+    private func failureNotices(in sut: A2ATurnEngine) -> [String] {
         sut.blocks.compactMap { block in
             if case .notice(.failure(_, let message)) = block { return message }
             return nil

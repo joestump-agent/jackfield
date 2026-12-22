@@ -14,7 +14,7 @@ import XCTest
 final class KagentChatMirrorTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var conversations: MockConversationRepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -30,7 +30,7 @@ final class KagentChatMirrorTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
         conversations = MockConversationRepository()
     }
@@ -428,9 +428,9 @@ final class KagentChatMirrorTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(), conversationRepository: conversations,
             isSignedIn: { true }
         )
@@ -441,9 +441,9 @@ final class KagentChatMirrorTests: XCTestCase {
         on conversation: Conversation,
         repository: any KagentRepository,
         session: KagentSessionSummary? = nil
-    ) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+    ) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )
@@ -464,12 +464,12 @@ final class KagentChatMirrorTests: XCTestCase {
 /// A repository double whose `getSession` answers with a scripted session, for the chat that
 /// adopts the session its conversation is bound to.
 private final class SessionResolvingKagentRepository: KagentRepository, @unchecked Sendable {
-    private let inner: ScriptedKagentRepository
+    private let inner: ScriptedA2ARepository
     private let session: KagentSessionSummary
     /// Whether `getSession` answers. A test clears it for a server that cannot be reached.
     var answers = true
 
-    init(inner: ScriptedKagentRepository, session: KagentSessionSummary) {
+    init(inner: ScriptedA2ARepository, session: KagentSessionSummary) {
         self.inner = inner
         self.session = session
     }

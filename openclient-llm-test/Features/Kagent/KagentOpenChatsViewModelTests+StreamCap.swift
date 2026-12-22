@@ -27,7 +27,7 @@ extension KagentOpenChatsViewModelTests {
         fixture.chatRepository(1).willStream(events: [.textAppended(id: "a", text: "done"), .finished(.completed)])
         ended.send(.draftChanged("go"))
         ended.send(.sendTapped)
-        await waitUntil { ended.streamingBlockID == "a" }
+        await waitUntil { ended.streamingBlockID == "task-1:a" }
         XCTAssertEqual(sut.streamingChats.count, 1)
         await waitUntil { !ended.isTurnActive }
         let streaming = (2...4).map { number in
@@ -116,10 +116,10 @@ extension KagentOpenChatsViewModelTests {
 @MainActor
 private final class StreamCapFixture {
     /// The server the sessions are reconciled from, and the one the chat under test streams from.
-    let repository = ScriptedKagentRepository()
+    let repository = ScriptedA2ARepository()
     let conversations = MockConversationRepository()
     let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private(set) var chatRepositories: [Int: ScriptedKagentRepository] = [:]
+    private(set) var chatRepositories: [Int: ScriptedA2ARepository] = [:]
 
     /// The session of conversation number `number`.
     func session(_ number: Int) -> KagentSessionSummary {
@@ -134,9 +134,9 @@ private final class StreamCapFixture {
     }
 
     /// The repository the chat of conversation number `number` streams from.
-    func chatRepository(_ number: Int) -> ScriptedKagentRepository {
+    func chatRepository(_ number: Int) -> ScriptedA2ARepository {
         if let existing = chatRepositories[number] { return existing }
-        let made = ScriptedKagentRepository()
+        let made = ScriptedA2ARepository()
         chatRepositories[number] = made
         return made
     }
@@ -166,12 +166,15 @@ private final class StreamCapFixture {
         agent: KagentAgentSummary,
         session: KagentSessionSummary,
         conversation: Conversation,
-        repository: ScriptedKagentRepository
-    ) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+        repository: ScriptedA2ARepository
+    ) -> KagentChatSession {
+        let engine = A2ATurnEngine(
+            agentID: agent.id, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
+        )
+        return KagentChatSession(
+            ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
         )
     }
 }

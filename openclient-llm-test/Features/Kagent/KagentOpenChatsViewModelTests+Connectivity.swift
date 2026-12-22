@@ -23,10 +23,11 @@ extension KagentOpenChatsViewModelTests {
         let firstRepository = Self.streamingRepository()
         let secondRepository = Self.streamingRepository()
         let sut = KagentOpenChatsViewModel(
-            makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _, _ in
+            makeRepository: { ScriptedA2ARepository() },
+            makeChat: { agent, _, conversation in
                 Self.makeChat(
-                    agent: agent, repository: agent.id == Self.firstAgent.id ? firstRepository : secondRepository
+                    agent: agent, conversation: conversation,
+                    repository: agent.id == Self.firstAgent.id ? firstRepository : secondRepository
                 )
             },
             isSignedIn: { true },
@@ -54,7 +55,7 @@ extension KagentOpenChatsViewModelTests {
     func test_connectivityMonitor_networkChange_idleChatsRunTheActivityCheck() async {
         // Given: a chat whose transcript is loaded and whose turn is idle.
         let monitor = MockKagentConnectivityMonitor()
-        let repository = ScriptedKagentRepository()
+        let repository = ScriptedA2ARepository()
         repository.willLoad(
             transcript: [
                 .message(id: "user-1", role: .user, text: "Hello"),
@@ -65,8 +66,10 @@ extension KagentOpenChatsViewModelTests {
         )
         repository.willFindActivity(nil)
         let sut = KagentOpenChatsViewModel(
-            makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
+            makeRepository: { ScriptedA2ARepository() },
+            makeChat: { agent, _, conversation in
+                Self.makeChat(agent: agent, conversation: conversation, repository: repository)
+            },
             isSignedIn: { true },
             signInID: { nil },
             conversationRepository: MockConversationRepository(),
@@ -88,7 +91,7 @@ extension KagentOpenChatsViewModelTests {
     func test_connectivityMonitor_streamingTurn_reattachesTheRunStillGoing() async {
         // Given: a chat streaming a turn whose task the server named, with its reply arriving.
         let monitor = MockKagentConnectivityMonitor()
-        let repository = ScriptedKagentRepository()
+        let repository = ScriptedA2ARepository()
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -97,8 +100,10 @@ extension KagentOpenChatsViewModelTests {
             keepingStreamOpen: true
         )
         let sut = KagentOpenChatsViewModel(
-            makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
+            makeRepository: { ScriptedA2ARepository() },
+            makeChat: { agent, _, conversation in
+                Self.makeChat(agent: agent, conversation: conversation, repository: repository)
+            },
             isSignedIn: { true },
             signInID: { nil },
             conversationRepository: MockConversationRepository(),
@@ -124,8 +129,10 @@ extension KagentOpenChatsViewModelTests {
         let monitor = MockKagentConnectivityMonitor()
         let repository = Self.streamingRepository()
         let sut = KagentOpenChatsViewModel(
-            makeRepository: { ScriptedKagentRepository() },
-            makeChat: { agent, _, _ in Self.makeChat(agent: agent, repository: repository) },
+            makeRepository: { ScriptedA2ARepository() },
+            makeChat: { agent, _, conversation in
+                Self.makeChat(agent: agent, conversation: conversation, repository: repository)
+            },
             isSignedIn: { true },
             signInID: { nil },
             conversationRepository: MockConversationRepository(),
@@ -173,19 +180,22 @@ extension KagentOpenChatsViewModelTests {
 
     /// A chat with a session, over doubles so no test builds a client for a real server.
     private static func makeChat(
-        agent: KagentAgentSummary, repository: ScriptedKagentRepository
-    ) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session(for: agent.id), repository: repository,
+        agent: KagentAgentSummary, conversation: Conversation, repository: ScriptedA2ARepository
+    ) -> KagentChatSession {
+        let engine = A2ATurnEngine(
+            agentID: agent.id, session: session(for: agent.id), conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
+        )
+        return KagentChatSession(
+            ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
         )
     }
 
     /// A repository whose turn streams and names its task, with a subscription ready to attach
     /// to that task again.
-    private static func streamingRepository() -> ScriptedKagentRepository {
-        let repository = ScriptedKagentRepository()
+    private static func streamingRepository() -> ScriptedA2ARepository {
+        let repository = ScriptedA2ARepository()
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -196,10 +206,10 @@ extension KagentOpenChatsViewModelTests {
     }
 
     /// Sends a message and waits until the chat is streaming the reply.
-    private func streamsTurn(_ chat: KagentChatViewModel, through repository: ScriptedKagentRepository) async {
+    private func streamsTurn(_ chat: KagentChatSession, through repository: ScriptedA2ARepository) async {
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "a" }
+        await waitUntil { chat.streamingBlockID == "task-9:a" }
     }
 
     private func settle() async {

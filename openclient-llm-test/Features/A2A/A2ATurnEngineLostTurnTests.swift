@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelLostTurnTests.swift
+//  A2ATurnEngineLostTurnTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 17/12/2026.
@@ -15,10 +15,10 @@ import XCTest
 /// holds it shows the turn and follows a run still going, and only a session that does not has lost
 /// the message, which is what the notice then says.
 @MainActor
-final class KagentChatViewModelLostTurnTests: XCTestCase {
+final class A2ATurnEngineLostTurnTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -30,8 +30,7 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
-        repository.willCreate(session: session)
+        repository = ScriptedA2ARepository()
         background = MockStreamingBackgroundUseCase()
     }
 
@@ -46,9 +45,10 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
     func test_streamDrops_beforeTheServerNamedATask_transcriptHasNoSuchMessage_keepsTheFailureNotice() async throws {
         // Given: the stream fails before any frame names a task, and the session holds no message
         // the chat sent, so the server never took it.
-        repository.willStream(events: [.failed(.unavailable)])
+        repository.willStream(events: [.failed(.transportFailure)])
         repository.willLoad(
-            transcript: [.message(id: "user-1", role: .user, text: "Something earlier")], for: session.id
+            transcript: Self.storedEntries(messages: [(messageID: "user-1", role: .user, text: "Something earlier")]),
+            for: session.id
         )
         let sut = makeSUT(session: session)
 
@@ -74,10 +74,10 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .streaming }
-        sut.automaticResumeCount = KagentChatViewModel.maximumAutomaticResumes
+        sut.automaticResumeCount = A2ATurnEngine.maximumAutomaticResumes
 
         // When
-        repository.dropOpenStreams(failingWith: .unavailable)
+        repository.dropOpenStreams(failingWith: .transportFailure)
         await waitUntil { sut.phase == .idle && !self.failureNotices(in: sut).isEmpty }
         await settle()
 
@@ -98,17 +98,22 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .streaming }
         let messageID = try XCTUnwrap(repository.recordedTurns.first?.messageID)
-        repository.willLoad(transcript: [
-            .message(id: messageID, role: .user, text: "Hello"),
-            .message(id: "a", role: .agent, text: "Par"),
-            .turnRunning(taskID: "task-9")
-        ], for: session.id)
+        repository.willLoad(
+            transcript: Self.storedEntries(
+                id: "task-9", state: .working,
+                messages: [
+                    (messageID: messageID, role: .user, text: "Hello"),
+                    (messageID: "a", role: .agent, text: "Par")
+                ]
+            ),
+            for: session.id
+        )
         repository.willSubscribe(events: [
             .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
         ])
 
         // When
-        repository.dropOpenStreams(failingWith: .unavailable)
+        repository.dropOpenStreams(failingWith: .transportFailure)
         await waitUntil { repository.recordedSubscribedTaskIDs == ["task-9"] && sut.phase == .idle }
         await settle()
 
@@ -127,13 +132,16 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .streaming }
         let messageID = try XCTUnwrap(repository.recordedTurns.first?.messageID)
-        repository.willLoad(transcript: [
-            .message(id: messageID, role: .user, text: "Hello"),
-            .message(id: "a", role: .agent, text: "Partial and the rest")
-        ], for: session.id)
+        repository.willLoad(
+            transcript: Self.storedEntries(messages: [
+                (messageID: messageID, role: .user, text: "Hello"),
+                (messageID: "a", role: .agent, text: "Partial and the rest")
+            ]),
+            for: session.id
+        )
 
         // When
-        repository.dropOpenStreams(failingWith: .unavailable)
+        repository.dropOpenStreams(failingWith: .transportFailure)
         await waitUntil { sut.blocks.map(\.text) == ["Hello", "Partial and the rest"] }
         await settle()
 
@@ -163,16 +171,21 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
         XCTAssertTrue(sut.needsResume)
 
         // When: the app is back, and the session holds that message with its run still going.
-        repository.willLoad(transcript: [
-            .message(id: messageID, role: .user, text: "Hello"),
-            .message(id: "a", role: .agent, text: "Par"),
-            .turnRunning(taskID: "task-9")
-        ], for: session.id)
+        repository.willLoad(
+            transcript: Self.storedEntries(
+                id: "task-9", state: .working,
+                messages: [
+                    (messageID: messageID, role: .user, text: "Hello"),
+                    (messageID: "a", role: .agent, text: "Par")
+                ]
+            ),
+            for: session.id
+        )
         repository.willSubscribe(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // Then: the chat found its turn and attached, and said nothing about losing it.
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
@@ -208,15 +221,30 @@ final class KagentChatViewModelLostTurnTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
-    private func failureNotices(in sut: KagentChatViewModel) -> [String] {
+    /// The entries a stored task's history holds, oldest first. A task that is still running
+    /// reports it, so the chat attaches to the run; a finished one simply shows its rows.
+    private static func storedEntries(
+        id: String = "task-1", state: A2ATaskState = .completed,
+        messages: [(messageID: String, role: A2ARole, text: String)]
+    ) -> [KagentTranscriptEntry] {
+        var entries: [KagentTranscriptEntry] = messages.map { message in
+            .message(id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text)
+        }
+        if state == .working || state == .submitted {
+            entries.append(.turnRunning(taskID: id))
+        }
+        return entries
+    }
+
+    private func failureNotices(in sut: A2ATurnEngine) -> [String] {
         sut.blocks.compactMap { block in
             if case .notice(.failure(_, let message)) = block { return message }
             return nil

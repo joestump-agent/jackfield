@@ -1,23 +1,23 @@
 //
-//  KagentChatViewModel+Stream.swift
+//  A2ATurnEngine+Watchdog.swift
 //  openclient-llm
 //
-//  Created by Joe Stump on 18/12/2026.
-//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Created by Joe Stump on 20/12/2026.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
 
-/// Watching a turn's stream for silence. kagent sends no heartbeat and the stream's own idle
+/// Watching a turn's stream for silence. A2A agents send no heartbeat and the stream's own idle
 /// timeout is an hour, so a connection dropped silently, by a proxy's idle timeout or a NAT
 /// rebinding say, would otherwise leave the chat waiting that hour while the agent goes on
 /// working. While a turn streams in the foreground and its stream delivers no event for
-/// `streamSilenceInterval`, one cheap `latestTaskStatus` ask checks whether the session holds a
-/// task status newer than what the stream delivered. It does: the stream closed without saying so,
+/// `streamSilenceInterval`, one cheap ask of the session's tasks checks whether it holds a task
+/// status newer than what the stream delivered. It does: the stream closed without saying so,
 /// the chat attaches to the task again, and the subscription's snapshot rebuilds the reply. It
 /// does not: a long tool call among them, the stream is kept. A chat left in the background is the
 /// returning scene's job, not this watch's.
-extension KagentChatViewModel {
+extension A2ATurnEngine {
     // MARK: - The watch
 
     /// Starts watching the stream of a turn that just began streaming, replacing any watch still
@@ -75,13 +75,15 @@ extension KagentChatViewModel {
         guard keepsStreamWatchdog(for: generation) else { return false }
         // The watch can only attach to a task a frame named; a stream that dies before that is
         // caught up through the message the chat sent, as before.
-        guard let sessionID = session?.id, let runningTaskID = taskID else { return true }
-        let repository = repository
-        let agentID = agent.id
+        guard let contextID = session?.id ?? self.contextID, let runningTaskID = taskID else { return true }
         let after = streamStatusAt ?? latestActivityAt ?? .distantPast
+        let agentID = agentID
         let newest: Date?
         do {
-            newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+            let repository = try await activeRepository()
+            newest = try await repository.latestTaskStatus(
+                sessionID: contextID, agentID: agentID, after: after
+            )
         } catch {
             // A failed ask says nothing and blames nothing: the stream may be alive and slow. The
             // next beat asks again, and a watch no longer wanted stops by its own guards.

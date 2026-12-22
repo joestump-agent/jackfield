@@ -70,7 +70,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertEqual(events.last, .finished(.working))
-        XCTAssertEqual(events.count, 3)
+        XCTAssertEqual(events.count, 4)
     }
 
     func test_streamMessage_refusedByAnAgentThatDoesNotStream_throwsUnsupportedOperation() async throws {
@@ -85,7 +85,7 @@ extension A2AClientRepositoryTests {
     func test_streamMessage_streamThatFails_keepsWhatArrivedAndFails() async throws {
         // Given
         let repository = makeRepository(streaming: true)
-        let frames = [A2AFixtures.streamFrames[0], A2AFixtures.failure(code: -32603)]
+        let frames = [A2AFixtures.result(A2AFixtures.streamFrames[0]), A2AFixtures.failure(code: -32603)]
         transport.respond(to: "SendStreamingMessage", with: .stream(events: frames))
 
         // When
@@ -101,7 +101,7 @@ extension A2AClientRepositoryTests {
         let repository = makeRepository(streaming: true)
         let snapshot = A2AFixtures.taskResult("working", artifactText: "So far").dropLast()
         let history = A2AFixtures.history
-        let snapshotWithHistory = #"{"task": {\#(snapshot), "history": \#(history)}}"#
+        let snapshotWithHistory = #"{"task": \#(snapshot), "history": \#(history)}}"#
         let update = """
         {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid", "append": true,
           "artifact": {"artifactId": "artifact-uuid", "parts": [{"text": " far."}]}}}
@@ -225,11 +225,11 @@ extension A2AClientRepositoryTests {
         let running = #"{"task": \#(A2AFixtures.taskResult("working", artifactText: "Working"))}"#
         transport.respond(to: "SendMessage", with: .json(body: A2AFixtures.result(running)))
         let limit = Double(A2AClientRepository.maximumPollingDuration.components.seconds)
-        // The answer to the send took as long as a whole turn may run.
-        clock.advance(by: limit)
 
         // When
         let stream = try await repository.startTurn(Self.request)
+        // The answer to the send took as long as a whole turn may run.
+        clock.advance(by: limit)
         clock.advance(by: 1)
         let events = await A2AClientRepositoryTests.collect(stream)
 

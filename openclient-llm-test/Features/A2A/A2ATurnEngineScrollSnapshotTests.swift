@@ -1,5 +1,5 @@
 //
-//  KagentChatScrollSnapshotTests.swift
+//  A2ATurnEngineScrollSnapshotTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 16/12/2026.
@@ -12,7 +12,7 @@ import XCTest
 
 /// The snapshot a kagent chat drives the shared transcript scroll view with.
 @MainActor
-final class KagentChatScrollSnapshotTests: XCTestCase {
+final class A2ATurnEngineScrollSnapshotTests: XCTestCase {
     // MARK: - Properties
 
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
@@ -85,9 +85,9 @@ final class KagentChatScrollSnapshotTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: ScriptedKagentRepository(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: ScriptedA2ARepository(),
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

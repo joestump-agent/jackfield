@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelA2UISurfaceTests.swift
+//  A2ATurnEngineA2UISurfaceTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 19/12/2026.
@@ -17,10 +17,10 @@ import XCTest
 /// says so when the agent's messages cannot be read, and is rebuilt when the chat attaches to
 /// its turn again.
 @MainActor
-final class KagentChatViewModelA2UISurfaceTests: XCTestCase {
+final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Dashboards", state: .ready, updatedAt: nil,
@@ -31,7 +31,7 @@ final class KagentChatViewModelA2UISurfaceTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
     }
 
@@ -301,9 +301,9 @@ final class KagentChatViewModelA2UISurfaceTests: XCTestCase {
         return #"{"version": "0.1", "createSurface": {"surfaceId": "\#(surfaceID)", "catalogId": "\#(catalogID)"}}"#
     }
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        let sut = KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        let sut = A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -325,7 +325,7 @@ final class KagentChatViewModelA2UISurfaceTests: XCTestCase {
     }
 }
 
-private extension KagentChatViewModelA2UISurfaceTests {
+private extension A2ATurnEngineA2UISurfaceTests {
     /// The notice text of a block, for a test to compare with.
     func noticeText(_ block: KagentChatBlock?) -> String? {
         if case .notice(let notice)? = block { return notice.text }

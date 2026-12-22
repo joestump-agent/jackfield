@@ -37,7 +37,7 @@ extension KagentOpenChatsViewModel {
 
     /// Lets the owner know when a chat starts streaming, so the stream cap can close the oldest,
     /// and when its session or conversation changes, so the chat is kept under the right one.
-    func noteChatRegistered(_ chat: KagentChatViewModel) {
+    func noteChatRegistered(_ chat: KagentChatSession) {
         chat.onTurnBeganStreaming = { [weak self, weak chat] in
             guard let self, let chat else { return }
             self.noteChatStartedStreaming(chat)
@@ -243,12 +243,12 @@ private extension KagentOpenChatsViewModel {
     /// Keeps the chat under the conversation it is on now, and under no other: a chat that adopts
     /// the conversation bound to its session, or one the reconcile keeps for its session, leaves
     /// the key of the conversation it was opened on.
-    func noteChatTargetChanged(_ chat: KagentChatViewModel) {
+    func noteChatTargetChanged(_ chat: KagentChatSession) {
         chats = chats.filter { $0.value !== chat }
         chats[chat.conversationID] = chat
     }
 
-    func noteChatStartedStreaming(_ chat: KagentChatViewModel) {
+    func noteChatStartedStreaming(_ chat: KagentChatSession) {
         // A stream that ended on its own leaves the list with the next count, so it is never
         // counted again and never has a live one closed in its place.
         streamingChats.removeAll { $0.chat === chat || !$0.chat.isTurnActive }

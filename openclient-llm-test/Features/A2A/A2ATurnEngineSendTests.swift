@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelSendTests.swift
+//  A2ATurnEngineSendTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 17/12/2026.
@@ -9,16 +9,16 @@
 import XCTest
 @testable import openclient_llm
 
-/// How a chat sends a message the session cannot take yet. kagent refuses a send while its
+/// How a chat sends a message the session cannot take yet. An agent refuses a send while its
 /// previous input is still settling, or while a lifecycle operation holds the session, and says
 /// it may be asked again: the chat tries the same message under the same id until the server
 /// takes it or its bound of waits passes. A send that never lands returns to the composer, and
 /// the transcript gives up the row shown for a message the server says it never took.
 @MainActor
-final class KagentChatViewModelSendTests: XCTestCase {
+final class A2ATurnEngineSendTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
@@ -29,8 +29,7 @@ final class KagentChatViewModelSendTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
-        repository.willCreate(session: session)
+        repository = ScriptedA2ARepository()
     }
 
     override func tearDown() async throws {
@@ -88,7 +87,7 @@ final class KagentChatViewModelSendTests: XCTestCase {
         // Then: the not-ready refusal is retried too, on the base pause.
         XCTAssertEqual(repository.recordedTurns.count, 2)
         let recorded = await waits.all
-        XCTAssertEqual(recorded, [KagentChatViewModel.sendRetryBaseDelay])
+        XCTAssertEqual(recorded, [A2ATurnEngine.sendRetryBaseDelay])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Hi"])
     }
 
@@ -148,7 +147,7 @@ final class KagentChatViewModelSendTests: XCTestCase {
 
     func test_sendFailed_unavailableStream_isNotRetriedAsARefusal() async throws {
         // Given: the stream fails as unavailable, which is a lost stream, not a refusal.
-        repository.willStream(events: [.failed(.unavailable)])
+        repository.willStream(events: [.failed(.transportFailure)])
         repository.willLoad(
             transcript: [.message(id: "user-1", role: .user, text: "Something earlier")], for: session.id
         )
@@ -182,8 +181,8 @@ final class KagentChatViewModelSendTests: XCTestCase {
         // Then: the waits start at the server's ask, double, and never pass the longest pause.
         let recorded = await waits.all
         XCTAssertEqual(recorded.first, 0.1)
-        XCTAssertLessThanOrEqual(recorded.max() ?? 0, KagentChatViewModel.maximumSendRetryDelay)
-        XCTAssertLessThanOrEqual(recorded.reduce(0, +), KagentChatViewModel.maximumSendRetryWindow)
+        XCTAssertLessThanOrEqual(recorded.max() ?? 0, A2ATurnEngine.maximumSendRetryDelay)
+        XCTAssertLessThanOrEqual(recorded.reduce(0, +), A2ATurnEngine.maximumSendRetryWindow)
         var previous = 0.0
         for delay in recorded {
             XCTAssertGreaterThanOrEqual(delay, previous)
@@ -193,15 +192,15 @@ final class KagentChatViewModelSendTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
-    private func failureNotices(in sut: KagentChatViewModel) -> [String] {
+    private func failureNotices(in sut: A2ATurnEngine) -> [String] {
         sut.blocks.compactMap { block in
             if case .notice(.failure(_, let message)) = block { return message }
             return nil

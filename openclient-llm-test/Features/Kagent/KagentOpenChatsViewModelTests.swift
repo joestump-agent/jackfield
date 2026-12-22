@@ -102,7 +102,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_send_sessionChanged_closesTheStreamOfAChatStillStreaming() async {
         // Given: an open chat streaming over a held-open stream.
-        let chatRepository = ScriptedKagentRepository()
+        let chatRepository = ScriptedA2ARepository()
         chatRepository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -117,7 +117,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         )
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "a" }
+        await waitUntil { chat.streamingBlockID == "task-9:a" }
 
         // When
         sut.send(.sessionChanged)
@@ -133,7 +133,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_send_viewAppeared_whenSignedOut_buildsNoRepositoryAndAsksNothing() async {
         // Given
-        let repository = ScriptedKagentRepository()
+        let repository = ScriptedA2ARepository()
         var builds = 0
         let sut = makeSUT(makeRepository: {
             builds += 1
@@ -151,7 +151,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_send_viewAppeared_againInTheSameSession_keepsItsRepository() async {
         // Given
-        let repository = ScriptedKagentRepository()
+        let repository = ScriptedA2ARepository()
         var builds = 0
         let sut = makeSUT(makeRepository: {
             builds += 1
@@ -171,8 +171,8 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_send_sessionChanged_newSession_reconcilesFromANewRepository() async {
         // Given: the sessions of the server that was signed in when the app came up.
-        let previous = ScriptedKagentRepository()
-        let current = ScriptedKagentRepository()
+        let previous = ScriptedA2ARepository()
+        let current = ScriptedA2ARepository()
         var repositories: [any KagentRepository] = [previous, current]
         let sut = makeSUT(makeRepository: { repositories.removeFirst() })
         sut.send(.viewAppeared)
@@ -214,7 +214,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_activity_anOpenChatStreamingThatSession_isWorkingWithItsTask() async {
         // Given: the server is asked nothing; the open chat is streaming a turn that named its task.
-        let chatRepository = ScriptedKagentRepository()
+        let chatRepository = ScriptedA2ARepository()
         chatRepository.willStream(
             events: [.taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -226,7 +226,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         )
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "a" }
+        await waitUntil { chat.streamingBlockID == "task-1:a" }
 
         // Then: the turn's task is named by its id, so a stop can cancel it.
         XCTAssertEqual(
@@ -237,7 +237,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_activity_anOpenChatWaitingForAnAnswer_isInputRequired() async {
         // Given: the open chat is parked on a question.
-        let chatRepository = ScriptedKagentRepository()
+        let chatRepository = ScriptedA2ARepository()
         chatRepository.willStream(events: [.taskStarted(id: "task-1"), .questionAsked(KagentTurnFixtures.request)])
         let sut = makeSUT(makeChat: { agent, _, _ in
             Self.makeChat(agent: agent, session: Self.session(agentID: agent.id), repository: chatRepository)
@@ -280,7 +280,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         let sut = makeSUT(makeChat: { agent, _, _ in
             Self.makeChat(
                 agent: agent, session: Self.session(id: "another-session", agentID: agent.id),
-                repository: ScriptedKagentRepository()
+                repository: ScriptedA2ARepository()
             )
         })
         _ = sut.chat(
@@ -308,7 +308,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
 
     func test_activity_afterSessionChanged_theDroppedChatsSessionIsNoLongerRunning() async {
         // Given: an open chat streaming a turn.
-        let chatRepository = ScriptedKagentRepository()
+        let chatRepository = ScriptedA2ARepository()
         chatRepository.willStream(
             events: [.taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
@@ -320,7 +320,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         )
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "a" }
+        await waitUntil { chat.streamingBlockID == "task-1:a" }
         XCTAssertNotNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
 
         // When
@@ -349,13 +349,16 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         agent: KagentAgentSummary,
         session: KagentSessionSummary? = nil,
         conversation: Conversation? = nil,
-        repository: ScriptedKagentRepository = ScriptedKagentRepository()
-    ) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+        repository: ScriptedA2ARepository = ScriptedA2ARepository()
+    ) -> KagentChatSession {
+        let engine = A2ATurnEngine(
+            agentID: agent.id, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
+        )
+        return KagentChatSession(
+            ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
         )
     }
 
@@ -367,7 +370,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase {
         isSignedIn: Bool = true
     ) -> KagentOpenChatsViewModel {
         KagentOpenChatsViewModel(
-            makeRepository: makeRepository ?? { ScriptedKagentRepository() },
+            makeRepository: makeRepository ?? { ScriptedA2ARepository() },
             makeChat: makeChat ?? { agent, _, conversation in
                 Self.makeChat(agent: agent, conversation: conversation)
             },

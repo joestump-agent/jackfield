@@ -10,18 +10,34 @@
 import Connect
 import SwiftUI
 
-/// A transcript with every kind of row, filled from a scripted repository.
+// MARK: - Previews
+
 @MainActor
-private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel {
-    let repository = PreviewKagentRepository()
-    let viewModel = KagentChatViewModel(
-        agent: KagentAgentSummary(
-            id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
-        ),
-        repository: repository,
-        isSignedIn: { true }
+private let previewAgent = KagentAgentSummary(
+    id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
+)
+
+/// An agent chat session with a seeded transcript, for the chat previews.
+@MainActor
+private func previewChatSession(
+    session: KagentSessionSummary? = nil,
+    entries: [KagentTranscriptEntry],
+    repository: PreviewA2ARepository = PreviewA2ARepository()
+) -> KagentChatSession {
+    let engine = A2ATurnEngine(
+        agentID: previewAgent.id, session: session, repository: repository, isSignedIn: { true }
     )
-    viewModel.load([
+    engine.load(entries)
+    return KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: previewAgent)
+}
+
+@MainActor
+private func previewChatSession(isStreaming: Bool) -> KagentChatSession {
+    let repository = PreviewA2ARepository()
+    let engine = A2ATurnEngine(
+        agentID: previewAgent.id, repository: repository, isSignedIn: { true }
+    )
+    engine.load([
         .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
         .thought(id: "c/thought", text: "The user wants current weather. I should look it up."),
         .tool(KagentToolActivity(
@@ -51,29 +67,22 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         .tool(KagentToolActivity(
             id: "b/1", callID: "bash-2", name: "Bash",
             arguments: #"{"command":"git diff --stat"}"#,
-            response: #"{"result":" README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)"}"#
+            response: #"{" README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)"}"#
         )),
         .message(id: "a-3", role: .agent, text: "One file changed: `README.md`.")
     ])
     if isStreaming {
-        repository.nextTurnEvents = nil
         repository.keepsStreamOpen = true
-        viewModel.send(.draftChanged("And a test?"))
-        viewModel.send(.sendTapped)
+        engine.send(.draftChanged("And a test?"))
+        engine.send(.sendTapped)
     }
-    viewModel.send(.draftChanged("Draft text"))
-    return viewModel
+    engine.send(.draftChanged("Draft text"))
+    return KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: previewAgent)
 }
 
-/// A session read back while its agent waits for an answer.
 @MainActor
-private func previewQuestionViewModel() -> KagentChatViewModel {
-    let viewModel = KagentChatViewModel(
-        agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
-        repository: PreviewKagentRepository(),
-        isSignedIn: { true }
-    )
-    viewModel.load([
+private func previewQuestionChatSession() -> KagentChatSession {
+    let session = previewChatSession(entries: [
         .message(id: "u-1", role: .user, text: "Order me a pizza."),
         .tool(KagentToolActivity(
             id: "c/0", callID: "call-1", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
@@ -85,42 +94,39 @@ private func previewQuestionViewModel() -> KagentChatViewModel {
             )
         ]))
     ])
-    return viewModel
+    session.engine.isQuestionPresented = true
+    return session
 }
 
 #Preview("Kagent chat") {
     NavigationStack {
-        ChatView(kagentViewModel: previewViewModel())
+        ChatView(agentChat: previewChatSession(isStreaming: false))
     }
 }
 
 #Preview("Kagent chat, wide") {
     NavigationStack {
-        ChatView(kagentViewModel: previewViewModel())
+        ChatView(agentChat: previewChatSession(isStreaming: false))
     }
     .frame(width: 900, height: 700)
 }
 
 #Preview("Kagent chat, question waiting") {
     NavigationStack {
-        ChatView(kagentViewModel: previewQuestionViewModel())
+        ChatView(agentChat: previewQuestionChatSession())
     }
 }
 
 /// A chat reopened on a session whose lifecycle the chat must reflect. The transcript arrives with
 /// the first appearance, loaded from the preview repository.
 @MainActor
-private func previewLifecycleViewModel(_ session: KagentSessionSummary) -> KagentChatViewModel {
-    let repository = PreviewKagentRepository()
-    repository.transcriptToLoad = [
-        .message(id: "u-1", role: .user, text: "Summarize the incident."),
-        .message(id: "a-1", role: .agent, text: "The runtime crashed on the model call.")
-    ]
-    return KagentChatViewModel(
-        agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+private func previewLifecycleChatSession(_ session: KagentSessionSummary) -> KagentChatSession {
+    previewChatSession(
         session: session,
-        repository: repository,
-        isSignedIn: { true }
+        entries: [
+            .message(id: "u-1", role: .user, text: "Summarize the incident."),
+            .message(id: "a-1", role: .agent, text: "The runtime crashed on the model call.")
+        ]
     )
 }
 
@@ -137,17 +143,13 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, new") {
     NavigationStack {
-        ChatView(kagentViewModel: KagentChatViewModel(
-            agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
-            repository: PreviewKagentRepository(),
-            isSignedIn: { true }
-        ))
+        ChatView(agentChat: previewChatSession(entries: []))
     }
 }
 
 #Preview("Kagent chat, session failed") {
     NavigationStack {
-        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
+        ChatView(agentChat: previewLifecycleChatSession(previewSession(
             "s-failed", name: "Incident review", state: .failed,
             failureMessage: "the runtime pod was evicted after the node ran out of memory, and its "
                 + "last snapshot was lost after the model call had streamed half of its reply back"
@@ -157,7 +159,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session restoring") {
     NavigationStack {
-        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
+        ChatView(agentChat: previewLifecycleChatSession(previewSession(
             "s-restoring", name: "Crashed once", state: .failed, operation: .revert,
             failureMessage: "the runtime exited with code 137"
         )))
@@ -166,7 +168,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session deleting") {
     NavigationStack {
-        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
+        ChatView(agentChat: previewLifecycleChatSession(previewSession(
             "s-deleting", name: "Old notes", state: .deleting, operation: .delete
         )))
     }
@@ -174,7 +176,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session deleted") {
     NavigationStack {
-        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
+        ChatView(agentChat: previewLifecycleChatSession(previewSession(
             "s-deleted", name: "Gone", state: .deleted
         )))
     }
@@ -182,7 +184,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session state unknown keeps its composer") {
     NavigationStack {
-        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
+        ChatView(agentChat: previewLifecycleChatSession(previewSession(
             "s-unknown", name: "Unreadable state", state: .unknown
         )))
     }
@@ -190,7 +192,7 @@ nonisolated private func previewSession(
 
 #Preview("Kagent chat, session suspended keeps its composer") {
     NavigationStack {
-        ChatView(kagentViewModel: previewLifecycleViewModel(previewSession(
+        ChatView(agentChat: previewLifecycleChatSession(previewSession(
             "s-suspended", name: "Quiet thread", state: .suspended
         )))
     }
@@ -201,7 +203,7 @@ nonisolated private func previewSession(
 final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
     // Safety: the script is written only while building a preview, before any call is made,
     // and never afterwards.
-    var nextTurnEvents: [KagentTurnEvent]?
+    var nextTurnEvents: [A2ATurnEvent]?
     var keepsStreamOpen = false
     /// The transcript a reopened session's preview shows.
     var transcriptToLoad: [KagentTranscriptEntry] = []
@@ -265,5 +267,101 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
     }
 
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
+}
+
+/// The agent's A2A data access for previews: answers a turn with the scripted events, or with
+/// nothing at all, and lists the tasks a reopened session shows.
+final class PreviewA2ARepository: A2ARepository, KagentRepository, @unchecked Sendable {
+    // Safety: the script is written only while building a preview, before any call is made,
+    // and never afterwards.
+    var nextTurnEvents: [A2ATurnEvent] = []
+    var keepsStreamOpen = false
+    /// The tasks a reopened session's preview lists.
+    var tasksToLoad: [A2ATask] = []
+
+    func sendMessage(_ request: A2ASendRequest) async throws -> A2ASendResult {
+        .message(
+            A2AMessage(
+                messageID: UUID().uuidString, contextID: request.message.contextID,
+                taskID: request.message.taskID, role: .agent, parts: request.message.parts,
+                metadata: [:], extensions: [], referenceTaskIDs: []
+            )
+        )
+    }
+
+    func streamMessage(_ request: A2ASendRequest) async throws -> A2ATurnStream {
+        turnStream()
+    }
+
+    func startTurn(_ request: A2ASendRequest) async throws -> A2ATurnStream {
+        turnStream()
+    }
+
+    func subscribeToTask(id: String) async throws -> A2ATurnStream {
+        turnStream()
+    }
+
+    func getTask(id: String, historyLength: Int?) async throws -> A2ATask {
+        A2ATask(
+            id: id, contextID: "", status: A2ATaskStatus(state: .completed, message: nil, timestamp: nil),
+            artifacts: [], history: [], metadata: [:]
+        )
+    }
+
+    func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] {
+        tasksToLoad
+    }
+
+    @discardableResult
+    func cancelTask(id: String) async throws -> A2ATask {
+        A2ATask(
+            id: id, contextID: "", status: A2ATaskStatus(state: .canceled, message: nil, timestamp: nil),
+            artifacts: [], history: [], metadata: [:]
+        )
+    }
+
+    private func turnStream() -> A2ATurnStream {
+        let events = nextTurnEvents
+        let keepsOpen = keepsStreamOpen
+        return A2ATurnStream { continuation in
+            for event in events { continuation.yield(event) }
+            guard keepsOpen else { return }
+        }
+    }
+
+    // MARK: - KagentRepository
+
+    func currentUser() async throws -> KagentUser { KagentUser(id: "user-1", label: "joe") }
+
+    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { [] }
+
+    func getAgent(id: String) async throws -> KagentAgentDetail { throw KagentError.notFound }
+
+    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+        [previewSession("s-1", name: "Weather in Oslo", state: .ready)]
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary { throw KagentError.notFound }
+
+    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: "s-3", agentID: agentID, name: name, state: .ready, updatedAt: Date(), failureMessage: nil
+        )
+    }
+
+    func streamTurn(
+        sessionID: String, agentID: String, text: String, messageID: String
+    ) async throws -> KagentTurnStream {
+        let keepsOpen = keepsStreamOpen
+        return KagentTurnStream(
+            responses: AsyncStream { continuation in
+                guard keepsOpen else {
+                    continuation.finish()
+                    return
+                }
+            },
+            cancel: {}
+        )
+    }
 }
 #endif

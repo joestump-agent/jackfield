@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelActivityTests.swift
+//  A2ATurnEngineActivityTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 16/12/2026.
@@ -9,14 +9,13 @@
 import XCTest
 @testable import openclient_llm
 
-/// How a kagent chat that comes back learns what changed in its session while it was away: one
-/// cheap check of the session's task statuses, and a transcript read again only when something
-/// did.
+/// How a chat that comes back learns what changed in its session while it was away: one cheap
+/// check of the session's task statuses, and a transcript read again only when something did.
 @MainActor
-final class KagentChatViewModelActivityTests: XCTestCase {
+final class A2ATurnEngineActivityTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -32,8 +31,7 @@ final class KagentChatViewModelActivityTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
-        repository.willCreate(session: session)
+        repository = ScriptedA2ARepository()
         background = MockStreamingBackgroundUseCase()
     }
 
@@ -48,11 +46,12 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_chatThatComesBack_sessionChangedElsewhere_loadsTheTranscriptAgain() async throws {
         // Given
         repository.willLoad(
-            transcript: [
-                .message(id: "user-1", role: .user, text: "Hello"),
-                .message(id: "a", role: .agent, text: "Found it")
-            ],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [
+                (messageID: "user-1", role: .user, text: "Hello"),
+                (messageID: "a", role: .agent, text: "Found it")
+            ]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -61,13 +60,14 @@ final class KagentChatViewModelActivityTests: XCTestCase {
         // When: another turn happened in the session while the chat was away.
         repository.willFindActivity(changedAt)
         repository.willLoad(
-            transcript: [
-                .message(id: "user-1", role: .user, text: "Hello"),
-                .message(id: "a", role: .agent, text: "Found it"),
-                .message(id: "user-2", role: .user, text: "Again?"),
-                .message(id: "b", role: .agent, text: "Found it again")
-            ],
-            for: session.id, lastActivityAt: changedAt
+            transcript: Self.storedEntries(messages: [
+                (messageID: "user-1", role: .user, text: "Hello"),
+                (messageID: "a", role: .agent, text: "Found it"),
+                (messageID: "user-2", role: .user, text: "Again?"),
+                (messageID: "b", role: .agent, text: "Found it again")
+            ]),
+            for: session.id,
+            lastActivityAt: changedAt
         )
         sut.send(.viewAppeared)
         await waitUntil { sut.blocks.count == 4 }
@@ -84,11 +84,12 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_chatThatComesBack_sessionUnchanged_keepsItsRows() async throws {
         // Given
         repository.willLoad(
-            transcript: [
-                .message(id: "user-1", role: .user, text: "Hello"),
-                .message(id: "a", role: .agent, text: "Found it")
-            ],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [
+                (messageID: "user-1", role: .user, text: "Hello"),
+                (messageID: "a", role: .agent, text: "Found it")
+            ]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -109,15 +110,16 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_checkFails_theChatKeepsItsRowsQuietly_andTriesAgainNextTime() async throws {
         // Given
         repository.willLoad(
-            transcript: [.message(id: "a", role: .agent, text: "Found it")],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [(messageID: "a", role: .agent, text: "Found it")]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
         await waitUntil { sut.transcript == .loaded }
 
         // When
-        repository.willFailActivityCheck(with: .unavailable)
+        repository.willFailActivityCheck(with: .transportFailure)
         sut.send(.viewAppeared)
         await settle()
 
@@ -138,8 +140,9 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_turnStillStreaming_comingBack_checksNothing() async throws {
         // Given: a turn streaming in an open session whose transcript is already on screen.
         repository.willLoad(
-            transcript: [.message(id: "a", role: .agent, text: "Earlier")],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [(messageID: "a", role: .agent, text: "Earlier")]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         repository.willStream(
             events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
@@ -149,7 +152,7 @@ final class KagentChatViewModelActivityTests: XCTestCase {
         await waitUntil { sut.transcript == .loaded }
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // When
         sut.send(.viewAppeared)
@@ -162,8 +165,9 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_comingBackTwice_inOneBreath_checksOnce() async throws {
         // Given
         repository.willLoad(
-            transcript: [.message(id: "a", role: .agent, text: "Found it")],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [(messageID: "a", role: .agent, text: "Found it")]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -182,8 +186,9 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_framesCarryTheWatermarkForward_soTheCheckAsksOnlyForWhatIsNewer() async throws {
         // Given: a turn streamed here, whose frames said how new their statuses were.
         repository.willLoad(
-            transcript: [.message(id: "a", role: .agent, text: "Found it")],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [(messageID: "a", role: .agent, text: "Found it")]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -203,8 +208,9 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_connectionMayHaveDropped_sessionChangedElsewhere_loadsTheTranscriptAgain() async throws {
         // Given: an idle chat whose transcript is on screen.
         repository.willLoad(
-            transcript: [.message(id: "a", role: .agent, text: "Found it")],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [(messageID: "a", role: .agent, text: "Found it")]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -213,11 +219,12 @@ final class KagentChatViewModelActivityTests: XCTestCase {
         // When: a Mac wake or a path handoff the scene never reported, and the session did change.
         repository.willFindActivity(changedAt)
         repository.willLoad(
-            transcript: [
-                .message(id: "a", role: .agent, text: "Found it"),
-                .message(id: "b", role: .agent, text: "While away")
-            ],
-            for: session.id, lastActivityAt: changedAt
+            transcript: Self.storedEntries(messages: [
+                (messageID: "a", role: .agent, text: "Found it"),
+                (messageID: "b", role: .agent, text: "While away")
+            ]),
+            for: session.id,
+            lastActivityAt: changedAt
         )
         sut.send(.connectionMayHaveDropped)
         await waitUntil { sut.blocks.count == 2 }
@@ -229,8 +236,9 @@ final class KagentChatViewModelActivityTests: XCTestCase {
     func test_connectionMayHaveDropped_twiceInOneBreath_checksOnce() async throws {
         // Given
         repository.willLoad(
-            transcript: [.message(id: "a", role: .agent, text: "Found it")],
-            for: session.id, lastActivityAt: loadedAt
+            transcript: Self.storedEntries(messages: [(messageID: "a", role: .agent, text: "Found it")]),
+            for: session.id,
+            lastActivityAt: loadedAt
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -248,12 +256,23 @@ final class KagentChatViewModelActivityTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT() -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT() -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
+    }
+
+    /// The entries a stored task's history holds, oldest first.
+    private static func storedEntries(
+        messages: [(messageID: String, role: A2ARole, text: String)]
+    ) -> [KagentTranscriptEntry] {
+        messages.map { message in
+            .message(
+                id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text
+            )
+        }
     }
 
     private func settle() async {

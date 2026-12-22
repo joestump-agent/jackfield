@@ -16,7 +16,7 @@ import XCTest
 final class KagentChatMirrorRefusedSessionTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var conversations: MockConversationRepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
@@ -28,7 +28,7 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         conversations = MockConversationRepository()
     }
 
@@ -81,7 +81,7 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
             for: session.id
         )
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.unauthenticated)
+            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.authenticationRequired)
         ])
         let sut = makeRecentsChat(on: chat, session: session)
         sut.send(.viewAppeared)
@@ -112,9 +112,9 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
     private func makeRecentsChat(
         on conversation: Conversation,
         session: KagentSessionSummary? = nil
-    ) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+    ) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )

@@ -10,16 +10,21 @@ import SwiftUI
 
 // MARK: - KagentChatSession
 
-/// The chat shell's adapter over `KagentChatViewModel`: a chat with one kagent agent over A2A.
-/// The view model does not change beyond what this adapter needs. The agent chat has no view
-/// model of its own that reads the chat server's catalog, so the session keeps one for the
-/// picker's Models section.
+/// The chat shell's adapter over the agent chat: `ChatViewModel` driving its `A2ATurnEngine`, a
+/// chat with one agent over A2A. The engine holds the chat's turn state and transcript rows; the
+/// view model hosts the engine behind the `turnEngine` seam. The agent chat has no view model of
+/// its own that reads the chat server's catalog, so the session keeps one for the picker's Models
+/// section.
 @Observable
 @MainActor
 final class KagentChatSession: @MainActor ChatSession {
     // MARK: - Properties
 
-    let viewModel: KagentChatViewModel
+    let viewModel: ChatViewModel
+    /// The engine running the agent chat's turns.
+    let engine: A2ATurnEngine
+    /// The agent the chat talks to.
+    let agent: KagentAgentSummary
 
     /// The chat server's models, for the picker's Models section.
     private(set) var availableModels: [LLMModel] = []
@@ -37,11 +42,15 @@ final class KagentChatSession: @MainActor ChatSession {
     // MARK: - Init
 
     init(
-        _ viewModel: KagentChatViewModel,
+        _ viewModel: ChatViewModel,
+        engine: A2ATurnEngine,
+        agent: KagentAgentSummary,
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
         getSelectedModelUseCase: GetSelectedModelUseCaseProtocol = GetSelectedModelUseCase()
     ) {
         self.viewModel = viewModel
+        self.engine = engine
+        self.agent = agent
         self.fetchModelsUseCase = fetchModelsUseCase
         self.getSelectedModelUseCase = getSelectedModelUseCase
         loadCatalog()
@@ -63,11 +72,11 @@ final class KagentChatSession: @MainActor ChatSession {
 
     // MARK: Target and identity
 
-    var chatTarget: ChatTarget? { .agent(viewModel.agent) }
+    var chatTarget: ChatTarget? { .agent(agent) }
 
-    var navigationTitle: String { viewModel.agent.name }
+    var navigationTitle: String { agent.name }
 
-    var navigationSubtitle: String? { viewModel.agent.id }
+    var navigationSubtitle: String? { agent.id }
 
     var capabilities: ChatCapabilities {
         ChatCapabilities(
@@ -87,19 +96,19 @@ final class KagentChatSession: @MainActor ChatSession {
 
     var transcriptValue: [ChatTranscriptItem<KagentChatMessage>] {
         KagentChatFeed.transcriptItems(
-            for: viewModel.blocks,
-            isTurnActive: viewModel.isTurnActive,
-            showsDebugDetails: viewModel.showsDebugDetails
+            for: engine.blocks,
+            isTurnActive: engine.isTurnActive,
+            showsDebugDetails: engine.showsDebugDetails
         )
     }
 
-    var scrollSnapshot: ChatScrollState.Snapshot { viewModel.scrollSnapshot }
+    var scrollSnapshot: ChatScrollState.Snapshot { engine.scrollSnapshot }
 
     @ViewBuilder
     func transcriptContent(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> some View {
         VStack(spacing: ChatTranscriptLayout.messageSpacing) {
             transcriptFailureView
-            if viewModel.transcript == .loading {
+            if engine.transcript == .loading {
                 ProgressView()
                     .tint(.secondary)
                     .frame(maxWidth: .infinity)
@@ -110,16 +119,16 @@ final class KagentChatSession: @MainActor ChatSession {
                     switch message {
                     case .block(let block, let reasoning):
                         if case .a2ui(let batch) = block {
-                            KagentA2UISurfaceView(batch: batch, store: self.viewModel.surfaceStore)
+                            KagentA2UISurfaceView(batch: batch, store: self.engine.surfaceStore)
                         } else {
                             KagentChatBlockView(
-                                block: block, reasoning: reasoning, showsTokenUsage: self.viewModel.showsTokenUsage
+                                block: block, reasoning: reasoning, showsTokenUsage: self.engine.showsTokenUsage
                             )
                         }
                     case .checkpoint(let checkpoint, let reasoning):
                         KagentChatCheckpointView(
                             checkpoint: checkpoint, reasoning: reasoning,
-                            showsTokenUsage: self.viewModel.showsTokenUsage
+                            showsTokenUsage: self.engine.showsTokenUsage
                         )
                     }
                 }
@@ -127,7 +136,7 @@ final class KagentChatSession: @MainActor ChatSession {
             if isWaitingForFirstText, !endsWithActiveThinking(items) {
                 waitingRow
             }
-            if viewModel.isWaitingForAnswer {
+            if engine.isWaitingForAnswer {
                 questionRow
             }
         }
@@ -149,10 +158,10 @@ final class KagentChatSession: @MainActor ChatSession {
     }
 
     var isStreaming: Bool {
-        viewModel.isTurnActive || viewModel.isWaitingForAnswer
+        engine.isTurnActive || engine.isWaitingForAnswer
     }
 
-    var isEmptyChat: Bool { viewModel.isEmpty }
+    var isEmptyChat: Bool { engine.isEmpty }
 
     /// Whether the feed ends with thinking still under way, which already says the agent is at
     /// work.
@@ -163,29 +172,29 @@ final class KagentChatSession: @MainActor ChatSession {
 
     /// Whether a turn waits for its first text, which keeps the waiting row up.
     private var isWaitingForFirstText: Bool {
-        viewModel.isTurnActive && viewModel.streamingBlockID == nil
+        engine.isTurnActive && engine.streamingBlockID == nil
     }
 
     // MARK: Composer
 
-    var composerText: String { viewModel.draft }
+    var composerText: String { engine.draft }
 
     func setComposerText(_ text: String) {
-        viewModel.send(.draftChanged(text))
+        engine.send(.draftChanged(text))
     }
 
-    var canSend: Bool { viewModel.canSend }
+    var canSend: Bool { engine.canSend }
 
     func submit() {
-        viewModel.send(.sendTapped)
+        engine.send(.sendTapped)
     }
 
     func stop() {
-        viewModel.send(.stopTapped)
+        engine.send(.stopTapped)
     }
 
     var composerNotice: ChatComposerNotice? {
-        if viewModel.isSignedOut {
+        if engine.isSignedOut {
             return ChatComposerNotice(
                 text: String(
                     localized: "Sign in to the kagent server in Settings > Agents to chat with agents."
@@ -194,7 +203,7 @@ final class KagentChatSession: @MainActor ChatSession {
                 failureReason: nil
             )
         }
-        guard let notice = viewModel.sessionLifecycleNotice else { return nil }
+        guard let notice = engine.sessionLifecycleNotice else { return nil }
         return ChatComposerNotice(
             text: notice.text, symbolName: notice.symbolName, failureReason: notice.failureReason
         )
@@ -214,11 +223,11 @@ final class KagentChatSession: @MainActor ChatSession {
     ) -> some View {
         KagentChatComposerView(
             text: Binding(
-                get: { self.viewModel.draft },
-                set: { self.viewModel.send(.draftChanged($0)) }
+                get: { self.engine.draft },
+                set: { self.engine.send(.draftChanged($0)) }
             ),
             // A turn that waits for an answer is not over: Stop ends it.
-            isStreaming: viewModel.isTurnActive || viewModel.isWaitingForAnswer,
+            isStreaming: engine.isTurnActive || engine.isWaitingForAnswer,
             isFocused: isFocused,
             onSend: { self.submit() },
             onStop: { self.stop() }
@@ -228,24 +237,24 @@ final class KagentChatSession: @MainActor ChatSession {
     // MARK: Questions
 
     var presentedQuestion: UserQuestion? {
-        viewModel.isQuestionPresented ? viewModel.currentQuestion : nil
+        engine.isQuestionPresented ? engine.currentQuestion : nil
     }
 
     var presentedQuestionTitle: String {
-        guard let progress = viewModel.questionProgress else { return String(localized: "Question") }
+        guard let progress = engine.questionProgress else { return String(localized: "Question") }
         return String(localized: "Question \(progress.number) of \(progress.count)")
     }
 
     func answerPresentedQuestion(_ values: [String]) {
-        viewModel.send(.submitted(values))
+        engine.send(.submitted(values))
     }
 
     func skipPresentedQuestion() {
-        viewModel.send(.skipped)
+        engine.send(.skipped)
     }
 
     func stopPresentedQuestionTurn() {
-        viewModel.send(.stopTapped)
+        engine.send(.stopTapped)
     }
 
     // MARK: Private chat
@@ -276,7 +285,7 @@ final class KagentChatSession: @MainActor ChatSession {
     var showsOptionsMenuTip: Bool { false }
 
     func startNewChatInPlace() {
-        viewModel.send(.newChatTapped)
+        engine.send(.newChatTapped)
     }
 
     // MARK: Screen plumbing
@@ -284,22 +293,89 @@ final class KagentChatSession: @MainActor ChatSession {
     var modelViewModel: ChatViewModel? { nil }
 
     func screenAppeared() {
-        viewModel.send(.viewAppeared)
+        engine.send(.viewAppeared)
     }
 
     func screenDisappeared() {}
 
     func screenBecameActive() {
-        viewModel.send(.sceneBecameActive)
+        engine.send(.sceneBecameActive)
     }
 
     func screenEnteredBackground() {
-        viewModel.send(.sceneEnteredBackground)
+        engine.send(.sceneEnteredBackground)
     }
 
     func flushDraftIfNeeded() {}
 
     func refreshDraft(for changedID: UUID?) {}
+
+    // MARK: - Engine forwarding
+
+    /// The session the chat is on, `nil` until its first message names a context.
+    var session: KagentSessionSummary? { engine.session }
+
+    /// The local conversation the chat mirrors its transcript into.
+    var conversationID: UUID { engine.conversationID }
+
+    /// The transcript rows, in order.
+    var blocks: [KagentChatBlock] { engine.blocks }
+
+    /// Whether a turn is under way.
+    var isTurnActive: Bool { engine.isTurnActive }
+
+    /// The A2A task of the turn under way, `nil` until a frame names it.
+    var taskID: String? { engine.taskID }
+
+    /// Whether a turn is parked on a question and nothing is streaming.
+    var isWaitingForAnswer: Bool { engine.isWaitingForAnswer }
+
+    /// Whether the chat is in the foreground.
+    var isInForeground: Bool { engine.isInForeground }
+
+    /// Whether the chat owes its session a catch-up, which the next time it is in front reads.
+    var needsResume: Bool { engine.needsResume }
+
+    /// The row currently streaming, `nil` when no row is.
+    var streamingBlockID: String? { engine.streamingBlockID }
+
+    /// The chat's turn phase.
+    var phase: A2ATurnEngine.Phase { engine.phase }
+
+    /// Whether the transcript has been read from the server.
+    var transcript: A2ATurnEngine.TranscriptState { engine.transcript }
+
+    /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many
+    /// chats stream at once across the app.
+    var onTurnBeganStreaming: (@MainActor () -> Void)? {
+        get { engine.onTurnBeganStreaming }
+        set { engine.onTurnBeganStreaming = newValue }
+    }
+
+    /// Called when the chat's session or local conversation changes, which the owner of the open
+    /// chats uses to keep one chat per session.
+    var onTargetChanged: (@MainActor () -> Void)? {
+        get { engine.onTargetChanged }
+        set { engine.onTargetChanged = newValue }
+    }
+
+    /// Takes over another conversation of the same session.
+    func adoptMirroredConversation(_ conversation: Conversation) {
+        engine.adoptMirroredConversation(conversation)
+    }
+
+    /// Closes the turn's stream under the app's stream cap, leaving the agent's run going.
+    func yieldTurnStream() {
+        engine.yieldTurnStream()
+    }
+
+    func send(_ event: A2ATurnEngine.Event) {
+        engine.send(event)
+    }
+
+    func send(_ event: A2ATurnEngine.QuestionEvent) {
+        engine.send(event)
+    }
 }
 
 // MARK: - Transcript rows
@@ -313,9 +389,9 @@ extension KagentChatSession {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !viewModel.sessionRefusesMessages {
+            if !engine.sessionRefusesMessages {
                 Button(String(localized: "Answer")) {
-                    self.viewModel.send(.answerTapped)
+                    self.engine.send(.answerTapped)
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)
@@ -331,7 +407,7 @@ extension KagentChatSession {
                 .foregroundStyle(Color.appAccent)
                 .frame(width: 28, height: 28)
                 .glassEffect(.regular, in: .circle)
-            if viewModel.phase == .cancelling {
+            if engine.phase == .cancelling {
                 Label(String(localized: "Stopping..."), systemImage: "stop.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -344,21 +420,21 @@ extension KagentChatSession {
         .frame(minHeight: 28, alignment: .center)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(viewModel.phase == .cancelling
+        .accessibilityLabel(engine.phase == .cancelling
             ? String(localized: "Stopping the agent")
             : String(localized: "Waiting for the agent"))
     }
 
     @ViewBuilder
     private var transcriptFailureView: some View {
-        if case .failed(let message) = viewModel.transcript {
+        if case .failed(let message) = engine.transcript {
             HStack(spacing: 8) {
                 Label(message, systemImage: "exclamationmark.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(String(localized: "Retry")) {
-                    self.viewModel.send(.transcriptRetryTapped)
+                    self.engine.send(.transcriptRetryTapped)
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)

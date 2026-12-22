@@ -10,13 +10,13 @@
 import XCTest
 @testable import openclient_llm
 
-/// The chat shell's adapter over `KagentChatViewModel`: what an agent chat offers the shell, and
+/// The chat shell's adapter over `A2ATurnEngine`: what an agent chat offers the shell, and
 /// how its send and stop map onto the view model's events and the kagent repository.
 @MainActor
 final class KagentChatSessionTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(
         id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
     )
@@ -32,7 +32,7 @@ final class KagentChatSessionTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
     }
 
@@ -62,15 +62,17 @@ final class KagentChatSessionTests: XCTestCase {
         fetchModels: MockFetchModelsUseCase = MockFetchModelsUseCase(),
         getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase()
     ) -> KagentChatSession {
-        let viewModel = KagentChatViewModel(
-            agent: agent,
+        let engine = A2ATurnEngine(
+            agentID: agent.id,
             session: nil,
             repository: repository,
             conversationRepository: MockConversationRepository(),
             isSignedIn: isSignedIn
         )
         return KagentChatSession(
-            viewModel,
+            ChatViewModel(turnEngine: engine),
+            engine: engine,
+            agent: agent,
             fetchModelsUseCase: fetchModels,
             getSelectedModelUseCase: getSelectedModel
         )
@@ -128,13 +130,13 @@ final class KagentChatSessionTests: XCTestCase {
 
         // When
         sut.submit()
-        await waitUntil { sut.viewModel.phase == .idle }
+        await waitUntil { sut.phase == .idle }
 
         // Then
         XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
         XCTAssertEqual(repository.recordedSessionNames, ["Hi there"])
         XCTAssertEqual(repository.recordedTurns.first?.text, "Hi there")
-        XCTAssertEqual(sut.viewModel.draft, "")
+        XCTAssertEqual(sut.engine.draft, "")
         XCTAssertEqual(sut.composerText, "")
     }
 
@@ -146,11 +148,11 @@ final class KagentChatSessionTests: XCTestCase {
         let sut = makeSession()
         sut.setComposerText("Hello")
         sut.submit()
-        await waitUntil { sut.viewModel.streamingBlockID == "a" }
+        await waitUntil { sut.streamingBlockID == "task-9:a" }
 
         // When
         sut.stop()
-        await waitUntil { sut.viewModel.phase == .idle && repository.recordedCancelledRuns.count == 1 }
+        await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
 
         // Then
         XCTAssertEqual(repository.recordedCancelledRuns.first?.sessionID, session.id)
@@ -160,11 +162,11 @@ final class KagentChatSessionTests: XCTestCase {
     func test_isStreaming_whileAwaitingAnAnswer_isTrue() {
         // Given
         let sut = makeSession()
-        sut.viewModel.send(.draftChanged("Order a pizza"))
-        sut.viewModel.send(.sendTapped)
+        sut.send(.draftChanged("Order a pizza"))
+        sut.send(.sendTapped)
 
         // When / Then: a parked turn is not over, so the composer shows Stop.
-        XCTAssertTrue(sut.isStreaming || !sut.viewModel.blocks.isEmpty)
+        XCTAssertTrue(sut.isStreaming || !sut.blocks.isEmpty)
     }
 
     // MARK: - Tests — Composer
@@ -204,7 +206,7 @@ final class KagentChatSessionTests: XCTestCase {
         ])
         sut.setComposerText("Ask me")
         sut.submit()
-        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+        await waitUntil { sut.phase == .idle && sut.engine.pendingQuestion != nil }
 
         // Then: the turn parks on the question, and the session presents it.
         XCTAssertEqual(sut.presentedQuestion?.prompt, "Which city?")
@@ -213,7 +215,7 @@ final class KagentChatSessionTests: XCTestCase {
         // When
         repository.willStream(events: [.finished(.completed)])
         sut.answerPresentedQuestion(["  Oslo  "])
-        await waitUntil { sut.viewModel.phase == .idle && !repository.recordedAnswers.isEmpty }
+        await waitUntil { sut.phase == .idle && !repository.recordedAnswers.isEmpty }
 
         // Then
         XCTAssertEqual(repository.recordedAnswers.first?.answers, [.answered(["Oslo"])])
@@ -230,7 +232,7 @@ final class KagentChatSessionTests: XCTestCase {
         ])
         sut.setComposerText("Ask me")
         sut.submit()
-        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+        await waitUntil { sut.phase == .idle && sut.engine.pendingQuestion != nil }
 
         // Then
         XCTAssertEqual(sut.presentedQuestion?.prompt, "Which color do you prefer?")
@@ -244,7 +246,7 @@ final class KagentChatSessionTests: XCTestCase {
         // When
         repository.willStream(events: [.finished(.completed)])
         sut.answerPresentedQuestion(["cheese", "basil"])
-        await waitUntil { sut.viewModel.phase == .idle && !repository.recordedAnswers.isEmpty }
+        await waitUntil { sut.phase == .idle && !repository.recordedAnswers.isEmpty }
 
         // Then
         XCTAssertEqual(
@@ -263,13 +265,13 @@ final class KagentChatSessionTests: XCTestCase {
         ])
         sut.setComposerText("Ask me")
         sut.submit()
-        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+        await waitUntil { sut.phase == .idle && sut.engine.pendingQuestion != nil }
 
         // When
         repository.willStream(events: [.finished(.completed)])
         sut.skipPresentedQuestion()
         sut.answerPresentedQuestion(["olives"])
-        await waitUntil { sut.viewModel.phase == .idle && !repository.recordedAnswers.isEmpty }
+        await waitUntil { sut.phase == .idle && !repository.recordedAnswers.isEmpty }
 
         // Then
         XCTAssertEqual(repository.recordedAnswers.first?.answers, [.skipped, .answered(["olives"])])
@@ -285,7 +287,7 @@ final class KagentChatSessionTests: XCTestCase {
         ])
         sut.setComposerText("Ask me")
         sut.submit()
-        await waitUntil { sut.viewModel.phase == .idle && sut.viewModel.pendingQuestion != nil }
+        await waitUntil { sut.phase == .idle && sut.engine.pendingQuestion != nil }
 
         // When
         sut.stopPresentedQuestionTurn()
@@ -334,7 +336,7 @@ final class KagentChatSessionTests: XCTestCase {
         let sut = makeSession()
         sut.setComposerText("Hi")
         sut.submit()
-        await waitUntil { sut.viewModel.phase == .idle }
+        await waitUntil { sut.phase == .idle }
         XCTAssertFalse(sut.isEmptyChat)
 
         // When

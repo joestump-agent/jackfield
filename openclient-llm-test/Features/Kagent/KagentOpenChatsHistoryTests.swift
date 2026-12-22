@@ -14,7 +14,7 @@ import XCTest
 final class KagentOpenChatsHistoryTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private var conversations: MockConversationRepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let signIn = "https://kagent.example|user-1"
@@ -23,7 +23,7 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
         conversations = MockConversationRepository()
     }
 
@@ -128,7 +128,7 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
 
     func test_send_sessionChanged_reconcilesTheNewServersSessions() async {
         // Given: the app came up signed in to a server that holds nothing.
-        let next = ScriptedKagentRepository()
+        let next = ScriptedA2ARepository()
         next.willList(sessions: [session("s1", name: "Elsewhere")])
         var repositories: [any KagentRepository] = [repository, next]
         let sut = makeSUT(makeRepository: { repositories.removeFirst() })
@@ -164,7 +164,7 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
     func test_streamCap_fourConversationsStream_closesTheOldestWithoutStoppingItsRun() async throws {
         // Given: four conversations of one agent, each on its own session and streaming over a
         // held-open stream.
-        var chatRepositories: [UUID: ScriptedKagentRepository] = [:]
+        var chatRepositories: [UUID: ScriptedA2ARepository] = [:]
         var sessions: [UUID: KagentSessionSummary] = [:]
         let store = try XCTUnwrap(conversations)
         let sut = makeSUT(makeChat: { agent, session, conversation in
@@ -176,15 +176,18 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
                 failureMessage: nil
             )
             sessions[conversation.id] = ownSession
-            let chatRepository = ScriptedKagentRepository()
+            let chatRepository = ScriptedA2ARepository()
             chatRepository.willStream(
                 events: [.textAppended(id: "a", text: "streaming"), .finished(.completed)], keepingStreamOpen: true
             )
             chatRepositories[conversation.id] = chatRepository
-            return KagentChatViewModel(
-                agent: agent, session: ownSession, conversation: conversation, repository: chatRepository,
+            let engine = A2ATurnEngine(
+                agentID: agent.id, session: ownSession, conversation: conversation, repository: chatRepository,
                 settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
                 conversationRepository: store, isSignedIn: { true }
+            )
+            return KagentChatSession(
+                ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
             )
         })
         XCTAssertEqual(KagentOpenChatsViewModel.maximumStreamingChats, 3)
@@ -224,11 +227,15 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
     ) -> KagentOpenChatsViewModel {
         KagentOpenChatsViewModel(
             makeRepository: makeRepository ?? { [unowned self] in self.repository },
-            makeChat: makeChat ?? { agent, session, _ in
-                KagentChatViewModel(
-                    agent: agent, session: session, repository: ScriptedKagentRepository(),
+            makeChat: makeChat ?? { agent, session, conversation in
+                let engine = A2ATurnEngine(
+                    agentID: agent.id, session: session, conversation: conversation,
+                    repository: ScriptedA2ARepository(),
                     settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
                     conversationRepository: self.conversations, isSignedIn: { true }
+                )
+                return KagentChatSession(
+                    ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
                 )
             },
             isSignedIn: { isSignedIn },

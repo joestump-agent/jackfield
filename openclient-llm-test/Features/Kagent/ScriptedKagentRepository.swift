@@ -519,7 +519,7 @@ extension ScriptedKagentRepository {
 /// Lets a test hold every `activeSessions` read it likes until it releases them, which is how it
 /// counts how many agents the tab asks at once. Each wait takes its own signal, so a read held
 /// before the release and one started after it both end.
-private actor ActiveSessionsGate {
+actor ActiveSessionsGate {
     private var signals: [AsyncStream<Void>.Continuation] = []
     private var isReleased = false
 
@@ -538,7 +538,7 @@ private actor ActiveSessionsGate {
 }
 
 /// Lets a test hold a `listSessions` call until it is released or its caller is cancelled.
-private actor ListSessionsGate {
+actor ListSessionsGate {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var isReleased = false
 

@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModelQuestionTests.swift
+//  A2ATurnEngineQuestionTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 15/12/2026.
@@ -13,10 +13,10 @@ import XCTest
 /// The questions a kagent agent asks with `ask_user`: asked when the turn parks, answered to the
 /// task that waits, and offered again when the session is read back.
 @MainActor
-final class KagentChatViewModelQuestionTests: XCTestCase {
+final class A2ATurnEngineQuestionTests: XCTestCase {
     // MARK: - Properties
 
-    private var repository: ScriptedKagentRepository!
+    private var repository: ScriptedA2ARepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
@@ -31,7 +31,7 @@ final class KagentChatViewModelQuestionTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        repository = ScriptedKagentRepository()
+        repository = ScriptedA2ARepository()
     }
 
     override func tearDown() async throws {
@@ -86,7 +86,7 @@ final class KagentChatViewModelQuestionTests: XCTestCase {
 
         // Then
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "answerQuestion"])
-        XCTAssertEqual(repository.recordedAnswers, [ScriptedKagentRepository.AnsweredQuestion(
+        XCTAssertEqual(repository.recordedAnswers, [ScriptedA2ARepository.AnsweredQuestion(
             sessionID: session.id, agentID: agent.id, request: KagentTurnFixtures.singleRequest,
             answers: [.answered(["Oslo"])]
         )])
@@ -185,7 +185,7 @@ final class KagentChatViewModelQuestionTests: XCTestCase {
         await waitUntil { !repository.recordedCancelledRuns.isEmpty }
 
         // Then
-        XCTAssertEqual(repository.recordedCancelledRuns, [ScriptedKagentRepository.CancelledRun(
+        XCTAssertEqual(repository.recordedCancelledRuns, [ScriptedA2ARepository.CancelledRun(
             sessionID: session.id, agentID: agent.id, taskID: KagentTurnFixtures.taskID
         )])
         XCTAssertNil(sut.pendingQuestion)
@@ -338,29 +338,29 @@ final class KagentChatViewModelQuestionTests: XCTestCase {
 
         // Then
         XCTAssertEqual(Array(sut.blocks.dropFirst()), [
-            .thought(id: "a/thought", text: "Let me check."),
-            .agentText(id: "a", text: "It is 4.", isStreaming: false)
+            .thought(id: "task-1:a/thought", text: "Let me check."),
+            .agentText(id: "task-1:a", text: "It is 4.", isStreaming: false)
         ])
     }
 
     // MARK: - Private
 
     /// Runs a turn that calls `ask_user` and parks on `request`.
-    private func ask(_ request: KagentQuestionRequest, in sut: KagentChatViewModel) async {
+    private func ask(_ request: KagentQuestionRequest, in sut: A2ATurnEngine) async {
         repository.willStream(events: [.taskStarted(id: request.taskID), .toolCall(call), .questionAsked(request)])
         sut.send(.draftChanged("Ask me"))
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .idle && sut.pendingQuestion != nil }
     }
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> KagentChatViewModel {
-        KagentChatViewModel(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+        A2ATurnEngine(
+            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
-    private func toolOutcomes(in sut: KagentChatViewModel) -> [AgentToolCallState.Outcome] {
+    private func toolOutcomes(in sut: A2ATurnEngine) -> [AgentToolCallState.Outcome] {
         sut.blocks.compactMap { block in
             if case .tool(let row) = block { return row.callState.outcome }
             return nil

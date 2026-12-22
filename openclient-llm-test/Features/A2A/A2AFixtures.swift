@@ -204,7 +204,7 @@ nonisolated enum A2AFixtures {
         """
         {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
           "artifact": {"artifactId": "artifact-uuid", "name": "Report",
-            "parts": [{"text": "# Climate Change Report\n\n"}]}}}
+            "parts": [{"text": "# Climate Change Report\\n\\n"}]}}}
         """,
         """
         {"artifactUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
@@ -213,16 +213,17 @@ nonisolated enum A2AFixtures {
         """,
         """
         {"statusUpdate": {"taskId": "task-uuid", "contextId": "context-uuid",
-          "status": {"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T10:30:00.000Z"}}}
+          "status": {"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T09:30:00.000Z"}}}
         """
     ]
 
     /// A task as the specification's JSON carries it, in the state named by its short name, as
     /// the `result` of an answer or of a stream's first event. It carries no artifacts.
     static func taskResult(_ state: String = "completed") -> String {
-        """
+        let wireState = "TASK_STATE_\(state.uppercased().replacingOccurrences(of: "-", with: "_"))"
+        return """
         {"id": "task-uuid", "contextId": "context-uuid",
-         "status": {"state": "TASK_STATE_\(state.uppercased())", "timestamp": "2025-10-28T09:30:00Z"},
+         "status": {"state": "\(wireState)", "timestamp": "2025-10-28T09:30:00Z"},
          "metadata": {"team": "routing"}}
         """
     }
@@ -241,7 +242,8 @@ nonisolated enum A2AFixtures {
     /// A task's history: the user's message, and the agent's.
     static let history = """
         [
-          {"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER", "parts": [{"text": "Plan a route"}]},
+          {"messageId": "msg-1", "contextId": "context-uuid", "role": "ROLE_USER",
+           "parts": [{"text": "Plan a route", "mediaType": "text/plain"}]},
           {"messageId": "msg-2", "contextId": "context-uuid", "taskId": "task-uuid", "role": "ROLE_AGENT",
            "parts": [{"text": "I need a destination."}], "metadata": {"note": true}}
         ]
