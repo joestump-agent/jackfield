@@ -295,10 +295,18 @@ extension A2AClientRepositoryTests {
         transport.respond(to: "SendStreamingMessage", with: .openStream(events: [first]))
         let stream = try await repository.streamMessage(Self.request)
         let delivery = transport.expectationForDelivery(to: "SendStreamingMessage")
-        let collected = Task { await A2AClientRepositoryTests.collect(stream) }
+        let firstEvent = expectation(description: "The first frame reaches the turn")
+        let collected = Task {
+            var events: [A2ATurnEvent] = []
+            for await event in stream.events {
+                events.append(event)
+                if events.count == 1 { firstEvent.fulfill() }
+            }
+            return events
+        }
 
-        // When
-        await fulfillment(of: [delivery], timeout: 5)
+        // When: the first frame has been mapped, then the stream is cancelled.
+        await fulfillment(of: [delivery, firstEvent], timeout: 5)
         stream.cancel()
 
         // Then: the turn ends without a word more.
