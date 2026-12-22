@@ -101,6 +101,104 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(chats[0].needsResume)
     }
 
+    func test_streamCap_theVisibleChatKeepsItsStreamWhenItIsTheOldest() async throws {
+        // Given: four conversations, each opened as its own chat, the first one on screen.
+        let viewModel = makeOpenChats()
+        var chats: [KagentChatViewModel] = []
+        for index in 0..<4 {
+            let conversation = Conversation(
+                id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+            )
+            let chat = viewModel.chat(for: conversation, agent: agent)
+            chat.session = KagentSessionSummary(
+                id: "sess-\(index)", agentID: "kagent/coder", name: "Coder", state: .ready,
+                updatedAt: nil, failureMessage: nil
+            )
+            chat.phase = .streaming
+            chat.taskID = "task-\(index)"
+            chats.append(chat)
+        }
+        viewModel.markVisible(chats[0])
+
+        // When: each chat begins streaming in turn, past the cap of three.
+        for chat in chats { chat.onTurnBeganStreaming?() }
+
+        // Then: the visible chat keeps its stream even though it is the oldest, and the oldest
+        // hidden stream is the one that yields.
+        XCTAssertEqual(viewModel.streamingChats.count, 3)
+        XCTAssertTrue(viewModel.streamingChats.contains { $0.chat === chats[0] })
+        XCTAssertFalse(viewModel.streamingChats.contains { $0.chat === chats[1] })
+        XCTAssertTrue(chats[1].needsResume)
+    }
+
+    func test_chatReusesTheChatAlreadyOpenOnTheBoundContext() async throws {
+        // Given: two conversations bound to the same A2A context, as a first turn can leave.
+        let viewModel = makeOpenChats()
+        let first = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
+        let second = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
+        let openChat = viewModel.chat(for: first, agent: agent)
+        openChat.agentContextID = "ctx-1"
+        viewModel.boundContextIDs = [first.id: "ctx-1", second.id: "ctx-1"]
+
+        // When
+        let reused = viewModel.chat(for: second, agent: agent)
+
+        // Then
+        XCTAssertTrue(reused === openChat)
+    }
+
+    func test_chatsThatAreNeitherVisibleNorStreaming_areReleased() async throws {
+        // Given: two idle chats, the second one becoming the visible one.
+        let viewModel = makeOpenChats()
+        let firstConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+        )
+        let secondConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+        )
+        let firstChat = viewModel.chat(for: firstConversation, agent: agent)
+        let secondChat = viewModel.chat(for: secondConversation, agent: agent)
+
+        // Then: the hidden idle chat is released, and asking for its conversation again makes
+        // a fresh chat.
+        XCTAssertEqual(viewModel.openChats.count, 1)
+        XCTAssertTrue(viewModel.openChats.first === secondChat)
+        let reopened = viewModel.chat(for: firstConversation, agent: agent)
+        XCTAssertTrue(reopened !== firstChat)
+    }
+
+    func test_noteChatTargetChanged_closesTheSupersededChat() async throws {
+        // Given: two chats on the same context, one of them streaming.
+        let viewModel = makeOpenChats()
+        let firstConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+        )
+        let secondConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+        )
+        let firstChat = viewModel.chat(for: firstConversation, agent: agent)
+        firstChat.session = KagentSessionSummary(
+            id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
+        )
+        firstChat.agentContextID = "ctx-1"
+        firstChat.phase = .streaming
+        firstChat.taskID = "task-1"
+        firstChat.onTurnBeganStreaming?()
+        let secondChat = viewModel.chat(for: secondConversation, agent: agent)
+        secondChat.session = KagentSessionSummary(
+            id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
+        )
+
+        // When: the second chat's target changes onto the first chat's context.
+        secondChat.onTargetChanged?()
+
+        // Then: the superseded chat gives up its stream and leaves the owner.
+        XCTAssertTrue(firstChat.needsResume)
+        XCTAssertFalse(viewModel.openChats.contains { $0 === firstChat })
+        XCTAssertTrue(viewModel.openChats.contains { $0 === secondChat })
+        XCTAssertTrue(viewModel.contextChats["ctx-1"] === secondChat)
+    }
+
     // MARK: - Tests — Activity
 
     func test_activity_reportsTheRunningOrWaitingStateOfAnOpenChat() async throws {

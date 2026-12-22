@@ -292,7 +292,8 @@ struct HomeView: View {
                 },
                 onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
                 onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
-                onOpenDrawer: openDrawerButton
+                onOpenDrawer: openDrawerButton,
+                agentChatsOwner: agentChats
             )
         }
     }

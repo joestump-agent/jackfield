@@ -60,6 +60,12 @@ final class KagentOpenChatsViewModel {
     /// The session each bound conversation names, by conversation id, as the last reconciliation
     /// of the server's sessions read it.
     @ObservationIgnored var boundSessionIDs: [UUID: String] = [:]
+    /// The A2A context each bound conversation names, by conversation id: the binding's context,
+    /// falling back to its session for a binding written before contexts were captured.
+    @ObservationIgnored var boundContextIDs: [UUID: String] = [:]
+    /// The chat on screen, which the stream cap never closes. A chat that is neither this one nor
+    /// streaming is released when another becomes visible.
+    @ObservationIgnored weak var visibleChat: KagentChatViewModel?
     let isSignedIn: IsSignedIn
     /// The sign-in the device is under, which the reconciliation scopes its writes to.
     let signInID: SignInID
@@ -142,12 +148,16 @@ final class KagentOpenChatsViewModel {
             chats = [:]
             contextChats = [:]
             boundSessionIDs = [:]
+            boundContextIDs = [:]
+            visibleChat = nil
             streamingChats = []
             reconcileAgentChatHistory()
         case .sceneBecameActive:
             openChats.forEach { $0.send(.sceneBecameActive) }
         case .sceneEnteredBackground:
             openChats.forEach { $0.send(.sceneEnteredBackground) }
+            // The chats off screen and idle end here; streaming chats go on in the background.
+            releaseHiddenChats()
         case .connectionMayHaveDropped:
             // A sleep or a handoff the scene never reported: the streams the chats kept are not
             // to be trusted, so every open chat catches up as it would on the scene's return.
@@ -164,15 +174,55 @@ final class KagentOpenChatsViewModel {
     /// conversation bound to the same session, which the reconciliation removes, opens the chat
     /// that is already open.
     func chat(for conversation: Conversation, agent: KagentAgentSummary) -> KagentChatViewModel {
-        if let chat = chats[conversation.id] { return chat }
-        if let sessionID = boundSessionIDs[conversation.id],
-           let chat = openChats.first(where: { $0.session?.id == sessionID }) {
+        if let chat = chats[conversation.id] {
+            markVisible(chat)
             return chat
+        }
+        // A context has one chat whichever route opens it: the chat already open on the context
+        // the conversation is bound to is the one this conversation opens.
+        let boundID = boundSessionIDs[conversation.id] ?? boundContextIDs[conversation.id]
+        if let boundID {
+            if let chat = contextChats[boundID] {
+                markVisible(chat)
+                return chat
+            }
+            if let chat = openChats.first(where: { $0.session?.id == boundID || $0.agentContextID == boundID }) {
+                markVisible(chat)
+                return chat
+            }
         }
         let chat = makeChat(agent, nil, conversation)
         chats[conversation.id] = chat
         noteChatRegistered(chat)
+        markVisible(chat)
         return chat
+    }
+
+    /// Takes in a chat built outside the owner, as the chat-target picker builds one, so it is
+    /// kept, capped, and released like any other.
+    func adopt(_ chat: KagentChatViewModel) {
+        chats[chat.conversationID] = chat
+        if let contextID = chat.session?.id {
+            contextChats[contextID] = chat
+        }
+        noteChatRegistered(chat)
+    }
+
+    /// Marks the chat on screen as the visible one, which the stream cap never closes, and
+    /// releases the chats that are neither visible nor streaming: they end with it, and
+    /// reopening makes a fresh chat that catches up from the server.
+    func markVisible(_ chat: KagentChatViewModel) {
+        visibleChat = chat
+        releaseHiddenChats()
+    }
+
+    private func releaseHiddenChats() {
+        let hidden = openChats.filter { $0 !== visibleChat && !$0.isTurnActive }
+        guard !hidden.isEmpty else { return }
+        let hiddenIDs = Set(hidden.map { ObjectIdentifier($0) })
+        for chat in hidden { chat.release() }
+        chats = chats.filter { !hiddenIDs.contains(ObjectIdentifier($0.value)) }
+        contextChats = contextChats.filter { !hiddenIDs.contains(ObjectIdentifier($0.value)) }
     }
 
     /// Drops the chats of one agent, because the agent is gone from the agent store: its live

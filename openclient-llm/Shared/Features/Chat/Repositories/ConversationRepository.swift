@@ -39,6 +39,8 @@ protocol ConversationRepositoryProtocol: Sendable {
     func validateLocalReset() async throws
     func loadAgentBindings() async throws -> [ConversationAgentBinding]
     func saveAgentBinding(_ binding: ConversationAgentBinding) async throws
+    func loadCustomizationLedgerRecord(for conversationId: UUID) async throws -> CustomizationLedgerRecord?
+    func saveCustomizationLedgerRecord(_ record: CustomizationLedgerRecord) async throws
 }
 
 extension ConversationRepositoryProtocol {
@@ -379,6 +381,18 @@ extension ConversationRepository {
         try await performMutation { synchronize in
             try await self.storage.saveAgentBinding(binding, synchronize: synchronize)
         }
+    }
+}
+
+// MARK: - Customization Ledger
+
+extension ConversationRepository {
+    func loadCustomizationLedgerRecord(for conversationId: UUID) async throws -> CustomizationLedgerRecord? {
+        try await storage.loadCustomizationLedgerRecord(for: conversationId)
+    }
+
+    func saveCustomizationLedgerRecord(_ record: CustomizationLedgerRecord) async throws {
+        try await storage.saveCustomizationLedgerRecord(record)
     }
 }
 

@@ -52,6 +52,13 @@ extension KagentChatViewModel {
         guard await saveMirrorRecord(messages: messages) != nil else { return }
         await writeMirrorBinding(sessionID: sessionID, lastTaskID: lastTaskID)
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+        let currentID = conversationID
+        Task {
+            _ = try? await updateConversationMetadataUseCase.execute(
+                conversationId: currentID,
+                isAutomaticRun: true
+            )
+        }
     }
 
     /// The conversation a session adopts: the binding that names the context, preferring the one
