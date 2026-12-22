@@ -78,16 +78,19 @@ final class WidgetSnapshotTests: XCTestCase {
                 )
             ]
         )
-        _ = try await sut.loadAll() // Complete the one-time migration before this new mirror write.
+        _ = try await sut.loadAll() // The store's first read completes the migration pass.
         try saveLocally(agentChat)
 
         // When
-        _ = try await sut.loadAll()
+        let loaded = try await sut.loadAll()
 
-        // Then: the widget names the agent, as it names a model for a model chat, and shows the
-        // reply rather than the tool's output.
+        // Then: the read that first holds the chat migrates it to its A2A form, the widget names
+        // it by the generic agent label a current id gets, and shows the reply rather than the
+        // tool's output.
+        let migrated = try XCTUnwrap(loaded.first { $0.id == agentChat.id })
+        XCTAssertEqual(migrated.modelId, Conversation.agentModelID(for: "kagent/coder"))
         let snapshot = try XCTUnwrap(AppGroupStore.loadConversations().first { $0.id == agentChat.id })
-        XCTAssertEqual(snapshot.modelId, "coder")
+        XCTAssertEqual(snapshot.modelId, String(localized: "Agent"))
         XCTAssertEqual(snapshot.lastMessagePreview, "Here is what I found")
     }
 
