@@ -134,7 +134,9 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(requests[0].envelope?.parameter("pageToken"))
         XCTAssertEqual(requests[1].envelope?.stringParameter("pageToken"), "page-2")
         XCTAssertEqual(requests[0].envelope?.parameter("contextId")?.string, "c1")
-        XCTAssertEqual(requests[0].envelope?.parameter("includeArtifacts")?.bool, nil)
+        // A query that wants artifacts sends the flag as true, never omits it: the server reads a
+        // missing field as false and would strip the artifacts that carry the agent's reply.
+        XCTAssertEqual(requests[0].envelope?.parameter("includeArtifacts")?.bool, true)
     }
 
     func test_listTasks_singlePageWithEmptyToken_askOnce() async throws {

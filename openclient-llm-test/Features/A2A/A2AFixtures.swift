@@ -273,6 +273,12 @@ nonisolated enum A2AFixtures {
     static let listTasksParameters =
         ##"{"tenant":"acme","contextId":"c1","status":"TASK_STATE_WORKING","pageSize":50,"pageToken":"cursor","##
         + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T10:30:00Z","includeArtifacts":false}"##
+
+    /// The same request with artifacts on: the flag travels as `true`, never omitted, so the
+    /// server keeps the artifacts that carry an agent's reply.
+    static let listTasksParametersWithArtifacts =
+        ##"{"tenant":"acme","contextId":"c1","status":"TASK_STATE_WORKING","pageSize":50,"pageToken":"cursor","##
+        + ##""historyLength":0,"statusTimestampAfter":"2025-10-28T10:30:00Z","includeArtifacts":true}"##
 }
 
 // MARK: - A2ATestClock
