@@ -141,8 +141,12 @@ nonisolated enum A2AError: Error, LocalizedError, Sendable, Equatable {
     }
 
     /// The error for a failure of the transport itself, which never reached a usable answer.
-    /// Cancellation is control flow and is handed on as it is.
+    /// Cancellation is control flow and is handed on as it is. An `A2AError` a transport layer
+    /// already chose is kept: the authenticated transport throws `.authenticationRequired` when it
+    /// has no credential or the request leaves the agent's origin, and turning that into a
+    /// retryable `.transportFailure` told the user to check their connection instead of signing in.
     static func transport(_ error: any Error) -> any Error {
+        if let error = error as? A2AError { return error }
         if error is CancellationError { return error }
         if let urlError = error as? URLError {
             return urlError.code == .cancelled ? error : A2AError.transportFailure

@@ -45,16 +45,19 @@ nonisolated struct URLSessionA2ATransport: A2ATransport {
         self.session = session
     }
 
+    // Requests carry the agent's credential in a header, so a redirect is followed only within the
+    // origin it was sent to: a 3xx to another origin, or from https to http, comes back as the
+    // redirect response itself instead of carrying the credential there.
+
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
         guard let http = response as? HTTPURLResponse else { throw A2AError.invalidResponse }
         return (data, http)
     }
 
     func bytes(for request: URLRequest) async throws -> (A2AByteStream, HTTPURLResponse) {
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request, delegate: ServerRequestRedirectDelegate.shared)
         guard let http = response as? HTTPURLResponse else { throw A2AError.invalidResponse }
-        let task = Task<Void, Never> {}
         let stream = AsyncThrowingStream<UInt8, Error> { continuation in
             let readingTask = Task {
                 do {
@@ -68,7 +71,9 @@ nonisolated struct URLSessionA2ATransport: A2ATransport {
             }
             continuation.onTermination = { _ in readingTask.cancel() }
         }
-        _ = task
-        return (A2AByteStream(bytes: stream), http)
+        // Closing the stream cancels the URL session task, so the connection closes at once
+        // instead of waiting for the byte reader to notice the cancellation.
+        let sessionTask = bytes.task
+        return (A2AByteStream(bytes: stream, cancel: { sessionTask.cancel() }), http)
     }
 }
