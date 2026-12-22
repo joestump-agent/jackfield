@@ -45,19 +45,19 @@ final class SettingsDestinationTests: XCTestCase {
         XCTAssertEqual(Set(rootRows).union(pushedRows), Set(SettingsDestination.allCases))
     }
 
-    func test_isModelsPage_isTrueForModelsAndItsThreePages() {
+    func test_isModelsPage_isTrueForModelsAndItsFourPages() {
         // Then
         XCTAssertEqual(
             SettingsDestination.allCases.filter(\.isModelsPage),
-            [.models, .modelsChat, .modelsImages, .modelsSpeech]
+            [.models, .modelsChat, .modelsImages, .modelsSpeech, .modelsCustomization]
         )
     }
 
-    func test_modelsRows_pushChatImagesAndSpeechInOrder() {
+    func test_modelsRows_pushChatImagesSpeechAndCustomizationInOrder() {
         // Then
         XCTAssertEqual(
             SettingsModelsRow.allCases.map(\.destination),
-            [.modelsChat, .modelsImages, .modelsSpeech]
+            [.modelsChat, .modelsImages, .modelsSpeech, .modelsCustomization]
         )
     }
 }
