@@ -59,6 +59,8 @@ protocol SettingsManagerProtocol: Sendable {
     func setSelectedVisionModelId(_ value: String?)
     func getSelectedImageGenerationModelId() -> String?
     func setSelectedImageGenerationModelId(_ value: String?)
+    func getSelectedCustomizationModelId() -> String?
+    func setSelectedCustomizationModelId(_ value: String?)
     func getWebSearchToolName() -> String
     func setWebSearchToolName(_ value: String)
     func getWebSearchMaxResults() -> Int
