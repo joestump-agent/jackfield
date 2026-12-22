@@ -180,6 +180,28 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(binding.sessionID, "ctx-1")
     }
 
+    func test_persistMirror_reopenWithNothingNew_keepsTheRevision() async throws {
+        // Given: a chat whose settled turn is mirrored once.
+        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("completed"))))
+        let viewModel = makeViewModel(a2a: true)
+        viewModel.blocks = [
+            .userMessage(id: "m1", text: "Hello", sentAt: Date(timeIntervalSince1970: 100)),
+            .agentText(id: "art-1", text: "Hi.", isStreaming: false),
+        ]
+        viewModel.settledTaskID = A2AFixtures.taskID
+        await viewModel.persistMirror()
+        let first = try XCTUnwrap(conversationsRepository.savedConversations.first)
+
+        // When: the chat reopens and reads the same transcript back from the server.
+        await viewModel.persistMirror()
+
+        // Then: nothing new on the server leaves the conversation as it is, so this device's copy
+        // does not win newest-wins sync over a richer one another device holds.
+        let second = try XCTUnwrap(conversationsRepository.savedConversations.last)
+        XCTAssertEqual(second.messages, first.messages)
+        XCTAssertEqual(second.updatedAt, first.updatedAt)
+    }
+
     // MARK: - Helpers
 
     private func makeViewModel(a2a: Bool, conversation: Conversation? = nil) -> KagentChatViewModel {

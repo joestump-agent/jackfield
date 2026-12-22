@@ -199,10 +199,115 @@ final class KagentChatViewModelTests: XCTestCase, @unchecked Sendable {
         })
     }
 
+    func test_viewAppeared_reopenKeepsThinkingToolsAndReplyApart() async throws {
+        // Given: a context whose task holds a user message, and an artifact with a thought part,
+        // a tool call with its result, and the reply text.
+        let task = #"{"id":"task-uuid","contextId":"ctx-1","status":{"state":"TASK_STATE_COMPLETED","#
+            + #""timestamp":"2025-10-28T10:30:00.000Z"},"artifacts":[{"artifactId":"art-1","name":"Reply","#
+            + #""parts":[{"text":"Weighing the options","metadata":{"kagent.dev/a2a/thought":true}},"#
+            + #"{"data":{"kagent.dev/a2a/part-type":"function_call","id":"call-1","name":"get_weather","#
+            + #""args":{"city":"Paris"}}},"#
+            + #"{"data":{"kagent.dev/a2a/part-type":"function_response","id":"call-1","name":"get_weather","#
+            + #""response":{"temp":18}}},{"text":"It is 18°."}]}],"#
+            + #""history":[{"messageId":"m1","contextId":"ctx-1","role":"ROLE_USER","parts":[{"text":"Hello"}]}],"#
+            + #""metadata":{}}"#
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(
+            #"{"tasks": [\#(task)], "nextPageToken": ""}"#
+        )))
+        let viewModel = makeViewModel(session: Self.session)
+
+        // When
+        viewModel.send(.viewAppeared)
+        await waitUntil { viewModel.transcript == .loaded && !viewModel.blocks.isEmpty }
+
+        // Then: the user's message, the thinking, the reply text, and the tool with its result all
+        // read back apart, the way the turn streamed.
+        XCTAssertTrue(viewModel.blocks.contains { block in
+            guard case .userMessage(_, let text, _) = block else { return false }
+            return text == "Hello"
+        })
+        XCTAssertTrue(viewModel.blocks.contains { block in
+            guard case .thought(_, let text) = block else { return false }
+            return text == "Weighing the options"
+        })
+        XCTAssertTrue(viewModel.blocks.contains { block in
+            guard case .agentText(_, let text, _, _, _) = block else { return false }
+            return text == "It is 18°."
+        })
+        var toolFound = false
+        for block in viewModel.blocks {
+            guard case .tool(let row) = block else { continue }
+            XCTAssertEqual(row.activity.name, "get_weather")
+            XCTAssertEqual(row.activity.response, #"{"temp":18}"#)
+            toolFound = true
+        }
+        XCTAssertTrue(toolFound, "Expected a tool row, got \(viewModel.blocks)")
+    }
+
+    // MARK: - Tests — The first turn of a new chat
+
+    func test_send_newChatWhoseGetTaskFails_learnsTheContextFromTheFirstFrame() async throws {
+        // Given: a new chat with no session, an agent that streams the task's first frame, and a
+        // GetTask that never answers: the context has to come from the frame, not the read.
+        transport.respond(to: "GetTask", with: .failure(URLError(.notConnectedToInternet)))
+        let frames = A2AFixtures.streamFrames.map(A2AFixtures.result)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: frames))
+        let viewModel = makeViewModel(session: nil)
+
+        // When
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.phase == .idle && !conversationsRepository.savedConversations.isEmpty }
+
+        // Then: the chat is keyed by the context the first frame named, the session exists while
+        // the run is caught up on, and the binding names the context, so the next turn opens the
+        // same server context instead of a new one.
+        XCTAssertEqual(viewModel.agentContextID, "context-uuid")
+        XCTAssertEqual(viewModel.session?.id, "context-uuid")
+        let binding = try XCTUnwrap(conversationsRepository.agentBindings.first)
+        XCTAssertEqual(binding.contextID, "context-uuid")
+        XCTAssertNil(binding.sessionID)
+    }
+
+    func test_send_firstFrameNamesTheContext_beforeTheTurnEnds() async throws {
+        // Given: a new chat whose first turn streams a task frame.
+        let frames = [A2AFixtures.streamFrames[0], A2AFixtures.streamFrames[1]].map(A2AFixtures.result)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: frames))
+        let viewModel = makeViewModel(session: nil)
+
+        // When
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.taskID != nil }
+
+        // Then: the session is the context the first frame named, so a stream that closes mid-reply
+        // is caught up on it instead of reading as interrupted.
+        XCTAssertEqual(viewModel.session?.id, "context-uuid")
+        XCTAssertEqual(viewModel.agentContextID, "context-uuid")
+    }
+
+    func test_kagentEvents_userMessageAddsNoRowsOfItsOwn() {
+        // Given: a user message, as a task snapshot's history carries it, and the agent's reply.
+        let userMessage = A2AMessage(messageID: "m1", contextID: "ctx-1", text: "Hello")
+        let agentMessage = A2AMessage(
+            messageID: "m2", contextID: "ctx-1", taskID: "", role: .agent,
+            parts: [.text(A2ATextPart(text: "Hi.", mediaType: "text/plain", metadata: [:]))],
+            metadata: [:], extensions: [], referenceTaskIDs: []
+        )
+
+        // When / Then: the chat shows what the user sent as its own row, so a user message in a
+        // snapshot brings no events that would render it a second time, as the agent's.
+        XCTAssertEqual(KagentChatViewModel.kagentEvents(from: .message(userMessage)), [])
+        XCTAssertEqual(
+            KagentChatViewModel.kagentEvents(from: .message(agentMessage)),
+            [.textReplaced(id: "m2", text: "Hi.")]
+        )
+    }
+
     // MARK: - Helpers
 
     private func makeViewModel(
-        session: KagentSessionSummary? = nil,
+        session: KagentSessionSummary? = KagentChatViewModelTests.session,
         conversation: Conversation? = nil,
         supportsStreaming: Bool = true,
         clock: A2ATestClock? = A2ATestClock()
@@ -219,7 +324,7 @@ final class KagentChatViewModelTests: XCTestCase, @unchecked Sendable {
         )
         return KagentChatViewModel(
             agent: agent,
-            session: session ?? KagentChatViewModelTests.session,
+            session: session,
             conversation: conversation,
             a2aRepository: repository,
             conversationRepository: conversationsRepository
