@@ -293,12 +293,12 @@ final class ConversationListAgentChatTests: XCTestCase {
             )
         ]
         let sut = makeSUT()
-        sut.send(.viewAppeared)
+        await appearAndSettle(sut)
         await waitUntil { sut.agentBindings[agentChat.id] != nil }
 
         // When
         sut.send(.deleteConversation(agentChat.id))
-        await waitUntil { deleteConversation.deletedIds == [agentChat.id] }
+        await waitUntil { deleteConversation.deletedIds == [agentChat.id] && sut.agentBindings[agentChat.id] == nil }
 
         // Then: the chat is deleted on the device only. A2A has no delete-context call, so the
         // agent's copy stays and deleting is never conflated with stopping a run.
@@ -319,12 +319,12 @@ final class ConversationListAgentChatTests: XCTestCase {
             )
         ]
         let sut = makeSUT()
-        sut.send(.viewAppeared)
+        await appearAndSettle(sut)
         await waitUntil { sut.agentBindings[agentChat.id] != nil }
 
         // When
         sut.send(.deleteConversation(agentChat.id))
-        await waitUntil { deleteConversation.deletedIds == [agentChat.id] }
+        await waitUntil { deleteConversation.deletedIds == [agentChat.id] && sut.agentBindings[agentChat.id] == nil }
 
         // Then
         XCTAssertNil(sut.agentBindings[agentChat.id])
@@ -524,6 +524,50 @@ final class ConversationListAgentChatTests: XCTestCase {
     }
 }
 
+// MARK: - Reconcile Reload
+
+extension ConversationListAgentChatTests {
+    func test_reload_reconcileFindsNothingNew_readsTheAgentOnceAndStops() async throws {
+        // Given: an agent chat already bound to the only context its agent returns, so the
+        // reconcile has no conversation to create.
+        let agentChat = Conversation(title: "Agent chat", modelId: Conversation.agentModelID(for: "agent-coder"))
+        loadConversations.result = .success([agentChat])
+        syncConversations.result = .synchronized
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(
+                conversationId: agentChat.id, agentID: "agent-coder", sessionID: nil, contextID: "ctx-1"
+            )
+        ]
+        let a2a = StubA2ARepository(tasks: [Self.a2aTask(id: "t1", context: "ctx-1", state: .completed)])
+        let sut = makeSUT(a2aRepository: a2a)
+        await appearAndSettle(sut)
+        await waitUntil { !sut.agentContextChats.isEmpty }
+        await settle()
+        let reads = a2a.listTasksCallCount
+
+        // When: nothing else happens.
+        await settle()
+
+        // Then: a reconcile that created nothing announces nothing, so the list does not reload
+        // and read every agent again. Before the fix each reconcile posted
+        // .conversationDidUpdate, the list reloaded on it, and the reload reconciled again: an
+        // endless ListTasks loop against every agent for as long as an agent chat was in recents.
+        XCTAssertEqual(a2a.listTasksCallCount, reads)
+        XCTAssertLessThanOrEqual(reads, 2)
+    }
+
+    /// Shows the list and waits for its first load to run to the end: the local read, the iCloud
+    /// sync and the reload after it, then the model fetch. A delete sent before the reload lands
+    /// races it: the mock reads the chat back and the reload puts the deleted row back in the list.
+    private func appearAndSettle(_ sut: ConversationListViewModel) async {
+        var modelsFetched = false
+        fetchModels.onExecute = { modelsFetched = true }
+        sut.send(.viewAppeared)
+        await waitUntil { modelsFetched }
+        fetchModels.onExecute = nil
+    }
+}
+
 /// An A2A repository that answers one scripted `ListTasks`.
 @MainActor
 private final class StubA2ARepository: A2ARepository {
@@ -553,8 +597,11 @@ private final class StubA2ARepository: A2ARepository {
         throw StubError()
     }
 
+    nonisolated(unsafe) private(set) var listTasksCallCount = 0
+
     func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] {
-        tasks
+        listTasksCallCount += 1
+        return tasks
     }
 
     func cancelTask(id: String) async throws -> A2ATask {
