@@ -93,9 +93,9 @@ const features: Feature[] = [
     text: 'Begin from a widget, Control Center, Siri, the Share Sheet or the Mac menu bar.',
   },
   {
-    title: 'kagent agents',
-    text: 'Sign in to a kagent server and chat with its agents, in the same screen as your other chats.',
-    link: 'Connect kagent',
+    title: 'A2A agents',
+    text: 'Add A2A agents by their card URL and chat with them in the same screen as your other models.',
+    link: 'Connect A2A agents',
     to: '/docs/kagent',
   },
   {
