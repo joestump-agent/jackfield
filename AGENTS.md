@@ -79,6 +79,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/code-style.instructions.md` | Writing or reviewing Swift style. |
 | `specs/concurrency.instructions.md` | Working with async code, isolation, tasks, or `Sendable`. |
 | `specs/conversation-backup-format.instructions.md` | Changing conversation backup export, import, validation, or versioning. |
+| `specs/customization.instructions.md` | Changing customization: the selected customization model, generated conversation metadata (title, tags, project), or generated session starters. |
 | `specs/design-ui.instructions.md` | Designing general SwiftUI, accessibility, haptics, or animation. |
 | `specs/icloud-sync.instructions.md` | Changing iCloud synchronization, storage, conflicts, or cloud data management. |
 | `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |

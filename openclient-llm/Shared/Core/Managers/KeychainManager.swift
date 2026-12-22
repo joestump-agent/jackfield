@@ -39,6 +39,7 @@ protocol KeychainManagerProtocol: Sendable {
         clientID: String, clientSecret: String?, serverId: String
     ) -> Bool
     func deleteMCPServerOAuthClient(serverId: String)
+    func deleteLegacyKagentCredentials()
     func getA2AAgentCredential(agentID: String) -> A2AAgentCredential?
     @discardableResult func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool
     func deleteA2AAgentCredential(agentID: String)
@@ -81,6 +82,9 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         static let mcpAuthorizationScope = "wtf.stump.jackfield.mcpAuthorizationScope"
         static let speechServerAPIKey = "wtf.stump.jackfield.speechServerAPIKey"
         static let mcpServerPrefix = "wtf.stump.jackfield.mcpServer."
+        /// The kagent sign-in's access and refresh tokens. Nothing reads this item since agents
+        /// moved to A2A; it is only deleted.
+        static let legacyKagentCredentials = "wtf.stump.jackfield.kagent.credentials"
         static let a2aAgentCredentialPrefix = "wtf.stump.jackfield.a2aAgent."
 
         static func mcpServerKey(_ suffix: String, serverId: String) -> String {
@@ -260,6 +264,10 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
     }
 
+    func deleteLegacyKagentCredentials() {
+        deleteItem(forKey: Keys.legacyKagentCredentials)
+    }
+
     func getA2AAgentCredential(agentID: String) -> A2AAgentCredential? {
         guard let data = getData(forKey: Keys.a2aAgentKey("credential", agentID: agentID)) else { return nil }
         return try? JSONDecoder().decode(A2AAgentCredential.self, from: data)
@@ -303,6 +311,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.apiKey)
         deleteItem(forKey: Keys.serverConfiguration)
         deleteItem(forKey: Keys.mcpAuthorizationScope)
+        deleteItem(forKey: Keys.legacyKagentCredentials)
         deleteItem(forKey: Keys.speechServerAPIKey)
         deleteItems(accountPrefix: Keys.mcpServerPrefix)
         deleteItems(accountPrefix: Keys.a2aAgentCredentialPrefix)

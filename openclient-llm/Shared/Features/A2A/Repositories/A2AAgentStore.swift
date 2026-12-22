@@ -73,7 +73,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         let endpoint = A2AAgentEndpoint(
             url: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/"),
             tenant: agent.tenant,
-            supportsStreaming: true
+            supportsStreaming: agent.supportsStreaming
         )
         let client = A2AAPIClient(endpoint: endpoint.url, tenant: endpoint.tenant, transport: transport)
         return A2AClientRepository(endpoint: endpoint, apiClient: client)

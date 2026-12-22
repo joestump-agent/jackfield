@@ -64,7 +64,7 @@ extension ConversationListViewModel {
             guard !Task.isCancelled else { return }
             self.agentContextChats = contextChats
             self.publishAgentChatState(contextChats)
-            await self.createMissingA2AContextConversations(contextChats, existing: conversations, bindings: bindings)
+            await self.createMissingA2AContextConversations(contextChats, bindings: bindings)
         }
     }
 
@@ -102,17 +102,18 @@ extension ConversationListViewModel {
 
     /// Creates a local conversation for every context the server lists that the device does not
     /// already bind. Contexts the server no longer returns are not removed, because A2A exposes no
-    /// deletion signal for them.
+    /// deletion signal for them. Posts `.conversationDidUpdate` only when it created one: the list
+    /// reloads on that post and a reload reconciles again, so posting on every pass reloaded and
+    /// re-read every agent in an endless loop while any agent chat was in recents.
     private func createMissingA2AContextConversations(
         _ contextChats: [String: [A2AContextChat]],
-        existing conversations: [Conversation],
         bindings: [ConversationAgentBinding]
     ) async {
         var contextKeys = Set(bindings.compactMap { binding -> String? in
             guard let contextID = binding.contextID ?? binding.sessionID else { return nil }
             return "\(binding.agentID)|\(contextID)"
         })
-        let conversationIDs = Set(conversations.map(\.id))
+        var createdConversation = false
         for (agentID, chats) in contextChats {
             for chat in chats {
                 let key = "\(agentID)|\(chat.contextID)"
@@ -124,7 +125,11 @@ extension ConversationListViewModel {
                         modelId: Conversation.agentModelID(for: agentID),
                         updatedAt: chat.newestTimestamp ?? Date()
                     ))
-                    SpotlightManager.index(saved)
+                } catch {
+                    LogManager.error("A2A context conversation reconciliation failed category=chat")
+                    continue
+                }
+                do {
                     try await agentConversationRepository.saveAgentBinding(ConversationAgentBinding(
                         conversationId: saved.id,
                         agentID: agentID,
@@ -132,13 +137,18 @@ extension ConversationListViewModel {
                         lastTaskID: chat.tasks.first?.id
                     ))
                 } catch {
-                    LogManager.error("A2A context conversation reconciliation failed category=chat")
+                    // Without its binding the next pass would not see this context as bound and would
+                    // create it again, once per reload, so the unbound copy is taken back out.
+                    LogManager.error("A2A context binding save failed category=chat")
+                    try? await agentConversationRepository.delete(saved.id)
                     continue
                 }
-                guard !conversationIDs.contains(saved.id) else { continue }
+                SpotlightManager.index(saved)
+                createdConversation = true
                 contextKeys.insert(key)
             }
         }
+        guard createdConversation else { return }
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
     }
 
