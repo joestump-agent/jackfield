@@ -336,4 +336,59 @@ final class A2AAgentCatalogTests: XCTestCase {
         XCTAssertEqual(agents.record(named: legacyID)?.id, record.id)
         XCTAssertNil(agents.record(named: "3E4E2C1A-7B3D-4E5F-8A9B-0C1D2E3F4A5D"))
     }
+
+    func test_delete_aReKeyedRecord_cleansTheIdentityDataOfEveryIDItCarried() {
+        // Given: a record saved before ids were derived from the card. The first read re-keys it to
+        // the derived id and moves its credential, OIDC sign-in, and OAuth metadata onto that id,
+        // keeping the old id as a legacy id.
+        let settings = MockSettingsManager()
+        let keychain = MockKeychainManager()
+        let legacyID = "1E4E2C1A-7B3D-4E5F-8A9B-0C1D2E3F4A5B"
+        let record = A2AAgentRecord(
+            id: legacyID,
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: "https://agent.example.com/rpc",
+            tenant: "",
+            name: "Agent",
+            description: "",
+            skills: [],
+            authentication: .openIDConnect,
+            cardOpenIDConnectURL: "https://agent.example.com"
+        )
+        settings.setA2AAgents([record])
+        _ = keychain.setA2AAgentCredential(
+            A2AAgentCredential(token: "tok", origin: "https://agent.example.com"), agentID: legacyID
+        )
+        _ = keychain.setA2AAgentOIDCCredentials(
+            A2AAgentOIDCCredentials(
+                accessToken: "access", refreshToken: "refresh", expirationDate: nil,
+                origin: "https://agent.example.com", issuer: "https://agent.example.com"
+            ),
+            agentID: legacyID
+        )
+        settings.setA2AAgentOAuthMetadata(
+            A2AAgentOAuthMetadata(
+                issuer: "https://agent.example.com",
+                authorizationEndpoint: "https://agent.example.com/authorize",
+                tokenEndpoint: "https://agent.example.com/token",
+                revocationEndpoint: nil
+            ),
+            agentID: legacyID
+        )
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+        let derived = A2AAgentRecord.stableID(cardURL: record.cardURL, tenant: "")
+        _ = store.listAgents() // Re-keys the record to the derived id and moves its identity data.
+
+        // When
+        store.delete(agentID: derived)
+
+        // Then: the record is gone, and every id it carried has its identity data cleaned up.
+        XCTAssertTrue(settings.getA2AAgents().isEmpty)
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: derived))
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: legacyID))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: derived))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: legacyID))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: legacyID))
+    }
 }
