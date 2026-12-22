@@ -61,13 +61,13 @@ final class ModelsViewModelCustomizationTests: XCTestCase {
         XCTAssertEqual(mockSettings.selectedCustomizationModelId, chatModel.id)
     }
 
-    func test_send_customizationModelSelected_chatCapableImageModel_acceptsSelection() {
+    func test_send_customizationModelSelected_imageGenerationModel_rejectsSelection() {
         // When
         sut.send(.customizationModelSelected(imageModel.id))
 
         // Then
-        XCTAssertEqual(loadedState?.selectedCustomizationModelId, imageModel.id)
-        XCTAssertEqual(mockSettings.selectedCustomizationModelId, imageModel.id)
+        XCTAssertNil(loadedState?.selectedCustomizationModelId)
+        XCTAssertNil(mockSettings.selectedCustomizationModelId)
     }
 
     func test_send_customizationModelSelected_nonChatModel_rejectsSelection() {

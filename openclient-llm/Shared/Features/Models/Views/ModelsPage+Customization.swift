@@ -22,7 +22,7 @@ extension ModelsPage {
     /// and None, which turns customization off.
     @ViewBuilder
     func customizationSections(_ loadedState: ModelsViewModel.LoadedState) -> some View {
-        let chatModels = loadedState.models.filter(\.isChatChoice)
+        let chatModels = loadedState.models.filter(\.isCustomizationChoice)
         Section {
             ForEach(chatModels) { model in
                 HStack(spacing: 0) {

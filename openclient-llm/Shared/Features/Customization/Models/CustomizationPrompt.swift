@@ -23,7 +23,8 @@ nonisolated enum CustomizationPrompt {
 
     /// Character budget for a transcript excerpt handed to a customization call.
     static let transcriptExcerptCharacterBudget = 1_200
-    /// Character budget for agent-card context (name, description, skills).
+    /// Character budget for the target context: a model name, or agent-card context (name,
+    /// description, skills).
     static let agentCardCharacterBudget = 600
     /// Character budget for the tag and project vocabulary listed in a prompt.
     static let vocabularyCharacterBudget = 300
@@ -90,7 +91,7 @@ nonisolated enum CustomizationPrompt {
         transcriptExcerpt: String
     ) -> String {
         """
-        Target: \(targetContext)
+        Target: \(boundedAgentCard(targetContext))
 
         Existing tags: \(boundedVocabulary(existingTagNames))
 
@@ -126,7 +127,7 @@ nonisolated enum CustomizationPrompt {
         recentConversationSummaries: [String]
     ) -> String {
         """
-        Agent context: \(agentContext ?? "None")
+        Agent context: \(agentContext.map(boundedAgentCard) ?? "None")
 
         Recent conversations:
         \(boundedExcerpt(recentConversationSummaries.joined(separator: "\n")))
@@ -145,6 +146,13 @@ nonisolated enum CustomizationPrompt {
         let trimmed = collapsed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count > transcriptExcerptCharacterBudget else { return trimmed }
         return String(trimmed.prefix(transcriptExcerptCharacterBudget))
+    }
+
+    private static func boundedAgentCard(_ text: String) -> String {
+        let singleLine = CustomizationJSON.singleLine(text)
+        guard !singleLine.isEmpty else { return "None" }
+        guard singleLine.count > agentCardCharacterBudget else { return singleLine }
+        return String(singleLine.prefix(agentCardCharacterBudget))
     }
 
     private static func boundedVocabulary(_ names: [String]) -> String {
