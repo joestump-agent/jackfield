@@ -218,14 +218,15 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - `A2ATurnEvent` follows the shape of `KagentTurnEvent`, which the agent chat's view models consume, so that chat
   can move onto this client (#191) without rewriting that logic: `taskStarted`, `stateChanged`, `statusTimestamp`,
   `textAppended` and `textReplaced` by artifact id, `part`, `message`, `finished`, and `failed`.
-- A stream's first event names the task once. A task's history and the message of its status are told once, as
-  `message`. An artifact's text is appended or replaced by the update's `append` flag; content already told is not
-  repeated.
+- A stream's first event names the task once, and the context it runs in: `taskStarted` carries both, so a new chat
+  keys itself by the server-assigned context as soon as the first frame arrives. A task's history and the message of
+  its status are told once, as `message`. An artifact's text is appended or replaced by the update's `append` flag;
+  content already told is not repeated.
 - A turn ends when the task reaches a terminal state or a waiting one (`input-required`, `auth-required`):
   `finished` names the state. The specification closes a stream on a terminal state; on a waiting one the server may
   hold it open, so the client closes it itself. A stream that ends with the task unsettled reports `finished` in the
-  state the task was last seen in, so the caller can tell a cut-off turn from a complete one. A direct reply is
-  `message` then `finished(.completed)`.
+  state the task was last seen in, so the caller can tell a cut-off turn from a complete one. A direct reply names the
+  context it answered in, then is `message` then `finished(.completed)`.
 - **`startTurn(_:)` picks the path from the card.** An agent whose card says `streaming` is true is sent
   `SendStreamingMessage`. One whose card says false, or says nothing, refuses both streaming operations with
   `UnsupportedOperationError` (specification 3.3.4), so its turn is `SendMessage` then `GetTask` until the task is
@@ -249,8 +250,18 @@ An agent's chats are its A2A contexts. A context is the collection of interactio
 - Order inside a group comes from the tasks' histories. A task's place in its context is its newest history timestamp, falling back to its status timestamp; groups are ordered by their newest task. This is what keeps a chat's rows in the order the agent worked, not the order the server happened to page them.
 - A chat has no server-side name: its title is local. The title is the first user message the tasks' history kept, trimmed and bounded; when the history did not keep it — the specification does not guarantee every message is kept in a task's history (specification 3.7) — the title falls back to the first artifact text. A chat is never named by the server.
 - Opening a chat loads its transcript with `ListTasks` for its context. The context narrows the read to one chat, and `historyLength` is left to the server so the whole conversation comes back. The transcript is rebuilt from the tasks' histories and artifacts, then written over the local conversation copy. If the server cannot be reached, the existing local copy remains visible for offline reading.
-- The first answer names the context. A new chat has no context id until the agent's first answer carries one. The chat stores it with its agent binding and sends it on every later message, so the agent keeps the conversation in one context. A turn answered with a `Message` and no `Task` belongs to no context that can be listed, so it stays in the local conversation and names no context of its own.
-- Deleting a chat is local only. A2A has no call that deletes a context, so the agent's copy of the conversation stays. The delete confirmation says so: an agent chat's dialog reads that the agent's copy stays with the agent. A context the server no longer returns keeps the chat's local place, because nothing on the server says a context was deleted.
+- The first answer names the context. A new chat has no context id until the agent's first answer carries one: the
+  chat takes it from the first stream frame that names it and keys the open chat by it as soon as it arrives, so the
+  turn's binding names it even when the follow-up task read fails, and a stream that closes mid-reply is caught up on
+  the session instead of reading as interrupted. The chat sends the context on every later message, so the agent keeps
+  the conversation in one context. A turn answered with a `Message` and no `Task` belongs to no context that can be
+  listed, so it stays in the local conversation and names no context of its own.
+- Deleting a chat is local only. A2A has no call that deletes a context, so the agent's copy of the conversation
+  stays. The delete confirmation says so: an agent chat's dialog reads that the agent's copy stays with the agent. A
+  context the server no longer returns keeps the chat's local place, because nothing on the server says a context was
+  deleted. The chat's binding stays behind with it, as the tombstone of its agent context: the recents reconcile
+  skips a context a binding names, so the deleted chat does not come back on the next reload while the agent still
+  lists the context.
 
 ## kagent plugin layer
 
