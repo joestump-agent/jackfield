@@ -30,8 +30,8 @@ agent path is `A2ARepository`, built per saved agent card. See the kagent plugin
   `openclient-llm` and `openclient-llm-macOS` app targets only, like the rest of `Shared/`.
 - It has no dependency beyond Foundation: no Connect, SwiftProtobuf, or any package. Nothing in it imports the
   kagent feature.
-- Tests live under `openclient-llm-test/Features/A2A/` and run the real `URLSession` path against `MockA2AServer`, a
-  scripted server behind a `URLProtocol`. No test contacts a real A2A server.
+- Tests live under `openclient-llm-test/Features/A2A/` and run the real client path over `MockA2ATransport`, a
+  scripted transport the client is built with. No test contacts a real A2A server.
 
 ## Layering
 
@@ -336,9 +336,10 @@ files have target membership in the app targets only, are not hand-edited, and c
   error carries none of the server's text. `A2ATaskTests` cover the states, every kind of part in both directions,
   timestamps, and the JSON a request is sent as.
 - `A2ASSEParserTests` cover events cut across chunks, every line ending, multi-line data, the fields that are
-  ignored, a byte order mark, and an unterminated event. `A2ATurnEventMapperTests` cover the events of a snapshot,
-  of each update, of a repeated snapshot, and of a stream that ends early.
-- `A2AAPIClientTests` and `A2AAPIClientTests+Stream` run the real `URLSession` over `MockA2AServer` to cover the
+  ignored, a byte order mark, an unterminated event, a line with undecodable bytes, a line that never ends, and a
+  bare `data` field. `A2ATurnEventMapperTests` cover the events of a snapshot, of each update, of a repeated
+  snapshot, and of a stream that ends early.
+- `A2AAPIClientTests` and `A2AAPIClientTests+Stream` run the real client path over `MockA2ATransport` to cover the
   headers and parameters of every operation, the tenant in every request, the card fetch, every error mapping, and
   the streams.
 - `A2AClientRepositoryTests` and its `+Turn` part cover every operation in feature models, `ListTasks` paging, a

@@ -178,6 +178,8 @@ protocol ChatSession: AnyObject {
     func startNewChatInPlace()
     /// Regenerates session starters for the current target context.
     func regenerateStarters()
+    /// Runs manual metadata update for eligible fields.
+    func updateMetadata()
 
     // MARK: Screen plumbing
 
@@ -472,6 +474,13 @@ enum AnyChatSession {
         switch self {
         case .model(let session): session.regenerateStarters()
         case .agent(let session): session.regenerateStarters()
+        }
+    }
+
+    func updateMetadata() {
+        switch self {
+        case .model(let session): session.updateMetadata()
+        case .agent(let session): session.updateMetadata()
         }
     }
 

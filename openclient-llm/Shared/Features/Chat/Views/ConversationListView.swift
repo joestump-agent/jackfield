@@ -186,6 +186,13 @@ private extension ConversationListView {
             Label(String(localized: "Edit Tags"), systemImage: "tag")
         }
 
+        Button {
+            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
+            viewModel.send(.updateMetadata(conversation.id))
+        } label: {
+            Label(String(localized: "Update Metadata"), systemImage: "sparkles")
+        }
+
         if let url = exportURL(for: conversation) {
             ShareLink(item: url) {
                 Label(String(localized: "Export"), systemImage: "square.and.arrow.up")

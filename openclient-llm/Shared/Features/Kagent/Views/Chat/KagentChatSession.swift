@@ -307,11 +307,14 @@ final class KagentChatSession: @MainActor ChatSession {
     // MARK: Options menu
 
     func optionsMenuActions() -> [ChatView.MenuAction] {
-        var items: [ChatView.MenuAction] = [.newChat]
-        if viewModel.isEmpty {
-            items.append(.regenerateStarters)
+        var actions: [ChatView.MenuAction] = [.newChat]
+        if viewModel.mirroredConversation != nil {
+            actions.append(.updateMetadata)
         }
-        return items.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+        if viewModel.isEmpty {
+            actions.append(.regenerateStarters)
+        }
+        return actions.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
     var menuExportedData: Data? { nil }
@@ -333,6 +336,10 @@ final class KagentChatSession: @MainActor ChatSession {
                 }
             }
         }
+    }
+
+    func updateMetadata() {
+        viewModel.send(.updateMetadataTapped)
     }
 
     // MARK: Screen plumbing

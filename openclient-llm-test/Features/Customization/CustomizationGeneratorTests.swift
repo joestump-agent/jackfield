@@ -123,6 +123,48 @@ final class CustomizationGeneratorTests: XCTestCase {
         XCTAssertEqual(pool?.starters.first?.icon, "lightbulb")
     }
 
+    func test_generateMetadata_oversizedTargetContext_boundsItToAgentCardBudget() async throws {
+        // Given
+        let repository = MockChatRepository()
+        repository.sendMessageResult = .success((#"{"title": "Trip"}"#, nil))
+        mockSettingsManager.selectedCustomizationModelId = "gpt-5.2"
+        let sut = CustomizationGenerator(repository: repository, settingsManager: mockSettingsManager)
+        let budget = CustomizationPrompt.agentCardCharacterBudget
+
+        // When
+        _ = try await sut.generateMetadata(
+            targetContext: String(repeating: "a", count: budget) + String(repeating: "z", count: 50),
+            existingTagNames: [],
+            existingProjectNames: [],
+            transcriptExcerpt: "Plan a trip"
+        )
+
+        // Then
+        let userPrompt = try XCTUnwrap(repository.lastSendMessageMessages.last?.content)
+        XCTAssertTrue(userPrompt.contains(String(repeating: "a", count: budget)))
+        XCTAssertFalse(userPrompt.contains("z"))
+    }
+
+    func test_generateStarterPool_oversizedAgentContext_boundsItToAgentCardBudget() async throws {
+        // Given
+        let repository = MockChatRepository()
+        repository.sendMessageResult = .success((#"{"starters": [{"icon": "map", "text": "Go"}]}"#, nil))
+        mockSettingsManager.selectedCustomizationModelId = "gpt-5.2"
+        let sut = CustomizationGenerator(repository: repository, settingsManager: mockSettingsManager)
+        let budget = CustomizationPrompt.agentCardCharacterBudget
+
+        // When
+        _ = try await sut.generateStarterPool(
+            agentContext: String(repeating: "a", count: budget) + String(repeating: "z", count: 50),
+            recentConversationSummaries: []
+        )
+
+        // Then
+        let userPrompt = try XCTUnwrap(repository.lastSendMessageMessages.last?.content)
+        XCTAssertTrue(userPrompt.contains(String(repeating: "a", count: budget)))
+        XCTAssertFalse(userPrompt.contains("z"))
+    }
+
     // MARK: - Tests — timeout and failure
 
     func test_generateMetadata_repositoryDelaysPastTimeout_throwsTimedOut() async throws {

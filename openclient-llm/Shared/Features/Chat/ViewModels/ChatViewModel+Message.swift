@@ -330,6 +330,16 @@ private extension ChatViewModel {
         LogManager.success("performTurn completed model=\(modelId)")
         streamingBackgroundUseCase.update(.saving)
         let didPersist = await persistConversation()
+        if didPersist, let conversationId = finalState.conversation?.id, !isPrivateChat {
+            Task {
+                if let updated = try? await updateConversationMetadataUseCase.execute(
+                    conversationId: conversationId,
+                    isAutomaticRun: true
+                ) {
+                    applyPersistedConversation(updated, submittedConversation: updated)
+                }
+            }
+        }
         guard !Task.isCancelled, isActiveStream(assistantId) else { return }
         let didComplete = isPrivateChat || didPersist
         if didComplete {

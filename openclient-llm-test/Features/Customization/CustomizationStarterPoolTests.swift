@@ -128,4 +128,15 @@ final class CustomizationStarterPoolTests: XCTestCase {
         // Then
         XCTAssertNil(pool)
     }
+
+    func test_parse_strayObjectInProseBeforeJson_skipsItAndReturnsStarters() {
+        // Given
+        let answer = #"Format: {"note": "ignore"} then {"starters": [{"icon": "map", "text": "Plan a trip"}]}"#
+
+        // When
+        let pool = CustomizationStarterPool.parse(from: answer)
+
+        // Then
+        XCTAssertEqual(pool?.starters, [CustomizationStarter(icon: "map", text: "Plan a trip")])
+    }
 }

@@ -37,20 +37,19 @@ nonisolated struct CustomizationStarterPool: Codable, Equatable, Sendable {
     /// Parses a starter-pool answer, tolerating code fences and surrounding prose.
     /// Returns nil when the reply holds no decodable JSON object or no usable starters.
     static func parse(from answer: String) -> CustomizationStarterPool? {
-        guard let data = CustomizationJSON.firstJSONObject(from: answer),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data) else {
-            return nil
+        CustomizationJSON.firstAnswer(in: answer) { data in
+            guard let payload = try? JSONDecoder().decode(Payload.self, from: data) else { return nil }
+            var seenTexts = Set<String>()
+            let starters = (payload.starters ?? []).compactMap { entry -> CustomizationStarter? in
+                let text = CustomizationJSON.singleLine(entry.text ?? "")
+                guard CustomizationJSON.withinCharacterLimit(text, limit: CustomizationPrompt.starterCharacterLimit)
+                else { return nil }
+                guard seenTexts.insert(text.lowercased()).inserted else { return nil }
+                return CustomizationStarter(icon: resolvedIcon(entry.icon), text: text)
+            }
+            guard !starters.isEmpty else { return nil }
+            return CustomizationStarterPool(starters: starters)
         }
-        var seenTexts = Set<String>()
-        let starters = (payload.starters ?? []).compactMap { entry -> CustomizationStarter? in
-            let text = CustomizationJSON.singleLine(entry.text ?? "")
-            guard CustomizationJSON.withinCharacterLimit(text, limit: CustomizationPrompt.starterCharacterLimit)
-            else { return nil }
-            guard seenTexts.insert(text.lowercased()).inserted else { return nil }
-            return CustomizationStarter(icon: resolvedIcon(entry.icon), text: text)
-        }
-        guard !starters.isEmpty else { return nil }
-        return CustomizationStarterPool(starters: starters)
     }
 
     // MARK: - Private

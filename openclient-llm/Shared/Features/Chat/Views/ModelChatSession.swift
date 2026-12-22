@@ -267,6 +267,7 @@ final class ModelChatSession: @MainActor ChatSession {
         var items: [ChatView.MenuAction] = []
         if loadedState.conversation != nil, !loadedState.messages.isEmpty {
             items.append(.export)
+            items.append(.updateMetadata)
         }
         if !loadedState.messages.isEmpty {
             items.append(.favourites)
@@ -304,6 +305,10 @@ final class ModelChatSession: @MainActor ChatSession {
                 }
             }
         }
+    }
+
+    func updateMetadata() {
+        viewModel.send(.updateMetadataTapped)
     }
 
     // MARK: Screen plumbing

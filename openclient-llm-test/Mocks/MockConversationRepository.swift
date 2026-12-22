@@ -15,6 +15,7 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
 
     var conversations: [Conversation] = []
     var agentBindings: [ConversationAgentBinding] = []
+    var customizationLedgerRecords: [CustomizationLedgerRecord] = []
     var saveError: Error?
     /// How many saves to refuse with `saveError` before saving again, for a writer that
     /// another one got ahead of.
@@ -166,5 +167,16 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
         if let saveError { throw saveError }
         agentBindings.removeAll { $0.conversationId == binding.conversationId }
         agentBindings.append(binding)
+    }
+
+    func loadCustomizationLedgerRecord(for conversationId: UUID) async throws -> CustomizationLedgerRecord? {
+        if let loadError { throw loadError }
+        return customizationLedgerRecords.first { $0.conversationId == conversationId }
+    }
+
+    func saveCustomizationLedgerRecord(_ record: CustomizationLedgerRecord) async throws {
+        if let saveError { throw saveError }
+        customizationLedgerRecords.removeAll { $0.conversationId == record.conversationId }
+        customizationLedgerRecords.append(record)
     }
 }

@@ -287,7 +287,7 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then: sorted by title, with no media row while no message carries an attachment.
-        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .systemPrompt]
+        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .systemPrompt, .updateMetadata]
         XCTAssertEqual(actions.map(\.id), expected.map(\.id))
         XCTAssertTrue(sut.showsOptionsMenuTip)
     }
