@@ -80,6 +80,31 @@ final class A2AChatListUseCaseTests: XCTestCase {
         XCTAssertEqual(chats.first?.tasks.map(\.id), ["task-2", "task-1"])
     }
 
+    func test_suggestedTitle_namesTheChatAfterItsFirstUserMessage() {
+        // Given: two turns of one context, grouped the way the list groups them (newest first).
+        let chats = A2AChatListUseCase.group([
+            Self.task(
+                id: "task-2",
+                contextID: "context-1",
+                statusTimestamp: Self.date(30),
+                history: [Self.message(id: "m-2", role: .user, text: "And a follow-up", timestamp: Self.date(30))]
+            ),
+            Self.task(
+                id: "task-1",
+                contextID: "context-1",
+                statusTimestamp: Self.date(10),
+                history: [Self.message(id: "m-1", role: .user, text: "First question", timestamp: Self.date(10))]
+            )
+        ])
+
+        // When
+        let title = chats.first?.suggestedTitle
+
+        // Then: the title is the message that opened the chat, not the latest one.
+        XCTAssertEqual(chats.first?.tasks.map(\.id), ["task-2", "task-1"])
+        XCTAssertEqual(title, "First question")
+    }
+
     func test_suggestedTitle_fallsBackToFirstArtifactWhenUserMessageMissing() {
         // Given
         let chat = A2AContextChat(
