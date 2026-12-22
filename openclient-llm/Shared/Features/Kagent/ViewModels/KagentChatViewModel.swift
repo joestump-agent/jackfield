@@ -297,18 +297,6 @@ final class KagentChatViewModel {
 
     // MARK: - Private
 
-    func updateMetadata() {
-        let id = conversationID
-        Task {
-            if let updated = try? await updateConversationMetadataUseCase.execute(
-                conversationId: id,
-                isAutomaticRun: false
-            ) {
-                self.mirroredConversation = updated
-            }
-        }
-    }
-
     private func handleViewAppeared() {
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
