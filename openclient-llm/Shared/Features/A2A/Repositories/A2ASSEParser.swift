@@ -56,7 +56,7 @@ nonisolated struct A2ASSEParser {
     private mutating func lineEnded() -> String? {
         // Undecodable bytes become the replacement character rather than a blank line, which
         // would end the event in the middle.
-        var line = String(decoding: pendingLine, as: UTF8.self)
+        var line = String(decoding: pendingLine, as: Unicode.UTF8.self)
         // A stream may open with a byte order mark, which belongs to no field.
         if isFirstLine {
             isFirstLine = false
