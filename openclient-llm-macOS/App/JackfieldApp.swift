@@ -31,12 +31,14 @@ struct JackfieldApp: App {
         .commands {
             AppCommands()
         }
-        Settings {
-            // The hub is a NavigationStack of Lists, which has no ideal size of its own, so
-            // without a frame the Settings window collapses to its title bar.
+        // A window, not the Settings scene: a Settings scene draws the pushed pages' toolbar
+        // items as preference tabs, and the hub, a NavigationStack of Lists, has no ideal size
+        // of its own, so it needs the frame.
+        Window(String(localized: "Settings"), id: SettingsWindow.id) {
             SettingsView()
                 .frame(minWidth: 600, idealWidth: 720, minHeight: 500, idealHeight: 640)
         }
+        .defaultSize(width: 720, height: 640)
         .windowResizability(.contentMinSize)
     }
 }
