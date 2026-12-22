@@ -132,7 +132,7 @@ extension KagentChatViewModel {
         onTargetChanged?()
     }
 
-    private func startNewChat() {
+    func startNewChat() {
         abandonTurn()
         resetQuestion()
         // A mirror write of the previous chat, still in flight, must not bind the blank chat to
@@ -152,7 +152,7 @@ extension KagentChatViewModel {
     }
 
     /// Signs the user out of this chat: the session and its transcript belong to a principal.
-    private func sessionInvalidated() {
+    func sessionInvalidated() {
         abandonTurn()
         discardTranscript()
     }
