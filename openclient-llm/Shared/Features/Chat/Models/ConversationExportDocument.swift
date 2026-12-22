@@ -80,6 +80,7 @@ struct ConversationExportDocument: Codable, Equatable, Sendable {
             sessionID: binding.sessionID,
             contextID: binding.contextID,
             lastTaskID: binding.lastTaskID,
+            cardURL: binding.cardURL,
             updatedAt: binding.updatedAt
         )
     }

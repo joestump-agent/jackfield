@@ -43,21 +43,36 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     }
 
     func listAgents() -> [A2AAgentRecord] {
-        settingsManager.getA2AAgents()
+        normalizeStoredAgents()
     }
 
     func save(_ agent: A2AAgentRecord) {
-        var agents = listAgents().filter { $0.id != agent.id }
-        agents.append(agent)
+        var agents = listAgents()
+        let saved: A2AAgentRecord
+        if agent.id != agent.derivedID {
+            moveIdentityData(from: agent.id, to: agent.derivedID)
+            saved = rekeyed(agent, to: agent.derivedID)
+        } else {
+            saved = agent
+        }
+        agents.removeAll { $0.id == saved.id }
+        agents.append(saved)
         settingsManager.setA2AAgents(agents)
     }
 
     func delete(agentID: String) {
-        settingsManager.setA2AAgents(listAgents().filter { $0.id != agentID })
+        let agents = listAgents()
+        let legacyIDs = agents.first(where: { $0.id == agentID })?.legacyIDs ?? []
+        settingsManager.setA2AAgents(agents.filter { $0.id != agentID })
         settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agentID)
         keychainManager.deleteA2AAgentCredential(agentID: agentID)
         keychainManager.deleteA2AAgentOIDCCredentials(agentID: agentID)
-        oidcManagers.withValue { $0.removeValue(forKey: agentID) }
+        for legacyID in legacyIDs where legacyID != agentID {
+            settingsManager.setA2AAgentOAuthMetadata(nil, agentID: legacyID)
+            keychainManager.deleteA2AAgentCredential(agentID: legacyID)
+            keychainManager.deleteA2AAgentOIDCCredentials(agentID: legacyID)
+        }
+        _ = oidcManagers.withValue { $0.removeValue(forKey: agentID) }
         NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
     }
 
@@ -124,5 +139,107 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
 
     private func endpointOrigin(for agent: A2AAgentRecord) -> String {
         A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/"))
+    }
+
+    /// The stored agents with every id re-keyed to the one derived from its card, so devices that
+    /// added the same agent agree on it. Credentials and sign-in metadata move to the new id, the
+    /// ids a record carried before stay on it so agent chats written with them stay findable, and
+    /// records that collapse onto one id keep the newest. Returns the agents as they are stored
+    /// now.
+    @discardableResult
+    private func normalizeStoredAgents() -> [A2AAgentRecord] {
+        var stored = settingsManager.getA2AAgents()
+        var changed = false
+        for index in stored.indices {
+            let agent = stored[index]
+            let derived = agent.derivedID
+            guard agent.id != derived else { continue }
+            moveIdentityData(from: agent.id, to: derived)
+            stored[index] = rekeyed(agent, to: derived)
+            changed = true
+        }
+        // Two records that derive the same id are one agent added twice: the newest record stays,
+        // with every id the replaced ones carried.
+        var collapsed: [A2AAgentRecord] = []
+        var indexByID: [String: Int] = [:]
+        for agent in stored {
+            if let existingIndex = indexByID[agent.id] {
+                let existing = collapsed[existingIndex]
+                collapsed[existingIndex] = A2AAgentRecord(
+                    id: agent.id,
+                    cardURL: agent.cardURL,
+                    endpointURL: agent.endpointURL,
+                    tenant: agent.tenant,
+                    name: agent.name,
+                    description: agent.description,
+                    skills: agent.skills,
+                    authentication: agent.authentication,
+                    headerName: agent.headerName,
+                    securitySchemeName: agent.securitySchemeName,
+                    cardOpenIDConnectURL: agent.cardOpenIDConnectURL,
+                    supportsStreaming: agent.supportsStreaming,
+                    legacyIDs: mergeIDs(existing.legacyIDs, agent.legacyIDs)
+                )
+                changed = true
+            } else {
+                indexByID[agent.id] = collapsed.count
+                collapsed.append(agent)
+            }
+        }
+        if changed {
+            settingsManager.setA2AAgents(collapsed)
+        }
+        return collapsed
+    }
+
+    /// Moves the credentials and sign-in metadata one id held under another, so a re-keyed agent
+    /// keeps its sign-in.
+    private func moveIdentityData(from oldID: String, to newID: String) {
+        guard oldID != newID else { return }
+        if let credential = keychainManager.getA2AAgentCredential(agentID: oldID) {
+            keychainManager.setA2AAgentCredential(credential, agentID: newID)
+        }
+        keychainManager.deleteA2AAgentCredential(agentID: oldID)
+        if let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: oldID) {
+            keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: newID)
+        }
+        keychainManager.deleteA2AAgentOIDCCredentials(agentID: oldID)
+        if let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: oldID) {
+            settingsManager.setA2AAgentOAuthMetadata(metadata, agentID: newID)
+        }
+        settingsManager.setA2AAgentOAuthMetadata(nil, agentID: oldID)
+        // The manager holds the record it was built from; the next lookup builds one for the new
+        // id.
+        _ = oidcManagers.withValue { $0.removeValue(forKey: oldID) }
+    }
+
+    /// The record under the id derived from its card, keeping the ids it carried before.
+    private func rekeyed(_ agent: A2AAgentRecord, to derivedID: String) -> A2AAgentRecord {
+        A2AAgentRecord(
+            id: derivedID,
+            cardURL: agent.cardURL,
+            endpointURL: agent.endpointURL,
+            tenant: agent.tenant,
+            name: agent.name,
+            description: agent.description,
+            skills: agent.skills,
+            authentication: agent.authentication,
+            headerName: agent.headerName,
+            securitySchemeName: agent.securitySchemeName,
+            cardOpenIDConnectURL: agent.cardOpenIDConnectURL,
+            supportsStreaming: agent.supportsStreaming,
+            legacyIDs: mergeIDs(agent.legacyIDs, [agent.id])
+        )
+    }
+
+    /// The ids in order, without repeats.
+    private func mergeIDs(_ groups: [String]...) -> [String] {
+        var merged: [String] = []
+        for group in groups {
+            for id in group where !merged.contains(id) {
+                merged.append(id)
+            }
+        }
+        return merged
     }
 }

@@ -79,6 +79,8 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 ## Agent list and sign-in
 
 - Settings owns an **A2A Servers** page that stores a list of agent cards in `SettingsManager`, while credentials for each agent stay in `KeychainManager`.
+- An agent's id is derived from its card: the card URL in its normalized form (lowercased scheme and host, the scheme's default port dropped, query and fragment removed, a trailing slash kept only at the root) and the tenant the chosen endpoint names, hashed into a UUID. Two devices that add the same agent derive the same id without the agent records being synchronized, so an agent chat's `a2a:<agent id>` target and its binding's `agentID` agree across devices.
+- A record saved before the id was derived from its card is re-keyed to the derived id the first time the agent list is read: its Keychain credentials and OAuth metadata move to the new id, and the ids it carried before stay on the record as legacy ids so agent chats written with them remain findable. Two records that derive the same id are one agent added twice: the newest record stays, carrying every legacy id.
 - A user may add an agent from either a server URL or a direct card URL. The app fetches the card first, shows the agent's name, description, and skills, and only saves after confirmation.
 - A card with no `security` requirement needs no sign-in.
 - A card whose chosen requirement names an `apiKeySecurityScheme` stores the secret in the Keychain under that agent's id and sends it only in the header name the card declared.
@@ -187,10 +189,12 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
   catalog-escape rules for on-device and ordinary server models apply inside that stored model id. Import preserves it.
 - The context binding is `ConversationAgentBinding`, a separate record keyed by conversation id in
   `ConversationAgentBindings.json` locally and the `ConversationAgentBindings` cloud directory. For A2A it carries the
-  added agent's local `agentID`, optional `contextID` and `lastTaskID`, and its own `updatedAt`; `sessionID` and
-  `signInID` are nil. It reconciles and participates in deletion, purge, compare-and-apply, and local rollback like a
-  folder membership. Because it is not a new field on `Conversation`, an older build's conversation rewrite cannot
-  discard it. `icloud-sync.instructions.md` owns the conflict rules.
+  added agent's local `agentID`, optional `contextID` and `lastTaskID`, the agent's card URL, and its own `updatedAt`;
+  `sessionID` and `signInID` are nil. The card URL lets a device that added the same agent independently re-find it
+  while the conversation still names an id another device's store gave it. It reconciles and participates in deletion,
+  purge, compare-and-apply, and local rollback like a folder membership. Because it is not a new field on
+  `Conversation`, an older build's conversation rewrite cannot discard it. `icloud-sync.instructions.md` owns the
+  conflict rules.
 - `SaveA2AConversationUseCase` writes the conversation before a response and writes its binding only when a task from
   the agent supplies a non-empty context id. A new chat therefore has no fabricated context between its user message
   and the first answer. Once bound, a task naming another context is refused rather than moving the transcript. The
@@ -200,14 +204,20 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
   local id and previews the last non-tool, non-empty message. Saving an A2A conversation goes through
   `SaveConversationUseCase`, which refreshes its Spotlight item; deletion follows the ordinary deindex path. Opening a
   result still requires the target to resolve as an agent and never falls back to a model chat.
-- The existing kagent mirror predates this target. A one-time, marker-guarded store migration changes its
+- The existing kagent mirror predates this target. A marker-guarded store migration changes its
   `kagent:<namespace>/<name>` records to reserved A2A targets, maps the kagent session id (already its A2A context) to
   `contextID`, keeps `lastTaskID`, and drops session and sign-in fields. kagent supplies no card/local-id mapping, so
   the old identifier is retained as an unavailable legacy local id rather than inventing an added-agent record or an
-  endpoint. The rewritten records get newer revisions, pending mutation bases migrate too, and the conversation,
+  endpoint. The migration runs on every read rather than once per store, so a `kagent:` record that syncs in after an
+  earlier pass found the store empty is migrated when it arrives. Each rewritten record keeps the revision it was
+  written with plus the smallest tie-break, pending mutation bases migrate too, and the conversation,
   binding, and marker are verified in one rollback-capable local transaction. Once the marker is written, new kagent
   mirror writes stay on the legacy adapter until that transport is removed (#214); they are never served by the A2A
   repository. `specs/kagent.instructions.md` remains authoritative for that transport.
+- The agent identity migration runs with it: a conversation's `a2a:` model id and its binding's `agentID` move from
+  the id a device's store happened to give an agent to the id its card derives, matched by the record's current id,
+  the ids it carried before, or the card URL a binding names. A binding that names no card URL takes it from the
+  record it resolves to.
 - Backup version 3 carries these context bindings. Versions 1 and 2 remain importable; see
   `conversation-backup-format.instructions.md` for the selective writer-version rules.
 
