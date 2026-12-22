@@ -18,8 +18,7 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
         agent: KagentAgentSummary(
             id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
         ),
-        repository: repository,
-        isSignedIn: { true }
+        repository: repository
     )
     viewModel.load([
         .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
@@ -70,8 +69,7 @@ private func previewViewModel(isStreaming: Bool = false) -> KagentChatViewModel 
 private func previewQuestionViewModel() -> KagentChatViewModel {
     let viewModel = KagentChatViewModel(
         agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
-        repository: PreviewKagentRepository(),
-        isSignedIn: { true }
+        repository: PreviewKagentRepository()
     )
     viewModel.load([
         .message(id: "u-1", role: .user, text: "Order me a pizza."),
@@ -119,8 +117,7 @@ private func previewLifecycleViewModel(_ session: KagentSessionSummary) -> Kagen
     return KagentChatViewModel(
         agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
         session: session,
-        repository: repository,
-        isSignedIn: { true }
+        repository: repository
     )
 }
 
@@ -139,8 +136,7 @@ nonisolated private func previewSession(
     NavigationStack {
         ChatView(kagentViewModel: KagentChatViewModel(
             agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
-            repository: PreviewKagentRepository(),
-            isSignedIn: { true }
+            repository: PreviewKagentRepository()
         ))
     }
 }
