@@ -21,9 +21,11 @@ nonisolated struct A2AContextChat: Equatable, Sendable {
     }
 
     /// The local title of the chat: the first user message when history kept it, otherwise the
-    /// first artifact text the tasks hold.
+    /// first artifact text the tasks hold. `tasks` is newest first, so both are read oldest first;
+    /// reading them in list order named every chat after its latest message instead.
     var suggestedTitle: String {
-        let firstUserText = tasks
+        let oldestFirst = tasks.reversed()
+        let firstUserText = oldestFirst
             .lazy
             .flatMap(\.history)
             .filter { $0.role == .user }
@@ -33,7 +35,7 @@ nonisolated struct A2AContextChat: Equatable, Sendable {
         if let firstUserText {
             return String(firstUserText.prefix(50))
         }
-        let firstArtifactText = tasks
+        let firstArtifactText = oldestFirst
             .lazy
             .flatMap(\.artifacts)
             .flatMap(\.parts)
