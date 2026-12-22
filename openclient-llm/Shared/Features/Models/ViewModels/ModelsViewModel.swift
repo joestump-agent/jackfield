@@ -289,8 +289,8 @@ private extension ModelsViewModel {
     func selectCustomizationModel(_ modelId: String?) {
         guard case .loaded(var loadedState) = state else { return }
         if let modelId {
-            // Only chat-capable models can run customization calls.
-            guard loadedState.models.contains(where: { $0.id == modelId && $0.isChatChoice }) else { return }
+            // Only chat models that answer a plain completion can run customization calls.
+            guard loadedState.models.contains(where: { $0.id == modelId && $0.isCustomizationChoice }) else { return }
         }
         loadedState.selectedCustomizationModelId = modelId
         state = .loaded(loadedState)
