@@ -10,7 +10,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// `KagentTurnEventMapper`, the one place outside `Generated/` that names the wire shapes of the
+/// `KagentTurnEventMapper`, the one place that names the wire shapes of the
 /// kagent extensions: it maps A2A feature models to the turn events and transcript entries the
 /// agent chat shows.
 @MainActor

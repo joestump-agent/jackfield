@@ -255,7 +255,7 @@ An agent's chats are its A2A contexts. A context is the collection of interactio
 ## kagent plugin layer
 
 The kagent feature lives in `openclient-llm/Shared/Features/Kagent/`, in `Models/`, `Repositories/`, `ViewModels/`,
-`Views/`, `Services/`, and `Generated/`. It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets
+`Views/`, and `Services/`. It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets
 only. `KagentRepository` is a narrow compatibility seam for the pieces issue #192 renames; the live agent path is
 `A2ARepository`, built per saved agent card. The plugins below are organized so the extension framework of #215 can
 slot them in.
@@ -271,8 +271,8 @@ slot them in.
   `function_response` becomes a tool call or its result, an A2UI part becomes an `a2ui` batch, and a message becomes a
   thought, text, question, or usage report as its metadata says. Tool calls are read by
   `KagentTurnEventMapper.toolActivity`, the same reading a reloaded task gets.
-- `KagentTurnEventMapper` maps the A2A feature models to kagent turn events and transcript entries. Outside
-  `Generated/`, it is the one place that names the wire shapes of the kagent extensions.
+- `KagentTurnEventMapper` maps the A2A feature models to kagent turn events and transcript entries. It is
+  the one place that names the wire shapes of the kagent extensions.
 
 ### Plugins
 
@@ -323,8 +323,8 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
 
 ### Generated clients
 
-`Generated/` holds the checked-in generated clients; today it holds only `api/ateapi/v1/ateapi.pb.swift`. Generated
-files have target membership in the app targets only, are not hand-edited, and carry no repository header.
+The feature carries no checked-in generated clients: the legacy kagent Connect clients went with the kagent server
+API, and every wire shape is named by hand in `KagentTurnEventMapper` and the view models, in the app targets only.
 
 ## Tests
 
