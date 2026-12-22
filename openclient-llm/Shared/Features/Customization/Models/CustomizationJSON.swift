@@ -50,12 +50,12 @@ nonisolated enum CustomizationJSON {
 
     /// Strips control characters, keeping newlines so multi-line excerpts survive.
     static func stripControlCharacters(_ value: String) -> String {
-        String(value.unicodeScalars.map { scalar in
+        String(String.UnicodeScalarView(value.unicodeScalars.map { scalar in
             // Keep printable scalars plus tab, newline and carriage return.
             if scalar == "\t" || scalar == "\n" || scalar == "\r" { return scalar }
-            if scalar.properties.isControl { return " " }
+            if scalar.properties.generalCategory == .control { return " " }
             return scalar
-        })
+        }))
     }
 
     /// True when the value passes the shared length rule for generated fields.

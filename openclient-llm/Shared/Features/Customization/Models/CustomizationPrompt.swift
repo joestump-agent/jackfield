@@ -35,6 +35,8 @@ nonisolated enum CustomizationPrompt {
     static let titleCharacterLimit = 60
     /// A generated tag is at most this many characters.
     static let tagCharacterLimit = 24
+    /// A metadata answer proposes at most this many tags.
+    static let maximumMetadataTagCount = 3
     /// A generated starter is a single line of at most this many characters.
     static let starterCharacterLimit = 60
     /// A starter pool holds at least this many distinct candidates.
