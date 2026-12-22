@@ -17,7 +17,7 @@ import Foundation
 //
 // @joestump 12/22/2026 - Added with the customization model setting and generator.
 
-nonisolated struct CustomizationStarter: Equatable, Sendable {
+nonisolated struct CustomizationStarter: Codable, Equatable, Sendable {
     // MARK: - Properties
 
     /// An SF Symbol name from the customization icon allow-list.
@@ -26,7 +26,7 @@ nonisolated struct CustomizationStarter: Equatable, Sendable {
     let text: String
 }
 
-nonisolated struct CustomizationStarterPool: Equatable, Sendable {
+nonisolated struct CustomizationStarterPool: Codable, Equatable, Sendable {
     // MARK: - Properties
 
     /// The distinct, validated starter candidates.

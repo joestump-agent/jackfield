@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -58,6 +59,9 @@ final class KagentChatViewModel {
 
     let agent: KagentAgentSummary
 
+    /// The conversation starters shown when the transcript has no messages.
+    var conversationStarters: [ConversationStarter] = []
+
     /// The session the next message goes to. `nil` until the first message creates one.
     var session: KagentSessionSummary?
     var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
@@ -91,6 +95,7 @@ final class KagentChatViewModel {
     var a2aRepository: (any A2ARepository)?
     private let settingsManager: SettingsManagerProtocol
     private let isSignedIn: @MainActor () -> Bool
+    let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
     var activeTurn: KagentTurnStream?
@@ -223,6 +228,7 @@ final class KagentChatViewModel {
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
+        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase(),
         isSignedIn: @escaping @MainActor () -> Bool = { true }
     ) {
         self.agent = agent
@@ -235,6 +241,10 @@ final class KagentChatViewModel {
         self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
+        self.getConversationStartersUseCase = getConversationStartersUseCase
+        conversationStarters = (conversation?.messages ?? []).isEmpty
+            ? getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
+            : []
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
         self.isSignedIn = isSignedIn
@@ -262,12 +272,7 @@ final class KagentChatViewModel {
         case .stopTapped:
             stopTurn()
         case .viewAppeared:
-            showsTokenUsage = settingsManager.getShowTokenUsage()
-            showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-            resolveBindingSession()
-            loadTranscriptIfNeverAsked()
-            seedBlocksFromMirror()
-            userCameBack()
+            handleViewAppeared()
         case .transcriptRetryTapped:
             retryTranscript()
         case .historyOpened, .historyRefreshTapped:
@@ -284,6 +289,21 @@ final class KagentChatViewModel {
     }
 
     // MARK: - Private
+
+    private func handleViewAppeared() {
+        showsTokenUsage = settingsManager.getShowTokenUsage()
+        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+        resolveBindingSession()
+        loadTranscriptIfNeverAsked()
+        seedBlocksFromMirror()
+        userCameBack()
+        if isEmpty && conversationStarters.isEmpty {
+            conversationStarters = getConversationStartersUseCase.execute(
+                count: 4,
+                context: .agent(id: agent.id)
+            )
+        }
+    }
 
     private func sendDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -584,6 +604,7 @@ extension KagentChatViewModel {
         conversationID = UUID()
         mirroredConversation = nil
         awaitsBoundSession = false
+        conversationStarters = getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
         onTargetChanged?()
     }
 
@@ -606,6 +627,4 @@ extension KagentChatViewModel {
         // is sent until that happens.
         awaitsBoundSession = mirroredConversation != nil
     }
-
-
 }

@@ -303,7 +303,7 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then
-        XCTAssertEqual(actions.map(\.id), [ChatView.MenuAction.modelParameters, .systemPrompt].map(\.id))
+        XCTAssertEqual(actions.map(\.id), [ChatView.MenuAction.modelParameters, .regenerateStarters, .systemPrompt].map(\.id))
     }
 
     func test_optionsMenuActions_whileStreaming_isEmpty() throws {
