@@ -143,11 +143,18 @@ nonisolated enum KagentTurnEventMapper {
         }
     }
 
-    /// The tool call or result one part carries, or `nil` when the part is not one.
+    /// The tool call or result one part of an artifact carries, or `nil` when the part is not one.
     static func toolActivity(_ part: A2APart, artifactID: String, index: Int) -> KagentToolActivity? {
+        toolActivity(part, id: "\(artifactID)/\(index)")
+    }
+
+    /// The tool call or result one part carries, shown under `id`, or `nil` when the part is not
+    /// one. A call has no response and a result has one. kagent says which a data part is in the
+    /// part's metadata; the payload holds the call itself.
+    static func toolActivity(_ part: A2APart, id: String) -> KagentToolActivity? {
         guard case .data(let dataPart) = part, case .object(let fields) = dataPart.data else { return nil }
         let isResult: Bool
-        switch string(fields[partTypeKey]) {
+        switch string(dataPart.metadata[partTypeKey]) {
         case "function_call": isResult = false
         case "function_response": isResult = true
         default: return nil
@@ -156,7 +163,7 @@ nonisolated enum KagentTurnEventMapper {
         // `ask_user` answers its call at once to say that it waits: the call has no result yet.
         if isResult, isWaitingForAnswer(name: name, response: fields["response"]) { return nil }
         return KagentToolActivity(
-            id: "\(artifactID)/\(index)",
+            id: id,
             callID: string(fields["id"]) ?? "",
             name: name,
             arguments: boundedJSON(fields[isResult ? "response" : "args"]),
