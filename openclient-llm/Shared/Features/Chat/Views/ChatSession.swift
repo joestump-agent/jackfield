@@ -176,6 +176,8 @@ protocol ChatSession: AnyObject {
     var showsOptionsMenuTip: Bool { get }
     /// Empties the chat in place, for the agent chat's New Chat.
     func startNewChatInPlace()
+    /// Runs manual metadata update for eligible fields.
+    func updateMetadata()
 
     // MARK: Screen plumbing
 
@@ -459,6 +461,13 @@ enum AnyChatSession {
         switch self {
         case .model(let session): session.startNewChatInPlace()
         case .agent(let session): session.startNewChatInPlace()
+        }
+    }
+
+    func updateMetadata() {
+        switch self {
+        case .model(let session): session.updateMetadata()
+        case .agent(let session): session.updateMetadata()
         }
     }
 

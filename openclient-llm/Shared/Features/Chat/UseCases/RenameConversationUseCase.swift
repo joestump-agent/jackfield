@@ -27,5 +27,16 @@ struct RenameConversationUseCase: RenameConversationUseCaseProtocol {
 
     func execute(_ conversationId: UUID, newTitle: String) async throws {
         _ = try await repository.rename(conversationId, title: newTitle)
+        var record = (try? await repository.loadCustomizationLedgerRecord(for: conversationId))
+            ?? CustomizationLedgerRecord(conversationId: conversationId)
+        record = CustomizationLedgerRecord(
+            conversationId: record.conversationId,
+            isTitleUserOwned: true,
+            areTagsUserOwned: record.areTagsUserOwned,
+            isProjectUserOwned: record.isProjectUserOwned,
+            automaticRunCompleted: record.automaticRunCompleted,
+            updatedAt: Date()
+        )
+        try await repository.saveCustomizationLedgerRecord(record)
     }
 }
