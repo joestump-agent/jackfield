@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
@@ -80,7 +81,7 @@ final class ConversationAgentBindingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: cloudFile.path))
     }
 
-    func test_deleteAgentConversation_removesBindingOnOtherDevice() async throws {
+    func test_deleteAgentConversation_keepsTheBindingAsTheContextsTombstone() async throws {
         // Given
         let harness = try TwoDeviceCloudHarness()
         let chat = try await harness.deviceA.conversations.save(Conversation(modelId: "kagent:default/reviewer"))
@@ -99,7 +100,14 @@ final class ConversationAgentBindingTests: XCTestCase {
         // Then
         let snapshot = try await harness.deviceB.conversations.loadBackupSnapshot()
         XCTAssertTrue(snapshot.conversations.isEmpty)
-        XCTAssertTrue(snapshot.agentBindings.isEmpty)
+        // The deleted conversation's binding stays behind as the tombstone of its agent context,
+        // on every device: the recents reconcile skips a context a binding names, so the deleted
+        // chat does not come back while the agent still lists its context.
+        let binding = try XCTUnwrap(snapshot.agentBindings.first)
+        XCTAssertEqual(snapshot.agentBindings.count, 1)
+        XCTAssertEqual(binding.conversationId, chat.id)
+        XCTAssertEqual(binding.agentID, "default/reviewer")
+        XCTAssertEqual(binding.sessionID, "session-1")
     }
 
     func test_olderBuildRewriteOfSyncedAgentConversation_keepsBinding() async throws {

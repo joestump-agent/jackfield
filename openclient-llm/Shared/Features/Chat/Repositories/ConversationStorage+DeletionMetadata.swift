@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 10/08/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -99,8 +100,12 @@ extension ConversationStorage {
         state.memberships.removeAll { $0.conversationId == conversationId }
         state.discardUnassignedCreationPlacements()
         try writeFolderState(state)
-        var bindings = try readAgentBindings()
-        bindings.removeAll { $0.conversationId == conversationId }
+        // The conversation's binding stays behind as the tombstone of its agent context: the
+        // recents reconcile skips a context a binding names, so the deleted chat does not come
+        // back while the agent still lists the context, on this device and on every other.
+        // Bindings are keyed by conversation id, so a surviving one names the conversation it
+        // was written for and never inherits a recreated one.
+        let bindings = try readAgentBindings()
         try writeAgentBindings(bindings)
         try removeLocalFileIfPresent(conversationFileURL(for: conversationId))
         try removePendingMutation(conversationId: conversationId)
