@@ -6,271 +6,148 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
 import Foundation
-import SwiftProtobuf
 
-/// Turns A2A messages into feature events. Every agent-authored string is carried as data:
-/// nothing here reads a tool name, argument, or text as an instruction.
+/// Turns an agent's A2A content into the feature events and transcript entries the agent chat
+/// shows. This is the plugin-shaped seam the kagent extensions plug into: human-in-the-loop
+/// questions and usage ride the extension framework, and the undeclared `kagent.dev/a2a/*`
+/// metadata is read only here, where a wire format says what it means. Every agent-authored
+/// string is carried as data: nothing reads a tool name, argument, or text as an instruction.
 nonisolated enum KagentTurnEventMapper {
-    /// The metadata key kagent marks a tool call or its result with.
+    /// The metadata key an agent marks a tool call or its result with.
     nonisolated static let partTypeKey = "kagent.dev/a2a/part-type"
 
     /// The longest tool argument or response shown, in bytes of JSON text.
     nonisolated static let maximumToolPayloadBytes = 32_768
 
-    // MARK: - Stream frames
+    // MARK: - kagent metadata keys
 
-    /// One turn's worth of mapping state. A value is used for exactly one stream, in order.
-    struct Turn {
-        private(set) var taskID: String?
-        private var isFinished = false
-        /// Artifact id to the block id its text is shown under.
-        private var textBlockIDs: [String: String] = [:]
-        private var textOnlyBlocks: Set<String> = []
-        /// Agent status messages not yet matched by an artifact: message id to text.
-        private var unmatchedStatusTexts: [String: String] = [:]
-        private var deliveredToolIDs: Set<String> = []
-        /// Batch id to the messages already delivered under it.
-        private var deliveredA2UIBatches: [String: [Data]] = [:]
-        private var thoughtBlockIDs: Set<String> = []
-        private var hasTask = false
-        private var hasTaskUsage = false
-        /// When kagent created the turn's task, from the first frame that said.
-        private var createdAt: Date?
-        private var reportedUsage: TokenUsage?
-        /// The newest status timestamp a frame of this stream has carried, so that the same one
-        /// is not said twice.
-        private var reportedStatusDate: Date?
-        private var messageCount = 0
-        private var isStreamEnded = false
+    /// Where a message or an artifact sits on the session's timeline, as an RFC 3339 time.
+    nonisolated static let timelinePositionKey = "kagent.dev/a2a/timeline-position"
 
-        mutating func events(for result: StreamResult<Lf_A2a_V1_StreamResponse>) -> [KagentTurnEvent] {
-            if let response = result.messageValue {
-                return events(for: response)
-            }
-            guard case .complete(let code, let error, _) = result else { return [] }
-            isStreamEnded = true
-            if let failure = KagentError(streamCode: code, error: error) { return [.failed(failure)] }
-            guard !isFinished else { return [] }
-            // A reply that never named a task is whole when its stream ends cleanly.
-            return [.finished(hasTask ? .interrupted : .completed)]
-        }
+    /// When the task was created, as an RFC 3339 time.
+    nonisolated static let taskCreatedAtKey = "kagent.dev/a2a/task-created-at"
 
-        /// The events for a response stream that closed without a completion result. Connect
-        /// reports the end as that result and then closes the stream, so this is asked twice.
-        func streamEnded() -> [KagentTurnEvent] {
-            guard !isStreamEnded, !isFinished else { return [] }
-            // A reply that never named a task is whole when its stream ends cleanly.
-            return [.finished(hasTask ? .interrupted : .completed)]
-        }
+    /// The tokens of a whole task, on the task.
+    nonisolated static let taskUsageKey = "https://kagent.dev/extensions/usage/v1"
 
-        private mutating func events(for response: Lf_A2a_V1_StreamResponse) -> [KagentTurnEvent] {
-            var events: [KagentTurnEvent] = []
-            switch response.payload {
-            case .task(let task):
-                events += started(task.id)
-                noteCreatedAt(in: task.metadata)
-                events += usageEvents(
-                    task: KagentTurnEventMapper.timed(
-                        KagentTurnEventMapper.taskUsage(in: task.metadata),
-                        by: KagentTurnEventMapper.turnSeconds(
-                            from: createdAt, to: KagentTurnEventMapper.date(task.status.timestamp)
-                        )
-                    ),
-                    latestCall: KagentTurnEventMapper.latestArtifactUsage(in: task.artifacts)
-                )
-                if task.hasStatus {
-                    events += statusEvents(task.status, taskID: task.id)
-                }
-                events += artifactEvents(task.artifacts, isSnapshot: true)
-            case .statusUpdate(let update):
-                events += started(update.taskID)
-                // The update that ends an execution carries the task's total.
-                noteCreatedAt(in: update.metadata)
-                events += usageEvents(
-                    task: KagentTurnEventMapper.timed(
-                        KagentTurnEventMapper.taskUsage(in: update.metadata),
-                        by: KagentTurnEventMapper.turnSeconds(
-                            from: createdAt, to: KagentTurnEventMapper.date(update.status.timestamp)
-                        )
-                    ),
-                    latestCall: KagentTurnEventMapper.artifactUsage(in: update.metadata)
-                )
-                if update.hasStatus {
-                    events += statusEvents(update.status, taskID: update.taskID)
-                }
-            case .artifactUpdate(let update):
-                events += started(update.taskID)
-                if update.hasArtifact {
-                    events += artifactEvents([update.artifact], isSnapshot: false, appends: update.append)
-                }
-                events += usageEvents(
-                    task: nil,
-                    latestCall: KagentTurnEventMapper.artifactUsage(in: update.artifact.metadata)
-                        ?? KagentTurnEventMapper.artifactUsage(in: update.metadata)
-                )
-            case .message(let message):
-                events += messageEvents(message)
-            case .none:
-                break
-            }
-            return events
-        }
+    /// The tokens of one model call, on the artifact the call produced.
+    nonisolated static let artifactUsageKey = "kagent.dev/a2a/usage"
 
-        /// When kagent created the task, from the first frame that carries it.
-        private mutating func noteCreatedAt(in metadata: Google_Protobuf_Struct) {
-            createdAt = createdAt ?? KagentTurnEventMapper.date(metadata.fields[KagentTurnEventMapper.taskCreatedAtKey])
-        }
+    /// The metadata key of a text part that is the model's reasoning rather than its answer.
+    nonisolated static let thoughtKey = "kagent.dev/a2a/thought"
 
-        private mutating func started(_ id: String) -> [KagentTurnEvent] {
-            // A turn runs as one task; frames after the first only name it again.
-            guard !id.isEmpty, taskID == nil else { return [] }
-            taskID = id
-            hasTask = true
-            return [.taskStarted(id: id)]
-        }
+    /// The most tokens one count is believed to hold. A larger number is not a count.
+    private nonisolated static let maximumTokenCount = 1_000_000_000_000.0
 
-        /// The task's own count is the turn's total, with the time the turn took when kagent said.
-        /// An artifact's count is one model call: it is what the turn used until the total arrives,
-        /// never replaces it, and states no time.
-        private mutating func usageEvents(task: TokenUsage?, latestCall: TokenUsage?) -> [KagentTurnEvent] {
-            if task != nil { hasTaskUsage = true }
-            guard let usage = task ?? (hasTaskUsage ? nil : latestCall), usage != reportedUsage else { return [] }
-            reportedUsage = usage
-            return [.usageReported(usage)]
-        }
+    // MARK: - Human-in-the-loop extension
 
-        /// A reply the server sends as a message rather than as task events.
-        private mutating func messageEvents(_ message: Lf_A2a_V1_Message) -> [KagentTurnEvent] {
-            guard message.role == .agent else { return [] }
-            let text = KagentTurnEventMapper.text(of: message.parts)
-            guard !text.isEmpty else { return [] }
-            messageCount += 1
-            let id = message.messageID.isEmpty ? "message/\(messageCount)" : message.messageID
-            guard textBlockIDs[id] == nil else { return [] }
-            textBlockIDs[id] = id
-            textOnlyBlocks.insert(id)
-            return [.textReplaced(id: id, text: text)]
-        }
+    /// kagent's human-in-the-loop extension: the URI a client activates, and the metadata key
+    /// a pause's request and its answer are carried under.
+    nonisolated static let humanInputExtensionURI = "https://kagent.dev/extensions/hitl/v1"
+    nonisolated static let askUserRequestType = "ask_user_request"
+    nonisolated static let askUserResponseType = "ask_user_response"
+    /// kagent's built-in tool that asks. It answers its own call with a `pending` result while it
+    /// waits, and with the answers once the turn resumes.
+    nonisolated static let askUserToolName = "ask_user"
 
-        private mutating func statusEvents(
-            _ status: Lf_A2a_V1_TaskStatus, taskID: String
-        ) -> [KagentTurnEvent] {
-            var events: [KagentTurnEvent] = []
-            // The status' time is what a later check of the session compares it against.
-            if let stamped = KagentTurnEventMapper.date(status.timestamp), stamped != reportedStatusDate {
-                reportedStatusDate = stamped
-                events.append(.statusTimestamp(stamped))
-            }
-            let state = KagentTurnEventMapper.state(status.state)
-            let request = KagentTurnEventMapper.questionRequest(in: status, taskID: taskID)
-            if state.isTerminal, !isFinished {
-                isFinished = true
-                if let request { events.append(.questionAsked(request)) }
-                events.append(.finished(state))
-            } else if !isFinished {
-                events.append(.stateChanged(state))
-            }
-            // A status that asks carries its questions as prose too, which the request replaces.
-            if request == nil, status.hasMessage, status.message.role == .agent {
-                let text = KagentTurnEventMapper.text(of: status.message.parts)
-                let messageID = status.message.messageID.isEmpty ? "\(taskID)/status" : status.message.messageID
-                if !text.isEmpty, textBlockIDs[messageID] == nil {
-                    textBlockIDs[messageID] = messageID
-                    textOnlyBlocks.insert(messageID)
-                    unmatchedStatusTexts[messageID] = text
-                    events.append(.textReplaced(id: messageID, text: text))
-                }
-            }
-            return events
-        }
+    // MARK: - A2UI extension
 
-        // MARK: Artifacts
+    /// The URI of the A2UI A2A extension, which names protocol version 1.0.
+    nonisolated static let a2uiExtensionURI = "https://a2ui.org/a2a-extension/a2ui/v1.0"
 
-        private mutating func artifactEvents(
-            _ artifacts: [Lf_A2a_V1_Artifact], isSnapshot: Bool, appends: Bool = false
-        ) -> [KagentTurnEvent] {
-            var events: [KagentTurnEvent] = []
-            for artifact in artifacts where !artifact.artifactID.isEmpty {
-                let activities = toolActivities(in: artifact)
-                let thought = KagentTurnEventMapper.thoughtText(of: artifact.parts)
-                if !thought.isEmpty {
-                    events.append(
-                        thoughtEvent(artifactID: artifact.artifactID, text: thought, appends: appends && !isSnapshot)
-                    )
-                }
-                let text = KagentTurnEventMapper.text(of: artifact.parts)
-                if !text.isEmpty {
-                    events += textEvents(
-                        artifactID: artifact.artifactID, text: text,
-                        appends: appends && !isSnapshot && activities.isEmpty,
-                        isTextOnly: activities.isEmpty
-                    )
-                }
-                for activity in activities {
-                    // A snapshot repeats what the stream already delivered under the same ids.
-                    guard !deliveredToolIDs.contains(activity.id) else { continue }
-                    deliveredToolIDs.insert(activity.id)
-                    events.append(activity.response == nil ? .toolCall(activity) : .toolResult(activity))
-                }
-                for batch in KagentTurnEventMapper.a2uiBatches(in: artifact) {
-                    // A snapshot repeats what the stream already delivered; a part rewritten
-                    // under the same index is new messages.
-                    guard deliveredA2UIBatches[batch.id] != batch.messages else { continue }
-                    deliveredA2UIBatches[batch.id] = batch.messages
-                    events.append(.a2ui(batch))
-                }
-            }
-            return events
-        }
+    /// The message metadata key the renderer's capabilities ride on.
+    nonisolated static let a2uiRendererCapabilitiesKey = "a2uiRendererCapabilities"
 
-        /// A chunk continues the thought already shown; anything else is the whole of it.
-        private mutating func thoughtEvent(artifactID: String, text: String, appends: Bool) -> KagentTurnEvent {
-            let id = KagentTurnEventMapper.thoughtID(forArtifact: artifactID)
-            let isKnown = !thoughtBlockIDs.insert(id).inserted
-            return appends && isKnown ? .thoughtAppended(id: id, text: text) : .thoughtReplaced(id: id, text: text)
-        }
+    /// The A2UI protocol version the capabilities are keyed by.
+    nonisolated static let a2uiVersion = "1.0"
 
-        private mutating func textEvents(
-            artifactID: String, text: String, appends: Bool, isTextOnly: Bool
-        ) -> [KagentTurnEvent] {
-            var id = textBlockIDs[artifactID]
-            if id == nil, let matched = unmatchedStatusTexts.first(where: { $0.value == text })?.key {
-                // The reply arrived as status text and again as its artifact: one block, already shown.
-                unmatchedStatusTexts.removeValue(forKey: matched)
-                textBlockIDs[artifactID] = matched
-                return []
-            }
-            let blockID = id ?? artifactID
-            let appendsText = appends && textOnlyBlocks.contains(blockID)
-            textBlockIDs[artifactID] = blockID
-            if isTextOnly { textOnlyBlocks.insert(blockID) }
-            guard appendsText, !text.isEmpty else {
-                return [.textReplaced(id: blockID, text: text)]
-            }
-            return [.textAppended(id: blockID, text: text)]
+    /// The `metadata["mimeType"]` of a data part that holds A2UI messages.
+    nonisolated static let a2uiMIMEType = "application/a2ui+json"
+
+    /// The most A2UI messages one data part may hold; the rest are dropped.
+    nonisolated static let maximumA2UIMessages = 256
+
+    /// The most bytes of JSON one A2UI message may hold; a longer one is dropped.
+    nonisolated static let maximumA2UIMessageBytes = 1_048_576
+
+    /// The names of the messages that make and remove a surface.
+    nonisolated static let createSurfaceKey = "createSurface"
+    nonisolated static let deleteSurfaceKey = "deleteSurface"
+
+    // MARK: - State and text
+
+    /// The turn state an A2A task state reads as. The states a turn's UI distinguishes are kept;
+    /// the rest fall into `.unknown`.
+    static func state(_ state: A2ATaskState) -> KagentTurnState {
+        switch state {
+        case .submitted: .submitted
+        case .working: .working
+        case .completed: .completed
+        case .failed: .failed
+        case .canceled: .cancelled
+        case .rejected: .rejected
+        case .inputRequired: .inputRequired
+        case .authRequired: .authRequired
+        case .unspecified: .unknown
         }
     }
 
+    /// The text parts of a message or artifact joined, with adjacent parts concatenated. What the
+    /// agent thought is not part of what it said.
+    static func text(of parts: [A2APart]) -> String {
+        parts.reduce(into: "") { text, part in
+            guard case .text(let value) = part, !isThought(part) else { return }
+            text += value.text
+        }
+    }
+
+    /// Whether a part is one the A2UI extension defines: a data part whose metadata names the
+    /// A2UI MIME type.
+    static func isA2UI(_ part: A2APart) -> Bool {
+        if case .string(let mimeType)? = part.metadata["mimeType"] {
+            return mimeType == a2uiMIMEType
+        }
+        return false
+    }
+
+    /// Whether a text part is the model's reasoning rather than its answer.
+    static func isThought(_ part: A2APart) -> Bool {
+        if case .bool(true)? = part.metadata[thoughtKey] { return true }
+        return false
+    }
+
+    /// What the agent thought in a message or an artifact: its thought parts joined.
+    static func thoughtText(of parts: [A2APart]) -> String {
+        parts.reduce(into: "") { text, part in
+            guard case .text(let value) = part, isThought(part) else { return }
+            text += value.text
+        }
+    }
+
+    /// The id an artifact's thinking is shown under, beside the artifact's own text and tools.
+    static func thoughtID(forArtifact artifactID: String) -> String {
+        "\(artifactID)/thought"
+    }
+
+    // MARK: - Tool calls
+
     /// The tool calls and results among an artifact's parts.
-    static func toolActivities(in artifact: Lf_A2a_V1_Artifact) -> [KagentToolActivity] {
+    static func toolActivities(in artifact: A2AArtifact) -> [KagentToolActivity] {
         // An artifact is one model response: its usage is that of the calls it made.
         let usage = artifactUsage(in: artifact.metadata)
         return artifact.parts.enumerated().compactMap { index, part in
-            var activity = KagentTurnEventMapper.toolActivity(part, artifactID: artifact.artifactID, index: index)
+            var activity = toolActivity(part, artifactID: artifact.artifactID, index: index)
             if activity?.response == nil { activity?.usage = usage }
             return activity
         }
     }
 
-    private static func toolActivity(
-        _ part: Lf_A2a_V1_Part, artifactID: String, index: Int
-    ) -> KagentToolActivity? {
-        guard case .data(let value)? = part.content, case .structValue(let object)? = value.kind else { return nil }
-        let fields = object.fields
+    /// The tool call or result one part carries, or `nil` when the part is not one.
+    static func toolActivity(_ part: A2APart, artifactID: String, index: Int) -> KagentToolActivity? {
+        guard case .data(let dataPart) = part, case .object(let fields) = dataPart.data else { return nil }
         let isResult: Bool
-        switch string(part.metadata.fields[partTypeKey]) {
+        switch string(fields[partTypeKey]) {
         case "function_call": isResult = false
         case "function_response": isResult = true
         default: return nil
@@ -287,38 +164,343 @@ nonisolated enum KagentTurnEventMapper {
         )
     }
 
-    // MARK: - Readers
+    /// Whether a tool result only says that `ask_user` is waiting for the user. It is not the
+    /// call's result: that arrives under the same call id once the question is answered.
+    static func isWaitingForAnswer(name: String, response: A2AJSONValue?) -> Bool {
+        guard name == askUserToolName, case .object(let object)? = response else { return false }
+        return string(object["status"]) == "pending"
+    }
 
-    static func state(_ state: Lf_A2a_V1_TaskState) -> KagentTurnState {
-        switch state {
-        case .submitted: .submitted
-        case .working: .working
-        case .completed: .completed
-        case .failed: .failed
-        case .canceled: .cancelled
-        case .rejected: .rejected
-        case .inputRequired: .inputRequired
-        case .authRequired: .authRequired
-        case .unspecified, .UNRECOGNIZED: .unknown
+    // MARK: - Times
+
+    /// The time an agent placed a message or an artifact at.
+    static func timelinePosition(in metadata: [String: A2AJSONValue]) -> Date? {
+        date(metadata[timelinePositionKey])
+    }
+
+    /// An RFC 3339 time, which is how the wire carries a timestamp.
+    static func date(_ value: A2AJSONValue?) -> Date? {
+        guard case .string(let text)? = value, !text.isEmpty, text.utf8.count <= 64 else { return nil }
+        return A2ATimestamp.date(from: text)
+    }
+
+    /// How long a turn took: from when its task was created to the time of the status that reports
+    /// what the turn used. It also holds the time the turn waited and ran its tools, which makes
+    /// the rate an understatement.
+    static func turnSeconds(from createdAt: Date?, to reportedAt: Date?) -> Double? {
+        guard let createdAt, let reportedAt else { return nil }
+        let seconds = reportedAt.timeIntervalSince(createdAt)
+        return seconds > 0 ? seconds : nil
+    }
+
+    /// A turn's usage with the time it took.
+    static func timed(_ usage: TokenUsage?, by seconds: Double?) -> TokenUsage? {
+        guard let usage, let seconds else { return usage }
+        return TokenUsage(
+            promptTokens: usage.promptTokens,
+            completionTokens: usage.completionTokens,
+            totalTokens: usage.totalTokens,
+            generationSeconds: seconds
+        )
+    }
+
+    // MARK: - Token usage
+
+    /// The tokens a whole task used.
+    static func taskUsage(in metadata: [String: A2AJSONValue]) -> TokenUsage? {
+        usage(metadata[taskUsageKey], input: "inputTokens", output: "outputTokens", total: "totalTokens")
+    }
+
+    /// The tokens of the model call that produced an artifact.
+    static func artifactUsage(in metadata: [String: A2AJSONValue]) -> TokenUsage? {
+        usage(
+            metadata[artifactUsageKey],
+            input: "promptTokenCount", output: "candidatesTokenCount", total: "totalTokenCount"
+        )
+    }
+
+    /// The usage of the last artifact that carries one.
+    static func latestArtifactUsage(in artifacts: [A2AArtifact]) -> TokenUsage? {
+        artifacts.reversed().lazy.compactMap { artifactUsage(in: $0.metadata) }.first
+    }
+
+    private static func usage(
+        _ value: A2AJSONValue?, input: String, output: String, total: String
+    ) -> TokenUsage? {
+        guard case .object(let object)? = value else { return nil }
+        let promptTokens = count(object[input]) ?? 0
+        let completionTokens = count(object[output]) ?? 0
+        let totalTokens = count(object[total]) ?? promptTokens + completionTokens
+        // A count of nothing is a turn that has not run yet, not a usage to show.
+        guard totalTokens > 0 else { return nil }
+        return TokenUsage(promptTokens: promptTokens, completionTokens: completionTokens, totalTokens: totalTokens)
+    }
+
+    private static func count(_ value: A2AJSONValue?) -> Int? {
+        guard case .number(let number)? = value, number >= 0, number <= maximumTokenCount else { return nil }
+        return Int(number)
+    }
+
+    // MARK: - Human-in-the-loop questions
+
+    /// The questions a status waits on. Only an `input-required` status whose message declares the
+    /// extension and carries a whole `ask_user_request` is one: a tool approval, a request with
+    /// more questions than can be answered, and a pause without a payload are not.
+    static func questionRequest(in status: A2ATaskStatus, taskID: String) -> KagentQuestionRequest? {
+        guard status.state == .inputRequired, let message = status.message, !taskID.isEmpty,
+              let request = questionRequest(in: message, taskID: taskID) else {
+            return nil
+        }
+        return request
+    }
+
+    /// The questions a message carries, read from its human-in-the-loop payload.
+    static func questionRequest(in message: A2AMessage, taskID: String) -> KagentQuestionRequest? {
+        guard message.extensions.contains(humanInputExtensionURI),
+              case .object(let payload)? = message.metadata[humanInputExtensionURI],
+              string(payload["type"]) == askUserRequestType,
+              let id = string(payload["id"]), id.utf8.count <= 256,
+              case .array(let questions)? = payload["questions"],
+              !questions.isEmpty, questions.count <= KagentQuestionRequest.maximumQuestions else {
+            return nil
+        }
+        var parsed: [KagentQuestion] = []
+        for value in questions {
+            guard let question = question(value) else { return nil }
+            parsed.append(question)
+        }
+        return KagentQuestionRequest(id: id, taskID: taskID, questions: parsed)
+    }
+
+    /// One question of a request. Without text there is nothing to answer.
+    private static func question(_ value: A2AJSONValue) -> KagentQuestion? {
+        guard case .object(let object) = value,
+              let prompt = string(object["question"]),
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        var choices: [String] = []
+        if case .array(let list)? = object["choices"] {
+            choices = list
+                .compactMap { string($0) }
+                .prefix(KagentQuestion.maximumChoices)
+                .map { String($0.prefix(KagentQuestion.maximumChoiceLength)) }
+        }
+        var allowsMultiple = false
+        if case .bool(let flag)? = object["multiple"] { allowsMultiple = flag }
+        return KagentQuestion(
+            prompt: String(prompt.prefix(KagentQuestion.maximumPromptLength)),
+            choices: choices,
+            allowsMultiple: allowsMultiple
+        )
+    }
+
+    /// The metadata of the message that answers a request: `ask_user_response` under the
+    /// extension's key, with one entry per question in the request's order.
+    static func answerMetadata(requestID: String, answers: [[String]]) -> [String: A2AJSONValue] {
+        let entries: [A2AJSONValue] = answers.map { answer in
+            .object(["answer": .array(answer.map { .string($0) })])
+        }
+        let payload: [String: A2AJSONValue] = [
+            "type": .string(askUserResponseType),
+            "id": .string(requestID),
+            "answers": .array(entries),
+        ]
+        return [humanInputExtensionURI: .object(payload)]
+    }
+
+    // MARK: - A2UI
+
+    /// The `message.metadata` that advertises what this renderer supports, keyed by protocol
+    /// version: `{"1.0": {"supportedCatalogIds": [...]}}`. An agent that reads no such entry
+    /// for its version offers the turn no A2UI.
+    static func a2uiRendererMetadata(catalogIDs: [String]) -> A2AJSONValue {
+        .object([
+            a2uiRendererCapabilitiesKey: .object([
+                a2uiVersion: .object([
+                    "supportedCatalogIds": .array(catalogIDs.map { .string($0) }),
+                ]),
+            ]),
+        ])
+    }
+
+    /// The A2UI batches among an artifact's parts, in part order. A part whose `data` is not a
+    /// list of messages, a message that is not an object or is too large, and the messages past
+    /// the bound are left out; the rest of the part still applies, as the extension requires.
+    static func a2uiBatches(in artifact: A2AArtifact) -> [KagentA2UIBatch] {
+        artifact.parts.enumerated().compactMap { index, part in
+            guard isA2UI(part) else { return nil }
+            let messages = a2uiMessages(in: part)
+            guard !messages.isEmpty else { return nil }
+            return KagentA2UIBatch(
+                id: "\(artifact.artifactID)/a2ui/\(index)",
+                messages: messages,
+                surfaceIDs: messages.compactMap { surfaceID(in: $0, named: createSurfaceKey) },
+                deletedSurfaceIDs: messages.compactMap { surfaceID(in: $0, named: deleteSurfaceKey) }
+            )
         }
     }
 
-    /// The text parts of a message joined, with adjacent parts concatenated. What the agent
-    /// thought is not part of what it said.
-    static func text(of parts: [Lf_A2a_V1_Part]) -> String {
-        parts.reduce(into: "") { text, part in
-            if case .text(let value)? = part.content, !isThought(part) { text += value }
+    /// The A2UI messages one part holds, as JSON ready for the surface store.
+    static func a2uiMessages(in part: A2APart) -> [Data] {
+        guard case .data(let dataPart) = part, case .array(let list) = dataPart.data else { return [] }
+        return list.prefix(maximumA2UIMessages).compactMap { message in
+            guard case .object = message else { return nil }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            guard let data = try? encoder.encode(message), data.count <= maximumA2UIMessageBytes else {
+                return nil
+            }
+            return data
         }
     }
 
-    private static func string(_ value: Google_Protobuf_Value?) -> String? {
-        guard case .stringValue(let text)? = value?.kind, !text.isEmpty else { return nil }
+    /// The surface a message makes or removes, when it is the message `key` names and says one.
+    static func surfaceID(in message: Data, named key: String) -> String? {
+        guard let object = try? JSONDecoder().decode(A2AJSONValue.self, from: message),
+              case .object(let fields) = object,
+              case .object(let changed)? = fields[key],
+              case .string(let id)? = changed["surfaceId"], !id.isEmpty else {
+            return nil
+        }
+        return id
+    }
+
+    // MARK: - Stored transcript
+
+    /// What one message or artifact of a task brought, with the place the agent gave it on the
+    /// session's timeline.
+    private struct Placed {
+        let position: Date?
+        var entries: [KagentTranscriptEntry]
+    }
+
+    /// The entries of one stored task, in the order the transcript shows them. The agent's user
+    /// messages and its artifacts are put back in order by the timeline position each item was
+    /// given; a task without those positions reads as the user's messages, then the reply.
+    static func entries(for task: A2ATask) -> [KagentTranscriptEntry] {
+        let request = questionRequest(in: task.status, taskID: task.id)
+        let placed = inTimelineOrder(userEntries(of: task) + replyEntries(of: task, asksQuestion: request != nil))
+        // The turn took as long as its task did, when the agent said when it began and reached
+        // its state.
+        var entries = withUsage(
+            timed(
+                taskUsage(in: task.metadata) ?? latestArtifactUsage(in: task.artifacts),
+                by: turnSeconds(
+                    from: date(task.metadata[taskCreatedAtKey]),
+                    to: task.status.timestamp
+                )
+            ),
+            on: placed.flatMap(\.entries)
+        )
+        if let request {
+            entries.append(.questionAsked(request))
+        } else {
+            let state = state(task.status.state)
+            if state.isTerminal, state != .completed {
+                entries.append(.turnEnded(id: "\(task.id)/end", state: state))
+            } else if state == .submitted || state == .working {
+                entries.append(.turnRunning(taskID: task.id))
+            }
+        }
+        return entries
+    }
+
+    private static func userEntries(of task: A2ATask) -> [Placed] {
+        let createdAt = date(task.metadata[taskCreatedAtKey])
+        var placed: [Placed] = []
+        for (index, message) in task.history.enumerated() where message.role == .user {
+            let text = text(of: message.parts)
+            guard !text.isEmpty else { continue }
+            let id = message.messageID.isEmpty ? "\(task.id)/history/\(index)" : message.messageID
+            let position = timelinePosition(in: message.metadata)
+            placed.append(Placed(
+                position: position,
+                entries: [.message(id: id, role: .user, text: text, sentAt: position ?? createdAt)]
+            ))
+        }
+        return placed
+    }
+
+    /// The agent's side of a stored task: its status text, then each artifact's thinking, text,
+    /// and tools.
+    /// - parameter asksQuestion: Whether the status is a question the chat can answer, whose
+    ///   prose only repeats the questions.
+    private static func replyEntries(of task: A2ATask, asksQuestion: Bool) -> [Placed] {
+        // The status is stamped when the task reached its state, which is when the reply ended.
+        let endedAt = task.status.timestamp
+        var placed: [Placed] = []
+        let replyTexts = Set(task.artifacts.map { text(of: $0.parts) }.filter { !$0.isEmpty })
+        if let message = task.status.message, message.role == .agent, !asksQuestion {
+            let text = text(of: message.parts)
+            // A status message that repeats an artifact is the same reply arriving twice.
+            if !text.isEmpty, !replyTexts.contains(text) {
+                let position = timelinePosition(in: message.metadata)
+                placed.append(Placed(position: position, entries: [
+                    .message(id: "\(task.id)/status", role: .agent, text: text, sentAt: position ?? endedAt)
+                ]))
+            }
+        }
+        for artifact in task.artifacts where !artifact.artifactID.isEmpty {
+            let position = timelinePosition(in: artifact.metadata)
+            var entries: [KagentTranscriptEntry] = []
+            let thought = thoughtText(of: artifact.parts)
+            if !thought.isEmpty {
+                entries.append(.thought(id: thoughtID(forArtifact: artifact.artifactID), text: thought))
+            }
+            let text = text(of: artifact.parts)
+            if !text.isEmpty {
+                entries.append(
+                    .message(id: artifact.artifactID, role: .agent, text: text, sentAt: position ?? endedAt)
+                )
+            }
+            entries += toolActivities(in: artifact).map { .tool($0) }
+            entries += a2uiBatches(in: artifact).map { .a2ui($0) }
+            if !entries.isEmpty {
+                placed.append(Placed(position: position, entries: entries))
+            }
+        }
+        return placed
+    }
+
+    /// Sorts by the timeline when every item was placed; items placed at the same time keep the
+    /// order they were read in. One item without a place leaves the order alone.
+    private static func inTimelineOrder(_ placed: [Placed]) -> [Placed] {
+        let positions = placed.compactMap(\.position)
+        guard positions.count == placed.count else { return placed }
+        return zip(positions, placed).enumerated()
+            .sorted { left, right in
+                left.element.0 == right.element.0 ? left.offset < right.offset : left.element.0 < right.element.0
+            }
+            .map(\.element.1)
+    }
+
+    /// Puts a turn's usage on the last text of its reply, where the chat shows it.
+    private static func withUsage(
+        _ usage: TokenUsage?, on entries: [KagentTranscriptEntry]
+    ) -> [KagentTranscriptEntry] {
+        guard let usage else { return entries }
+        var entries = entries
+        for index in entries.indices.reversed() {
+            guard case .message(let id, .agent, let text, let sentAt, _) = entries[index] else { continue }
+            entries[index] = .message(id: id, role: .agent, text: text, sentAt: sentAt, usage: usage)
+            break
+        }
+        return entries
+    }
+
+    // MARK: - Private
+
+    /// A JSON string value, or `nil` when it is absent or empty.
+    static func string(_ value: A2AJSONValue?) -> String? {
+        guard case .string(let text)? = value, !text.isEmpty else { return nil }
         return text
     }
 
     /// A JSON value as compact text, cut when it is too large to show.
-    private static func boundedJSON(_ value: Google_Protobuf_Value?) -> String {
-        guard let value, let data = try? value.jsonUTF8Data(), let text = String(data: data, encoding: .utf8) else {
+    static func boundedJSON(_ value: A2AJSONValue?) -> String {
+        guard let value else { return "" }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) else {
             return ""
         }
         guard text.utf8.count > maximumToolPayloadBytes else { return text }

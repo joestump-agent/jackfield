@@ -111,6 +111,17 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         return manager
     }
 
+    /// Completes whichever agent's sign-in the callback belongs to. Each manager matches the
+    /// callback's `state` against the flows it holds, so the one that started the sign-in resumes
+    /// it and the rest ignore it.
+    @discardableResult
+    func handleOAuthCallback(_ url: URL) -> Bool {
+        for manager in oidcManagers.withValue({ Array($0.values) }) {
+            if manager.handleCallbackURL(url) { return true }
+        }
+        return false
+    }
+
     private func endpointOrigin(for agent: A2AAgentRecord) -> String {
         A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/"))
     }

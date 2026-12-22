@@ -71,7 +71,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | File | Read when |
 |---|---|
 | `specs/agent-tool-calling.instructions.md` | Implementing tool calling, tool UI, or the agent loop. |
-| `specs/a2a.instructions.md` | Changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming or polled turns, or the A2A error mapping. |
+| `specs/a2a.instructions.md` | Changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming or polled turns, the A2A error mapping, or the kagent plugin layer (human-in-the-loop questions, token usage, tool calls, thinking, A2UI). |
 | `specs/architecture.instructions.md` | Creating Swift files, features, targets, or changing layer boundaries. |
 | `specs/brand-voice.instructions.md` | Writing or editing text that people read: onboarding, README, guides, website, or release notes. |
 | `specs/changelog.instructions.md` | Updating `CHANGELOG.md`. |
@@ -81,7 +81,6 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/conversation-backup-format.instructions.md` | Changing conversation backup export, import, validation, or versioning. |
 | `specs/design-ui.instructions.md` | Designing general SwiftUI, accessibility, haptics, or animation. |
 | `specs/icloud-sync.instructions.md` | Changing iCloud synchronization, storage, conflicts, or cloud data management. |
-| `specs/kagent.instructions.md` | Changing the kagent backend: sign-in, gRPC-Web transport, agents, sessions, or A2A streaming. |
 | `specs/litellm-api.instructions.md` | Changing LiteLLM/OpenAI-compatible API integration. |
 | `specs/mcp-server-icons.instructions.md` | Changing MCP server icon matching, icon sources, downloads, or the icon settings of personal MCP servers. |
 | `specs/mcp-tool-search.instructions.md` | Changing MCP discovery in chat, deferred tool selection, round budgets, or authorization. |
@@ -97,8 +96,8 @@ scope is expressible by path. Update this table when adding or removing a spec.
 ## Architecture At A Glance
 
 - The app uses SwiftUI and connects to a user-configurable LiteLLM/OpenAI-compatible server.
-- The app also connects to a user-configured kagent 1.0 server through OpenID Connect sign-in and a gRPC-Web API; see `specs/kagent.instructions.md`.
-- A specification-only A2A client (`A2ARepository`, JSON-RPC over HTTPS with Server-Sent Events) lives beside the kagent code under `Shared/Features/A2A/` until the kagent path is removed; see `specs/a2a.instructions.md`.
+- The app connects to A2A agents the user adds by their card. Each agent has its own endpoint and signs in through the scheme its card declares (API key, bearer token, or OpenID Connect); the A2A client (`A2ARepository`, JSON-RPC over HTTPS with Server-Sent Events) lives under `Shared/Features/A2A/`; see `specs/a2a.instructions.md`.
+- The kagent plugin layer lives under `Shared/Features/Kagent/`: human-in-the-loop questions, token usage, tool calls, thinking, A2UI, and the agent chat view models that consume A2A turns; see `specs/a2a.instructions.md`.
 - Shared app code belongs in `openclient-llm/Shared/` and is compiled by the iOS/iPadOS and macOS app targets.
 - Platform-only app code belongs in `openclient-llm/` or `openclient-llm-macOS/` as appropriate.
 - `ShareExtension` is standalone and does not link the shared feature layer. `WidgetsShared/` is compiled by both widget

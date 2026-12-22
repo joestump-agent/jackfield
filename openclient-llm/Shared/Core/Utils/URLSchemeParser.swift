@@ -39,8 +39,8 @@ enum URLSchemeParser {
             return parseConversation(url)
         case "oauth-callback":
             return .oauthCallback(url: url.absoluteString)
-        case "kagent-oauth-callback":
-            return .kagentOAuthCallback(url: url.absoluteString)
+        case "a2a-oauth-callback", "kagent-oauth-callback":
+            return .a2aOAuthCallback(url: url.absoluteString)
         default:
             return nil
         }

@@ -46,8 +46,6 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
         static let a2aAgents = "a2aAgents"
         static let a2aAgentOAuthPrefix = "a2aAgentOAuth."
-        static let kagentServerConfiguration = "kagentServerConfiguration"
-        static let kagentOAuthMetadata = "kagentOAuthMetadata"
         static let speechServerBaseURL = "speechServerBaseURL"
         static let speechServerTranscriptionModelId = "speechServerTranscriptionModelId"
         static let speechServerSpeechModelId = "speechServerSpeechModelId"
@@ -310,8 +308,6 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.failedMCPServerIds)
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
         defaults.removeObject(forKey: Keys.personalMCPServers)
-        defaults.removeObject(forKey: Keys.kagentServerConfiguration)
-        defaults.removeObject(forKey: Keys.kagentOAuthMetadata)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.personalMCPServerOAuthPrefix) {
             defaults.removeObject(forKey: key)
         }

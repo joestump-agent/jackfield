@@ -55,4 +55,11 @@ nonisolated indirect enum A2AJSONValue: Codable, Equatable, Sendable {
         case .object(let value): try container.encode(value)
         }
     }
+
+    // MARK: - JSON
+
+    /// The value as UTF-8 JSON, for sending in a message or comparing on the wire.
+    func jsonUTF8Data() throws -> Data {
+        try JSONEncoder().encode(self)
+    }
 }

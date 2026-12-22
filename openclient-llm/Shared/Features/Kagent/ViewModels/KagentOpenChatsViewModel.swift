@@ -91,7 +91,7 @@ final class KagentOpenChatsViewModel {
     ///   records are scoped to.
     /// - parameter connectivity: The wake and network-path events no scene change announces.
     init(
-        makeRepository: @escaping MakeRepository = ConnectKagentRepository.liveOrUnconfigured,
+        makeRepository: @escaping MakeRepository = { UnavailableKagentRepository() },
         makeChat: @escaping MakeChat = { agent, session, conversation in
             let store = A2AAgentStore.shared
             let repository = store.listAgents().first { $0.id == agent.id }.map { store.repository(for: $0) }
@@ -99,8 +99,8 @@ final class KagentOpenChatsViewModel {
                 agent: agent, session: session, conversation: conversation, a2aRepository: repository
             )
         },
-        isSignedIn: @escaping IsSignedIn = { KagentAuthManager.shared.isSignedIn },
-        signInID: @escaping SignInID = { KagentAuthManager.shared.signInID },
+        isSignedIn: @escaping IsSignedIn = { true },
+        signInID: @escaping SignInID = { nil },
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         connectivity: any KagentConnectivityMonitoring = KagentConnectivityManager()
     ) {

@@ -98,6 +98,23 @@ extension KagentChatViewModel {
         } else if task.status.state != .completed {
             entries.append(.turnEnded(id: "\(task.id)/end", state: kagentState(from: task.status.state)))
         }
+        // The tokens the turn used ride the last text the agent wrote in it, as the stored
+        // transcript path stamps them, timed by how long the task ran.
+        let usage = KagentTurnEventMapper.timed(
+            KagentTurnEventMapper.taskUsage(in: task.metadata)
+                ?? KagentTurnEventMapper.latestArtifactUsage(in: task.artifacts),
+            by: KagentTurnEventMapper.turnSeconds(
+                from: KagentTurnEventMapper.date(task.metadata[KagentTurnEventMapper.taskCreatedAtKey]),
+                to: task.status.timestamp
+            )
+        )
+        if let usage {
+            for index in entries.indices.reversed() {
+                guard case .message(let id, .agent, let text, let sentAt, _) = entries[index] else { continue }
+                entries[index] = .message(id: id, role: .agent, text: text, sentAt: sentAt, usage: usage)
+                break
+            }
+        }
         return entries
     }
 

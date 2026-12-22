@@ -6,7 +6,6 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
 import Foundation
 
 /// How a chat keeps up with an agent's run it is not streaming: the run goes on on the server
@@ -77,7 +76,7 @@ extension KagentChatViewModel {
             } catch {
                 // A load another one replaced was cancelled, which is not a failure to show.
                 guard let self, self.session?.id == sessionID, !Task.isCancelled else { return }
-                let failure = error as? KagentError ?? .unknown(code: .unknown)
+                let failure = error as? KagentError ?? .unknown
                 if Self.invalidatesSession(failure) {
                     self.discardTranscript()
                     self.appendFailure(failure.localizedDescription)
@@ -365,24 +364,99 @@ extension KagentChatViewModel {
 
     nonisolated static func kagentTurnStream(from stream: A2ATurnStream) -> KagentTurnStream {
         KagentTurnStream(cancel: stream.cancel) { continuation in
-            for await event in stream.events { continuation.yield(kagentEvent(from: event)) }
+            for await event in stream.events {
+                for mapped in kagentEvents(from: event) { continuation.yield(mapped) }
+            }
             continuation.finish()
         }
     }
 
-    nonisolated private static func kagentEvent(from event: A2ATurnEvent) -> KagentTurnEvent {
+    /// Maps one event of a turn's A2A stream to the feature events the chat shows. A single A2A
+    /// event can carry more than one: a message brings its thinking, its text, a question it waits
+    /// on and the usage it reported, and a data part brings a tool call or an A2UI batch.
+    nonisolated static func kagentEvents(from event: A2ATurnEvent) -> [KagentTurnEvent] {
         switch event {
-        case .taskStarted(let id): .taskStarted(id: id)
-        case .stateChanged(let state): .stateChanged(kagentState(from: state))
-        case .statusTimestamp(let date): .statusTimestamp(date)
-        case .textAppended(let id, let text): .textAppended(id: id, text: text)
-        case .textReplaced(let id, let text): .textReplaced(id: id, text: text)
-        case .part: .stateChanged(.working)
+        case .taskStarted(let id):
+            [.taskStarted(id: id)]
+        case .stateChanged(let state):
+            [.stateChanged(kagentState(from: state))]
+        case .statusTimestamp(let date):
+            [.statusTimestamp(date)]
+        case .textAppended(let id, let text):
+            [.textAppended(id: id, text: text)]
+        case .textReplaced(let id, let text):
+            [.textReplaced(id: id, text: text)]
+        case .part(let id, let part):
+            partEvents(id: id, part: part)
         case .message(let message):
-            .textReplaced(id: message.messageID, text: message.parts.compactMap(\.text).joined())
-        case .finished(let state): .finished(kagentState(from: state))
-        case .failed(let error): .failed(kagentError(from: error))
+            messageEvents(message: message)
+        case .finished(let state):
+            [.finished(kagentState(from: state))]
+        case .failed(let error):
+            [.failed(kagentError(from: error))]
         }
+    }
+
+    /// The feature events one stream part carries: a tool call or its result, and an A2UI batch.
+    nonisolated private static func partEvents(id: String, part: A2APart) -> [KagentTurnEvent] {
+        var events: [KagentTurnEvent] = []
+        if case .data(let dataPart) = part, case .object(let fields) = dataPart.data {
+            let partType = KagentTurnEventMapper.string(fields[KagentTurnEventMapper.partTypeKey])
+            if partType == "function_call" || partType == "function_response",
+               let name = KagentTurnEventMapper.string(fields["name"]) {
+                let isResult = partType == "function_response"
+                let activity = KagentToolActivity(
+                    id: id,
+                    callID: KagentTurnEventMapper.string(fields["id"]) ?? "",
+                    name: name,
+                    arguments: KagentTurnEventMapper.boundedJSON(fields[isResult ? "response" : "args"]),
+                    response: isResult ? KagentTurnEventMapper.boundedJSON(fields["response"]) : nil
+                )
+                events.append(isResult ? .toolResult(activity) : .toolCall(activity))
+            }
+        }
+        if KagentTurnEventMapper.isA2UI(part) {
+            let messages = KagentTurnEventMapper.a2uiMessages(in: part)
+            if !messages.isEmpty {
+                let batch = KagentA2UIBatch(
+                    id: id,
+                    messages: messages,
+                    surfaceIDs: messages.compactMap {
+                        KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.createSurfaceKey)
+                    },
+                    deletedSurfaceIDs: messages.compactMap {
+                        KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.deleteSurfaceKey)
+                    }
+                )
+                events.append(.a2ui(batch))
+            }
+        }
+        return events
+    }
+
+    /// The feature events one stream message carries: its thinking, its text, a question it waits
+    /// on, and the usage it reported.
+    nonisolated private static func messageEvents(message: A2AMessage) -> [KagentTurnEvent] {
+        var events: [KagentTurnEvent] = []
+        let id = message.messageID
+        let thought = KagentTurnEventMapper.thoughtText(of: message.parts)
+        if !thought.isEmpty {
+            events.append(.thoughtReplaced(id: KagentTurnEventMapper.thoughtID(forArtifact: id), text: thought))
+        }
+        let text = KagentTurnEventMapper.text(of: message.parts)
+        if !text.isEmpty {
+            events.append(.textReplaced(id: id, text: text))
+        }
+        let taskID = message.taskID.isEmpty ? id : message.taskID
+        if let request = KagentTurnEventMapper.questionRequest(in: message, taskID: taskID) {
+            events.append(.questionAsked(request))
+        }
+        let usage = KagentTurnEventMapper.taskUsage(in: message.metadata)
+            ?? KagentTurnEventMapper.artifactUsage(in: message.metadata)
+        if let usage {
+            events.append(.usageReported(usage))
+        }
+        return events
     }
 
     nonisolated static func kagentState(from state: A2ATaskState) -> KagentTurnState {
@@ -400,13 +474,6 @@ extension KagentChatViewModel {
     }
 
     nonisolated private static func kagentError(from error: A2AError) -> KagentError {
-        switch error {
-        case .authenticationRequired: .unauthenticated
-        case .permissionDenied: .permissionDenied
-        case .taskNotFound, .agentCardNotFound: .notFound
-        case .transportFailure, .timedOut: .unavailable
-        case .invalidResponse, .invalidURL: .invalidResponse
-        default: .unknown(code: .unknown)
-        }
+        KagentError(error)
     }
 }

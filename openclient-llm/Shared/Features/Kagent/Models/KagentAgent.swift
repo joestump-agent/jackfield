@@ -30,6 +30,14 @@ nonisolated struct KagentAgentSummary: Equatable, Identifiable, Sendable, Codabl
         self.description = description
         self.modelName = modelName
     }
+
+    init(a2a agent: A2AAgentRecord) {
+        id = agent.id
+        namespace = ""
+        name = agent.name
+        description = agent.description
+        modelName = nil
+    }
 }
 
 /// One agent from `AgentService.GetAgent`: its list fields plus what only the detail exposes.

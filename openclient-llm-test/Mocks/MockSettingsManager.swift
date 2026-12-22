@@ -48,8 +48,6 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
-    var kagentServerConfiguration: KagentServerConfiguration = .empty
-    var kagentOAuthMetadata: KagentOAuthMetadata?
     var a2aAgents: [A2AAgentRecord] = []
     var a2aAgentOAuthMetadata: [String: A2AAgentOAuthMetadata] = [:]
     var enabledSkillIds: [String] = []
@@ -302,25 +300,20 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         chatIDHeaderName = nil
         memoryCloudSyncEnabled = false
         memoryCloudNamespace = ""
-        kagentServerConfiguration = .empty
-        kagentOAuthMetadata = nil
+        a2aAgents = []
+        a2aAgentOAuthMetadata = [:]
         speechServerConfiguration = .empty
     }
 }
 
 extension MockSettingsManager {
-    func getKagentServerConfiguration() -> KagentServerConfiguration { kagentServerConfiguration }
+    func getA2AAgents() -> [A2AAgentRecord] { a2aAgents }
+    func setA2AAgents(_ agents: [A2AAgentRecord]) { a2aAgents = agents }
+    func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? { a2aAgentOAuthMetadata[agentID] }
+    func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) { a2aAgentOAuthMetadata[agentID] = metadata }
+}
 
-    func setKagentServerConfiguration(_ configuration: KagentServerConfiguration) {
-        kagentServerConfiguration = configuration
-    }
-
-    func getKagentOAuthMetadata() -> KagentOAuthMetadata? { kagentOAuthMetadata }
-
-    func setKagentOAuthMetadata(_ metadata: KagentOAuthMetadata?) {
-        kagentOAuthMetadata = metadata
-    }
-
+extension MockSettingsManager {
     func getCustomHeaders() -> [ServerHTTPHeader] { customHeaders }
     func getChatIDHeaderName() -> String? { chatIDHeaderName }
 
@@ -485,11 +478,4 @@ extension MockSettingsManager {
         enabledSkillWriteCount += 1
         enabledSkillIds = ids
     }
-}
-
-extension MockSettingsManager {
-    func getA2AAgents() -> [A2AAgentRecord] { a2aAgents }
-    func setA2AAgents(_ agents: [A2AAgentRecord]) { a2aAgents = agents }
-    func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? { a2aAgentOAuthMetadata[agentID] }
-    func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) { a2aAgentOAuthMetadata[agentID] = metadata }
 }

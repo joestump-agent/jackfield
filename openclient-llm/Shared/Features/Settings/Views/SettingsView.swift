@@ -42,8 +42,6 @@ struct SettingsView: View {
     @State private var shouldRequestReviewAfterSync = false
     /// The pushed pages, root excluded. The root list and pages append to it.
     @State var path: [SettingsDestination] = []
-    /// Read for the Agents row status, which needs no request.
-    @State var kagentAuthManager = KagentAuthManager.shared
     @Binding private var requestedDestination: SettingsDestination?
     @FocusState var focusedField: Field?
     @Environment(\.scenePhase) private var scenePhase

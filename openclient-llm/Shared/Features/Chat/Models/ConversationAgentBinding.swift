@@ -28,7 +28,7 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
     /// The A2A task of the turn this chat last saw, when it named one.
     let lastTaskID: String?
     /// The sign-in the binding belongs to: the kagent server's address and the principal's
-    /// subject, as `KagentAuthManager.signInID` writes them. The reconcile removes a chat whose
+    /// subject, from the legacy kagent sign-in. The reconcile removes a chat whose
     /// session the server no longer holds only for the sign-in its binding names, so a device signed
     /// into another account or server leaves it alone. nil until a reconcile under the chat's own
     /// sign-in has seen the session.

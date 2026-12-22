@@ -44,10 +44,10 @@ final class HomeViewModelTests: XCTestCase {
 
     // MARK: - URL scheme
 
-    func test_send_urlSchemeActionReceived_kagentOAuthCallback_consumesPendingAction() {
+    func test_send_urlSchemeActionReceived_a2aOAuthCallback_consumesPendingAction() {
         // Given
         let callback = "jackfield://kagent-oauth-callback?code=abc&state=xyz"
-        URLSchemeManager.shared.pendingAction = .kagentOAuthCallback(url: callback)
+        URLSchemeManager.shared.pendingAction = .a2aOAuthCallback(url: callback)
 
         // When
         sut.send(.urlSchemeActionReceived)
