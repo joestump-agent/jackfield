@@ -26,8 +26,8 @@ context, or a remote session.
   through the app's ordinary chat-completion boundary with no tools, no streaming and no conversation transcript. It
   creates no conversation or message, is not shown in history, is not added to memory and posts no notification.
 - Inputs are bounded: transcript excerpts, agent card context, tag names and project names fit a small fixed character
-  budget. The output is one small fixed-size JSON object, and the call has a short timeout (20 seconds) and a low
-  output-token cap.
+  budget. The output is one JSON object sized for its job — a few metadata fields, or one bounded starter pool — with
+  an output-token cap that fits, and the call has a short timeout (20 seconds).
 - A customization call is best effort. A failure, timeout, cancellation or unparseable answer changes nothing and
   raises no alert; the chat and the empty state keep what they already show. Cancellation is control flow and is never
   logged as an error. Nothing about a failed call reaches the model chat, the conversation or the user.
@@ -72,17 +72,31 @@ context, or a remote session.
 - For an agent-target chat the prompt includes the added agent's stored card context (`A2AAgentRecord`: name,
   description and skills) and recent conversations bound to that agent. For a model-target chat it includes recent
   model-chat conversations. Both use titles and short excerpts within the bounded input budget.
-- One generation returns at least four candidate starters; the app shuffles them and shows four. Each starter is a
-  single-line prompt of at most 60 characters with an icon chosen from a fixed SF Symbol allow-list named in the
-  prompt; an unknown or missing icon falls back to a default symbol. A generation runs when the grid appears or is
-  refreshed, and a target change discards the grid and generates for the new target. The last generated set is reused
-  for an empty chat while a call is pending or when it fails.
+- Starters come from a cached pool, not from a per-chat call. One generation run produces a pool of at least twelve
+  distinct candidates and the app keeps it; opening an empty chat picks four of the cached pool at random and shows
+  them. A session start never waits on, or triggers, a model call when a pool exists.
+- The pool is cached locally per context: one for each A2A agent, keyed by its local agent id, and one for model
+  chats. It is a derived cache stored beside the customization ledger, outside `Conversation`'s Codable format and
+  the backup and sync contracts, and it is never sent to an agent. Candidates are deduplicated and anything that
+  fails validation is dropped when the pool is stored, so a stored pool always holds at least four usable starters.
+- A pool regenerates when it is missing, when it is older than the regeneration interval (7 days), when it holds fewer
+  than four usable candidates, or when the user asks to regenerate. Opening chats, switching targets and a grid
+  refresh do not regenerate: a refresh reshuffles four from the cached pool, and a target change shows four from the
+  new target's pool. A regenerate is one generation run for the context it is asked for.
+- A generation prompt includes the added agent's stored card context (`A2AAgentRecord`: name, description and skills)
+  and recent conversations bound to that agent for an agent pool; recent model-chat conversations for the model pool.
+  Both use titles and short excerpts within the bounded input budget.
+- Each candidate is a single-line prompt of at most 60 characters with an icon chosen from a fixed SF Symbol
+  allow-list named in the prompt; an unknown or missing icon falls back to a default symbol. The four shown are
+  distinct, and their order is random.
+- Regeneration is background work: a stale pool keeps serving until its replacement arrives and replaces it whole, and
+  a failed or timed-out run leaves the cached pool, its age included, untouched rather than clearing it or falling
+  back to the static starters.
 - Tapping a tile sends its text exactly as typing and sending would: an agent chat creates its session on that first
-  send, and a model chat sends with the current model. A tap never sends to a target other than the one the grid was
-  generated for.
-- With no customization model selected, or before the first generated set arrives, the grid keeps the static
-  `ConversationStartersManager` starters. `GetConversationStartersUseCase` remains the seam through which a chat view
-  model obtains starters.
+  send, and a model chat sends with the current model. A tap never sends to a target other than the pool's context.
+- With no customization model selected, or while a context's first pool is still being generated, the grid keeps the
+  static `ConversationStartersManager` starters. `GetConversationStartersUseCase` remains the seam through which a
+  chat view model obtains starters.
 
 ## Layout and bounds
 
@@ -98,6 +112,8 @@ context, or a remote session.
 
 - Unit tests with doubles cover model-selection gating and non-chat model rejection; metadata JSON parsing and
   sanitizing; user-owned fields preserved; tag reuse; existing projects only; private and deleted conversations
-  skipped; agent card context for starters; fallback to the static starters on failure, timeout and no model; target
-  switch; cancellation; and the ledger's persistence.
+  skipped; agent card context and the bounded pool for starters; four-of-the-pool selection and reshuffle without a
+  call; regeneration on a missing, stale or exhausted pool only; a failed run keeping the cached pool; fallback to
+  the static starters with no model and before the first pool; target switch; cancellation; and the ledger's and the
+  pool cache's persistence.
 - A scripted chat-completion double stands in for the server; no test contacts a real server or agent.
