@@ -20,8 +20,6 @@ struct HomeView: View {
     @State private var history = ConversationListViewModel()
     /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
     @State private var agentChats = KagentOpenChatsViewModel()
-    /// Read for the kagent sign-in, which the open agent chats follow.
-    @State private var kagentAuthManager = KagentAuthManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -91,9 +89,6 @@ struct HomeView: View {
                 case .background: agentChats.send(.sceneEnteredBackground)
                 default: break
                 }
-            }
-            .onChange(of: kagentAuthManager.isSignedIn, initial: true) {
-                agentChats.send(.sessionChanged)
             }
             .task {
                 let notifications = NotificationCenter.default.notifications(named: .a2aAgentDidDelete)

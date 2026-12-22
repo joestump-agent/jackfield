@@ -79,10 +79,6 @@ protocol SettingsManagerProtocol: Sendable {
     func setPersonalMCPServers(_ servers: [MCPServerConfiguration])
     func getPersonalMCPServerOAuthMetadata(serverId: String) -> MCPServerOAuthMetadata?
     func setPersonalMCPServerOAuthMetadata(_ metadata: MCPServerOAuthMetadata?, serverId: String)
-    func getKagentServerConfiguration() -> KagentServerConfiguration
-    func setKagentServerConfiguration(_ configuration: KagentServerConfiguration)
-    func getKagentOAuthMetadata() -> KagentOAuthMetadata?
-    func setKagentOAuthMetadata(_ metadata: KagentOAuthMetadata?)
     func getA2AAgents() -> [A2AAgentRecord]
     func setA2AAgents(_ agents: [A2AAgentRecord])
     func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata?

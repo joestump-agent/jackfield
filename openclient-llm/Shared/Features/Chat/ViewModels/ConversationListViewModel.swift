@@ -143,8 +143,7 @@ final class ConversationListViewModel {
         importConversationsUseCase: ImportConversationsUseCaseProtocol = ImportConversationsUseCase(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
-        makeKagentRepository: @escaping @MainActor () -> any KagentRepository
-            = ConnectKagentRepository.liveOrUnconfigured,
+        makeKagentRepository: @escaping @MainActor () -> any KagentRepository = { UnavailableKagentRepository() },
         a2aAgentStore: any A2AAgentStoreProtocol = A2AAgentStore.shared,
         makeA2ARepository: @escaping @MainActor (String) async throws -> any A2ARepository = { agentID in
             try await ConversationListViewModel.liveA2ARepository(for: agentID)
@@ -173,10 +172,7 @@ final class ConversationListViewModel {
         observeConversationUpdated()
     }
 
-    /// The A2A repository one agent's chats are read through, built from the configured kagent
-    /// server the way `ConnectKagentRepository.liveOrUnconfigured` builds the kagent one. The
-    /// agent's card is read from the server, its interface chosen by specification 8.3.2, and the
-    /// repository built for that interface, so each agent is reached where its card says.
+    /// The A2A repository one agent's chats are read through, built from its saved card record.
     @MainActor static func liveA2ARepository(
         for agentID: String, settingsManager: SettingsManagerProtocol = SettingsManager()
     ) async throws -> any A2ARepository {

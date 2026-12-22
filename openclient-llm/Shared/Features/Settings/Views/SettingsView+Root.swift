@@ -49,10 +49,7 @@ extension SettingsView {
         case .cloudSync:
             SettingsRowStatus.cloudSync(isEnabled: loadedState.isCloudSyncEnabled)
         case .agents:
-            SettingsRowStatus.agents(
-                isSignedIn: kagentAuthManager.isSignedIn,
-                principalLabel: kagentAuthManager.principal?.label ?? ""
-            )
+            nil
         default:
             nil
         }

@@ -11,18 +11,21 @@ import Foundation
 
 @MainActor
 final class A2AAgentOIDCAuthManager {
+    nonisolated static let redirectURL = URL(string: "jackfield://a2a-oauth-callback") ?? URL(fileURLWithPath: "/")
+    nonisolated static let scopes = ["openid", "profile", "email", "offline_access"]
+    nonisolated static let refreshSkew: TimeInterval = 60
     private let agent: A2AAgentRecord
     private let settingsManager: SettingsManagerProtocol
     private let keychainManager: KeychainManagerProtocol
     private let oidcManager: AppAuthOIDCManager
-    private let discovery: any KagentOIDCDiscovering
+    private let discovery: any A2AOIDCDiscovering
     private var refreshTask: Task<String, Error>?
 
     init(
         agent: A2AAgentRecord,
         settingsManager: SettingsManagerProtocol,
         keychainManager: KeychainManagerProtocol,
-        discovery: any KagentOIDCDiscovering = KagentOIDCDiscovery(),
+        discovery: any A2AOIDCDiscovering = A2AOIDCDiscovery(),
         presentationProvider: any AppAuthOIDCPresentationProviding = DefaultAppAuthOIDCPresentationProvider()
     ) {
         self.agent = agent
@@ -30,10 +33,16 @@ final class A2AAgentOIDCAuthManager {
         self.keychainManager = keychainManager
         self.discovery = discovery
         oidcManager = AppAuthOIDCManager(
-            redirectURL: URL(string: "jackfield://kagent-oauth-callback") ?? URL(fileURLWithPath: "/"),
+            redirectURL: Self.redirectURL,
             errorMapper: A2AAgentAppAuthErrorMapper(),
             presentationProvider: presentationProvider
         )
+    }
+
+    /// Completes the sign-in this manager started when the browser returns to the redirect URI.
+    /// Returns whether this manager's pending flow matched the callback.
+    func handleCallbackURL(_ url: URL) -> Bool {
+        oidcManager.handleCallbackURL(url)
     }
 
     func signIn() async throws {
@@ -50,8 +59,8 @@ final class A2AAgentOIDCAuthManager {
             tokenEndpoint: configuration.tokenEndpoint,
             issuer: configuration.issuer,
             clientID: "jackfield",
-            redirectURL: KagentAuthManager.redirectURL,
-            scopes: KagentAuthManager.scopes
+            redirectURL: Self.redirectURL,
+            scopes: Self.scopes
         ))
         _ = keychainManager.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
             accessToken: tokens.accessToken,
@@ -68,7 +77,7 @@ final class A2AAgentOIDCAuthManager {
             throw A2AError.authenticationRequired
         }
         if let expirationDate = credentials.expirationDate,
-           expirationDate.timeIntervalSinceNow <= KagentAuthManager.refreshSkew {
+           expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
             return try await refresh(credentials)
         }
         return credentials.accessToken
@@ -118,11 +127,13 @@ final class A2AAgentOIDCAuthManager {
 private struct A2AAgentAppAuthErrorMapper: AppAuthOIDCErrorMapper {
     @MainActor
     func authorizationError(from error: Error?) -> Error {
-        KagentAuthManager.signInError(from: error)
+        guard let error else { return A2AError.authenticationRequired }
+        return error
     }
 
     @MainActor
     func refreshError(from error: Error?) -> Error {
-        KagentAuthManager.rejectedGrantError(from: error)
+        guard error != nil else { return A2AError.authenticationRequired }
+        return A2AError.authenticationRequired
     }
 }

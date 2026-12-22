@@ -18,7 +18,6 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
     case modelsImages
     case modelsSpeech
     case agents
-    case a2aServers
     case personalization
     case tools
     case webSearch
@@ -41,7 +40,6 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .modelsImages: SettingsModelsRow.images.title
         case .modelsSpeech: SettingsModelsRow.speech.title
         case .agents: String(localized: "Agents")
-        case .a2aServers: String(localized: "A2A Servers")
         case .personalization: String(localized: "Personalization")
         case .tools: String(localized: "Tools")
         case .webSearch: String(localized: "Web Search")
@@ -64,7 +62,6 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .modelsImages: SettingsModelsRow.images.systemImage
         case .modelsSpeech: SettingsModelsRow.speech.systemImage
         case .agents: "cpu"
-        case .a2aServers: "network"
         case .personalization: "wand.and.stars"
         case .tools: "wrench.and.screwdriver"
         case .webSearch: "magnifyingglass"
@@ -84,13 +81,13 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
 #if DEBUG
         [
             [.server, .cloudSync],
-            [.models, .agents, .a2aServers, .personalization, .tools, .skills],
+            [.models, .agents, .personalization, .tools, .skills],
             [.general, .supportAbout, .a2uiSamples]
         ]
 #else
         [
             [.server, .cloudSync],
-            [.models, .agents, .a2aServers, .personalization, .tools, .skills],
+            [.models, .agents, .personalization, .tools, .skills],
             [.general, .supportAbout]
         ]
 #endif

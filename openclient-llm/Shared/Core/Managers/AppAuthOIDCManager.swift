@@ -226,12 +226,12 @@ struct DefaultAppAuthOIDCPresentationProvider: AppAuthOIDCPresentationProviding 
     ) throws -> any OIDExternalUserAgentSession {
 #if os(macOS)
         guard let window = NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first else {
-            throw KagentAuthError.presentationUnavailable
+            throw A2AError.authenticationRequired
         }
         return OIDAuthState.authState(byPresenting: request, presenting: window, callback: callback)
 #else
         guard let viewController = AppAuthPresentationAnchor.topViewController() else {
-            throw KagentAuthError.presentationUnavailable
+            throw A2AError.authenticationRequired
         }
         return OIDAuthState.authState(byPresenting: request, presenting: viewController, callback: callback)
 #endif

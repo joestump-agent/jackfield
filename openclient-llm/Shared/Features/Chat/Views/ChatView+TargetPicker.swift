@@ -99,12 +99,6 @@ extension ChatView {
                     }
                 }
             }
-        case .signedOut:
-            Button {
-                pickerAgents.signInTapped()
-            } label: {
-                Label(String(localized: "Sign In to kagent"), systemImage: "person.crop.circle")
-            }
         case .failed(let message):
             Text(verbatim: message)
                 .foregroundStyle(.secondary)
@@ -131,8 +125,8 @@ extension ChatView {
     /// message. Picking an agent turns private off, as agent chats have no private state.
     func selectAgent(_ agent: ChatTargetAgent) {
         session = ChatTargetSwitch.selectAgent(agent)
-        if case .kagent(let kagentAgent) = agent {
-            ChatLastTargetStore.shared.save(.agent(kagentAgent))
+        if case .a2a(let a2aAgent) = agent {
+            ChatLastTargetStore.shared.save(.agent(KagentAgentSummary(a2a: a2aAgent)))
         }
     }
 
@@ -182,10 +176,10 @@ enum ChatTargetSwitch {
     /// message. Picking an agent turns private off, as agent chats have no private state.
     static func selectAgent(_ agent: ChatTargetAgent) -> AnyChatSession {
         switch agent {
-        case .kagent(let kagentAgent):
-            return .agent(KagentChatSession(KagentChatViewModel(agent: kagentAgent)))
-        case .a2a:
-            return .model(ModelChatSession(ChatViewModel(conversation: Conversation(modelId: ""))))
+        case .a2a(let a2aAgent):
+            let agent = KagentAgentSummary(a2a: a2aAgent)
+            let repository = A2AAgentStore.shared.repository(for: a2aAgent)
+            return .agent(KagentChatSession(KagentChatViewModel(agent: agent, a2aRepository: repository)))
         }
     }
 
