@@ -32,8 +32,12 @@ struct JackfieldApp: App {
             AppCommands()
         }
         Settings {
+            // The hub is a NavigationStack of Lists, which has no ideal size of its own, so
+            // without a frame the Settings window collapses to its title bar.
             SettingsView()
+                .frame(minWidth: 600, idealWidth: 720, minHeight: 500, idealHeight: 640)
         }
+        .windowResizability(.contentMinSize)
     }
 }
 
