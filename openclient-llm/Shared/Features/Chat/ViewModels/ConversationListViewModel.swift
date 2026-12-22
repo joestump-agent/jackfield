@@ -176,7 +176,7 @@ final class ConversationListViewModel {
     @MainActor static func liveA2ARepository(
         for agentID: String, settingsManager: SettingsManagerProtocol = SettingsManager()
     ) async throws -> any A2ARepository {
-        guard let agent = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) else {
+        guard let agent = A2AAgentStore.shared.listAgents().record(named: agentID) else {
             throw A2AError.agentCardNotFound
         }
         return A2AAgentStore.shared.repository(for: agent)

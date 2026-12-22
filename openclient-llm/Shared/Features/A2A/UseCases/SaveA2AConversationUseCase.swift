@@ -33,14 +33,23 @@ nonisolated enum SaveA2AConversationError: LocalizedError {
 struct SaveA2AConversationUseCase: Sendable {
     private let repository: ConversationRepositoryProtocol
     private let saveConversationUseCase: SaveConversationUseCaseProtocol
+    /// Reads the saved agent's card URL, so the binding names the card another device can use to
+    /// find the same agent.
+    private let cardURLForAgent: @Sendable (String) async -> String?
 
     init(
         repository: ConversationRepositoryProtocol = ConversationRepository(),
-        saveConversationUseCase: SaveConversationUseCaseProtocol? = nil
+        saveConversationUseCase: SaveConversationUseCaseProtocol? = nil,
+        cardURLForAgent: @escaping @Sendable (String) async -> String? = { agentID in
+            await MainActor.run {
+                A2AAgentStore.shared.listAgents().record(named: agentID)?.cardURL
+            }
+        }
     ) {
         self.repository = repository
         self.saveConversationUseCase = saveConversationUseCase
             ?? SaveConversationUseCase(repository: repository)
+        self.cardURLForAgent = cardURLForAgent
     }
 
     @discardableResult
@@ -63,11 +72,13 @@ struct SaveA2AConversationUseCase: Sendable {
             creationPlacement: nil
         )
         guard let task, !task.contextID.isEmpty else { return saved }
+        let cardURL = await cardURLForAgent(agentID)
         try await repository.saveAgentBinding(ConversationAgentBinding(
             conversationId: saved.id,
             agentID: agentID,
             contextID: task.contextID,
             lastTaskID: task.id.isEmpty ? nil : task.id,
+            cardURL: cardURL,
             updatedAt: saved.updatedAt
         ))
         return saved

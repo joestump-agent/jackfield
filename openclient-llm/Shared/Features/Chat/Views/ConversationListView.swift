@@ -41,7 +41,7 @@ struct ConversationListView: View {
     /// their running marks. The server's answer is used when no open chat holds the session.
     var kagentActivity: ((String, String) -> KagentActiveSession?)?
     var a2aAgentName: ((String) -> String?)? = { agentID in
-        A2AAgentStore.shared.listAgents().first { $0.id == agentID }?.name
+        A2AAgentStore.shared.listAgents().record(named: agentID)?.name
     }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 

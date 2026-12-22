@@ -94,7 +94,7 @@ final class KagentOpenChatsViewModel {
         makeRepository: @escaping MakeRepository = { UnavailableKagentRepository() },
         makeChat: @escaping MakeChat = { agent, session, conversation in
             let store = A2AAgentStore.shared
-            let repository = store.listAgents().first { $0.id == agent.id }.map { store.repository(for: $0) }
+            let repository = store.listAgents().record(named: agent.id).map { store.repository(for: $0) }
             return KagentChatViewModel(
                 agent: agent, session: session, conversation: conversation, a2aRepository: repository
             )

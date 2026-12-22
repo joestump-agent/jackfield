@@ -39,11 +39,17 @@ extension KagentChatViewModel {
             return
         }
         // A chat opened with a session adopts the conversation bound to it, so a session has one
-        // conversation however the chat was opened.
+        // conversation however the chat was opened. A binding for the chat's own agent comes
+        // first: two agents can name the same context, and adopting the other agent's
+        // conversation would rewrite it onto this one.
         if mirroredConversation == nil, let contextID = agentContextID ?? session?.id {
             let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
             let localConversations = (try? await conversationRepository.loadLocal()) ?? []
-            if let binding = bindings.first(where: { $0.contextID == contextID || $0.sessionID == contextID }),
+            func namesContext(_ binding: ConversationAgentBinding) -> Bool {
+                binding.contextID == contextID || binding.sessionID == contextID
+            }
+            if let binding = bindings.first(where: { namesContext($0) && $0.agentID == agent.id })
+                ?? bindings.first(where: namesContext),
                let conversation = localConversations.first(where: { $0.id == binding.conversationId }) {
                 mirroredConversation = conversation
                 conversationID = conversation.id
@@ -98,6 +104,9 @@ extension KagentChatViewModel {
         let existingContextID = (try? await conversationRepository.loadAgentBindings())?
             .first { $0.conversationId == conversationID }?.contextID
         let contextID = agentContextID ?? existingContextID ?? sessionID
+        // The card URL lets another device find this agent even while its store gave the agent a
+        // different id.
+        let cardURL = A2AAgentStore.shared.listAgents().record(named: agent.id)?.cardURL
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
@@ -105,7 +114,8 @@ extension KagentChatViewModel {
                     agentID: agent.id,
                     sessionID: a2aRepository == nil ? sessionID : nil,
                     contextID: contextID,
-                    lastTaskID: lastTaskID
+                    lastTaskID: lastTaskID,
+                    cardURL: cardURL
                 )
             )
         } catch {

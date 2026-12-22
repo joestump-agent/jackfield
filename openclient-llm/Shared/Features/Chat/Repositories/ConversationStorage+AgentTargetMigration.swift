@@ -18,13 +18,16 @@ extension ConversationStorage {
         let version: Int
     }
 
-    /// Migrates the kagent mirror shape written through backup version 2 once per local store.
-    /// The old agent id remains the local id only to retain the association: no kagent address is
-    /// turned into an A2A endpoint. Its session id is the context id kagent already used on A2A.
+    /// Migrates the kagent mirror shape written through backup version 2 into its A2A form on
+    /// every read rather than once per store: a `kagent:` conversation or binding that syncs in
+    /// after an earlier pass found the store empty is migrated when it arrives. The old agent id
+    /// remains the local id only to retain the association: no kagent address is turned into an
+    /// A2A endpoint. Its session id is the context id kagent already used on A2A. Each migrated
+    /// record keeps the revision it was written with plus the smallest tie-break, so an edit made
+    /// on another device after the record still wins the merge.
     func migrateLegacyAgentTargetsIfNeeded() throws {
         try ensureDirectoryExists()
         let markerURL = documentsURL.appendingPathComponent(Self.agentTargetMigrationFileName)
-        guard !fileManager.fileExists(atPath: markerURL.path) else { return }
         let conversations = try loadLocalConversationFiles().values.map(\.value)
         let pending = try loadPendingMutationBases()
         let legacyBindings = try readAgentBindings()
@@ -106,6 +109,7 @@ extension ConversationStorage {
                 agentID: binding.agentID,
                 contextID: binding.contextID ?? binding.sessionID,
                 lastTaskID: binding.lastTaskID,
+                cardURL: binding.cardURL,
                 updatedAt: Self.migrationRevision(after: binding.updatedAt)
             )
         }
@@ -126,7 +130,131 @@ extension ConversationStorage {
         guard try Data(contentsOf: url) == data else { throw CloudSyncError.invalidConversationData }
     }
 
+    /// The revision a migrated record takes: the one it was written with, plus the smallest step
+    /// that keeps the migrated copy ahead of an identical-revision one. Unlike a stamp of the
+    /// current time it does not push a record edited elsewhere after the migration out of the way.
     private static func migrationRevision(after date: Date) -> Date {
-        max(Date(), date.addingTimeInterval(0.001))
+        date.addingTimeInterval(0.001)
+    }
+}
+
+// MARK: - Agent identity migration
+
+extension ConversationStorage {
+    /// Rewrites the agent references of the store to the identity every device derives from the
+    /// agent's card. A conversation's `a2a:` model id and its binding's agent id move from the id
+    /// a device's store happened to give the agent to the id its card derives, and a binding that
+    /// names no card URL takes it from the record it resolves to, so the chat opens on every
+    /// device that holds the agent. Records are matched by their current id, by the ids they
+    /// carried before, or by the card URL a binding names.
+    func migrateAgentIdentityReferences(agentRecords: [A2AAgentRecord]) throws {
+        try ensureDirectoryExists()
+        guard !agentRecords.isEmpty else { return }
+        let index = AgentIdentityIndex(agentRecords)
+        let files = try loadLocalConversationFiles()
+        let pending = try loadPendingMutationBases()
+        let bindings = try readAgentBindings()
+        var bindingsByConversation = Dictionary(
+            bindings.map { ($0.conversationId, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+
+        var migratedConversations: [UUID: Conversation] = [:]
+        for (_, original) in files.values {
+            guard original.isA2AChat, let reference = original.a2aAgentID,
+                  let record = index.record(named: reference, cardURL: bindingsByConversation[original.id]?.cardURL),
+                  reference != record.derivedID else { continue }
+            var migrated = original
+            migrated.modelId = Conversation.agentModelID(for: record.derivedID)
+            migrated.updatedAt = Self.migrationRevision(after: original.updatedAt)
+            migratedConversations[original.id] = try canonicalJSONConversation(migrated)
+        }
+        var migratedPendingBases: [UUID: Conversation] = [:]
+        for (_, original) in pending {
+            guard original.isA2AChat, let reference = original.a2aAgentID,
+                  let record = index.record(named: reference, cardURL: bindingsByConversation[original.id]?.cardURL),
+                  reference != record.derivedID else { continue }
+            var migrated = original
+            migrated.modelId = Conversation.agentModelID(for: record.derivedID)
+            migratedPendingBases[original.id] = try canonicalJSONConversation(migrated)
+        }
+        var migratedBindings: [UUID: ConversationAgentBinding] = [:]
+        for binding in bindings {
+            guard let record = index.record(named: binding.agentID, cardURL: binding.cardURL) else { continue }
+            let cardURL = binding.cardURL ?? (record.cardURL.isEmpty ? nil : record.cardURL)
+            guard binding.agentID != record.derivedID || binding.cardURL != cardURL else { continue }
+            migratedBindings[binding.conversationId] = ConversationAgentBinding(
+                conversationId: binding.conversationId,
+                agentID: record.derivedID,
+                sessionID: binding.sessionID,
+                contextID: binding.contextID,
+                lastTaskID: binding.lastTaskID,
+                cardURL: cardURL,
+                signInID: binding.signInID,
+                updatedAt: Self.migrationRevision(after: binding.updatedAt)
+            )
+        }
+        guard !migratedConversations.isEmpty || !migratedPendingBases.isEmpty
+                || !migratedBindings.isEmpty else { return }
+
+        let transaction = try ConversationLocalTransaction(fileManager: fileManager, documentsURL: documentsURL)
+        do {
+            var verification = ConversationLocalTransaction.Verification()
+            for (_, canonical) in migratedConversations {
+                try saveLocal(canonical)
+            }
+            verification.conversations = migratedConversations
+            for (_, canonical) in migratedPendingBases {
+                try replacePendingMutationBase(canonical)
+            }
+            verification.pendingMutationBases = migratedPendingBases
+            if !migratedBindings.isEmpty {
+                var allBindings = bindings
+                for (conversationID, binding) in migratedBindings {
+                    bindingsByConversation[conversationID] = binding
+                    allBindings.removeAll { $0.conversationId == conversationID }
+                    allBindings.append(binding)
+                }
+                try writeAgentBindings(sortAgentBindings(allBindings))
+            }
+            try transaction.commit(verifying: verification)
+        } catch {
+            try transaction.rollback()
+            throw error
+        }
+    }
+}
+
+// MARK: - Agent Identity Index
+
+/// The saved agent records indexed by every handle an agent chat can use to name them.
+private nonisolated struct AgentIdentityIndex {
+    private let recordsByID: [String: A2AAgentRecord]
+    private let recordsByLegacyID: [String: A2AAgentRecord]
+    private let recordsByCardURL: [String: A2AAgentRecord]
+
+    init(_ agentRecords: [A2AAgentRecord]) {
+        var recordsByID: [String: A2AAgentRecord] = [:]
+        var recordsByLegacyID: [String: A2AAgentRecord] = [:]
+        var recordsByCardURL: [String: A2AAgentRecord] = [:]
+        for record in agentRecords {
+            recordsByID[record.id] = record
+            recordsByID[record.derivedID] = record
+            for legacyID in record.legacyIDs where legacyID != record.id && legacyID != record.derivedID {
+                recordsByLegacyID[legacyID] = record
+            }
+            recordsByCardURL[A2AAgentRecord.normalizedCardURL(record.cardURL)] = record
+        }
+        self.recordsByID = recordsByID
+        self.recordsByLegacyID = recordsByLegacyID
+        self.recordsByCardURL = recordsByCardURL
+    }
+
+    /// The record an agent reference names: by its current id, by an id it carried before, or by
+    /// the card URL a binding names.
+    func record(named reference: String, cardURL: String?) -> A2AAgentRecord? {
+        if let record = recordsByID[reference] { return record }
+        if let record = recordsByLegacyID[reference] { return record }
+        guard let cardURL, !cardURL.isEmpty else { return nil }
+        return recordsByCardURL[A2AAgentRecord.normalizedCardURL(cardURL)]
     }
 }
