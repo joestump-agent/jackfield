@@ -6,7 +6,6 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
 import Foundation
 import Observation
 
@@ -224,7 +223,7 @@ final class KagentChatViewModel {
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
-        isSignedIn: @escaping @MainActor () -> Bool = { KagentAuthManager.shared.isSignedIn }
+        isSignedIn: @escaping @MainActor () -> Bool = { true }
     ) {
         self.agent = agent
         self.session = session
@@ -232,7 +231,7 @@ final class KagentChatViewModel {
         mirroredConversation = conversation
         awaitsBoundSession = conversation != nil && session == nil
         self.conversationRepository = conversationRepository
-        self.repository = repository ?? ConnectKagentRepository.liveOrUnconfigured()
+        self.repository = repository ?? UnavailableKagentRepository()
         self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
@@ -396,6 +395,7 @@ final class KagentChatViewModel {
         turnTask = nil
         guard let taskID, let sessionID = session?.id else { return }
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         let generation = turnGeneration
         Task { [weak self] in
@@ -404,7 +404,12 @@ final class KagentChatViewModel {
                 // that resumption can land after a fast cancel answer. Waiting for it keeps the
                 // turn's Stopped notice in place before a completed run's transcript loads over it.
                 await endingTurn?.value
-                let state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
+                let state: KagentTurnState
+                if let a2aRepository {
+                    state = KagentChatViewModel.kagentState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
+                } else {
+                    state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
+                }
                 // The run finished before the stop reached it: the server holds the whole reply,
                 // and what the closed stream left here is only its beginning.
                 guard state == .completed, let self, self.turnGeneration == generation else { return }
@@ -426,7 +431,9 @@ final class KagentChatViewModel {
     }
 
     private func turnDidEnd(failingWith error: (any Error)? = nil) {
-        if let error { turnFailure = error as? KagentError ?? .unknown(code: .unknown) }
+        if let error {
+            turnFailure = (error as? KagentError) ?? (error as? A2AError).map { KagentError($0) } ?? .unknown
+        }
         let outcome = turnOutcome
         let wasCancelled = isCancelRequested
         let runningTaskID = taskID

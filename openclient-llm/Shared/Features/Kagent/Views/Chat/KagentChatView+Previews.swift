@@ -7,7 +7,6 @@
 //
 
 #if DEBUG
-import Connect
 import SwiftUI
 
 /// A transcript with every kind of row, filled from a scripted repository.
@@ -206,8 +205,6 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
     /// The transcript a reopened session's preview shows.
     var transcriptToLoad: [KagentTranscriptEntry] = []
 
-    func currentUser() async throws -> KagentUser { KagentUser(id: "user-1", label: "joe") }
-
     func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { [] }
 
     func getAgent(id: String) async throws -> KagentAgentDetail { throw KagentError.notFound }
@@ -245,15 +242,31 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
         sessionID: String, agentID: String, text: String, messageID: String
     ) async throws -> KagentTurnStream {
         let keepsOpen = keepsStreamOpen
-        return KagentTurnStream(
-            responses: AsyncStream { continuation in
-                guard keepsOpen else {
-                    continuation.finish()
-                    return
-                }
-            },
-            cancel: {}
-        )
+        return KagentTurnStream(cancel: {}) { continuation in
+            guard keepsOpen else {
+                continuation.finish()
+                return
+            }
+            // Hold the stream open for the streaming preview until it is cancelled.
+            try? await Task.sleep(nanoseconds: 3_600_000_000_000_000)
+        }
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        KagentTurnStream(cancel: {}) { continuation in
+            continuation.yield(.finished(.completed))
+            continuation.finish()
+        }
+    }
+
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        KagentTurnStream(cancel: {}) { continuation in
+            continuation.yield(.taskStarted(id: taskID))
+            continuation.yield(.finished(.completed))
+            continuation.finish()
+        }
     }
 
     func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {

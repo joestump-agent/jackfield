@@ -66,10 +66,7 @@ extension KagentChatViewModel {
     /// already ended with the same detail, and that run took its message long ago, so no notice
     /// may say the message went unsent.
     func settleSendRefusal(_ failure: KagentError?, wasCancelled: Bool) -> SendRefusalOutcome {
-        guard !wasCancelled, case .sendNotAccepted(let retryAfter)? = failure, let failure else {
-            return .ends(failure)
-        }
-        return handleSendRefusal(retryAfter: retryAfter, failingWith: failure) ? .retried : .ends(.failedPrecondition)
+        .ends(wasCancelled ? nil : failure)
     }
 
     /// Takes over a send the server refused: asks again once the pause is over while the bound

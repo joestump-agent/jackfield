@@ -6,7 +6,6 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
 import Foundation
 
 extension KagentChatViewModel {
@@ -44,17 +43,31 @@ extension KagentChatViewModel {
         historyTask?.cancel()
         historyState = .loading
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         historyTask = Task { [weak self] in
             do {
-                let sessions = try await repository.listSessions(agentID: agentID)
+                let sessions: [KagentSessionSummary]
+                if let a2aRepository {
+                    // An agent's sessions are its A2A contexts: every task of the agent, grouped
+                    // by context, and each group is one session.
+                    let chats = try await A2AChatListUseCase(repository: a2aRepository).execute()
+                    sessions = chats.map { chat in
+                        KagentSessionSummary(
+                            id: chat.contextID, agentID: agentID, name: chat.suggestedTitle,
+                            state: .ready, updatedAt: chat.newestTimestamp, failureMessage: nil
+                        )
+                    }
+                } else {
+                    sessions = try await repository.listSessions(agentID: agentID)
+                }
                 guard let self else { return }
                 self.historySessions = KagentChatViewModel.newestFirst(sessions)
                 self.historyState = .loaded
             } catch {
                 // A listing another one replaced was cancelled, which is not a failure to show.
                 guard let self, !Task.isCancelled else { return }
-                let failure = error as? KagentError ?? .unknown(code: .unknown)
+                let failure = (error as? KagentError) ?? (error as? A2AError).map { KagentError($0) } ?? .unknown
                 self.historyState = .failed(failure.localizedDescription)
             }
         }

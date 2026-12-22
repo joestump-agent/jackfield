@@ -77,11 +77,16 @@ extension KagentChatViewModel {
         // caught up through the message the chat sent, as before.
         guard let sessionID = session?.id, let runningTaskID = taskID else { return true }
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         let after = streamStatusAt ?? latestActivityAt ?? .distantPast
         let newest: Date?
         do {
-            newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+            if let a2aRepository {
+                newest = try await a2aRepository.getTask(id: runningTaskID, historyLength: nil).status.timestamp
+            } else {
+                newest = try await repository.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
+            }
         } catch {
             // A failed ask says nothing and blames nothing: the stream may be alive and slow. The
             // next beat asks again, and a watch no longer wanted stops by its own guards.

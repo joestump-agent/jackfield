@@ -91,11 +91,16 @@ extension KagentChatViewModel {
         endOpenToolRows()
         appendTurnEnded(.cancelled)
         let repository = repository
+        let a2aRepository = a2aRepository
         let agentID = agent.id
         let generation = turnGeneration
         Task { [weak self] in
             do {
-                try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: request.taskID)
+                if let a2aRepository {
+                    _ = try await a2aRepository.cancelTask(id: request.taskID)
+                } else {
+                    try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: request.taskID)
+                }
             } catch KagentError.notFound, KagentError.failedPrecondition {
                 // The run had already ended: there is nothing left to stop.
             } catch {
@@ -116,8 +121,22 @@ extension KagentChatViewModel {
         guard questionAnswers.count == request.questions.count else { return }
         let answers = questionAnswers
         resetQuestion()
+        let a2aRepository = a2aRepository
         beginTurn(showing: KagentQuestionAnswer.text(answers)) { repository, sessionID, agentID in
-            try await repository.answerQuestion(
+            if let a2aRepository {
+                // The answer rides the HITL extension's metadata: one entry per question, in the
+                // request's order, under the extension's key.
+                let metadata = KagentTurnEventMapper.answerMetadata(
+                    requestID: request.id, answers: answers.map(\.values)
+                )
+                let message = A2AMessage(
+                    messageID: UUID().uuidString, contextID: sessionID, taskID: request.taskID,
+                    text: KagentQuestionAnswer.text(answers), metadata: metadata,
+                    extensions: [KagentTurnEventMapper.humanInputExtensionURI]
+                )
+                return try await Self.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
+            }
+            return try await repository.answerQuestion(
                 sessionID: sessionID, agentID: agentID, request: request, answers: answers
             )
         }
