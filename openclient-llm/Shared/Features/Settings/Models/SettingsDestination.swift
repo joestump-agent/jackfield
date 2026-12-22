@@ -17,6 +17,7 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
     case modelsChat
     case modelsImages
     case modelsSpeech
+    case modelsCustomization
     case agents
     case personalization
     case tools
@@ -39,6 +40,7 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .modelsChat: SettingsModelsRow.chat.title
         case .modelsImages: SettingsModelsRow.images.title
         case .modelsSpeech: SettingsModelsRow.speech.title
+        case .modelsCustomization: SettingsModelsRow.customization.title
         case .agents: String(localized: "Agents")
         case .personalization: String(localized: "Personalization")
         case .tools: String(localized: "Tools")
@@ -61,6 +63,7 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .modelsChat: SettingsModelsRow.chat.systemImage
         case .modelsImages: SettingsModelsRow.images.systemImage
         case .modelsSpeech: SettingsModelsRow.speech.systemImage
+        case .modelsCustomization: SettingsModelsRow.customization.systemImage
         case .agents: "cpu"
         case .personalization: "wand.and.stars"
         case .tools: "wrench.and.screwdriver"
@@ -93,11 +96,11 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
 #endif
     }
 
-    /// Whether the destination is the Models page or one of the three pages it pushes, which share
+    /// Whether the destination is the Models page or one of the pages it pushes, which share
     /// one model catalog.
     var isModelsPage: Bool {
         switch self {
-        case .models, .modelsChat, .modelsImages, .modelsSpeech: true
+        case .models, .modelsChat, .modelsImages, .modelsSpeech, .modelsCustomization: true
         default: false
         }
     }
@@ -108,6 +111,7 @@ nonisolated enum SettingsModelsRow: CaseIterable {
     case chat
     case images
     case speech
+    case customization
 
     // MARK: - Properties
 
@@ -116,6 +120,7 @@ nonisolated enum SettingsModelsRow: CaseIterable {
         case .chat: String(localized: "Chat")
         case .images: String(localized: "Images")
         case .speech: String(localized: "Speech")
+        case .customization: String(localized: "Customization")
         }
     }
 
@@ -124,6 +129,7 @@ nonisolated enum SettingsModelsRow: CaseIterable {
         case .chat: "text.bubble"
         case .images: "photo.on.rectangle"
         case .speech: "waveform"
+        case .customization: "wand.and.stars"
         }
     }
 
@@ -132,6 +138,7 @@ nonisolated enum SettingsModelsRow: CaseIterable {
         case .chat: .modelsChat
         case .images: .modelsImages
         case .speech: .modelsSpeech
+        case .customization: .modelsCustomization
         }
     }
 }

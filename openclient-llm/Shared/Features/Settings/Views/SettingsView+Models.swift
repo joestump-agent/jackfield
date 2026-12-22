@@ -27,7 +27,7 @@ extension SettingsView {
         }
     }
 
-    /// The Models page, or one of the Chat, Images and Speech pages it pushes.
+    /// The Models page, or one of the Chat, Images, Speech and Customization pages it pushes.
     @ViewBuilder
     func modelsDestinationPage(
         _ destination: SettingsDestination,
@@ -42,6 +42,8 @@ extension SettingsView {
             modelsImagesPage
         case .modelsSpeech:
             modelsSpeechPage(settingsLoadedState: settingsLoadedState)
+        case .modelsCustomization:
+            modelsCustomizationPage
         default:
             EmptyView()
         }
@@ -62,6 +64,16 @@ extension SettingsView {
         modelsCatalogPage { loadedState in
             if let loadedState {
                 modelsSections.imageSections(loadedState)
+            }
+        }
+    }
+
+    /// Settings > Models > Customization: the background model that writes conversation metadata
+    /// and generates session starters.
+    var modelsCustomizationPage: some View {
+        modelsCatalogPage { loadedState in
+            if let loadedState {
+                modelsSections.customizationSections(loadedState)
             }
         }
     }
@@ -140,6 +152,8 @@ extension SettingsModelsRow {
             ModelsRowStatus.images(loadedState: loadedState)
         case .speech:
             nil
+        case .customization:
+            ModelsRowStatus.customization(loadedState: loadedState)
         }
     }
 }

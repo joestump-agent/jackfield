@@ -23,6 +23,7 @@ final class ModelsViewModel {
         case realtimeModelTapped(LLMModel)
         case visionModelSelected(String?)
         case imageGenerationModelSelected(String?)
+        case customizationModelSelected(String?)
         case voiceSelected(String, forModelId: String)
         case modelCapabilitiesChanged(String, [LLMModel.Capability]?, serverBaseURL: String)
     }
@@ -41,6 +42,7 @@ final class ModelsViewModel {
         var selectedRealtimeModelId: String?
         var selectedVisionModelId: String?
         var selectedImageGenerationModelId: String?
+        var selectedCustomizationModelId: String?
         var selectedTTSVoices: [String: String] = [:]
         var errorMessage: String?
         var isRefreshing: Bool = false
@@ -149,6 +151,8 @@ final class ModelsViewModel {
             selectVisionModel(modelId)
         case .imageGenerationModelSelected(let modelId):
             selectImageGenerationModel(modelId)
+        case .customizationModelSelected(let modelId):
+            selectCustomizationModel(modelId)
         case .voiceSelected(let voice, let modelId):
             selectVoice(voice, forModelId: modelId)
         case .modelCapabilitiesChanged(let modelId, let capabilities, let serverBaseURL):
@@ -282,6 +286,17 @@ private extension ModelsViewModel {
         settingsManager.setSelectedImageGenerationModelId(modelId)
     }
 
+    func selectCustomizationModel(_ modelId: String?) {
+        guard case .loaded(var loadedState) = state else { return }
+        if let modelId {
+            // Only chat-capable models can run customization calls.
+            guard loadedState.models.contains(where: { $0.id == modelId && $0.isChatChoice }) else { return }
+        }
+        loadedState.selectedCustomizationModelId = modelId
+        state = .loaded(loadedState)
+        settingsManager.setSelectedCustomizationModelId(modelId)
+    }
+
     func performRefresh() async {
         guard fetchModelsUseCase.isConfigured else {
             state = .loaded(LoadedState(
@@ -328,6 +343,7 @@ private extension ModelsViewModel {
             ),
             selectedVisionModelId: settingsManager.getSelectedVisionModelId(),
             selectedImageGenerationModelId: settingsManager.getSelectedImageGenerationModelId(),
+            selectedCustomizationModelId: settingsManager.getSelectedCustomizationModelId(),
             selectedTTSVoices: buildTTSVoices(from: models)
         )
     }
