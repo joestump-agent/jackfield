@@ -79,6 +79,7 @@ final class ChatViewModel {
     let triggerHapticFeedbackUseCase: TriggerHapticFeedbackUseCaseProtocol
     let streamingBackgroundUseCase: StreamingBackgroundUseCaseProtocol
     let notifyStreamingCompletedUseCase: NotifyStreamingCompletedUseCaseProtocol
+    let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
     let compactConversationUseCase: CompactConversationUseCaseProtocol?
     let reminderScheduler: any ReminderScheduling
     var streamTask: Task<Void, Never>?
@@ -153,6 +154,8 @@ final class ChatViewModel {
         triggerHapticFeedbackUseCase: TriggerHapticFeedbackUseCaseProtocol = TriggerHapticFeedbackUseCase(),
         streamingBackgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         notifyStreamingCompletedUseCase: NotifyStreamingCompletedUseCaseProtocol = NotifyStreamingCompletedUseCase(),
+        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
+            UpdateConversationMetadataUseCase(),
         compactConversationUseCase: CompactConversationUseCaseProtocol? = nil,
         imageToolChatRepository: ChatRepositoryProtocol? = nil,
         imageToolGenerationUseCase: GenerateImageUseCaseProtocol? = nil,
@@ -204,6 +207,7 @@ final class ChatViewModel {
         self.triggerHapticFeedbackUseCase = triggerHapticFeedbackUseCase
         self.streamingBackgroundUseCase = streamingBackgroundUseCase
         self.notifyStreamingCompletedUseCase = notifyStreamingCompletedUseCase
+        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.compactConversationUseCase = compactConversationUseCase
         self.reminderScheduler = reminderScheduler
         self.injectedTurnEngine = turnEngine
@@ -310,9 +314,25 @@ extension ChatViewModel {
             handleMCPEvent(event)
         case .userQuestionSubmitted, .userQuestionDismissed:
             handleUserQuestionEvent(event)
+        case .updateMetadataTapped:
+            updateMetadata()
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
              .imagesSelected, .itemsDropped, .itemsPasted, .imageReattached:
             return
+        }
+    }
+
+    private func updateMetadata() {
+        guard case .loaded(let loadedState) = state,
+              let conversation = loadedState.conversation,
+              !isPrivateChat else { return }
+        Task {
+            if let updated = try? await updateConversationMetadataUseCase.execute(
+                conversationId: conversation.id,
+                isAutomaticRun: false
+            ) {
+                applyPersistedConversation(updated, submittedConversation: updated)
+            }
         }
     }
 
