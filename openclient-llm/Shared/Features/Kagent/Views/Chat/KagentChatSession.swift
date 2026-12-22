@@ -185,15 +185,6 @@ final class KagentChatSession: @MainActor ChatSession {
     }
 
     var composerNotice: ChatComposerNotice? {
-        if viewModel.isSignedOut {
-            return ChatComposerNotice(
-                text: String(
-                    localized: "Sign in to the kagent server in Settings > Agents to chat with agents."
-                ),
-                symbolName: "person.crop.circle.badge.exclamationmark",
-                failureReason: nil
-            )
-        }
         guard let notice = viewModel.sessionLifecycleNotice else { return nil }
         return ChatComposerNotice(
             text: notice.text, symbolName: notice.symbolName, failureReason: notice.failureReason
