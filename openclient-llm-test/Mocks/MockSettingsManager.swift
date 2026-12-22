@@ -30,6 +30,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var selectedRealtimeModelId: String?
     var selectedVisionModelId: String?
     var selectedImageGenerationModelId: String?
+    var selectedCustomizationModelId: String?
     var ttsVoices: [String: String] = [:]
     var isCloudSyncEnabled: Bool = false
     var lastSuccessfulCloudSyncDate: Date?
@@ -227,6 +228,14 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         selectedImageGenerationModelId = value
     }
 
+    func getSelectedCustomizationModelId() -> String? {
+        selectedCustomizationModelId
+    }
+
+    func setSelectedCustomizationModelId(_ value: String?) {
+        selectedCustomizationModelId = value
+    }
+
     func getWebSearchToolName() -> String {
         webSearchToolName
     }
@@ -280,6 +289,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         selectedRealtimeModelId = nil
         selectedVisionModelId = nil
         selectedImageGenerationModelId = nil
+        selectedCustomizationModelId = nil
         lastSuccessfulCloudSyncDate = nil
         acceptedCloudAccountFingerprint = nil
         ttsVoices = [:]
