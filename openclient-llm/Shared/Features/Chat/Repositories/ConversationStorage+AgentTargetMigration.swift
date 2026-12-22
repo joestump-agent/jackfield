@@ -158,25 +158,91 @@ extension ConversationStorage {
             bindings.map { ($0.conversationId, $0) }, uniquingKeysWith: { first, _ in first }
         )
 
-        var migratedConversations: [UUID: Conversation] = [:]
-        for (_, original) in files.values {
-            guard original.isA2AChat, let reference = original.a2aAgentID,
-                  let record = index.record(named: reference, cardURL: bindingsByConversation[original.id]?.cardURL),
-                  reference != record.derivedID else { continue }
+        let migratedChats = try identityMigratedChats(
+            Array(files.values.values), pending: Array(pending.values),
+            bindingsByConversation: bindingsByConversation, index: index
+        )
+        let migratedBindings = identityMigratedBindings(bindings, index: index)
+        guard !migratedChats.conversations.isEmpty || !migratedChats.pendingBases.isEmpty
+                || !migratedBindings.isEmpty else { return }
+
+        let transaction = try ConversationLocalTransaction(fileManager: fileManager, documentsURL: documentsURL)
+        do {
+            var verification = ConversationLocalTransaction.Verification()
+            for (_, canonical) in migratedChats.conversations {
+                try saveLocal(canonical)
+            }
+            verification.conversations = migratedChats.conversations
+            for (_, canonical) in migratedChats.pendingBases {
+                try replacePendingMutationBase(canonical)
+            }
+            verification.pendingMutationBases = migratedChats.pendingBases
+            if !migratedBindings.isEmpty {
+                var allBindings = bindings
+                for (conversationID, binding) in migratedBindings {
+                    bindingsByConversation[conversationID] = binding
+                    allBindings.removeAll { $0.conversationId == conversationID }
+                    allBindings.append(binding)
+                }
+                try writeAgentBindings(sortAgentBindings(allBindings))
+            }
+            try transaction.commit(verifying: verification)
+        } catch {
+            try transaction.rollback()
+            throw error
+        }
+    }
+
+    /// The store's chats re-keyed onto the id their agent's card derives. Stored conversations
+    /// take the revision they were written with plus the tie-break; pending mutation bases keep
+    /// the revision they were written with, so an in-flight mutation still merges deterministically.
+    private func identityMigratedChats(
+        _ originals: some Collection<Conversation>,
+        pending: some Collection<Conversation>,
+        bindingsByConversation: [UUID: ConversationAgentBinding],
+        index: AgentIdentityIndex
+    ) throws -> (conversations: [UUID: Conversation], pendingBases: [UUID: Conversation]) {
+        var conversations: [UUID: Conversation] = [:]
+        for original in originals {
+            guard let record = identityRecord(
+                for: original, bindingsByConversation: bindingsByConversation, index: index
+            ) else { continue }
             var migrated = original
             migrated.modelId = Conversation.agentModelID(for: record.derivedID)
             migrated.updatedAt = Self.migrationRevision(after: original.updatedAt)
-            migratedConversations[original.id] = try canonicalJSONConversation(migrated)
+            conversations[original.id] = try canonicalJSONConversation(migrated)
         }
-        var migratedPendingBases: [UUID: Conversation] = [:]
-        for (_, original) in pending {
-            guard original.isA2AChat, let reference = original.a2aAgentID,
-                  let record = index.record(named: reference, cardURL: bindingsByConversation[original.id]?.cardURL),
-                  reference != record.derivedID else { continue }
+        var pendingBases: [UUID: Conversation] = [:]
+        for original in pending {
+            guard let record = identityRecord(
+                for: original, bindingsByConversation: bindingsByConversation, index: index
+            ) else { continue }
             var migrated = original
             migrated.modelId = Conversation.agentModelID(for: record.derivedID)
-            migratedPendingBases[original.id] = try canonicalJSONConversation(migrated)
+            pendingBases[original.id] = try canonicalJSONConversation(migrated)
         }
+        return (conversations, pendingBases)
+    }
+
+    /// The record a conversation resolves to: by the id it names, or by the card URL its binding
+    /// names, when the conversation is an agent chat the record does not already name.
+    private func identityRecord(
+        for original: Conversation,
+        bindingsByConversation: [UUID: ConversationAgentBinding],
+        index: AgentIdentityIndex
+    ) -> A2AAgentRecord? {
+        guard original.isA2AChat, let reference = original.a2aAgentID,
+              let record = index.record(named: reference, cardURL: bindingsByConversation[original.id]?.cardURL),
+              reference != record.derivedID else { return nil }
+        return record
+    }
+
+    /// The bindings re-keyed onto the derived id, each taking the card URL of the record it
+    /// resolves to when it names none.
+    private func identityMigratedBindings(
+        _ bindings: [ConversationAgentBinding],
+        index: AgentIdentityIndex
+    ) -> [UUID: ConversationAgentBinding] {
         var migratedBindings: [UUID: ConversationAgentBinding] = [:]
         for binding in bindings {
             guard let record = index.record(named: binding.agentID, cardURL: binding.cardURL) else { continue }
@@ -193,34 +259,7 @@ extension ConversationStorage {
                 updatedAt: Self.migrationRevision(after: binding.updatedAt)
             )
         }
-        guard !migratedConversations.isEmpty || !migratedPendingBases.isEmpty
-                || !migratedBindings.isEmpty else { return }
-
-        let transaction = try ConversationLocalTransaction(fileManager: fileManager, documentsURL: documentsURL)
-        do {
-            var verification = ConversationLocalTransaction.Verification()
-            for (_, canonical) in migratedConversations {
-                try saveLocal(canonical)
-            }
-            verification.conversations = migratedConversations
-            for (_, canonical) in migratedPendingBases {
-                try replacePendingMutationBase(canonical)
-            }
-            verification.pendingMutationBases = migratedPendingBases
-            if !migratedBindings.isEmpty {
-                var allBindings = bindings
-                for (conversationID, binding) in migratedBindings {
-                    bindingsByConversation[conversationID] = binding
-                    allBindings.removeAll { $0.conversationId == conversationID }
-                    allBindings.append(binding)
-                }
-                try writeAgentBindings(sortAgentBindings(allBindings))
-            }
-            try transaction.commit(verifying: verification)
-        } catch {
-            try transaction.rollback()
-            throw error
-        }
+        return migratedBindings
     }
 }
 

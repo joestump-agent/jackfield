@@ -100,7 +100,8 @@ final class A2AServersViewModel {
         let origin = A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/"))
         switch agent.authentication {
         case .apiKey, .bearerToken:
-            _ = keychainManager.setA2AAgentCredential(A2AAgentCredential(token: secret, origin: origin), agentID: agent.id)
+            let credential = A2AAgentCredential(token: secret, origin: origin)
+            _ = keychainManager.setA2AAgentCredential(credential, agentID: agent.id)
         case .none, .openIDConnect:
             break
         }
