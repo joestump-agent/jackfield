@@ -43,10 +43,13 @@ nonisolated struct A2AContextActivity: Equatable, Sendable {
     static func derive(contextID: String, from tasks: [A2ATask]) -> A2AContextActivity? {
         // A task is unfinished while it is not terminal: running (submitted or working), or
         // waiting for the user (input-required, auth-required). A waiting task parks one task on
-        // a question, which is what the row should say, so it outranks a queued one.
+        // a question, which is what the row should say, so it outranks a queued one. A task the
+        // protocol left unspecified claims nothing: it reads as neither running nor waiting.
         let unfinished = tasks.filter { !$0.status.state.isTerminal }
         guard !unfinished.isEmpty else { return nil }
         let waiting = unfinished.contains { $0.status.state.isWaitingForUser }
+        let running = unfinished.contains { $0.status.state.isRunning }
+        guard waiting || running else { return nil }
         let kind: Kind = waiting ? .waiting : .running
         return A2AContextActivity(
             contextID: contextID,

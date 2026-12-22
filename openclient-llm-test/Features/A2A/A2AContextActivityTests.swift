@@ -80,6 +80,32 @@ final class A2AContextActivityTests: XCTestCase {
         XCTAssertNil(activity)
     }
 
+    func test_derive_anUnspecifiedTask_claimsNothing() {
+        // Given: a task the protocol left unspecified, which reads as neither running nor waiting.
+        let tasks = [task(id: "t1", context: "c1", state: .unspecified)]
+
+        // When
+        let activity = A2AContextActivity.derive(contextID: "c1", from: tasks)
+
+        // Then
+        XCTAssertNil(activity)
+    }
+
+    func test_derive_anUnspecifiedTaskAlongsideAWorkingOne_isRunningAndCarriesBoth() {
+        // Given
+        let tasks = [
+            task(id: "t1", context: "c1", state: .working),
+            task(id: "t2", context: "c1", state: .unspecified)
+        ]
+
+        // When
+        let activity = A2AContextActivity.derive(contextID: "c1", from: tasks)
+
+        // Then
+        XCTAssertEqual(activity?.kind, .running)
+        XCTAssertEqual(activity?.taskIDs, ["t1", "t2"])
+    }
+
     // MARK: - Many contexts
 
     func test_derive_manyTasks_groupsEachContextOnItsOwn() {

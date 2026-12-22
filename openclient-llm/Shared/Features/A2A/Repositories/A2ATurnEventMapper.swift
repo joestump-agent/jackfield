@@ -21,6 +21,9 @@ nonisolated enum A2ATurnEventMapper {
         private(set) var isFinished = false
         private var state: A2ATaskState?
         private var statusTimestamp: Date?
+        /// Whether any frame arrived at all, which tells a stream that closed before its first
+        /// frame from one that carried content but never named a task.
+        private var receivedAnyFrame = false
         /// Artifact id to the content already told of.
         private var artifactParts: [String: [A2APart]] = [:]
         private var deliveredMessages: Set<String> = []
@@ -30,6 +33,7 @@ nonisolated enum A2ATurnEventMapper {
         /// The events of a task as it stands: the first frame of a stream, or one answer of a
         /// turn that is polled. Content already told of is not repeated.
         mutating func events(for task: A2ATask) -> [A2ATurnEvent] {
+            receivedAnyFrame = true
             var events = started(task.id, contextID: task.contextID)
             events += historyEvents(task.history)
             if let message = task.status.message {
@@ -46,6 +50,7 @@ nonisolated enum A2ATurnEventMapper {
         // MARK: Updates
 
         mutating func events(for update: A2AArtifactUpdate) -> [A2ATurnEvent] {
+            receivedAnyFrame = true
             var events = started(update.taskID, contextID: update.contextID)
             events += artifactEvents(update.artifact, appends: update.appends)
             return events
@@ -53,6 +58,7 @@ nonisolated enum A2ATurnEventMapper {
 
         /// A message outside a task: a direct reply, which is whole when its stream ends.
         mutating func events(forMessage message: A2AMessage) -> [A2ATurnEvent] {
+            receivedAnyFrame = true
             var events: [A2ATurnEvent] = []
             // A direct reply names the context it answered in. A new chat has no context until
             // one does, so the message is what its chat is keyed by.
@@ -66,6 +72,7 @@ nonisolated enum A2ATurnEventMapper {
         /// The events of a status update: the message it carries, the state and time it names,
         /// and the end of the turn when the state settles it.
         mutating func statusEvents(_ status: A2ATaskStatus) -> [A2ATurnEvent] {
+            receivedAnyFrame = true
             var events = historyEvents([status.message].compactMap { $0 })
             events += stateEvents(status)
             events += finishEvent(for: status)
@@ -94,10 +101,12 @@ nonisolated enum A2ATurnEventMapper {
             return [.finished(status.state)]
         }
 
-        /// The events for a stream that ended cleanly. A task that did not settle was cut off,
-        /// and is reported in the state it was last seen in.
+        /// The events for a stream that ended cleanly. A stream that closed before its first
+        /// frame is a failed one: the server said nothing at all. A task that did not settle was
+        /// cut off, and is reported in the state it was last seen in.
         func streamEnded() -> [A2ATurnEvent] {
             guard !isFinished else { return [] }
+            guard receivedAnyFrame else { return [.failed(.transportFailure)] }
             guard let taskID, !taskID.isEmpty else { return [.finished(.completed)] }
             return [.finished(state ?? .completed)]
         }

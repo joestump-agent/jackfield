@@ -113,6 +113,13 @@ extension KagentChatViewModel {
             LogManager.error("Kagent chat binding persistence failed category=chat")
         }
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+        let currentID = conversationID
+        Task {
+            _ = try? await updateConversationMetadataUseCase.execute(
+                conversationId: currentID,
+                isAutomaticRun: true
+            )
+        }
     }
 
     /// The title a mirrored conversation gets: the session's name, or the user's first words.

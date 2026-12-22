@@ -32,6 +32,7 @@ final class KagentChatViewModel {
         case sessionSelected(KagentSessionSummary)
         case newChatTapped
         case signedOut
+        case updateMetadataTapped
         /// The app came back to the foreground.
         case sceneBecameActive
         /// The app left the foreground.
@@ -94,6 +95,7 @@ final class KagentChatViewModel {
     private let isSignedIn: @MainActor () -> Bool
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
+    let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
     var activeTurn: KagentTurnStream?
     var turnTask: Task<Void, Never>?
     var transcriptTask: Task<Void, Never>?
@@ -224,6 +226,8 @@ final class KagentChatViewModel {
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
+        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
+            UpdateConversationMetadataUseCase(),
         isSignedIn: @escaping @MainActor () -> Bool = { true }
     ) {
         self.agent = agent
@@ -232,6 +236,7 @@ final class KagentChatViewModel {
         mirroredConversation = conversation
         awaitsBoundSession = conversation != nil && session == nil
         self.conversationRepository = conversationRepository
+        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.repository = repository ?? UnavailableKagentRepository()
         self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
@@ -279,12 +284,26 @@ final class KagentChatViewModel {
             startNewChat()
         case .signedOut:
             sessionInvalidated()
+        case .updateMetadataTapped:
+            updateMetadata()
         case .sceneBecameActive, .sceneEnteredBackground, .connectionMayHaveDropped:
             sceneChanged(event)
         }
     }
 
     // MARK: - Private
+
+    func updateMetadata() {
+        let id = conversationID
+        Task {
+            if let updated = try? await updateConversationMetadataUseCase.execute(
+                conversationId: id,
+                isAutomaticRun: false
+            ) {
+                self.mirroredConversation = updated
+            }
+        }
+    }
 
     private func sendDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -572,6 +591,17 @@ extension KagentChatViewModel {
         turnGeneration += 1
         isCancelRequested = false
         lostTurn = nil
+    }
+
+    /// Lets go of a chat that is off screen and idle: its pending writes and lookups end with
+    /// it, and the next opening makes a fresh chat that catches up from the server.
+    func release() {
+        mirrorTask?.cancel()
+        resolveSessionTask?.cancel()
+        transcriptTask?.cancel()
+        historyTask?.cancel()
+        streamWatchdogTask?.cancel()
+        backgroundUseCase.end(success: false)
     }
 
     func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
