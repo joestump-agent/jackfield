@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -81,16 +82,13 @@ extension ConversationStorage {
         if let barrier {
             remote.removeAll { $0.updatedAt <= barrier }
         }
-        let liveIDs = Set(conversations)
-        let deleted = Dictionary(
-            conversationTombstones.map { ($0.conversationId, $0.deletedAt) }, uniquingKeysWith: max
-        )
-        func keep(_ binding: ConversationAgentBinding) -> Bool {
-            guard let date = deleted[binding.conversationId] else { return true }
-            return liveIDs.contains(binding.conversationId) && binding.updatedAt > date
-        }
+        // A binding of a conversation the device deleted stays as the tombstone of its agent
+        // context: the recents reconcile skips a context a binding names, on every device, so a
+        // deleted chat does not come back while the agent still lists its context. The binding
+        // is keyed by conversation id, so it names the conversation it was written for and never
+        // inherits a recreated one.
         let merged = try mergeRevisionedRecords(
-            local.filter(keep) + remote.filter(keep),
+            local + remote,
             id: \.conversationId, date: \.updatedAt, recovery: ConversationAgentBinding.recordsDirectory
         )
         return sortAgentBindings(merged)

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -133,8 +134,9 @@ nonisolated enum KagentTranscriptEntry: Equatable, Sendable {
 /// What one frame of a turn's A2A stream means to the feature, mapped from `StreamResponse`.
 /// Text arrives under the id of the block it belongs to: appended to it, or replacing it.
 nonisolated enum KagentTurnEvent: Equatable, Sendable {
-    /// A frame named the task the agent runs for this turn.
-    case taskStarted(id: String)
+    /// A frame named the task the agent runs for this turn, and the context it runs in. A new
+    /// chat has no context until a frame names one, so it carries it.
+    case taskStarted(id: String, contextID: String)
     /// The task changed state and the turn goes on.
     case stateChanged(KagentTurnState)
     /// Text to append to the block with this id.

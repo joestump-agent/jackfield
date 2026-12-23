@@ -36,6 +36,11 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.
 - Reset App Data during a kagent sign-in now ends that sign-in as cancelled, so the kagent Settings section returns to signed-out with no error instead of staying stuck on a spinner that Cancel cannot clear.
 - Hundreds of strings added since the last string-catalog batch — the kagent sign-in and error messages, session-state labels, the chat drawer's Projects controls, tool-call and user-question UI, speech-server settings and the memory cloud statuses — now carry their translations in all ten catalog languages instead of falling back to English.
+- A new agent chat's first turn now learns the agent's context from its first stream frame: the chat's binding names it even when the follow-up task read fails, the next turn opens the same server context instead of a new one, and a stream that closes mid-reply is caught up on the session instead of reading as interrupted.
+- The recents reconcile reads the device's bindings again after it reads the agents' tasks, so a context an in-flight first turn binds no longer gets a second conversation.
+- Deleted agent chats no longer come back on the next reload: the chat's binding stays behind as the tombstone of its agent context, so recents skips that context while the agent still lists it.
+- Reopening an agent chat now keeps tool calls, thinking, and reply text apart in the local copy, and a reopen with nothing new on the server no longer bumps the conversation's revision.
+- A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
 
 ### Security
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.

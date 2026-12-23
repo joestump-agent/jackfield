@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -33,7 +34,7 @@ nonisolated enum A2ATurnEventMapper {
         /// turn that is polled. Content already told of is not repeated.
         mutating func events(for task: A2ATask) -> [A2ATurnEvent] {
             receivedAnyFrame = true
-            var events = started(task.id)
+            var events = started(task.id, contextID: task.contextID)
             events += historyEvents(task.history)
             if let message = task.status.message {
                 events += historyEvents([message])
@@ -50,7 +51,7 @@ nonisolated enum A2ATurnEventMapper {
 
         mutating func events(for update: A2AArtifactUpdate) -> [A2ATurnEvent] {
             receivedAnyFrame = true
-            var events = started(update.taskID)
+            var events = started(update.taskID, contextID: update.contextID)
             events += artifactEvents(update.artifact, appends: update.appends)
             return events
         }
@@ -58,7 +59,14 @@ nonisolated enum A2ATurnEventMapper {
         /// A message outside a task: a direct reply, which is whole when its stream ends.
         mutating func events(forMessage message: A2AMessage) -> [A2ATurnEvent] {
             receivedAnyFrame = true
-            return historyEvents([message])
+            var events: [A2ATurnEvent] = []
+            // A direct reply names the context it answered in. A new chat has no context until
+            // one does, so the message is what its chat is keyed by.
+            events += started(
+                message.taskID.isEmpty ? message.messageID : message.taskID, contextID: message.contextID
+            )
+            events += historyEvents([message])
+            return events
         }
 
         /// The events of a status update: the message it carries, the state and time it names,
@@ -100,16 +108,16 @@ nonisolated enum A2ATurnEventMapper {
             guard !isFinished else { return [] }
             guard receivedAnyFrame else { return [.failed(.transportFailure)] }
             guard let taskID, !taskID.isEmpty else { return [.finished(.completed)] }
-            return [.finished(state ?? .unspecified)]
+            return [.finished(state ?? .completed)]
         }
 
         // MARK: Private
 
-        private mutating func started(_ id: String) -> [A2ATurnEvent] {
+        private mutating func started(_ id: String, contextID: String) -> [A2ATurnEvent] {
             // A turn runs as one task; frames after the first only name it again.
             guard !id.isEmpty, taskID == nil else { return [] }
             taskID = id
-            return [.taskStarted(id: id)]
+            return [.taskStarted(id: id, contextID: contextID)]
         }
 
         private mutating func historyEvents(_ messages: [A2AMessage]) -> [A2ATurnEvent] {

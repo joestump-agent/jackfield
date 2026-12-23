@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -376,8 +377,8 @@ extension KagentChatViewModel {
     /// on and the usage it reported, and a data part brings a tool call or an A2UI batch.
     nonisolated static func kagentEvents(from event: A2ATurnEvent) -> [KagentTurnEvent] {
         switch event {
-        case .taskStarted(let id):
-            [.taskStarted(id: id)]
+        case .taskStarted(let id, let contextID):
+            [.taskStarted(id: id, contextID: contextID)]
         case .stateChanged(let state):
             [.stateChanged(kagentState(from: state))]
         case .statusTimestamp(let date):
@@ -427,6 +428,9 @@ extension KagentChatViewModel {
     /// The feature events one stream message carries: its thinking, its text, a question it waits
     /// on, and the usage it reported.
     nonisolated private static func messageEvents(message: A2AMessage) -> [KagentTurnEvent] {
+        // The chat shows what the user sent as its own row, and a task snapshot repeats that
+        // message in its history: a user message here would render a second row, as the agent's.
+        guard message.role != .user else { return [] }
         var events: [KagentTurnEvent] = []
         let id = message.messageID
         let thought = KagentTurnEventMapper.thoughtText(of: message.parts)
