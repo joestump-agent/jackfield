@@ -84,6 +84,28 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertEqual(header?.value, "Bearer access-old")
     }
 
+    func test_signIn_agentReplacedWhileTheFlowIsOpen_storesNothingForTheNewRecord() async throws {
+        // Given: a sign-in under way when the agent is added again on another host.
+        let old = makeAgent()
+        let new = makeAgent(endpoint: "https://new.example.com/rpc")
+        let settings = try XCTUnwrap(settings)
+        let sut = A2AAgentOIDCAuthManager(
+            agent: old,
+            settingsManager: settings,
+            keychainManager: keychain,
+            discovery: ReplacingDiscovery(replace: { settings.setA2AAgents([new]) }),
+            presentationProvider: StubOIDCPresentationProvider()
+        )
+        settings.setA2AAgents([old])
+
+        // When
+        try await sut.signIn()
+
+        // Then
+        XCTAssertEqual(settings.getA2AAgents(), [new])
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.id))
+    }
+
     // MARK: - Scope and provider changes
 
     func test_save_newScopes_buildsAManagerThatRequestsThem() async throws {
@@ -199,5 +221,17 @@ final class A2AAgentStoreTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? A2AError, .authenticationRequired, file: file, line: line)
         }
+    }
+}
+
+// MARK: - ReplacingDiscovery
+
+/// Answers discovery like the stub does, after replacing the agent the sign-in was started for.
+private struct ReplacingDiscovery: A2AOIDCDiscovering {
+    let replace: @MainActor @Sendable () -> Void
+
+    func discoverConfiguration(discoveryURL: URL) async throws -> A2AOIDCConfiguration {
+        await replace()
+        return try await StubOIDCDiscoveryResolver().discoverConfiguration(discoveryURL: discoveryURL)
     }
 }

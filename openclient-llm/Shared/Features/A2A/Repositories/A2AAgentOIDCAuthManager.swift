@@ -158,7 +158,8 @@ final class A2AAgentOIDCAuthManager {
             let rejections: [OIDErrorCodeOAuthToken] = [.invalidGrant, .invalidClient, .unauthorizedClient]
             if nsError.domain == OIDOAuthTokenErrorDomain,
                rejections.contains(where: { $0.rawValue == nsError.code }) {
-                if settings.getA2AAgents().contains(where: { $0.sharesSignIn(with: agent) }) {
+                // Tokens stored since, by a later sign-in, are not the ones that were rejected.
+                if keychain.getA2AAgentOIDCCredentials(agentID: agent.id)?.refreshToken == refreshToken {
                     keychain.deleteA2AAgentOIDCCredentials(agentID: agent.id)
                 }
                 throw A2AError.authenticationRequired
