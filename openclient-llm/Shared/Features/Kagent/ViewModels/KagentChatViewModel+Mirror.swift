@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -285,6 +286,19 @@ extension KagentChatViewModel {
         // whose turn ended before it returned.
         endOpenToolRows()
     }
+
+    /// Runs manual metadata update for the mirrored conversation.
+    func updateMetadata() {
+        let id = conversationID
+        Task {
+            if let updated = try? await updateConversationMetadataUseCase.execute(
+                conversationId: id,
+                isAutomaticRun: false
+            ) {
+                self.mirroredConversation = updated
+            }
+        }
+    }
 }
 
 // MARK: - Private
@@ -294,11 +308,18 @@ private extension KagentChatViewModel {
     /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
+        let before = record
         record.modelId = a2aRepository == nil
             ? Conversation.kagentAgentModelID(for: agent.id)
             : Conversation.agentModelID(for: agent.id)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
-        record.updatedAt = Date()
+        // A reopen reads the server's transcript back over the local copy. When the server holds
+        // nothing new, the conversation is left as it is: bumping the revision on every reopen
+        // would let this device's copy win newest-wins sync over a richer one another device
+        // holds. The message ids hash the block ids, so the same transcript reads back equal.
+        if record != before {
+            record.updatedAt = Date()
+        }
     }
 }

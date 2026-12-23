@@ -60,6 +60,9 @@ final class KagentChatViewModel {
 
     let agent: KagentAgentSummary
 
+    /// The conversation starters shown when the transcript has no messages.
+    var conversationStarters: [ConversationStarter] = []
+
     /// The session the next message goes to. `nil` until the first message creates one.
     var session: KagentSessionSummary?
     var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
@@ -92,6 +95,7 @@ final class KagentChatViewModel {
     let repository: any KagentRepository
     var a2aRepository: (any A2ARepository)?
     private let settingsManager: SettingsManagerProtocol
+    let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
     let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
@@ -121,7 +125,7 @@ final class KagentChatViewModel {
     var sendRetryWait: @Sendable (TimeInterval) async -> Void = KagentChatViewModel.awaitSendRetry
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
-    private var isCancelRequested = false
+    var isCancelRequested = false
     /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
     var streamWatchdogTask: Task<Void, Never>?
     /// How many events of the current turn's stream arrived, which the silence watch compares with
@@ -150,7 +154,7 @@ final class KagentChatViewModel {
     var rebuildsReplyOnFirstEvent = false
     /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
     /// count is still theirs, so a turn the user left cannot write into what came after it.
-    private(set) var turnGeneration = 0
+    var turnGeneration = 0
     /// The local conversation this chat mirrors its transcript into. It changes with the chat's
     /// target: New Chat in place and opening another session give a new conversation, a chat
     /// opened from a recents row keeps the row's conversation, a chat opened with a session adopts
@@ -220,7 +224,8 @@ final class KagentChatViewModel {
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
-            UpdateConversationMetadataUseCase()
+            UpdateConversationMetadataUseCase(),
+        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase()
     ) {
         self.agent = agent
         self.session = session
@@ -233,6 +238,10 @@ final class KagentChatViewModel {
         self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
+        self.getConversationStartersUseCase = getConversationStartersUseCase
+        conversationStarters = (conversation?.messages ?? []).isEmpty
+            ? getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
+            : []
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
     }
@@ -259,12 +268,7 @@ final class KagentChatViewModel {
         case .stopTapped:
             stopTurn()
         case .viewAppeared:
-            showsTokenUsage = settingsManager.getShowTokenUsage()
-            showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-            resolveBindingSession()
-            loadTranscriptIfNeverAsked()
-            seedBlocksFromMirror()
-            userCameBack()
+            handleViewAppeared()
         case .transcriptRetryTapped:
             retryTranscript()
         case .historyOpened, .historyRefreshTapped:
@@ -284,15 +288,18 @@ final class KagentChatViewModel {
 
     // MARK: - Private
 
-    func updateMetadata() {
-        let id = conversationID
-        Task {
-            if let updated = try? await updateConversationMetadataUseCase.execute(
-                conversationId: id,
-                isAutomaticRun: false
-            ) {
-                self.mirroredConversation = updated
-            }
+    private func handleViewAppeared() {
+        showsTokenUsage = settingsManager.getShowTokenUsage()
+        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+        resolveBindingSession()
+        loadTranscriptIfNeverAsked()
+        seedBlocksFromMirror()
+        userCameBack()
+        if isEmpty && conversationStarters.isEmpty {
+            conversationStarters = getConversationStartersUseCase.execute(
+                count: 4,
+                context: .agent(id: agent.id)
+            )
         }
     }
 
@@ -495,139 +502,4 @@ final class KagentChatViewModel {
             }
         }
     }
-}
-
-// MARK: - Turns and lifecycle
-
-extension KagentChatViewModel {
-    /// Starts tracking a new turn, already running as `taskID` when it is one attached to again.
-    /// - returns: The turn's generation, which its tasks check before they act.
-    func beginTurn(taskID: String? = nil) -> Int {
-        phase = .sending
-        self.taskID = taskID
-        turnMessageID = nil
-        turnOutcome = nil
-        turnFailure = nil
-        turnUsage = nil
-        isCancelRequested = false
-        turnGeneration += 1
-        backgroundUseCase.begin { [weak self] in
-            self?.backgroundTimeExpired()
-        }
-        return turnGeneration
-    }
-
-    /// Shows a turn's events as they arrive, until its stream ends or the chat moves on from it.
-    /// The view model stays alive for as long as the turn streams; Stop, leaving the turn, and a
-    /// turn that ends release it.
-    func follow(_ turn: KagentTurnStream, for generation: Int) async {
-        guard turnGeneration == generation, !Task.isCancelled else {
-            turn.cancel()
-            turnDidEnd(for: generation)
-            return
-        }
-        activeTurn = turn
-        phase = .streaming
-        onTurnBeganStreaming?()
-        startStreamWatchdog(for: generation)
-        for await event in turn.events {
-            guard turnGeneration == generation else { break }
-            if agentContextID == nil { agentContextID = session?.id }
-            rebuildReplyIfFirst(event)
-            apply(event)
-            streamFrameCount += 1
-            if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
-            if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
-        }
-        turnDidEnd(for: generation)
-    }
-
-    /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
-    /// on the server, where reopening the session finds it.
-    private func abandonTurn() {
-        closeTurnStream()
-        needsResume = false
-    }
-
-    /// Closes the stream of the turn in progress without stopping its run on the server.
-    func closeTurnStream() {
-        if isTurnActive {
-            activeTurn?.cancel()
-            turnTask?.cancel()
-            clearTurn(succeeded: false)
-        }
-        // Whatever the turn's tasks do from here on belongs to no transcript.
-        turnGeneration += 1
-        isCancelRequested = false
-        lostTurn = nil
-    }
-
-    /// Lets go of a chat that is off screen and idle: its pending writes and lookups end with
-    /// it, and the next opening makes a fresh chat that catches up from the server.
-    func release() {
-        mirrorTask?.cancel()
-        resolveSessionTask?.cancel()
-        transcriptTask?.cancel()
-        historyTask?.cancel()
-        streamWatchdogTask?.cancel()
-        backgroundUseCase.end(success: false)
-    }
-
-    func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
-        abandonTurn()
-        resetQuestion()
-        if !keepingConversation {
-            // Another session is another conversation. The next write adopts the one bound to
-            // this session or makes it a new one, instead of writing this session's turns over the
-            // old session's transcript.
-            conversationID = UUID()
-            mirroredConversation = nil
-        }
-        awaitsBoundSession = false
-        session = summary
-        agentContextID = summary.id
-        blocks = []
-        resetSurfaces()
-        transcript = .notLoaded
-        loadTranscript()
-        onTargetChanged?()
-    }
-
-    private func startNewChat() {
-        abandonTurn()
-        resetQuestion()
-        session = nil
-        agentContextID = nil
-        blocks = []
-        resetSurfaces()
-        transcript = .notLoaded
-        // A new chat is a new conversation: keeping the old one's id would write the new session's
-        // turns over the old session's transcript and rebind its conversation.
-        conversationID = UUID()
-        mirroredConversation = nil
-        awaitsBoundSession = false
-        onTargetChanged?()
-    }
-
-    /// Signs the user out of this chat: the session and its transcript belong to a principal.
-    private func sessionInvalidated() {
-        abandonTurn()
-        discardTranscript()
-    }
-
-    func discardTranscript() {
-        resetQuestion()
-        session = nil
-        agentContextID = nil
-        blocks = []
-        resetSurfaces()
-        transcript = .notLoaded
-        historySessions = []
-        historyState = .idle
-        // The conversation stays the chat's, so a later sign-in finds its session again. Nothing
-        // is sent until that happens.
-        awaitsBoundSession = mirroredConversation != nil
-    }
-
-
 }

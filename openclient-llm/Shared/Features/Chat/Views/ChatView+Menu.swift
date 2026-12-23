@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 11/04/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -19,31 +20,34 @@ extension ChatView {
         case modelParameters
         case systemPrompt
         case newChat
+        case regenerateStarters
         case updateMetadata
 
         var id: String { title }
 
         var title: String {
             switch self {
-            case .export:          return String(localized: "Export")
-            case .favourites:      return String(localized: "Favourites")
-            case .mediaFiles:      return String(localized: "Media & Files")
-            case .modelParameters: return String(localized: "Model Parameters")
-            case .systemPrompt:    return String(localized: "System Prompt")
-            case .newChat:         return String(localized: "New Chat")
-            case .updateMetadata:  return String(localized: "Update Metadata")
+            case .export:              return String(localized: "Export")
+            case .favourites:          return String(localized: "Favourites")
+            case .mediaFiles:          return String(localized: "Media & Files")
+            case .modelParameters:     return String(localized: "Model Parameters")
+            case .systemPrompt:        return String(localized: "System Prompt")
+            case .newChat:             return String(localized: "New Chat")
+            case .regenerateStarters:  return String(localized: "Regenerate Starters")
+            case .updateMetadata:      return String(localized: "Update Metadata")
             }
         }
 
         var systemImage: String {
             switch self {
-            case .export:          return "square.and.arrow.up"
-            case .favourites:      return "star"
-            case .mediaFiles:      return "photo.on.rectangle"
-            case .modelParameters: return "slider.horizontal.3"
-            case .systemPrompt:    return "text.bubble"
-            case .newChat:         return "square.and.pencil"
-            case .updateMetadata:  return "sparkles"
+            case .export:              return "square.and.arrow.up"
+            case .favourites:          return "star"
+            case .mediaFiles:          return "photo.on.rectangle"
+            case .modelParameters:     return "slider.horizontal.3"
+            case .systemPrompt:        return "text.bubble"
+            case .newChat:             return "square.and.pencil"
+            case .regenerateStarters:  return "arrow.clockwise"
+            case .updateMetadata:      return "sparkles"
             }
         }
     }
@@ -136,7 +140,7 @@ extension ChatView {
         switch action {
         case .export:
             exportMenuItem(session, action: action, exportedData: exportedData)
-        case .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .updateMetadata:
+        case .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .regenerateStarters, .updateMetadata:
             standardMenuItem(session, action: action)
         }
     }
@@ -189,6 +193,8 @@ extension ChatView {
             showSystemPromptSheet = true
         case .newChat:
             session.startNewChatInPlace()
+        case .regenerateStarters:
+            session.regenerateStarters()
         case .updateMetadata:
             AppTips.chatOptions.invalidate(reason: .actionPerformed)
             session.updateMetadata()
