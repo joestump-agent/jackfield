@@ -84,19 +84,6 @@ final class A2AAgentOIDCAuthManager {
         ), agentID: agent.id)
     }
 
-    /// Revokes the agent's OIDC tokens (RFC 7009) while its records are still stored, so a delete
-    /// that removes the agent does not leave a live refresh token at the authorization server.
-    func revokeTokens() async {
-        guard let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agent.id),
-              let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: agent.id),
-              let revocationEndpoint = metadata.revocationEndpoint.flatMap(URL.init(string:)) else { return }
-        let token = credentials.refreshToken ?? credentials.accessToken
-        guard !token.isEmpty else { return }
-        await AppAuthOIDCManager.revoke(
-            endpoint: revocationEndpoint, clientID: Self.clientID, refreshToken: token
-        )
-    }
-
     func validAccessToken() async throws -> String {
         guard let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agent.id),
               credentials.origin == origin() else {

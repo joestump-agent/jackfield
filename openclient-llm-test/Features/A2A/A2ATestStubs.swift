@@ -106,6 +106,10 @@ final class StubOIDCFlowSession: NSObject, OIDExternalUserAgentSession {
 
 /// Completes the authorization flow immediately with a fixed token set, recording what the
 /// authorization request asked for so a test can assert on the scopes and client.
+///
+/// `@unchecked Sendable` invariant: the protocol is `@MainActor`, so `capturedScopes` and
+/// `capturedClientID` are written only on the main actor, and every test that reads them is a
+/// `@MainActor` XCTest class; no other context touches them.
 final class StubOIDCPresentationProvider: AppAuthOIDCPresentationProviding, @unchecked Sendable {
     nonisolated(unsafe) static var capturedScopes: [String]?
     nonisolated(unsafe) static var capturedClientID: String?
