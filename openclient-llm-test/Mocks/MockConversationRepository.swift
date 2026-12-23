@@ -41,6 +41,10 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
         return conversations
     }
 
+    func migrateLegacyAgentTargets() async throws {
+        if let loadError { throw loadError }
+    }
+
     func loadBackupSnapshot() async throws -> ConversationBackupSnapshot {
         (try await loadLocal(), ConversationFolderSnapshot(folders: [], memberships: []), agentBindings)
     }

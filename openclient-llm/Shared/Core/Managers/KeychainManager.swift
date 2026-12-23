@@ -39,9 +39,12 @@ protocol KeychainManagerProtocol: Sendable {
         clientID: String, clientSecret: String?, serverId: String
     ) -> Bool
     func deleteMCPServerOAuthClient(serverId: String)
-    func getKagentCredentials() -> KagentCredentials?
-    @discardableResult func setKagentCredentials(_ credentials: KagentCredentials) -> Bool
-    func deleteKagentCredentials()
+    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential?
+    @discardableResult func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool
+    func deleteA2AAgentCredential(agentID: String)
+    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials?
+    @discardableResult func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool
+    func deleteA2AAgentOIDCCredentials(agentID: String)
     func deleteAll()
 }
 
@@ -78,10 +81,14 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         static let mcpAuthorizationScope = "wtf.stump.jackfield.mcpAuthorizationScope"
         static let speechServerAPIKey = "wtf.stump.jackfield.speechServerAPIKey"
         static let mcpServerPrefix = "wtf.stump.jackfield.mcpServer."
-        static let kagentCredentials = "wtf.stump.jackfield.kagent.credentials"
+        static let a2aAgentCredentialPrefix = "wtf.stump.jackfield.a2aAgent."
 
         static func mcpServerKey(_ suffix: String, serverId: String) -> String {
             "\(mcpServerPrefix)\(serverId).\(suffix)"
+        }
+
+        static func a2aAgentKey(_ suffix: String, agentID: String) -> String {
+            "\(a2aAgentCredentialPrefix)\(agentID).\(suffix)"
         }
     }
 
@@ -253,24 +260,42 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
     }
 
-    func getKagentCredentials() -> KagentCredentials? {
-        guard let data = getData(forKey: Keys.kagentCredentials) else { return nil }
-        return try? JSONDecoder().decode(KagentCredentials.self, from: data)
+    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential? {
+        guard let data = getData(forKey: Keys.a2aAgentKey("credential", agentID: agentID)) else { return nil }
+        return try? JSONDecoder().decode(A2AAgentCredential.self, from: data)
     }
 
-    /// kagent tokens never migrate to another device, so the item is device-only.
     @discardableResult
-    func setKagentCredentials(_ credentials: KagentCredentials) -> Bool {
-        guard let data = try? JSONEncoder().encode(credentials) else { return false }
+    func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(credential) else { return false }
         return setData(
             data,
-            forKey: Keys.kagentCredentials,
+            forKey: Keys.a2aAgentKey("credential", agentID: agentID),
             accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         )
     }
 
-    func deleteKagentCredentials() {
-        deleteItem(forKey: Keys.kagentCredentials)
+    func deleteA2AAgentCredential(agentID: String) {
+        deleteItem(forKey: Keys.a2aAgentKey("credential", agentID: agentID))
+    }
+
+    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials? {
+        guard let data = getData(forKey: Keys.a2aAgentKey("oidc", agentID: agentID)) else { return nil }
+        return try? JSONDecoder().decode(A2AAgentOIDCCredentials.self, from: data)
+    }
+
+    @discardableResult
+    func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(credential) else { return false }
+        return setData(
+            data,
+            forKey: Keys.a2aAgentKey("oidc", agentID: agentID),
+            accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        )
+    }
+
+    func deleteA2AAgentOIDCCredentials(agentID: String) {
+        deleteItem(forKey: Keys.a2aAgentKey("oidc", agentID: agentID))
     }
 
     func deleteAll() {
@@ -278,9 +303,9 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.apiKey)
         deleteItem(forKey: Keys.serverConfiguration)
         deleteItem(forKey: Keys.mcpAuthorizationScope)
-        deleteItem(forKey: Keys.kagentCredentials)
         deleteItem(forKey: Keys.speechServerAPIKey)
         deleteItems(accountPrefix: Keys.mcpServerPrefix)
+        deleteItems(accountPrefix: Keys.a2aAgentCredentialPrefix)
     }
 }
 

@@ -32,6 +32,12 @@ extension A2ATurnEngine {
     /// Writes the transcript into the local conversation and refreshes the session binding. The
     /// agent server holds the truth; this copy feeds recents, search, and offline reading.
     func persistMirror() async {
+        do {
+            try await conversationRepository.migrateLegacyAgentTargets()
+        } catch {
+            LogManager.error("Conversation agent target migration failed category=chat")
+            return
+        }
         await adoptConversationBoundToSession()
         guard !Task.isCancelled else { return }
         // The session and the transcript are read before the first wait: a sign-out that lands
@@ -42,7 +48,9 @@ extension A2ATurnEngine {
         var record = mirroredConversation ?? Conversation(
             id: conversationID,
             title: derivedMirrorTitle(),
-            modelId: Conversation.agentModelID(for: agentID),
+            modelId: a2aRepository == nil
+                ? Conversation.kagentAgentModelID(for: agentID)
+                : Conversation.agentModelID(for: agentID),
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
@@ -73,12 +81,19 @@ extension A2ATurnEngine {
         // Only a conversation the store took is indexed: a refused write leaves Spotlight with
         // the item it had rather than one the store does not hold.
         SpotlightManager.index(saved)
+        // The context the chat's turns run in. The first answer names it; a chat opened from
+        // recents keeps the one its binding already holds, and a brand-new chat has none until the
+        // first answer arrives, when the session id stands in for it.
+        let existingContextID = (try? await conversationRepository.loadAgentBindings())?
+            .first { $0.conversationId == conversationID }?.contextID
+        let contextID = self.contextID ?? existingContextID ?? sessionID
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
                     conversationId: conversationID,
                     agentID: agentID,
-                    sessionID: sessionID,
+                    sessionID: a2aRepository == nil ? sessionID : nil,
+                    contextID: contextID,
                     lastTaskID: lastTaskID
                 )
             )
@@ -91,10 +106,10 @@ extension A2ATurnEngine {
     /// A chat opened with a session adopts the conversation bound to it, so a session has one
     /// conversation however the chat was opened.
     private func adoptConversationBoundToSession() async {
-        guard mirroredConversation == nil, let sessionID = session?.id else { return }
+        guard mirroredConversation == nil, let boundContextID = self.contextID ?? session?.id else { return }
         let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
         let localConversations = (try? await conversationRepository.loadLocal()) ?? []
-        if let binding = bindings.first(where: { $0.sessionID == sessionID }),
+        if let binding = bindings.first(where: { $0.contextID == boundContextID || $0.sessionID == boundContextID }),
            let conversation = localConversations.first(where: { $0.id == binding.conversationId }) {
             mirroredConversation = conversation
             conversationID = conversation.id
@@ -263,7 +278,9 @@ private extension A2ATurnEngine {
     /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
-        record.modelId = Conversation.agentModelID(for: agentID)
+        record.modelId = a2aRepository == nil
+            ? Conversation.kagentAgentModelID(for: agentID)
+            : Conversation.agentModelID(for: agentID)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
         record.updatedAt = Date()

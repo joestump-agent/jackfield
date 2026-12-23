@@ -40,36 +40,6 @@ extension A2ATurnEngine {
         case skipped
     }
 
-    func send(_ event: Event) {
-        switch event {
-        case .draftChanged(let text):
-            draft = text
-        case .sendTapped:
-            sendDraft()
-        case .stopTapped:
-            stopTurn()
-        case .viewAppeared:
-            showsTokenUsage = settingsManager.getShowTokenUsage()
-            showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-            resolveBindingSession()
-            loadTranscriptIfNeverAsked()
-            seedBlocksFromMirror()
-            userCameBack()
-        case .transcriptRetryTapped:
-            retryTranscript()
-        case .historyOpened, .historyRefreshTapped:
-            loadHistory()
-        case .sessionSelected(let summary):
-            open(summary)
-        case .newChatTapped:
-            startNewChat()
-        case .signedOut:
-            sessionInvalidated()
-        case .sceneBecameActive, .sceneEnteredBackground, .connectionMayHaveDropped:
-            sceneChanged(event)
-        }
-    }
-
     func send(_ event: QuestionEvent) {
         switch event {
         case .answerTapped:

@@ -69,7 +69,7 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     var listedAgentIDs: [String?] = []
     var isStreamCancelled = false
     var heldStreams: [HeldStream] = []
-    var heldKagentStreams: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
+    var heldKagentStreams: [(continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
     var subscribedTaskIDs: [String] = []
     var activityChecks: [Date] = []
     var activityAnswers: [(newest: Date?, error: A2AError?)] = []
@@ -142,24 +142,21 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
         })
     }
 
-    /// The owner's stream of one scripted turn, carried as the wire frames the mapper reads.
+    /// The owner's stream of one scripted turn, carried as the events the chat reads.
     func kagentStream(for script: TurnScript) -> KagentTurnStream {
         let repository = self
-        return KagentTurnStream(
-            responses: AsyncStream { continuation in
-                for event in script.events {
-                    if let result = KagentTurnFixtures.result(for: Self.kagentEvent(from: event)) {
-                        continuation.yield(result)
-                    }
+        return KagentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
+            for event in script.events {
+                if let result = KagentTurnFixtures.result(for: Self.kagentEvent(from: event)) {
+                    continuation.yield(result)
                 }
-                if script.keepsStreamOpen {
-                    repository.holdKagentOpen(continuation)
-                } else {
-                    continuation.finish()
-                }
-            },
-            cancel: { repository.noteStreamCancelled() }
-        )
+            }
+            guard script.keepsStreamOpen else { return }
+            // The stream stays open until the test drops it, as a run that is still going does.
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            repository.holdKagentOpen(continuation: continuation, release: release)
+            for await _ in gate {}
+        }
     }
 
     func holdOpen(
@@ -169,9 +166,9 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     }
 
     func holdKagentOpen(
-        _ continuation: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation
+        continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
     ) {
-        lock.withLock { heldKagentStreams.append(continuation) }
+        lock.withLock { heldKagentStreams.append((continuation: continuation, release: release)) }
     }
 
     func noteStreamCancelled() {

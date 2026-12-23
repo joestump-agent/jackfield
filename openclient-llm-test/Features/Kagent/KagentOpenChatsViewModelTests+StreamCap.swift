@@ -24,7 +24,9 @@ extension KagentOpenChatsViewModelTests {
         let fixture = StreamCapFixture()
         let sut = fixture.makeSUT()
         let ended = sut.chat(for: fixture.conversation(1), agent: fixture.agent)
-        fixture.chatRepository(1).willStream(events: [.textAppended(id: "a", text: "done"), .finished(.completed)])
+        fixture.chatRepository(1).willStream(
+            events: [.taskStarted(id: "task-1"), .textAppended(id: "a", text: "done"), .finished(.completed)]
+        )
         ended.send(.draftChanged("go"))
         ended.send(.sendTapped)
         await waitUntil { ended.streamingBlockID == "task-1:a" }

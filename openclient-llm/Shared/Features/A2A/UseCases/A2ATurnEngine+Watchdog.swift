@@ -80,10 +80,14 @@ extension A2ATurnEngine {
         let agentID = agentID
         let newest: Date?
         do {
-            let repository = try await activeRepository()
-            newest = try await repository.latestTaskStatus(
-                sessionID: contextID, agentID: agentID, after: after
-            )
+            if let a2aRepository = self.a2aRepository {
+                newest = try await a2aRepository.getTask(id: runningTaskID, historyLength: nil).status.timestamp
+            } else {
+                let repository = try await activeRepository()
+                newest = try await repository.latestTaskStatus(
+                    sessionID: contextID, agentID: agentID, after: after
+                )
+            }
         } catch {
             // A failed ask says nothing and blames nothing: the stream may be alive and slow. The
             // next beat asks again, and a watch no longer wanted stops by its own guards.

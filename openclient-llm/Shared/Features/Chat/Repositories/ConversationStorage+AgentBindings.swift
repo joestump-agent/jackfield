@@ -126,6 +126,7 @@ extension ConversationStorage {
             conversationId: binding.conversationId,
             agentID: binding.agentID,
             sessionID: binding.sessionID,
+            contextID: binding.contextID,
             lastTaskID: binding.lastTaskID,
             signInID: signInID,
             updatedAt: revision

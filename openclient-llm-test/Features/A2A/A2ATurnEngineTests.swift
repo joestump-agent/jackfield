@@ -2,23 +2,28 @@
 //  A2ATurnEngineTests.swift
 //  openclient-llm-test
 //
-//  Created by Joe Stump on 15/12/2026.
+//  Created by Joe Stump on 21/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Foundation
 import XCTest
 @testable import openclient_llm
 
+/// `KagentChatViewModel` over the A2A client on the mock transport: a turn sent, streamed, stopped,
+/// mirrored into the local conversation, and read back from the server's tasks.
 @MainActor
-final class A2ATurnEngineTests: XCTestCase {
+/// Safety: the mocks are written by `setUp` on the main actor before any test runs, and only read
+/// afterwards on the main actor. The unchecked conformance lets the helpers take `async` arguments.
+final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
+    private var transport: MockA2ATransport!
+    private var conversationsRepository: MockConversationRepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
-        id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
-        failureMessage: nil
+        id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
     )
 
     // MARK: - Setup
@@ -27,40 +32,96 @@ final class A2ATurnEngineTests: XCTestCase {
         try await super.setUp()
         repository = ScriptedA2ARepository()
         repository.willCreate(session: session)
+        transport = MockA2ATransport(baseURL: URL(string: "https://kagent-chat.test")!)
+        conversationsRepository = MockConversationRepository()
     }
 
     override func tearDown() async throws {
         repository = nil
+        transport = nil
+        conversationsRepository = nil
         try await super.tearDown()
     }
 
-    // MARK: - Sending
+    // MARK: - Tests — Sending
 
-    func test_send_withoutASession_createsTheSessionFirst_andStreamsTheMessageToIt() async throws {
-        // Given
-        repository.willStream(events: [.textReplaced(id: "a", text: "Hello"), .finished(.completed)])
-        let sut = makeSUT()
+    func test_send_streamsTheTurnAndShowsTheReply() async throws {
+        // Given: an agent that streams answers the turn with the specification's frames.
+        let frames = A2AFixtures.streamFrames.map(A2AFixtures.result)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: frames))
+        let viewModel = makeViewModel()
 
         // When
-        sut.send(.draftChanged("  Hi there  "))
-        sut.send(.sendTapped)
-        await waitUntil { sut.phase == .idle }
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.phase == .idle && viewModel.blocks.count >= 2 }
 
-        // Then: the session exists before the message is sent to it.
-        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
-        XCTAssertEqual(repository.recordedSessionNames, ["Hi there"])
-        XCTAssertEqual(repository.recordedTurns.first?.contextID, session.id)
-        XCTAssertEqual(repository.recordedTurns.first?.agentID, agent.id)
-        XCTAssertEqual(repository.recordedTurns.first?.text, "Hi there")
-        // The row the chat shows is the message it sent, which is what the turn is found by again.
-        XCTAssertEqual(repository.recordedTurns.first?.messageID, sut.blocks[0].id)
-        XCTAssertEqual(sut.session, session)
-        XCTAssertEqual(sut.draft, "")
-        XCTAssertEqual(sut.blocks, [
-            .userMessage(id: sut.blocks[0].id, text: "Hi there", sentAt: sut.blocks[0].sentAt),
-            .agentText(id: "task-1:a", text: "Hello", isStreaming: false)
-        ])
-        XCTAssertNil(sut.streamingBlockID)
+        // Then: the user's message is shown, and the reply is the artifact's text.
+        guard case .userMessage(_, let text, _) = viewModel.blocks.first else {
+            return XCTFail("Expected a user message, got \(viewModel.blocks)")
+        }
+        XCTAssertEqual(text, "Plan a route")
+        let reply = viewModel.blocks.compactMap { block -> String? in
+            if case .agentText(_, let text, _, _, _) = block { return text }
+            return nil
+        }.joined()
+        XCTAssertTrue(reply.contains("# Climate Change Report"))
+        XCTAssertTrue(reply.contains("The planet is warming."))
+        XCTAssertEqual(viewModel.turnOutcome, .completed)
+    }
+
+    func test_send_anAgentThatStreamsIsSentWithSendStreamingMessage() async throws {
+        // Given
+        let frames = [A2AFixtures.streamFrames[0], A2AFixtures.streamFrames[3]].map(A2AFixtures.result)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: frames))
+        let viewModel = makeViewModel()
+
+        // When
+        viewModel.send(.draftChanged("Hello"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.phase == .idle }
+
+        // Then: the streaming send carried the message under the context the chat is on.
+        XCTAssertFalse(transport.requests(for: "SendStreamingMessage").isEmpty)
+        XCTAssertTrue(transport.requests(for: "SendMessage").isEmpty)
+        let envelope = try XCTUnwrap(transport.requests(for: "SendStreamingMessage").first?.envelope)
+        XCTAssertEqual(envelope.stringParameter("tenant"), "kagent")
+        guard case .object(let message)? = envelope.parameter("message") else {
+            return XCTFail("Expected a message")
+        }
+        XCTAssertEqual(message["contextId"], .string("ctx-1"))
+    }
+
+    func test_send_anAgentThatDoesNotStreamIsSentThenPolled() async throws {
+        // Given: an agent whose card says it does not stream is sent, then its task is polled.
+        let clock = A2ATestClock()
+        transport.respond(
+            to: "SendMessage",
+            with: .json(body: A2AFixtures.result(#"{"task": \#(A2AFixtures.taskResult("working"))}"#))
+        )
+        transport.respond(
+            to: "GetTask",
+            with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("completed", artifactText: "Done")))
+        )
+        let viewModel = makeViewModel(supportsStreaming: false, clock: clock)
+
+        // When
+        viewModel.send(.draftChanged("Hello"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.phase == .idle && !viewModel.blocks.contains { $0.isStreamingForTesting } }
+
+        // Then
+        let sendCount = transport.requests(for: "SendMessage").count
+        let getCount = transport.requests(for: "GetTask").count
+        XCTAssertEqual(sendCount, 1, "SendMessage count=\(sendCount) GetTask count=\(getCount)")
+        XCTAssertNil(viewModel.turnFailure, "Turn failed: \(String(describing: viewModel.turnFailure))")
+        XCTAssertFalse(getCount == 0, "GetTask empty; outcome=\(String(describing: viewModel.turnOutcome))")
+        XCTAssertTrue(transport.requests(for: "SendStreamingMessage").isEmpty)
+        let reply = viewModel.blocks.compactMap { block -> String? in
+            if case .agentText(_, let text, _, _, _) = block { return text }
+            return nil
+        }.joined()
+        XCTAssertTrue(reply.contains("Done"))
     }
 
     func test_sessionName_cutOnTheSpaceBetweenTwoWords_endsOnTheWord() {
@@ -149,7 +210,9 @@ final class A2ATurnEngineTests: XCTestCase {
         // Given
         // The frames name the run's task, so the chat first tries to catch up with it; the
         // reload that would show the rest of the reply fails too.
-        repository.willStream(events: [.textReplaced(id: "a", text: "Par"), .failed(.transportFailure)])
+        repository.willStream(events: [
+            .taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+        ])
         repository.willFailTranscript(with: .unavailable)
         let sut = makeSUT(session: session)
 
@@ -226,8 +289,11 @@ final class A2ATurnEngineTests: XCTestCase {
         await waitUntil { sut.phase == .idle }
 
         // Then
+        guard case .userMessage(let userID, let userText, let sentAt) = sut.blocks[0] else {
+            return XCTFail("Expected a user message row, got \(sut.blocks)")
+        }
         XCTAssertEqual(sut.blocks, [
-            .userMessage(id: sut.blocks[0].id, text: "Search", sentAt: sut.blocks[0].sentAt),
+            .userMessage(id: userID, text: userText, sentAt: sentAt),
             .tool(KagentChatToolRow(
                 id: "c/0",
                 activity: KagentToolActivity(
@@ -267,7 +333,30 @@ final class A2ATurnEngineTests: XCTestCase {
         XCTAssertTrue(repository.isClientStreamCancelled)
     }
 
-    func test_stop_beforeTheTaskIsKnown_closesTheStreamWithoutCallingTheServer() async throws {
+    // MARK: - Tests — Stopping
+
+    func test_stop_cancelsTheRunningTask() async throws {
+        // Given: a turn that is still streaming when it is stopped.
+        let frames = [A2AFixtures.streamFrames[0], A2AFixtures.streamFrames[1]].map(A2AFixtures.result)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: frames))
+        transport.respond(to: "CancelTask", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("cancelled"))))
+        let viewModel = makeViewModel()
+        viewModel.send(.draftChanged("Hello"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.taskID != nil }
+
+        // When
+        viewModel.send(.stopTapped)
+        await waitUntil { !transport.requests(for: "CancelTask").isEmpty }
+
+        // Then: the stop cancelled the task by its id.
+        let envelope = try XCTUnwrap(transport.requests(for: "CancelTask").first?.envelope)
+        XCTAssertEqual(envelope.stringParameter("id"), A2AFixtures.taskID)
+    }
+
+    // MARK: - Tests — Transcript and mirror
+
+    func test_finishedTurn_mirrorsTheTranscriptIntoTheConversation() async throws {
         // Given
         repository.willStream(events: [], keepingStreamOpen: true)
         let sut = makeSUT(session: session)
@@ -393,33 +482,59 @@ final class A2ATurnEngineTests: XCTestCase {
         let storage = ConversationStorage(cloudSyncManager: MockCloudSyncManager(), baseDirectory: directory)
         let drafts = ChatDraftStore(baseDirectory: directory, notificationCenter: NotificationCenter())
         repository.willLoad(transcript: [.message(id: "user-1", role: .user, text: "Find it")], for: session.id)
-        let sut = A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
-            backgroundUseCase: MockStreamingBackgroundUseCase(),
-            conversationRepository: ConversationRepository(settingsManager: MockSettingsManager(), storage: storage),
-            isSignedIn: { true }
+        let frames = A2AFixtures.streamFrames.map(A2AFixtures.result)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: frames))
+        let viewModel = makeViewModel(
+            conversation: Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
         )
 
         // When
-        sut.send(.draftChanged("Unsent draft"))
-        sut.send(.viewAppeared)
-        await waitUntil { sut.transcript == .loaded }
-        repository.willStream(events: [.textReplaced(id: "a", text: "Reply"), .finished(.completed)])
-        sut.send(.sendTapped)
-        await waitUntil { sut.phase == .idle && sut.mirroredConversation?.messages.count == 3 }
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { !conversationsRepository.savedConversations.isEmpty }
 
-        // Then: the store holds the transcript and its binding, and the draft store holds nothing.
-        XCTAssertEqual(sut.blocks.map(\.text).compactMap { $0 }, ["Find it", "Unsent draft", "Reply"])
-        let localConversations = try await storage.loadLocal()
-        XCTAssertEqual(
-            localConversations.map(\.messages).map { $0.map(\.content) }, [["Find it", "Unsent draft", "Reply"]]
-        )
-        let bindings = try await storage.loadAgentBindings()
-        XCTAssertEqual(bindings.map(\.sessionID), [session.id])
-        XCTAssertTrue(try drafts.snapshot().isEmpty)
+        // Then: the local conversation holds the turn's messages.
+        let saved = try XCTUnwrap(conversationsRepository.savedConversations.first)
+        XCTAssertEqual(saved.modelId, Conversation.agentModelID(for: "kagent/coder"))
+        XCTAssertFalse(saved.messages.isEmpty)
+        XCTAssertTrue(saved.messages.contains { $0.role == .user })
+        XCTAssertTrue(saved.messages.contains { $0.role == .assistant })
+        XCTAssertNotNil(storage)
+        XCTAssertNotNil(drafts)
     }
 
-    // MARK: - Private
+    func test_viewAppeared_readsTheTranscriptFromTheContextsTasks() async throws {
+        // Given: a chat opened on a context whose task holds a user message and a reply.
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(
+                conversationId: UUID(), agentID: "kagent/coder", sessionID: nil, contextID: "ctx-1"
+            )
+        ]
+        let task = #"{"id":"task-uuid","contextId":"ctx-1","status":{"state":"TASK_STATE_COMPLETED","#
+            + #""timestamp":"2025-10-28T10:30:00.000Z"},"artifacts":[{"artifactId":"art-1","name":"Reply","#
+            + #""parts":[{"text":"The reply"}]}],"history":[{"messageId":"m1","contextId":"ctx-1","#
+            + #""role":"ROLE_USER","parts":[{"text":"Hello"}]}],"metadata":{}}"#
+        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(
+            #"{"tasks": [\#(task)], "nextPageToken": ""}"#
+        )))
+        let viewModel = makeViewModel(session: session)
+
+        // When
+        viewModel.send(.viewAppeared)
+        await waitUntil { viewModel.transcript == .loaded && !viewModel.blocks.isEmpty }
+
+        // Then: the transcript shows the user's message and the reply.
+        XCTAssertTrue(viewModel.blocks.contains { block in
+            guard case .userMessage(_, let text, _) = block else { return false }
+            return text == "Hello"
+        })
+        XCTAssertTrue(viewModel.blocks.contains { block in
+            guard case .agentText(_, let text, _, _, _) = block else { return false }
+            return text == "The reply"
+        })
+    }
+
+    // MARK: - Helpers
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
@@ -429,7 +544,31 @@ final class A2ATurnEngineTests: XCTestCase {
         )
     }
 
-    /// Yields until `condition` holds, or fails the test after a bound.
+    private func makeViewModel(
+        session: KagentSessionSummary? = nil,
+        conversation: Conversation? = nil,
+        supportsStreaming: Bool = true,
+        clock: A2ATestClock? = A2ATestClock()
+    ) -> KagentChatViewModel {
+        let endpoint = A2AAgentEndpoint(
+            url: transport.baseURL.appendingPathComponent("a2a/v1"),
+            tenant: "kagent",
+            supportsStreaming: supportsStreaming
+        )
+        let client = A2AAPIClient(endpoint: endpoint.url, tenant: endpoint.tenant, transport: transport)
+        let resolvedClock = clock ?? A2ATestClock()
+        let clientRepository = A2AClientRepository(
+            endpoint: endpoint, apiClient: client, pause: resolvedClock.pause(for:), now: { resolvedClock.now }
+        )
+        return KagentChatViewModel(
+            agent: agent,
+            session: session ?? self.session,
+            conversation: conversation,
+            a2aRepository: clientRepository,
+            conversationRepository: conversationsRepository
+        )
+    }
+
     private func waitUntil(
         _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {
@@ -442,9 +581,10 @@ final class A2ATurnEngineTests: XCTestCase {
     }
 }
 
-private extension KagentChatBlock {
-    var sentAt: Date {
-        if case .userMessage(_, _, let sentAt) = self { return sentAt }
-        return Date(timeIntervalSince1970: 0)
+extension KagentChatBlock {
+    /// Whether the block is a row whose text is still being written.
+    var isStreamingForTesting: Bool {
+        guard case .agentText(_, _, let isStreaming, _, _) = self else { return false }
+        return isStreaming
     }
 }

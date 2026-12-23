@@ -33,8 +33,14 @@ extension A2ATurnEngine {
         transcriptTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                let repository = try await self.activeRepository()
-                let loaded = try await repository.loadTranscript(sessionID: contextID, agentID: agentID)
+                let loaded: KagentTranscript
+                if let a2aRepository = self.a2aRepository {
+                    loaded = try await self.loadA2ATranscript(contextID: contextID, repository: a2aRepository)
+                        ?? KagentTranscript(entries: [], lastActivityAt: nil)
+                } else {
+                    let repository = try await self.activeRepository()
+                    loaded = try await repository.loadTranscript(sessionID: contextID, agentID: self.agentID)
+                }
                 guard (self.session?.id ?? self.contextID) == contextID, !Task.isCancelled else {
                     return
                 }
@@ -149,10 +155,18 @@ extension A2ATurnEngine {
             let newest: Date?
             do {
                 guard let self else { return }
-                let repository = try await self.activeRepository()
-                newest = try await repository.latestTaskStatus(
-                    sessionID: contextID, agentID: agentID, after: after
-                )
+                if let a2aRepository = self.a2aRepository {
+                    var query = A2ATaskQuery()
+                    query.contextID = contextID
+                    query.statusTimestampAfter = after
+                    query.includeArtifacts = false
+                    newest = try await a2aRepository.listTasks(query).compactMap { $0.status.timestamp }.max()
+                } else {
+                    let repository = try await self.activeRepository()
+                    newest = try await repository.latestTaskStatus(
+                        sessionID: contextID, agentID: agentID, after: after
+                    )
+                }
             } catch {
                 self?.isCheckingActivity = false
                 return
@@ -233,10 +247,15 @@ extension A2ATurnEngine {
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let repository = try await self.activeRepository()
-                let turn = try await repository.subscribeToTurn(
-                    sessionID: session?.id ?? contextID ?? "", agentID: agentID, taskID: taskID
-                )
+                let turn: KagentTurnStream
+                if let a2aRepository = self.a2aRepository {
+                    turn = try await A2ATask.kagentTurnStream(from: a2aRepository.subscribeToTask(id: taskID))
+                } else {
+                    let repository = try await self.activeRepository()
+                    turn = try await repository.subscribeToTurn(
+                        sessionID: session?.id ?? contextID ?? "", agentID: self.agentID, taskID: taskID
+                    )
+                }
                 let continuation = self.turnContinuation ?? Self.makeContinuation()
                 self.turnContinuation = continuation
                 await self.follow(turn, for: generation, into: continuation)
@@ -351,6 +370,135 @@ extension A2ATask {
             message.role == .user && message.messageID == messageID
         }
     }
+
+    nonisolated static func kagentTurnStream(from stream: A2ATurnStream) -> KagentTurnStream {
+        KagentTurnStream(cancel: stream.cancel) { continuation in
+            for await event in stream.events {
+                for mapped in kagentEvents(from: event) { continuation.yield(mapped) }
+            }
+            continuation.finish()
+        }
+    }
+
+    /// Maps one event of a turn's A2A stream to the feature events the chat shows. A single A2A
+    /// event can carry more than one: a message brings its thinking, its text, a question it waits
+    /// on and the usage it reported, and a data part brings a tool call or an A2UI batch.
+    nonisolated static func kagentEvents(from event: A2ATurnEvent) -> [KagentTurnEvent] {
+        switch event {
+        case .taskStarted(let id):
+            [.taskStarted(id: id)]
+        case .stateChanged(let state):
+            [.stateChanged(kagentState(from: state))]
+        case .statusTimestamp(let date):
+            [.statusTimestamp(date)]
+        case .textAppended(let id, let text):
+            [.textAppended(id: id, text: text)]
+        case .textReplaced(let id, let text):
+            [.textReplaced(id: id, text: text)]
+        case .thoughtAppended(let id, let text):
+            [.thoughtAppended(id: id, text: text)]
+        case .thoughtReplaced(let id, let text):
+            [.thoughtReplaced(id: id, text: text)]
+        case .toolCall(let activity):
+            [.toolCall(activity)]
+        case .toolResult(let activity):
+            [.toolResult(activity)]
+        case .a2ui(let batch):
+            [.a2ui(batch)]
+        case .part(let id, let part):
+            partEvents(id: id, part: part)
+        case .message(let message):
+            messageEvents(message: message)
+        case .questionAsked(let request):
+            [.questionAsked(request)]
+        case .usageReported(let usage):
+            [.usageReported(usage)]
+        case .finished(let state):
+            [.finished(kagentState(from: state))]
+        case .failed(let error):
+            [.failed(kagentError(from: error))]
+        }
+    }
+
+    /// The feature events one stream part carries: a tool call or its result, and an A2UI batch.
+    nonisolated private static func partEvents(id: String, part: A2APart) -> [KagentTurnEvent] {
+        var events: [KagentTurnEvent] = []
+        if case .data(let dataPart) = part, case .object(let fields) = dataPart.data {
+            let partType = KagentTurnEventMapper.string(fields[KagentTurnEventMapper.partTypeKey])
+            if partType == "function_call" || partType == "function_response",
+               let name = KagentTurnEventMapper.string(fields["name"]) {
+                let isResult = partType == "function_response"
+                let activity = KagentToolActivity(
+                    id: id,
+                    callID: KagentTurnEventMapper.string(fields["id"]) ?? "",
+                    name: name,
+                    arguments: KagentTurnEventMapper.boundedJSON(fields[isResult ? "response" : "args"]),
+                    response: isResult ? KagentTurnEventMapper.boundedJSON(fields["response"]) : nil
+                )
+                events.append(isResult ? .toolResult(activity) : .toolCall(activity))
+            }
+        }
+        if KagentTurnEventMapper.isA2UI(part) {
+            let messages = KagentTurnEventMapper.a2uiMessages(in: part)
+            if !messages.isEmpty {
+                let batch = KagentA2UIBatch(
+                    id: id,
+                    messages: messages,
+                    surfaceIDs: messages.compactMap {
+                        KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.createSurfaceKey)
+                    },
+                    deletedSurfaceIDs: messages.compactMap {
+                        KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.deleteSurfaceKey)
+                    }
+                )
+                events.append(.a2ui(batch))
+            }
+        }
+        return events
+    }
+
+    /// The feature events one stream message carries: its thinking, its text, a question it waits
+    /// on, and the usage it reported.
+    nonisolated private static func messageEvents(message: A2AMessage) -> [KagentTurnEvent] {
+        var events: [KagentTurnEvent] = []
+        let id = message.messageID
+        let thought = KagentTurnEventMapper.thoughtText(of: message.parts)
+        if !thought.isEmpty {
+            events.append(.thoughtReplaced(id: KagentTurnEventMapper.thoughtID(forArtifact: id), text: thought))
+        }
+        let text = KagentTurnEventMapper.text(of: message.parts)
+        if !text.isEmpty {
+            events.append(.textReplaced(id: id, text: text))
+        }
+        let taskID = message.taskID.isEmpty ? id : message.taskID
+        if let request = KagentTurnEventMapper.questionRequest(in: message, taskID: taskID) {
+            events.append(.questionAsked(request))
+        }
+        let usage = KagentTurnEventMapper.taskUsage(in: message.metadata)
+            ?? KagentTurnEventMapper.artifactUsage(in: message.metadata)
+        if let usage {
+            events.append(.usageReported(usage))
+        }
+        return events
+    }
+
+    nonisolated static func kagentState(from state: A2ATaskState) -> KagentTurnState {
+        switch state {
+        case .submitted: .submitted
+        case .working: .working
+        case .completed: .completed
+        case .failed: .failed
+        case .canceled: .cancelled
+        case .inputRequired: .inputRequired
+        case .authRequired: .authRequired
+        case .rejected: .rejected
+        case .unspecified: .unknown
+        }
+    }
+
+    nonisolated private static func kagentError(from error: A2AError) -> KagentError {
+        KagentError(error)
+    }
 }
 
 extension A2ATurnEngine {
@@ -459,77 +607,5 @@ extension A2ATurnEngine {
             }
         }
         return entries
-    }
-
-    /// Whether a data part is one the A2UI extension defines: its media type names the A2UI JSON.
-    nonisolated static func isA2UIPart(_ dataPart: A2ADataPart) -> Bool {
-        if case .string(let mimeType)? = dataPart.metadata["mimeType"] {
-            return mimeType == "application/a2ui+json"
-        }
-        return dataPart.mediaType == "application/a2ui+json"
-    }
-
-    /// The A2UI batch a data part holds: its messages as JSON, and the surfaces they make or
-    /// remove. A part whose data is not a list of messages holds no batch.
-    nonisolated static func a2uiBatch(id: String, part dataPart: A2ADataPart) -> KagentA2UIBatch {
-        guard let messages = optionalArray(dataPart.data) else {
-            return KagentA2UIBatch(id: id, messages: [], surfaceIDs: [])
-        }
-        let jsonMessages = messages.prefix(256).compactMap { message -> Data? in
-            guard case .object = message else { return nil }
-            guard let data = try? JSONEncoder().encode(message) else { return nil }
-            return data.count <= 1_048_576 ? data : nil
-        }
-        let created = jsonMessages.compactMap { surfaceID(in: $0, named: "createSurface") }
-        let deleted = jsonMessages.compactMap { surfaceID(in: $0, named: "deleteSurface") }
-        return KagentA2UIBatch(id: id, messages: jsonMessages, surfaceIDs: created, deletedSurfaceIDs: deleted)
-    }
-
-    nonisolated private static func optionalArray(_ value: A2AJSONValue) -> [A2AJSONValue]? {
-        guard case .array(let items) = value else { return nil }
-        return items
-    }
-
-    /// The surface a message makes or removes, when it is the message `key` names and says one.
-    nonisolated private static func surfaceID(in message: Data, named key: String) -> String? {
-        guard let object = try? JSONDecoder().decode([String: A2AJSONValue].self, from: message),
-              case .object(let changed)? = object[key],
-              case .string(let id)? = changed["surfaceId"], !id.isEmpty else {
-            return nil
-        }
-        return id
-    }
-
-    /// The tool call or result a data part carries: a JSON object naming the tool, with its
-    /// arguments and, once it arrived, its response.
-    nonisolated static func toolActivity(partID: String, dataPart: A2ADataPart) -> KagentToolActivity? {
-        guard case .object(let fields) = dataPart.data,
-              case .string(let name)? = fields["name"], !name.isEmpty else { return nil }
-        let callID: String
-        if case .string(let id)? = fields["id"] {
-            callID = id
-        } else {
-            callID = ""
-        }
-        let arguments = jsonText(fields["args"]) ?? jsonText(fields["arguments"]) ?? ""
-        if let response = fields["response"], !isJSONNull(response) {
-            return KagentToolActivity(
-                id: partID, callID: callID, name: name, arguments: arguments,
-                response: jsonText(response) ?? "", usage: nil
-            )
-        }
-        return KagentToolActivity(
-            id: partID, callID: callID, name: name, arguments: arguments, response: nil, usage: nil
-        )
-    }
-
-    nonisolated private static func jsonText(_ value: A2AJSONValue?) -> String? {
-        guard let value, let data = try? JSONEncoder().encode(value) else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    nonisolated private static func isJSONNull(_ value: A2AJSONValue) -> Bool {
-        if case .null = value { return true }
-        return false
     }
 }

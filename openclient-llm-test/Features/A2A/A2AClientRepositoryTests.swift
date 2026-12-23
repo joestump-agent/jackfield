@@ -87,7 +87,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
         // Given
         let repository = makeRepository()
         let task = A2AFixtures.taskResult("completed", artifactParts: A2AFixtures.everyPartJSON)
-        let withHistory = String(task.dropLast()) + ", \"history\": \(A2AFixtures.history)}"
+        let withHistory = String(task.dropLast()) + ", \"history\": [\(A2AFixtures.history)]}"
         transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(withHistory)))
 
         // When
@@ -134,7 +134,9 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(requests[0].envelope?.parameter("pageToken"))
         XCTAssertEqual(requests[1].envelope?.stringParameter("pageToken"), "page-2")
         XCTAssertEqual(requests[0].envelope?.parameter("contextId")?.string, "c1")
-        XCTAssertEqual(requests[0].envelope?.parameter("includeArtifacts")?.bool, nil)
+        // A query that wants artifacts sends the flag as true, never omits it: the server reads a
+        // missing field as false and would strip the artifacts that carry the agent's reply.
+        XCTAssertEqual(requests[0].envelope?.parameter("includeArtifacts")?.bool, true)
     }
 
     func test_listTasks_singlePageWithEmptyToken_askOnce() async throws {
@@ -180,6 +182,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
 
         // When / Then
         await assertThrowsEqual(try await repository.listTasks(Self.query), .invalidResponse)
+        XCTAssertEqual(transport.requests(for: "ListTasks").count, 2)
     }
 
     func test_cancelTask_answersTheTaskInTheStateTheServerLeftIt() async throws {

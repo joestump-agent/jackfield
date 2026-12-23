@@ -2,25 +2,28 @@
 //  A2ATurnEngineQuestionTests.swift
 //  openclient-llm-test
 //
-//  Created by Joe Stump on 15/12/2026.
+//  Created by Joe Stump on 21/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Foundation
 import XCTest
 @testable import openclient_llm
 
-/// The questions a kagent agent asks with `ask_user`: asked when the turn parks, answered to the
-/// task that waits, and offered again when the session is read back.
+/// The human-in-the-loop plugin: a turn that parks on an `ask_user` question, the question shown
+/// one at a time, and the answers sent back under the extension's key once the last is in.
 @MainActor
-final class A2ATurnEngineQuestionTests: XCTestCase {
+/// Safety: the mocks are written by `setUp` on the main actor before any test runs and read only on
+/// the main actor afterwards.
+final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
+    private var transport: MockA2ATransport!
+    private var conversationsRepository: MockConversationRepository!
     private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let session = KagentSessionSummary(
-        id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
-        failureMessage: nil
+        id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
     )
     private let answeredTranscript = ["user:Ask me", "tool:ask_user:done", "user:Oslo", "agent:Oslo it is."]
     private let call = KagentToolActivity(
@@ -32,102 +35,115 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
+        transport = MockA2ATransport(baseURL: URL(string: "https://kagent-questions.test")!)
+        conversationsRepository = MockConversationRepository()
     }
 
     override func tearDown() async throws {
         repository = nil
+        transport = nil
+        conversationsRepository = nil
         try await super.tearDown()
     }
 
-    // MARK: - Asking
+    // MARK: - Tests
 
-    func test_turnThatAsks_presentsTheQuestion_insteadOfReportingAnUnsupportedEnding() async {
-        // Given
-        let sut = makeSUT(session: session)
+    func test_turnThatAsksAQuestion_parksTheChatOnIt() async throws {
+        // Given: a turn whose agent message carries an ask_user request and ends input-required.
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: questionTurnFrames()))
+        let viewModel = makeViewModel()
 
         // When
-        await ask(KagentTurnFixtures.singleRequest, in: sut)
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.isWaitingForAnswer }
 
-        // Then
-        XCTAssertEqual(sut.pendingQuestion, KagentTurnFixtures.singleRequest)
-        XCTAssertTrue(sut.isQuestionPresented)
-        XCTAssertTrue(sut.isWaitingForAnswer)
-        XCTAssertEqual(sut.currentQuestion?.prompt, "Which city?")
-        XCTAssertEqual(sut.currentQuestion?.allowsFreeText, true)
-        XCTAssertNil(sut.questionProgress)
-        XCTAssertFalse(sut.blocks.contains { block in
-            if case .notice = block { return true }
-            return false
-        })
-        // A new message would leave the turn parked for good.
-        sut.send(.draftChanged("Never mind"))
-        XCTAssertFalse(sut.canSend)
+        // Then: the chat is parked on the question, shown one at a time.
+        let request = try XCTUnwrap(viewModel.pendingQuestion)
+        XCTAssertEqual(request.id, "req-1")
+        XCTAssertEqual(request.taskID, A2AFixtures.taskID)
+        XCTAssertEqual(request.questions.count, 2)
+        XCTAssertEqual(request.questions.first?.prompt, "Which route?")
+        let current = try XCTUnwrap(viewModel.currentQuestion)
+        XCTAssertEqual(current.content.prompt, "Which route?")
+        XCTAssertEqual(viewModel.questionProgress?.number, 1)
+        XCTAssertEqual(viewModel.questionProgress?.count, 2)
     }
 
-    // MARK: - Answering
-
-    func test_submittedAnswer_goesToTheTaskThatAsked_andTheReplyFollowsIt() async {
+    func test_answeringEveryQuestion_sendsThemUnderTheExtension() async throws {
         // Given
-        let sut = makeSUT(session: session)
-        await ask(KagentTurnFixtures.singleRequest, in: sut)
-        var result = call
-        result.response = #"{"result":"Oslo"}"#
-        repository.willStream(events: [
-            .toolResult(KagentToolActivity(
-                id: "result/0", callID: "call-ask", name: "ask_user", arguments: "", response: result.response
-            )),
-            .textReplaced(id: "reply", text: "Oslo it is."),
-            .finished(.completed)
-        ])
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: questionTurnFrames()))
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: answerTurnFrames()))
+        let viewModel = makeViewModel()
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.isWaitingForAnswer }
 
-        // When
-        sut.send(.submitted(["  Oslo  "]))
-        await waitUntil { sut.phase == .idle && sut.blocks.count == 4 }
+        // When: the first question is answered, then the second, which sends them both.
+        viewModel.send(KagentChatViewModel.QuestionEvent.submitted(["Fast"]))
+        await waitUntil { viewModel.questionAnswers.count == 1 }
+        viewModel.send(KagentChatViewModel.QuestionEvent.submitted(["By the coast"]))
+        await waitUntil { viewModel.phase == .idle && transport.requests(for: "SendStreamingMessage").count == 2 }
 
-        // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "answerQuestion"])
-        XCTAssertEqual(repository.recordedAnswers, [ScriptedA2ARepository.AnsweredQuestion(
-            sessionID: session.id, agentID: agent.id, request: KagentTurnFixtures.singleRequest,
-            answers: [.answered(["Oslo"])]
-        )])
-        XCTAssertNil(sut.pendingQuestion)
-        XCTAssertFalse(sut.isQuestionPresented)
-        XCTAssertEqual(sut.blocks.map(Self.label), answeredTranscript)
+        // Then: the answer turn was sent with the request's id and one entry per question.
+        let sends = transport.requests(for: "SendStreamingMessage")
+        XCTAssertEqual(sends.count, 2)
+        let answerEnvelope = try XCTUnwrap(sends.last?.envelope)
+        guard case .object(let message)? = answerEnvelope.parameter("message") else {
+            return XCTFail("Expected a message")
+        }
+        XCTAssertEqual(message["taskId"], .string(A2AFixtures.taskID))
+        guard case .object(let metadata)? = message["metadata"],
+              case .object(let hitl)? = metadata[KagentTurnEventMapper.humanInputExtensionURI]
+        else {
+            return XCTFail("Expected the HITL metadata")
+        }
+        XCTAssertEqual(hitl["type"], .string(KagentTurnEventMapper.askUserResponseType))
+        XCTAssertEqual(hitl["id"], .string("req-1"))
+        XCTAssertNil(viewModel.pendingQuestion)
+        XCTAssertFalse(viewModel.isQuestionPresented)
     }
 
-    func test_requestWithSeveralQuestions_asksThemOneAtATime_andAnswersThemTogether() async {
+    func test_skippingAQuestion_stillTakesItsPlaceInTheAnswers() async throws {
         // Given
-        let sut = makeSUT(session: session)
-        await ask(KagentTurnFixtures.request, in: sut)
-        XCTAssertEqual(sut.questionProgress?.number, 1)
-        XCTAssertEqual(sut.questionProgress?.count, 2)
-        XCTAssertEqual(sut.currentQuestion?.allowsMultipleChoices, false)
-        repository.willStream(events: [.finished(.completed)])
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: questionTurnFrames()))
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: answerTurnFrames()))
+        let viewModel = makeViewModel()
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.isWaitingForAnswer }
 
-        // When: the first answer only moves on to the second question.
-        sut.send(.submitted(["green"]))
+        // When: the first question is skipped, the second answered.
+        viewModel.send(KagentChatViewModel.QuestionEvent.skipped)
+        await waitUntil { viewModel.questionAnswers.count == 1 }
+        viewModel.send(KagentChatViewModel.QuestionEvent.submitted(["Scenic"]))
+        await waitUntil { viewModel.phase == .idle }
 
-        // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
-        XCTAssertTrue(sut.isQuestionPresented)
-        XCTAssertEqual(sut.currentQuestion?.prompt, "Which toppings would you like?")
-        XCTAssertEqual(sut.currentQuestion?.allowsMultipleChoices, true)
-        XCTAssertEqual(sut.questionProgress?.number, 2)
-
-        // When
-        sut.send(.submitted(["cheese", "basil"]))
-        await waitUntil { sut.phase == .idle && !repository.recordedAnswers.isEmpty }
-
-        // Then
+        // Then: the skipped question keeps its place with the agent's skip note.
+        let sends = transport.requests(for: "SendStreamingMessage")
+        let answerEnvelope = try XCTUnwrap(sends.last?.envelope)
+        guard case .object(let message)? = answerEnvelope.parameter("message"),
+              case .object(let metadata)? = message["metadata"],
+              case .object(let hitl)? = metadata[KagentTurnEventMapper.humanInputExtensionURI],
+              case .array(let entries)? = hitl["answers"]
+        else {
+            return XCTFail("Expected the HITL answers")
+        }
+        XCTAssertEqual(entries.count, 2)
         XCTAssertEqual(
-            repository.recordedAnswers.first?.answers, [.answered(["green"]), .answered(["cheese", "basil"])]
+            entries.first,
+            .object(["answer": .array([.string(KagentQuestionAnswer.skippedAnswer)])])
         )
-        XCTAssertEqual(sut.blocks.last?.text, "green\ncheese, basil")
     }
 
     func test_skippedQuestion_stillTakesItsPlaceInTheAnswer() async {
         // Given
         let sut = makeSUT(session: session)
+        repository.willLoad(transcript: [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.request)
+        ], for: session.id)
         await ask(KagentTurnFixtures.request, in: sut)
         repository.willStream(events: [.finished(.completed)])
 
@@ -143,19 +159,29 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
     func test_emptyAnswer_isNotAnAnswer() async {
         // Given
         let sut = makeSUT(session: session)
+        repository.willLoad(transcript: [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ], for: session.id)
         await ask(KagentTurnFixtures.singleRequest, in: sut)
 
         // When
         sut.send(.submitted(["   "]))
 
-        // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        // Then: the empty answer changes nothing, and the question still stands.
+        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
         XCTAssertEqual(sut.pendingQuestion, KagentTurnFixtures.singleRequest)
     }
 
     func test_callRepeatedByTheResumedTurn_isTheRowAlreadyShown() async {
         // Given: the answered turn's stream repeats the call it resumed from, as a task snapshot does.
         let sut = makeSUT(session: session)
+        repository.willLoad(transcript: [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ], for: session.id)
         await ask(KagentTurnFixtures.singleRequest, in: sut)
         let result = KagentToolActivity(
             id: "result/0", callID: "call-ask", name: "ask_user", arguments: "", response: #"{"result":"Oslo"}"#
@@ -178,6 +204,11 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
     func test_stopWhileAQuestionWaits_stopsTheParkedRunOnTheServer() async {
         // Given
         let sut = makeSUT(session: session)
+        repository.willLoad(transcript: [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ], for: session.id)
         await ask(KagentTurnFixtures.singleRequest, in: sut)
 
         // When
@@ -209,6 +240,24 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
         XCTAssertNil(sut.pendingQuestion)
         XCTAssertFalse(sut.isQuestionPresented)
         XCTAssertTrue(repository.recordedCancelledRuns.isEmpty)
+    }
+
+    func test_stoppingAWaitingTurn_cancelsTheTask() async throws {
+        // Given
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: questionTurnFrames()))
+        transport.respond(to: "CancelTask", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("cancelled"))))
+        let viewModel = makeViewModel()
+        viewModel.send(.draftChanged("Plan a route"))
+        viewModel.send(.sendTapped)
+        await waitUntil { viewModel.isWaitingForAnswer }
+
+        // When
+        viewModel.send(.stopTapped)
+        await waitUntil { !transport.requests(for: "CancelTask").isEmpty }
+
+        // Then
+        let envelope = try XCTUnwrap(transport.requests(for: "CancelTask").first?.envelope)
+        XCTAssertEqual(envelope.stringParameter("id"), A2AFixtures.taskID)
     }
 
     // MARK: - Reading a session back
@@ -263,8 +312,6 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
         sut.send(.answerTapped)
         XCTAssertFalse(sut.isQuestionPresented)
     }
-
-    // MARK: - Calls of a turn that is over
 
     func test_callOfAnEarlierWaitingTurn_isOver_whileTheWaitingTurnsCallStillRuns() async {
         // Given: two turns asked, and only the second still waits.
@@ -324,9 +371,8 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
     func test_thinking_isARowOfItsOwn_thatGrowsAsItStreams() async {
         // Given
         repository.willStream(events: [
-            .thoughtReplaced(id: "a/thought", text: "Let me "),
-            .thoughtAppended(id: "a/thought", text: "check."),
-            .textReplaced(id: "a", text: "It is 4."),
+            .taskStarted(id: "task-1"), .thoughtReplaced(id: "a/thought", text: "Let me "),
+            .thoughtAppended(id: "a/thought", text: "check."), .textReplaced(id: "a", text: "It is 4."),
             .finished(.completed)
         ])
         let sut = makeSUT(session: session)
@@ -343,14 +389,17 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
         ])
     }
 
-    // MARK: - Private
+    // MARK: - Helpers
 
-    /// Runs a turn that calls `ask_user` and parks on `request`.
+    /// Runs a turn that calls `ask_user` and parks on `request`. The catch-up load of the turn's
+    /// stream has settled by the time it returns, so the rows the chat holds are the ones the
+    /// test goes on with.
     private func ask(_ request: KagentQuestionRequest, in sut: A2ATurnEngine) async {
         repository.willStream(events: [.taskStarted(id: request.taskID), .toolCall(call), .questionAsked(request)])
         sut.send(.draftChanged("Ask me"))
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .idle && sut.pendingQuestion != nil }
+        await waitUntil { sut.transcript == .loaded }
     }
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
@@ -378,7 +427,47 @@ final class A2ATurnEngineQuestionTests: XCTestCase {
         }
     }
 
-    /// Yields until `condition` holds, or fails the test after a bound.
+    /// A turn that ends input-required on a two-question ask_user request.
+    private func questionTurnFrames() -> [String] {
+        let task = A2AFixtures.taskID
+        let taskStarted = #"{"task": {"id": "\#(task)", "contextId": "ctx-1", "status": {"state": "TASK_STATE_WORKING"}}}"#
+        let questionMessage = #"{"message": {"messageId": "msg-q", "contextId": "ctx-1", "taskId": "\#(task)", "#
+            + #""role": "ROLE_AGENT", "parts": [{"text": "Two questions", "mediaType": "text/plain"}], "#
+            + #""metadata": {"https://kagent.dev/extensions/hitl/v1": {"type": "ask_user_request", "#
+            + #""id": "req-1", "questions": [{"question": "Which route?", "choices": ["Fast", "Scenic"], "#
+            + #""multiple": false}, {"question": "Which color?", "choices": ["Blue", "Red"], "multiple": false}]}}, "#
+            + #""extensions": ["https://kagent.dev/extensions/hitl/v1"]}}"#
+        let inputRequired = #"{"statusUpdate": {"taskId": "\#(task)", "contextId": "ctx-1", "#
+            + #""status": {"state": "TASK_STATE_INPUT_REQUIRED", "timestamp": "2025-10-28T10:30:00.000Z"}}}"#
+        return [taskStarted, questionMessage, inputRequired].map(A2AFixtures.result)
+    }
+
+    /// The turn that follows the answers, ending completed with a short reply.
+    private func answerTurnFrames() -> [String] {
+        let task = A2AFixtures.taskID
+        let taskStarted = #"{"task": {"id": "\#(task)", "contextId": "ctx-1", "status": {"state": "TASK_STATE_WORKING"}}}"#
+        let reply = #"{"artifactUpdate": {"taskId": "\#(task)", "contextId": "ctx-1", "#
+            + #""artifact": {"artifactId": "art-2", "name": "Reply", "parts": [{"text": "On it."}]}}}"#
+        let completed = #"{"statusUpdate": {"taskId": "\#(task)", "contextId": "ctx-1", "#
+            + #""status": {"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T10:31:00.000Z"}}}"#
+        return [taskStarted, reply, completed].map(A2AFixtures.result)
+    }
+
+    private func makeViewModel() -> KagentChatViewModel {
+        let endpoint = A2AAgentEndpoint(
+            url: transport.baseURL.appendingPathComponent("a2a/v1"), tenant: "kagent", supportsStreaming: true
+        )
+        let client = A2AAPIClient(endpoint: endpoint.url, tenant: endpoint.tenant, transport: transport)
+        let clock = A2ATestClock()
+        let clientRepository = A2AClientRepository(
+            endpoint: endpoint, apiClient: client, pause: clock.pause(for:), now: { clock.now }
+        )
+        return KagentChatViewModel(
+            agent: agent, session: session, conversation: nil,
+            a2aRepository: clientRepository, conversationRepository: conversationsRepository
+        )
+    }
+
     private func waitUntil(
         _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {

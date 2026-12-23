@@ -202,7 +202,8 @@ final class KagentChatSessionTests: XCTestCase {
         repository.willStream(events: [
             .taskStarted(id: KagentTurnFixtures.taskID),
             .toolCall(call),
-            .questionAsked(KagentTurnFixtures.singleRequest)
+            .questionAsked(KagentTurnFixtures.singleRequest),
+            .finished(.inputRequired)
         ])
         sut.setComposerText("Ask me")
         sut.submit()
@@ -228,7 +229,8 @@ final class KagentChatSessionTests: XCTestCase {
         repository.willStream(events: [
             .taskStarted(id: KagentTurnFixtures.taskID),
             .toolCall(call),
-            .questionAsked(KagentTurnFixtures.request)
+            .questionAsked(KagentTurnFixtures.request),
+            .finished(.inputRequired)
         ])
         sut.setComposerText("Ask me")
         sut.submit()

@@ -20,8 +20,6 @@ struct HomeView: View {
     @State private var history = ConversationListViewModel()
     /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
     @State private var agentChats = KagentOpenChatsViewModel()
-    /// Read for the kagent sign-in, which the open agent chats follow.
-    @State private var kagentAuthManager = KagentAuthManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -92,8 +90,12 @@ struct HomeView: View {
                 default: break
                 }
             }
-            .onChange(of: kagentAuthManager.isSignedIn, initial: true) {
-                agentChats.send(.sessionChanged)
+            .task {
+                let notifications = NotificationCenter.default.notifications(named: .a2aAgentDidDelete)
+                for await notification in notifications {
+                    guard let agentID = notification.object as? String else { continue }
+                    agentChats.dropChats(forAgent: agentID)
+                }
             }
             .onChange(of: rootNeedsChat, initial: true) {
                 ensureRootChat()
@@ -200,7 +202,7 @@ struct HomeView: View {
             onPrivateChatSelected: startPrivateChat,
             onOpenSettings: openSettings,
             onClose: closeDrawer,
-            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, session: sessionID) },
+            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
             activeConversationId: selectedConversation?.id,
             searchText: $searchText,
             searchFocusRequest: searchFocusRequest
@@ -229,7 +231,7 @@ struct HomeView: View {
                 onPrivateChatSelected: startPrivateChat,
                 onOpenSettings: openSettings,
                 onClose: {},
-                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, session: sessionID) },
+                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
                 activeConversationId: selectedConversation?.id,
                 searchText: $searchText,
                 searchFocusRequest: searchFocusRequest
@@ -265,7 +267,7 @@ struct HomeView: View {
         let placement = conversation.flatMap { candidate in
             newChatPlacement?.conversationID == candidate.id ? newChatPlacement?.folderID : nil
         }
-        let agent = conversation.flatMap { newChatAgent ?? $0.agentChatTarget }
+        let agent = conversation.flatMap { newChatAgent ?? agentTarget(for: $0) }
         if conversation?.isAgentChat == true, newChatAgent == nil, agent == nil {
             // A reserved id that names no agent cannot be opened: as a model chat it would
             // send the transcript to the chat server and have its id rewritten.
@@ -347,6 +349,14 @@ struct HomeView: View {
         #else
         showsSettings = true
         #endif
+    }
+
+    func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
+        if let agentID = conversation.a2aAgentID,
+           let record = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) {
+            return KagentAgentSummary(id: record.id, namespace: record.id, name: record.name)
+        }
+        return conversation.kagentChatTarget
     }
 }
 

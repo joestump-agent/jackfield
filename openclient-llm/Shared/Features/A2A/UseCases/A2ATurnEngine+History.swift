@@ -99,7 +99,7 @@ extension A2ATurnEngine {
 
     /// Whether a failure means the session is no longer the user's to read.
     static func invalidatesSession(_ error: KagentError) -> Bool {
-        error == .unauthenticated || error == .invalidConfiguration(.signedOut)
+        error == .unauthenticated
     }
 }
 

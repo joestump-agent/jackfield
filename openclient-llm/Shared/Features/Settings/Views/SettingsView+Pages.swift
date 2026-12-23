@@ -64,9 +64,7 @@ extension SettingsView {
                 cloudSyncSection(loadedState)
             }
         case .agents:
-            settingsForm {
-                kagentSection()
-            }
+            A2AServersView()
         default:
             settingsForm {
                 personalizationSection()

@@ -19,7 +19,7 @@
 Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack you host. Point it at
 [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ollama.com), [vLLM](https://docs.vllm.ai),
 [llama.cpp](https://github.com/ggml-org/llama.cpp), [LM Studio](https://lmstudio.ai/) or another server with an
-OpenAI-compatible API. It can also sign in to a [kagent](https://kagent.dev) server and chat with the agents that run there.
+OpenAI-compatible API. It can also connect to agents using the [A2A protocol](https://a2a-protocol.org).
 
 A jackfield is a panel of sockets for connecting one telephone line to another. The app does that job for chat, and it
 stays out of the conversation: there is no Jackfield server, no account and no analytics.
@@ -48,7 +48,7 @@ Mac it is the sidebar.
 | **Tools** | MCP servers over HTTP | Directly, or through LiteLLM. |
 | **Skills** | The Skills stored on your LiteLLM server | Through LiteLLM. |
 | **Speech** | Speech models with an OpenAI-compatible API, such as Speaches | Directly, or through LiteLLM. |
-| **Agents** | kagent 1.0, with an OpenID Connect sign-in such as Pocket ID | Directly, separate from your chat server. |
+| **Agents** | A2A 1.0 agents, added by Agent Card URL (with API key, Bearer token, or OpenID Connect) | Directly, separate from your chat server. |
 
 You need only one server to start. Basic chat takes `GET /models` and `POST /chat/completions`, and you can add the rest when
 you want it.
@@ -88,20 +88,21 @@ you pick.
 - **Activity feed:** each round of a tool run shows the model's thinking, then a row per tool call that opens to show its
   arguments and result. A shell call shows the command it ran.
 
-### Chat with kagent agents
+### Chat with A2A agents
 
-- Sign in to a kagent 1.0 server in **Settings → Agents**. Jackfield uses OpenID Connect with a public client that you
-  register once with your sign-in provider.
-- Once you are signed in, the server's agents appear in the **Agents** section of the chat's target picker. Pick one
-  to chat: its reply streams in with the same activity feed as any other chat, and it can ask you questions in the
-  same question sheet.
-- **Stop** also cancels the run on the server. Leave a chat without stopping it and the agent keeps working: come back
-  and the chat follows the run. The drawer's **Recents** reopens an earlier chat.
-- An agent chat is kept on your device like any other chat, so Recents and the drawer's search list it, and it is in
-  backups and iCloud sync. The kagent server keeps the session too and stays the source: opening the chat again loads
-  it from the server.
+- Add A2A agents in **Settings → Agents** by entering an Agent Card URL or server address. Jackfield fetches the card,
+  shows its capabilities, and sets up authentication (API key, Bearer token, or OpenID Connect with PKCE).
+- Once added, agents appear in the **Agents** section of the chat's target picker. Pick one to chat: replies stream
+  over A2A (JSON-RPC over HTTPS with Server-Sent Events) with the same activity feed as any other chat, and an agent
+  can ask you questions in the same question sheet.
+- **Stop** cancels the task on the server. Leave a chat without stopping it and the agent keeps working: reopening the
+  chat from **Recents** attaches back to the task or reloads the context.
+- An agent chat is saved on your device as a local conversation (`ConversationTarget.agent`), synced via iCloud with
+  an agent binding, and included in backups (backup version 3). Opening a bound chat reloads its tasks from the server
+  while keeping a local transcript copy for offline reading. Deleting an agent chat is local-only, leaving the agent's
+  copy on the server.
 
-The [kagent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers the sign-in setup.
+The [A2A agent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers agent setup.
 
 ### Find your way back
 
@@ -166,8 +167,8 @@ use cases, repositories and managers. [ARCHITECTURE.md](ARCHITECTURE.md) has the
 | Part | Built with |
 |---|---|
 | Server chat | URLSession with server-sent events |
-| OAuth for personal MCP servers, OpenID Connect for kagent | AppAuth |
-| kagent agents | Connect-Swift and SwiftProtobuf, over gRPC-Web |
+| OAuth for personal MCP servers, OpenID Connect for A2A agents | AppAuth |
+| A2A agents | JSON-RPC 2.0 over HTTPS with Server-Sent Events (SSE) |
 | Code and JSON syntax highlighting | Highlightr |
 | Keys and tokens | Keychain |
 | Widgets, controls, Siri and Shortcuts | WidgetKit and AppIntents |

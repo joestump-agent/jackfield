@@ -35,17 +35,21 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── UseCases/
 │   │   │   ├── ViewModels/
 │   │   │   └── Views/
+│   │   ├── A2A/
+│   │   │   ├── Models/
+│   │   │   ├── Repositories/
+│   │   │   ├── UseCases/
+│   │   │   ├── ViewModels/
+│   │   │   └── Views/
 │   │   ├── ImageGeneration/
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
 │   │   │   └── UseCases/
-│   │   ├── Kagent/
-│   │   │   ├── Auth/               # OpenID Connect sign-in and the kagent HTTP client
-│   │   │   ├── Generated/           # Checked-in protobuf and Connect sources from the kagent protos
+│   │   ├── Kagent/                  # Plugin layer riding A2A turns (HITL, usage, tool calls, thinking, A2UI)
+│   │   │   ├── Generated/
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
 │   │   │   ├── Services/
-│   │   │   ├── UseCases/
 │   │   │   ├── ViewModels/
 │   │   │   └── Views/
 │   │   ├── Launch/
@@ -207,25 +211,28 @@ tests that access app-isolated types declare `@MainActor` explicitly.
 Legacy `openclient:device:` model IDs from earlier builds resolve like any unknown ID: the preferred model
 first, then catalog order. Models downloaded by earlier builds are removed from disk at launch.
 
-## Kagent Backend
+## A2A Agent Integration
 
-Beside the LiteLLM server, the app can connect to a kagent 1.0 server. `KagentAuthManager` signs the user in through
-OpenID Connect and keeps the tokens in `KeychainManager`, with the server URL in `SettingsManager`. `KagentRepository`
-goes through `KagentAPIClient`, which calls the gRPC-Web API under `<base>/api/` with Connect-Swift and streams turns
-over A2A.
+Beside the LiteLLM server, the app connects to agents using the [A2A specification 1.0.0](https://a2a-protocol.org/v1.0.0/specification).
+Agents are added by Agent Card URL or server address. `A2AAgentStore` saves agent cards in `SettingsManager`, while
+credentials (API key, Bearer token, or OpenID Connect with PKCE via `A2AAgentOIDCAuthManager`) are stored per agent
+in `KeychainManager`. `A2ARepository` goes through `A2AAPIClient` (`Shared/Features/A2A/`), which sends JSON-RPC 2.0
+over HTTPS and streams Server-Sent Events (SSE).
 
-An agent chat is a local `Conversation` bound to a kagent session by an agent binding, a synced record keyed by the
-conversation id. `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends and
-as soon as a new session exists, so Recents, search, backups and iCloud sync carry agent chats as they do model
-chats. The kagent server stays the source: reopening a chat loads its session from the server.
-`specs/kagent.instructions.md` holds the contract.
+An agent chat is a local `Conversation` bound to an A2A context by a `ConversationAgentBinding` (using reserved target
+prefix `a2a:`). `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends, so
+Recents, search, backups and iCloud sync carry agent chats as they do model chats. Reopening a chat loads its local
+transcript copy for offline reading and reloads tasks via `ListTasks(contextId)`; the agent stays the source of truth.
+`ConversationAgentBinding` participates in backups (backup version 3) and iCloud sync. Deleting an agent chat is
+local-only, leaving the agent's context on the server intact. `specs/a2a.instructions.md` holds the contract.
 
-The LiteLLM chat and a kagent chat are two chat providers behind one chat screen. The `ChatSession` protocol has two
+The LiteLLM chat and an A2A agent chat are two chat providers behind one chat screen. The `ChatSession` protocol has two
 adapters — `ModelChatSession` over `ChatViewModel` and `KagentChatSession` over `KagentChatViewModel` — and `ChatView`
 renders either through the same body, with a target picker that switches between them and remembers the last target
-New Chat opens with. Each adapts its transcript into `ChatTranscriptItem`s and its scroll state into a
-`ChatScrollState.Snapshot`; the Chat feature's `ChatTranscriptScrollView`, `ChatTranscriptList`, `MessageBubbleView`,
-and `ChatComposerField` draw both.
+New Chat opens with. `KagentChatViewModel` and the plugin layer (`Shared/Features/Kagent/`) process A2A turns,
+human-in-the-loop questions, token usage, tool calls, thinking, and A2UI. Each adapts its transcript into `ChatTranscriptItem`s
+and its scroll state into a `ChatScrollState.Snapshot`; the Chat feature's `ChatTranscriptScrollView`, `ChatTranscriptList`,
+`MessageBubbleView`, and `ChatComposerField` draw both.
 
 ## Chat Execution
 
@@ -259,7 +266,7 @@ shares a `ConversationStorage` actor for local JSON and a `ConversationSyncCoord
 Private Chat keeps its transcript and draft in memory.
 
 When enabled, `CloudSyncManager` uses private iCloud Documents for conversations, drafts, attachments, folders,
-profile, memories, custom prompt templates and the agent bindings of kagent chats.
+profile, memories, custom prompt templates and the agent bindings of A2A chats.
 Conversation backups and sync carry the model ID, never runtime caches.
 
 ## Share Extension Data Flow

@@ -153,19 +153,21 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     func test_streamFramesCarryTheirTimestamp_watchAsksFromItNotTheWiderWatermark() async throws {
         // Given: a chat holding a wider watermark, and a stream whose own frames say newer ones.
-        let (raw, events) = AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.makeStream()
+        let (raw, events) = AsyncStream<KagentTurnEvent>.makeStream()
         let sut = makeSUT(session: session)
         sut.noteActivity(at: Date(timeIntervalSince1970: 500))
         let generation = sut.turnGeneration
         let followTask = Task {
             await sut.follow(
-                KagentTurnStream(responses: raw, cancel: {}),
+                KagentTurnStream(cancel: {}) { continuation in
+                    for await event in raw { continuation.yield(event) }
+                },
                 for: generation,
                 into: A2ATurnEngine.makeContinuation()
             )
         }
-        events.yield(.message(KagentTurnFixtures.statusUpdate(.working, taskID: "task-7")))
-        events.yield(.message(KagentTurnFixtures.statusUpdate(.working, taskID: "task-7", timestamp: changedAt)))
+        KagentTurnFixtures.statusUpdate(.working, taskID: "task-7").forEach { events.yield($0) }
+        KagentTurnFixtures.statusUpdate(.working, taskID: "task-7", timestamp: changedAt).forEach { events.yield($0) }
         await waitUntil { sut.streamStatusAt == changedAt }
         await waitUntil { sut.taskID == "task-7" }
 

@@ -171,48 +171,6 @@ extension A2ATurnEngine {
         }
     }
 
-    /// Stops the turn under way, keeping whatever it delivered so far.
-    func stopTurn() {
-        guard isTurnActive else {
-            // Nothing streams, but a turn that waits for an answer is still the server's to stop.
-            stopWaitingForAnswer()
-            return
-        }
-        phase = .cancelling
-        isCancelRequested = true
-        // Close the stream now so the user is never left waiting on a run that keeps going.
-        activeTurn?.cancel()
-        let endingTurn = turnTask
-        turnTask?.cancel()
-        turnTask = nil
-        guard let taskID else { return }
-        let sessionID = session?.id ?? contextID ?? ""
-        let agentID = agentID
-        let generation = turnGeneration
-        Task { [weak self] in
-            do {
-                // The cancelled turn cleans itself up when it resumes, and on a busy main actor
-                // that resumption can land after a fast cancel answer. Waiting for it keeps the
-                // turn's Stopped notice in place before a completed run's transcript loads over it.
-                await endingTurn?.value
-                guard let self else { return }
-                let repository = try await self.activeRepository()
-                let state = try await repository.cancelTurn(
-                    sessionID: sessionID, agentID: agentID, taskID: taskID
-                )
-                // The run finished before the stop reached it: the server holds the whole reply,
-                // and what the closed stream left here is only its beginning.
-                guard state == .completed, self.turnGeneration == generation else { return }
-                self.loadTranscript()
-            } catch KagentError.notFound, KagentError.failedPrecondition {
-                // The run had already ended: there is nothing left to stop.
-            } catch {
-                guard let self, self.turnGeneration == generation else { return }
-                self.appendFailure(String(localized: "The agent may still be running on the server."))
-            }
-        }
-    }
-
     /// Resumes a turn whose stream ended before the turn completed.
     func resumeTurn() async {
         resumeIfNeeded()
@@ -224,67 +182,6 @@ extension A2ATurnEngine {
     }
 
     // MARK: - Sending
-
-    func sendDraft() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend else { return }
-        // A send the server never takes returns to the composer exactly as the user typed it.
-        let typed = draft
-        draft = ""
-        automaticResumeCount = 0
-        // The chat names the message it sends: that id is what a turn whose stream closed before
-        // the server named its task is still found by in the session's transcript.
-        let messageID = UUID().uuidString
-        beginTurn(messageID: messageID)
-        blocks.append(.userMessage(id: messageID, text: text, sentAt: Date()))
-        sendRetry = PendingSend(draft: typed, text: text, messageID: messageID)
-        let generation = turnGeneration
-        turnTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let repository = try await self.activeRepository()
-                let target: String
-                if let existingSessionID = self.session?.id {
-                    target = existingSessionID
-                } else {
-                    let created = try await repository.createSession(
-                        agentID: self.agentID, name: Self.sessionName(for: text)
-                    )
-                    guard self.adopt(created, for: generation) else { return }
-                    target = created.id
-                    // A stop that lost the race with the answer must not send the message.
-                    try Task.checkCancellation()
-                }
-                let turn = try await repository.streamTurn(
-                    sessionID: target, agentID: self.agentID, text: text, messageID: messageID
-                )
-                guard self.turnGeneration == generation else {
-                    turn.cancel()
-                    return
-                }
-                let continuation = self.turnContinuation ?? Self.makeContinuation()
-                self.turnContinuation = continuation
-                await self.follow(turn, for: generation, into: continuation)
-            } catch {
-                self.turnDidEnd(for: generation, failingWith: error)
-            }
-        }
-    }
-
-    /// Takes the session a turn created, unless the turn was left while it was being created.
-    private func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
-        guard turnGeneration == generation else { return false }
-        session = created
-        // It was created here, empty: there is no stored transcript to load over the turn.
-        transcript = .loaded
-        awaitsBoundSession = false
-        // The conversation and its binding are written as soon as the session exists, not only
-        // when the turn ends: a reconcile that runs during the first turn would otherwise give the
-        // session a second conversation, and recents shows the chat from its first message.
-        if !blocks.isEmpty { scheduleMirrorPersistence() }
-        onTargetChanged?()
-        return true
-    }
 
     /// A continuation of its own, for a turn started outside the chat view model's stream.
     static func makeContinuation() -> AsyncThrowingStream<AgentEvent, Error>.Continuation {

@@ -38,11 +38,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   and composer read. `ModelChatSession` wraps `ChatViewModel` and `KagentChatSession` wraps
   `KagentChatViewModel`; neither view model knows about the other's provider.
 - The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
-  from the signed-in kagent server; while kagent is signed out, the Agents section offers sign-in instead of an empty
-  list, and with no kagent server configured the section is hidden. Model to model switches in place, with the
-  confirmation a chat awaiting its first model choice asks for; choosing an agent always starts a new chat, whose
-  kagent session the first message creates; choosing a model from an agent chat also starts a new chat. In an empty
-  chat, either choice just sets the target.
+  from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. Model to model switches in
+  place, with the confirmation a chat awaiting its first model choice asks for; choosing an agent always starts a new chat;
+  choosing a model from an agent chat also starts a new chat. In an empty chat, either choice just sets the target.
 - The private toggle sits in the toolbar of an empty chat and locks once the first message is sent, when the chat is
   no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
   picking an agent turns private off.
@@ -76,11 +74,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
 - Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the
-  last-message preview is gone, and search still matches message text. Agent rows carry the running and waiting marks
-  and the lifecycle badge: a run going on spins, a word instead under Reduce Motion, a run waiting for the user is a
-  word the whole time, and a session that is not plainly ready gets its state or its operation's name as a badge.
-  Running state is asked only for the agents the history holds chats with, when the list loads and reloads, and a row's
-  mark comes from the open agent chat when one holds that session. See `kagent.instructions.md`.
+  last-message preview is gone, and search still matches message text. A2A agent rows name the agent from the added
+  agent's card, carry the running and waiting marks, and do not show lifecycle badges because A2A has no session
+  lifecycle. A run going on spins, a word instead under Reduce Motion, and a run waiting for the user is a word the
+  whole time. Running state is asked only for the agents the history holds chats with, when the list loads and reloads,
+  and a row's mark comes from the open agent chat when one holds that context. See `a2a.instructions.md`.
 - The drawer's search field filters the drawer's list in place by title and by the text of a chat's messages, within
   the projects on. There is no separate Search screen, no iPad sidebar search field, and no Mac toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and

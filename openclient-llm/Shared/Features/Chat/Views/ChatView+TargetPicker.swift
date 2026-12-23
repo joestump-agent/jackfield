@@ -95,19 +95,9 @@ extension ChatView {
                     selectAgent(agent)
                 } label: {
                     HStack {
-                        Text(agent.name)
-                        if session.chatTarget == .agent(agent) {
-                            Image(systemName: "checkmark").accessibilityHidden(true)
-                        }
+                        Text(agent.displayName)
                     }
                 }
-                .accessibilityAddTraits(session.chatTarget == .agent(agent) ? .isSelected : [])
-            }
-        case .signedOut:
-            Button {
-                pickerAgents.signInTapped()
-            } label: {
-                Label(String(localized: "Sign In to kagent"), systemImage: "person.crop.circle")
             }
         case .failed(let message):
             Text(verbatim: message)
@@ -133,9 +123,11 @@ extension ChatView {
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
-    func selectAgent(_ agent: KagentAgentSummary) {
+    func selectAgent(_ agent: ChatTargetAgent) {
         session = ChatTargetSwitch.selectAgent(agent)
-        ChatLastTargetStore.shared.save(.agent(agent))
+        if case .a2a(let a2aAgent) = agent {
+            ChatLastTargetStore.shared.save(.agent(KagentAgentSummary(a2a: a2aAgent)))
+        }
     }
 
     func confirmModelSwitch(_ pending: PendingModelSwitch) {
@@ -182,9 +174,16 @@ enum ChatTargetSwitch {
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
-    static func selectAgent(_ agent: KagentAgentSummary) -> AnyChatSession {
-        let engine = A2ATurnEngine(agentID: agent.id)
-        return .agent(KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent))
+    static func selectAgent(_ agent: ChatTargetAgent) -> AnyChatSession {
+        switch agent {
+        case .a2a(let a2aAgent):
+            let agentSummary = KagentAgentSummary(a2a: a2aAgent)
+            let repository = A2AAgentStore.shared.repository(for: a2aAgent)
+            let engine = A2ATurnEngine(agentID: agentSummary.id, a2aRepository: repository)
+            return .agent(
+                KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
+            )
+        }
     }
 
     /// Applies a confirmed model switch to the chat that asked for it.

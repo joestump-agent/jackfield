@@ -117,8 +117,8 @@ final class A2AAPIClientTests: XCTestCase, @unchecked Sendable {
 
     func test_getTask_sendsIDHistoryLengthAndTenant() async throws {
         // Given
-        let base = A2AFixtures.taskResult().dropLast()
-        let result = "\(base), \"history\": \(A2AFixtures.history)}"
+        let base = A2AFixtures.taskResult().dropFirst().dropLast()
+        let result = "{\(base), \"history\": [\(A2AFixtures.history)]}"
         transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(result)))
 
         // When

@@ -20,7 +20,7 @@ import Foundation
 /// - `jackfield://conversation?id=<UUID>` — open an existing conversation by ID
 /// - `wtf.stump.jackfield:/oauth-callback?code=...&state=...` — complete an MCP OAuth authorization flow
 ///   (`jackfield://oauth-callback` is still accepted)
-/// - `jackfield://kagent-oauth-callback?code=...&state=...` — complete a kagent OpenID Connect sign-in
+/// - `jackfield://a2a-oauth-callback?code=...&state=...` — complete an A2A agent OpenID Connect sign-in
 enum URLSchemeAction: Equatable, Sendable {
     /// Open a new blank conversation.
     case newChat
@@ -32,6 +32,6 @@ enum URLSchemeAction: Equatable, Sendable {
     case conversation(id: UUID)
     /// Complete a pending MCP OAuth authorization flow with the callback URL.
     case oauthCallback(url: String)
-    /// Complete a pending kagent OpenID Connect sign-in with the callback URL.
-    case kagentOAuthCallback(url: String)
+    /// Complete a pending A2A agent OpenID Connect sign-in with the callback URL.
+    case a2aOAuthCallback(url: String)
 }

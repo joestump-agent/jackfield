@@ -112,14 +112,14 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
 
     func test_mapper_carriesTheSurfacesABatchDeletes() {
         // Given: a part that creates one surface and deletes another.
-        var turn = KagentTurnEventMapper.Turn()
+        var turn = A2ATurnEventMapper.Turn()
 
         // When
-        let events = turn.events(for: .message(KagentTurnFixtures.artifactUpdate([
+        let events = turn.events(for: KagentTurnFixtures.artifactUpdate([
             KagentTurnFixtures.a2uiPart([
                 KagentTurnFixtures.createSurface("fresh"), Self.deleteSurface("stale")
             ])
-        ])))
+        ]))
 
         // Then
         let messages = [

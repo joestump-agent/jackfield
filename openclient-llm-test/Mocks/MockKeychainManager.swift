@@ -29,7 +29,8 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var mcpServerBearerTokens: [String: String] = [:]
     var mcpServerOAuthCredentials: [String: MCPServerOAuthCredentials] = [:]
     var mcpServerOAuthClients: [String: MCPServerOAuthClient] = [:]
-    var kagentCredentials: KagentCredentials?
+    var a2aAgentCredentials: [String: A2AAgentCredential] = [:]
+    var a2aAgentOIDCCredentials: [String: A2AAgentOIDCCredentials] = [:]
 
     // MARK: - Public
 
@@ -147,22 +148,35 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         mcpServerOAuthClients.removeValue(forKey: serverId)
     }
 
-    func getKagentCredentials() -> KagentCredentials? {
-        kagentCredentials
+    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential? {
+        a2aAgentCredentials[agentID]
     }
 
     @discardableResult
-    func setKagentCredentials(_ credentials: KagentCredentials) -> Bool {
-        kagentCredentials = credentials
+    func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool {
+        a2aAgentCredentials[agentID] = credential
         return true
     }
 
-    func deleteKagentCredentials() {
-        kagentCredentials = nil
+    func deleteA2AAgentCredential(agentID: String) {
+        a2aAgentCredentials.removeValue(forKey: agentID)
+    }
+
+    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials? {
+        a2aAgentOIDCCredentials[agentID]
+    }
+
+    @discardableResult
+    func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool {
+        a2aAgentOIDCCredentials[agentID] = credential
+        return true
+    }
+
+    func deleteA2AAgentOIDCCredentials(agentID: String) {
+        a2aAgentOIDCCredentials.removeValue(forKey: agentID)
     }
 
     func deleteAll() {
-        kagentCredentials = nil
         serverBaseURL = ""
         apiKey = ""
         customHeaders = []
@@ -175,6 +189,8 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         mcpServerBearerTokens = [:]
         mcpServerOAuthCredentials = [:]
         mcpServerOAuthClients = [:]
+        a2aAgentCredentials = [:]
+        a2aAgentOIDCCredentials = [:]
         deleteAllCalled = true
     }
 }

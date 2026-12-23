@@ -418,10 +418,14 @@ extension A2ATurnEngine {
         Task { [weak self] in
             do {
                 guard let self else { return }
-                let repository = try await self.activeRepository()
-                _ = try await repository.cancelTurn(
-                    sessionID: sessionID, agentID: agentID, taskID: taskID
-                )
+                if let a2aRepository = self.a2aRepository {
+                    _ = A2ATask.kagentState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
+                } else {
+                    let repository = try await self.activeRepository()
+                    _ = try await repository.cancelTurn(
+                        sessionID: sessionID, agentID: agentID, taskID: taskID
+                    )
+                }
             } catch KagentError.notFound, KagentError.failedPrecondition {
                 // The run had already ended: there is nothing left to stop.
             } catch {
@@ -452,10 +456,26 @@ extension A2ATurnEngine {
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let repository = try await self.activeRepository()
-                let turn = try await repository.answerQuestion(
-                    sessionID: sessionID, agentID: agentID, request: request, answers: answers
-                )
+                let turn: KagentTurnStream
+                if let a2aRepository = self.a2aRepository {
+                    var metadata = A2ATurnEngine.a2uiRendererMetadata()
+                    for (key, value) in KagentTurnEventMapper.answerMetadata(
+                        requestID: request.id, answers: answers.map(\.values)
+                    ) {
+                        metadata[key] = value
+                    }
+                    let message = A2AMessage(
+                        messageID: UUID().uuidString, contextID: sessionID, taskID: request.taskID,
+                        text: KagentQuestionAnswer.text(answers),
+                        metadata: metadata, extensions: [KagentTurnEventMapper.humanInputExtensionURI]
+                    )
+                    turn = try await A2ATask.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
+                } else {
+                    let repository = try await self.activeRepository()
+                    turn = try await repository.answerQuestion(
+                        sessionID: sessionID, agentID: agentID, request: request, answers: answers
+                    )
+                }
                 guard self.turnGeneration == generation else {
                     turn.cancel()
                     return
@@ -490,5 +510,79 @@ extension A2ATurnEngine {
             metadata: metadata, extensions: [], referenceTaskIDs: []
         )
         return A2ASendRequest(message)
+    }
+}
+
+extension A2ATurnEngine {
+    /// Whether a data part is one the A2UI extension defines: its media type names the A2UI JSON.
+    nonisolated static func isA2UIPart(_ dataPart: A2ADataPart) -> Bool {
+        if case .string(let mimeType)? = dataPart.metadata["mimeType"] {
+            return mimeType == "application/a2ui+json"
+        }
+        return dataPart.mediaType == "application/a2ui+json"
+    }
+
+    /// The A2UI batch a data part holds: its messages as JSON, and the surfaces they make or
+    /// remove. A part whose data is not a list of messages holds no batch.
+    nonisolated static func a2uiBatch(id: String, part dataPart: A2ADataPart) -> KagentA2UIBatch {
+        guard let messages = optionalArray(dataPart.data) else {
+            return KagentA2UIBatch(id: id, messages: [], surfaceIDs: [])
+        }
+        let jsonMessages = messages.prefix(256).compactMap { message -> Data? in
+            guard case .object = message else { return nil }
+            guard let data = try? JSONEncoder().encode(message) else { return nil }
+            return data.count <= 1_048_576 ? data : nil
+        }
+        let created = jsonMessages.compactMap { surfaceID(in: $0, named: "createSurface") }
+        let deleted = jsonMessages.compactMap { surfaceID(in: $0, named: "deleteSurface") }
+        return KagentA2UIBatch(id: id, messages: jsonMessages, surfaceIDs: created, deletedSurfaceIDs: deleted)
+    }
+
+    nonisolated private static func optionalArray(_ value: A2AJSONValue) -> [A2AJSONValue]? {
+        guard case .array(let items) = value else { return nil }
+        return items
+    }
+
+    /// The surface a message makes or removes, when it is the message `key` names and says one.
+    nonisolated private static func surfaceID(in message: Data, named key: String) -> String? {
+        guard let object = try? JSONDecoder().decode([String: A2AJSONValue].self, from: message),
+              case .object(let changed)? = object[key],
+              case .string(let id)? = changed["surfaceId"], !id.isEmpty else {
+            return nil
+        }
+        return id
+    }
+
+    /// The tool call or result a data part carries: a JSON object naming the tool, with its
+    /// arguments and, once it arrived, its response.
+    nonisolated static func toolActivity(partID: String, dataPart: A2ADataPart) -> KagentToolActivity? {
+        guard case .object(let fields) = dataPart.data,
+              case .string(let name)? = fields["name"], !name.isEmpty else { return nil }
+        let callID: String
+        if case .string(let id)? = fields["id"] {
+            callID = id
+        } else {
+            callID = ""
+        }
+        let arguments = jsonText(fields["args"]) ?? jsonText(fields["arguments"]) ?? ""
+        if let response = fields["response"], !isJSONNull(response) {
+            return KagentToolActivity(
+                id: partID, callID: callID, name: name, arguments: arguments,
+                response: jsonText(response) ?? "", usage: nil
+            )
+        }
+        return KagentToolActivity(
+            id: partID, callID: callID, name: name, arguments: arguments, response: nil, usage: nil
+        )
+    }
+
+    nonisolated private static func jsonText(_ value: A2AJSONValue?) -> String? {
+        guard let value, let data = try? JSONEncoder().encode(value) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    nonisolated private static func isJSONNull(_ value: A2AJSONValue) -> Bool {
+        if case .null = value { return true }
+        return false
     }
 }

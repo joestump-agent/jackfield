@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -45,7 +46,8 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
         var requests: [Request] = []
         var replies: [String: [Reply]] = [:]
         var deliveryClosures: [String: [@Sendable () -> Void]] = [:]
-        var deliveryExpectations: [XCTestExpectation] = []
+        var deliveryExpectations: [String: [XCTestExpectation]] = [:]
+        var deliveredCounts: [String: Int] = [:]
         var cancelledStreams = 0
         let lock = NSLock()
     }
@@ -84,7 +86,16 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
 
     func expectationForDelivery(to method: String) -> XCTestExpectation {
         let expectation = XCTestExpectation(description: "\(method) delivered")
-        withLock { $0.deliveryExpectations.append(expectation) }
+        let alreadyDelivered = withLock { state -> Bool in
+            let delivered = (state.deliveredCounts[method] ?? 0) > 0
+            if !delivered {
+                state.deliveryExpectations[method, default: []].append(expectation)
+            }
+            return delivered
+        }
+        if alreadyDelivered {
+            expectation.fulfill()
+        }
         return expectation
     }
 
@@ -214,15 +225,14 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
 
     private func noteDelivered(_ key: String?) {
         let (closures, expectations) = withLock { state -> ([@Sendable () -> Void], [XCTestExpectation]) in
-            let closures: [@Sendable () -> Void]
+            var closures: [@Sendable () -> Void] = []
+            var expectations: [XCTestExpectation] = []
             if let key {
                 closures = state.deliveryClosures[key] ?? []
                 state.deliveryClosures[key] = []
-            } else {
-                closures = []
+                expectations = state.deliveryExpectations.removeValue(forKey: key) ?? []
+                state.deliveredCounts[key, default: 0] += 1
             }
-            let expectations = state.deliveryExpectations
-            state.deliveryExpectations = []
             return (closures, expectations)
         }
         closures.forEach { $0() }

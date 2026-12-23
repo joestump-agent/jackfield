@@ -12,6 +12,7 @@ import WidgetKit
 protocol ConversationRepositoryProtocol: Sendable {
     func loadAll() async throws -> [Conversation]
     func loadLocal() async throws -> [Conversation]
+    func migrateLegacyAgentTargets() async throws
     func loadBackupSnapshot() async throws -> ConversationBackupSnapshot
     @discardableResult
     func save(
@@ -95,6 +96,10 @@ struct ConversationRepository: ConversationRepositoryProtocol {
         try await loadAfterSynchronization { try await self.loadLocal() }
     }
 
+    func migrateLegacyAgentTargets() async throws {
+        try await storage.migrateLegacyAgentTargetsIfNeeded()
+    }
+
     func loadBackupSnapshot() async throws -> ConversationBackupSnapshot {
         try await loadAfterSynchronization { try await self.storage.loadBackupSnapshot() }
     }
@@ -113,6 +118,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
     }
 
     func loadLocal() async throws -> [Conversation] {
+        try await storage.migrateLegacyAgentTargetsIfNeeded()
         let conversations = try await storage.loadLocal()
         updateWidgetSnapshot(conversations: conversations)
         return conversations

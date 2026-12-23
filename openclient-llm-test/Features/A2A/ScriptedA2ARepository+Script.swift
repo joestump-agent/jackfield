@@ -49,11 +49,12 @@ extension ScriptedA2ARepository {
             defer { heldKagentStreams = [] }
             return heldKagentStreams
         }
-        for continuation in kagentHeld {
+        for heldStream in kagentHeld {
             if let result = KagentTurnFixtures.result(for: .failed(Self.kagentError(from: error))) {
-                continuation.yield(result)
+                heldStream.continuation.yield(result)
             }
-            continuation.finish()
+            heldStream.continuation.finish()
+            heldStream.release.finish()
         }
     }
 

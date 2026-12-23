@@ -9,6 +9,11 @@
 import A2UICore
 import Foundation
 
+/// The agent chat's turn engine, under the two names the feature uses. `KagentChatViewModel` is
+/// the name the kagent feature, its views and its tests use; `A2ATurnEngine` is the name the A2A
+/// feature and the `ChatTurnEngine` seam use. They are one type.
+typealias KagentChatViewModel = A2ATurnEngine
+
 // MARK: - KagentTurnState from A2A
 
 extension KagentTurnState {
@@ -122,6 +127,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     private let injectedRepository: (any KagentRepository)?
     private let makeRepository: (@MainActor () async throws -> any KagentRepository)?
     private var resolvedRepository: (any KagentRepository)?
+    /// The agent's A2A data access, present when the chat runs against an A2A endpoint. A2A agents
+    /// are reached through it; kagent ones through `activeRepository()`.
+    var a2aRepository: (any A2ARepository)?
 
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
@@ -333,10 +341,11 @@ final class A2ATurnEngine: ChatTurnEngine {
         conversation: Conversation? = nil,
         repository: (any KagentRepository)? = nil,
         makeRepository: (@MainActor () async throws -> any KagentRepository)? = nil,
+        a2aRepository: (any A2ARepository)? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
-        isSignedIn: @escaping @MainActor () -> Bool = { KagentAuthManager.shared.isSignedIn }
+        isSignedIn: @escaping @MainActor () -> Bool = { true }
     ) {
         self.agentID = agentID
         self.session = session
@@ -345,6 +354,37 @@ final class A2ATurnEngine: ChatTurnEngine {
         awaitsBoundSession = conversation != nil && session == nil
         self.injectedRepository = repository
         self.makeRepository = makeRepository
+        self.a2aRepository = a2aRepository
+        self.conversationRepository = conversationRepository
+        self.settingsManager = settingsManager
+        self.backgroundUseCase = backgroundUseCase
+        showsTokenUsage = settingsManager.getShowTokenUsage()
+        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+        self.isSignedIn = isSignedIn
+    }
+
+    /// The same engine for a chat opened with a kagent agent in hand: the agent's id is all the
+    /// engine keeps of it, and with no repository injected the live one for the configured server
+    /// stands in, so every call fails as unconfigured until there is one.
+    init(
+        agent: KagentAgentSummary,
+        session: KagentSessionSummary? = nil,
+        conversation: Conversation? = nil,
+        repository: (any KagentRepository)? = nil,
+        a2aRepository: (any A2ARepository)? = nil,
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
+        conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
+        isSignedIn: @escaping @MainActor () -> Bool = { true }
+    ) {
+        self.agentID = agent.id
+        self.session = session
+        conversationID = conversation?.id ?? UUID()
+        mirroredConversation = conversation
+        awaitsBoundSession = conversation != nil && session == nil
+        self.injectedRepository = repository ?? UnavailableKagentRepository()
+        self.makeRepository = nil
+        self.a2aRepository = a2aRepository
         self.conversationRepository = conversationRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase

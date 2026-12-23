@@ -178,6 +178,22 @@ nonisolated enum A2ATurnEventMapper {
             for (index, part) in artifact.parts.enumerated() where part.text == nil {
                 // A part carries no id of its own; its place in the artifact is what names it.
                 let id = artifact.parts.count == 1 ? artifact.artifactID : "\(artifact.artifactID)#\(index)"
+                if KagentTurnEventMapper.isA2UI(part) {
+                    let messages = KagentTurnEventMapper.a2uiMessages(in: part)
+                    if !messages.isEmpty {
+                        events.append(.a2ui(KagentA2UIBatch(
+                            id: "\(artifact.artifactID)/a2ui/\(index)",
+                            messages: messages,
+                            surfaceIDs: messages.compactMap {
+                                KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.createSurfaceKey)
+                            },
+                            deletedSurfaceIDs: messages.compactMap {
+                                KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.deleteSurfaceKey)
+                            }
+                        )))
+                        continue
+                    }
+                }
                 events.append(.part(id: id, part: part))
             }
             return events

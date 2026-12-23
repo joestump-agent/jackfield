@@ -56,7 +56,7 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var answeredQuestions: [AnsweredQuestion] = []
     private var listedAgentIDs: [String?] = []
     private var isStreamCancelled = false
-    private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
+    private var heldContinuations: [(continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
     private var sessionToCreate: KagentSessionSummary?
     private var createGate: AsyncStream<Void>?
     /// Armed by a test, and taken by the next `listSessions` call, which `heldListSessionsGate`
@@ -257,13 +257,14 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     /// Fails every stream still open, as a network that drops does.
     func dropOpenStreams(failingWith error: KagentError) {
-        let continuations = lock.withLock {
+        let held = lock.withLock {
             defer { heldContinuations = [] }
             return heldContinuations
         }
-        for continuation in continuations {
-            if let result = KagentTurnFixtures.result(for: .failed(error)) { continuation.yield(result) }
-            continuation.finish()
+        for heldStream in held {
+            if let result = KagentTurnFixtures.result(for: .failed(error)) { heldStream.continuation.yield(result) }
+            heldStream.continuation.finish()
+            heldStream.release.finish()
         }
     }
 
@@ -416,27 +417,26 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     private func stream(for script: TurnScript) -> KagentTurnStream {
         let repository = self
-        return KagentTurnStream(
-            responses: AsyncStream { continuation in
-                for event in script.events {
-                    if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
-                }
-                if script.keepsStreamOpen {
-                    repository.holdOpen(continuation)
-                } else {
-                    continuation.finish()
-                }
-            },
-            cancel: { repository.noteStreamCancelled() }
-        )
+        return KagentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
+            for event in script.events {
+                if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
+            }
+            guard script.keepsStreamOpen else { return }
+            // The stream stays open until the test drops it, as a run that is still going does.
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            repository.holdOpen(continuation: continuation, release: release)
+            for await _ in gate {}
+        }
     }
 
     private func record(_ call: String) {
         lock.withLock { calls.append(call) }
     }
 
-    private func holdOpen(_ continuation: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation) {
-        lock.withLock { heldContinuations.append(continuation) }
+    private func holdOpen(
+        continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
+    ) {
+        lock.withLock { heldContinuations.append((continuation: continuation, release: release)) }
     }
 
     private func noteStreamCancelled() {

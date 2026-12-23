@@ -35,8 +35,6 @@ struct ChatView: View {
     @FocusState var composerIsFocused: Bool
     /// The Agents section of the target picker, read from the signed-in kagent server.
     @State var pickerAgents = ChatTargetAgentsModel()
-    /// Read so the picker's Agents section follows the kagent sign-in.
-    @State var kagentAuthManager = KagentAuthManager.shared
 
     private let conversationInput: ChatConversationInput?
     var shareItem: ShareExtensionItem?
@@ -218,9 +216,9 @@ private extension ChatView {
                 session.modelViewModel?.send(.conversationLoaded(conversation))
             }
         }
-        .onChange(of: kagentAuthManager.isSignedIn) { _, _ in
-            // The picker's Agents section follows the kagent sign-in: a session that begins or
-            // ends moves the section without waiting for the next appearance.
+        .onReceive(NotificationCenter.default.publisher(for: .a2aAgentDidDelete)) { _ in
+            // The picker's Agents section follows the agent list: deleting an agent moves the
+            // section without waiting for the next appearance.
             pickerAgents.load(force: true)
         }
         .onAppear(perform: markConversationVisible)
@@ -287,9 +285,6 @@ private extension ChatView {
             if let conversation = conversationInput?.conversation {
                 session.modelViewModel?.send(.conversationLoaded(conversation))
             }
-        }
-        .onChange(of: kagentAuthManager.isSignedIn) { _, _ in
-            pickerAgents.load(force: true)
         }
         .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)

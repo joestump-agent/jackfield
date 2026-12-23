@@ -175,6 +175,7 @@ private extension ImportConversationsUseCase {
                 conversationId: conversationId,
                 agentID: binding.agentID,
                 sessionID: binding.sessionID,
+                contextID: binding.contextID,
                 lastTaskID: binding.lastTaskID,
                 updatedAt: now
             )
@@ -254,6 +255,7 @@ private extension ImportConversationsUseCase {
                 id: conversationId,
                 title: conversation.title,
                 modelId: conversation.modelId,
+                serverId: conversation.serverId,
                 systemPrompt: conversation.systemPrompt,
                 contextWindowTokens: conversation.contextWindowTokens,
                 contextSummary: conversation.contextSummary.map { imageReferences.remapText($0) },
