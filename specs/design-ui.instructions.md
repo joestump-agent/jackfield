@@ -98,12 +98,12 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
   name, and Images shows the selected generation and vision models or None. While the catalog loads, the rows show
   without a value.
 - There is no Settings tab and no Models row in a Mac sidebar. The app has one root, the chat, and the drawer's
-  Settings gear opens Settings: as a sheet on iPhone and iPad, and as the standard macOS Settings scene, also reached
-  with Command-comma.
+  Settings gear opens Settings: as a sheet on iPhone and iPad, and as the Settings window on macOS (an ordinary window
+  scene, not the system Settings scene), also reached with Command-comma.
 - Lists you browse or manage are pushed pages; editors with Save and Cancel are sheets.
 - Alerts, sheets and the lifecycle observers hang off the Settings navigation stack, so a state-driven alert presents
-  from any page and the observers run once per visit to Settings. On macOS the Settings scene holds that same stack, so
-  pages push and the back button works.
+  from any page and the observers run once per visit to Settings. On macOS the Settings window holds that same stack, so
+  pages push and the back button sits in a standard toolbar.
 
 ## Settings Support
 

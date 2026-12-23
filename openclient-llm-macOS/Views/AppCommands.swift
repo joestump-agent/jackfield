@@ -12,10 +12,18 @@ struct AppCommands: Commands {
     // MARK: - Properties
 
     @FocusedValue(\.conversationListViewModel) private var conversationListViewModel
+    @Environment(\.openWindow) private var openWindow
 
     // MARK: - View
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button(String(localized: "Settings…")) {
+                openWindow(id: SettingsWindow.id)
+            }
+            .keyboardShortcut(",", modifiers: .command)
+        }
+
         CommandGroup(replacing: .newItem) {
             Button(String(localized: "New Chat")) {
                 conversationListViewModel?.send(.newConversationTapped)
