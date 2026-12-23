@@ -110,15 +110,16 @@ final class A2AServersViewModel {
     }
 
     private func saveCredential(agentID: String, secret: String) {
-        guard let agent = store.listAgents().first(where: { $0.id == agentID }) else { return }
+        guard let agent = store.listAgents().record(named: agentID) else { return }
         switch agent.authentication {
         case .apiKey, .bearerToken:
             let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
-            let endpointURL = URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")
-            let origin = A2AAgentOrigin.originString(from: endpointURL)
+            let origin = A2AAgentOrigin.originString(
+                from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")
+            )
             _ = keychainManager.setA2AAgentCredential(
-                A2AAgentCredential(token: trimmed, origin: origin), agentID: agentID
+                A2AAgentCredential(token: trimmed, origin: origin), agentID: agent.id
             )
             load()
         case .openIDConnect:

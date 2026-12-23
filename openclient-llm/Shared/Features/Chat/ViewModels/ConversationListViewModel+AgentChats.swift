@@ -101,20 +101,29 @@ extension ConversationListViewModel {
     }
 
     /// Creates a local conversation for every context the server lists that the device does not
-    /// already bind. Contexts the server no longer returns are not removed, because A2A exposes no
-    /// deletion signal for them. Posts `.conversationDidUpdate` only when it created one: the list
-    /// reloads on that post and a reload reconciles again, so posting on every pass reloaded and
-    /// re-read every agent in an endless loop while any agent chat was in recents.
+    /// already bind, and keeps one conversation per agent context. Contexts the server no longer
+    /// returns are not removed, because A2A exposes no deletion signal for them. Posts
+    /// `.conversationDidUpdate` when it created or merged one: the list reloads on that post and a
+    /// reload reconciles again, so posting on every pass reloaded and re-read every agent in an
+    /// endless loop while any agent chat was in recents.
     private func createMissingA2AContextConversations(
         _ contextChats: [String: [A2AContextChat]],
         bindings: [ConversationAgentBinding]
     ) async {
+        let localConversations = (try? await agentConversationRepository.loadLocal()) ?? []
+        let conversationsByID = Dictionary(
+            localConversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        let didMerge = await mergeDuplicateContextConversations(
+            bindings: bindings, conversationsByID: conversationsByID
+        )
         var contextKeys = Set(bindings.compactMap { binding -> String? in
             guard let contextID = binding.contextID ?? binding.sessionID else { return nil }
             return "\(binding.agentID)|\(contextID)"
         })
         var createdConversation = false
         for (agentID, chats) in contextChats {
+            let cardURL = a2aAgentStore.listAgents().record(named: agentID)?.cardURL
             for chat in chats {
                 let key = "\(agentID)|\(chat.contextID)"
                 guard !contextKeys.contains(key) else { continue }
@@ -134,7 +143,8 @@ extension ConversationListViewModel {
                         conversationId: saved.id,
                         agentID: agentID,
                         contextID: chat.contextID,
-                        lastTaskID: chat.tasks.first?.id
+                        lastTaskID: chat.tasks.first?.id,
+                        cardURL: cardURL
                     ))
                 } catch {
                     // Without its binding the next pass would not see this context as bound and would
@@ -148,8 +158,42 @@ extension ConversationListViewModel {
                 contextKeys.insert(key)
             }
         }
-        guard createdConversation else { return }
+        guard createdConversation || didMerge else { return }
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+    }
+
+    /// One conversation per agent context. Two devices, or a first turn that made its context
+    /// while a reconcile ran, can each give a context a conversation. The one with the most
+    /// messages stays and the others go, as the kagent reconcile does for sessions.
+    private func mergeDuplicateContextConversations(
+        bindings: [ConversationAgentBinding],
+        conversationsByID: [UUID: Conversation]
+    ) async -> Bool {
+        var candidatesByContext: [String: [ConversationAgentBinding]] = [:]
+        for binding in bindings {
+            guard let contextID = binding.contextID ?? binding.sessionID,
+                  conversationsByID[binding.conversationId] != nil else { continue }
+            candidatesByContext["\(binding.agentID)|\(contextID)", default: []].append(binding)
+        }
+        var didMerge = false
+        for candidates in candidatesByContext.values where candidates.count > 1 {
+            let kept = candidates.max { lhs, rhs in
+                let left = conversationsByID[lhs.conversationId]?.messages.count ?? 0
+                let right = conversationsByID[rhs.conversationId]?.messages.count ?? 0
+                return left == right ? lhs.updatedAt < rhs.updatedAt : left < right
+            }
+            guard let kept else { continue }
+            for binding in candidates where binding.conversationId != kept.conversationId {
+                do {
+                    try await agentConversationRepository.delete(binding.conversationId)
+                    SpotlightManager.deindex(id: binding.conversationId)
+                    didMerge = true
+                } catch {
+                    LogManager.error("A2A context conversation merge failed category=chat")
+                }
+            }
+        }
+        return didMerge
     }
 
     /// The session a recents row shows for an agent chat, when the list knows its binding. The

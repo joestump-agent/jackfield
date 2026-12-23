@@ -27,6 +27,10 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
     let contextID: String?
     /// The A2A task of the turn this chat last saw, when it named one.
     let lastTaskID: String?
+    /// The card URL of the bound A2A agent. A device that added the same agent independently
+    /// derives the same agent id from the card, and this URL finds the agent even while the
+    /// conversation still names an id another device's store gave it.
+    let cardURL: String?
     /// The sign-in the binding belongs to: the kagent server's address and the principal's
     /// subject, from the legacy kagent sign-in. The reconcile removes a chat whose
     /// session the server no longer holds only for the sign-in its binding names, so a device signed
@@ -41,6 +45,7 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
         sessionID: String? = nil,
         contextID: String? = nil,
         lastTaskID: String? = nil,
+        cardURL: String? = nil,
         signInID: String? = nil,
         updatedAt: Date = Date()
     ) {
@@ -49,6 +54,7 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
         self.sessionID = sessionID
         self.contextID = contextID
         self.lastTaskID = lastTaskID
+        self.cardURL = cardURL
         self.signInID = signInID
         self.updatedAt = updatedAt
     }

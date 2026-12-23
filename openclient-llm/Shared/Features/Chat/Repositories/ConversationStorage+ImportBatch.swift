@@ -97,6 +97,7 @@ extension ConversationStorage {
                 agentID: binding.agentID,
                 sessionID: binding.sessionID,
                 lastTaskID: binding.lastTaskID,
+                cardURL: binding.cardURL,
                 signInID: binding.signInID,
                 updatedAt: max(binding.updatedAt, minimumRevision)
             )

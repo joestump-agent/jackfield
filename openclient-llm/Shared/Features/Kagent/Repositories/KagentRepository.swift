@@ -61,6 +61,10 @@ nonisolated protocol KagentRepository: Sendable {
 
 // MARK: - UnavailableKagentRepository
 
+/// The default repository, used when no live one is configured: a chat with no agent card behind
+/// it, and the launch reconciliation of the open chats. Its reads answer empty, so an empty
+/// transcript and a silent no-op reconciliation are what a device without a repository sees, and
+/// its operations throw, which is the honest answer when nothing stands behind them.
 nonisolated struct UnavailableKagentRepository: KagentRepository {
     func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> KagentTurnStream {
         throw KagentError.unavailable
@@ -93,7 +97,7 @@ nonisolated struct UnavailableKagentRepository: KagentRepository {
     }
 
     func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
-        throw KagentError.unavailable
+        []
     }
 
     func getSession(id: String) async throws -> KagentSessionSummary {
