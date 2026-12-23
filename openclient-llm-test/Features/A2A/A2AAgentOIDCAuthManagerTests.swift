@@ -157,17 +157,22 @@ final class A2AAgentOIDCAuthManagerTests: XCTestCase {
             cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"
         )
         store.save(agent)
-        try await store.oidcManager(for: agent).signIn()
-        XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: agentID))
+        // Saving re-keys the record to the id its card derives, so the store now holds it under
+        // that id and the id it carried before stays on the record as a legacy id.
+        let stored = try XCTUnwrap(store.listAgents().first)
+        XCTAssertEqual(stored.id, stored.derivedID)
+        XCTAssertTrue(stored.legacyIDs.contains(agentID))
+        try await store.oidcManager(for: stored).signIn()
+        XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: stored.id))
         RevokeRecordingURLProtocol.requests.removeAll()
 
         // When
-        store.delete(agentID: agentID)
+        store.delete(agentID: stored.id)
 
         // Then: the agent and its tokens are gone from the device...
         XCTAssertTrue(settings.getA2AAgents().isEmpty)
-        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: agentID))
-        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: agentID))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: stored.id))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: stored.id))
 
         // ...and the revocation reached the authorization server with the refresh token.
         var attempts = 0
