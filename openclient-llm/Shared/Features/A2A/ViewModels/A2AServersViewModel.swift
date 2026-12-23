@@ -28,10 +28,18 @@ final class A2AServersViewModel {
         case clearPreview
         case signIn(agentID: String, secret: String)
         case delete(agentID: String)
+        case acknowledgeHostMismatch
     }
 
     private(set) var state: State = .idle
     private(set) var enteredURL = ""
+    /// Agents whose OpenID Connect sign-in is in flight, by agent id.
+    private(set) var signingInAgentIDs: Set<String> = []
+    /// Sign-in failure message per agent id, cleared when a later attempt succeeds.
+    private(set) var signInFailures: [String: String] = [:]
+    /// Whether the user has confirmed saving an agent whose endpoint sits on a different host
+    /// than its card. Reset whenever a fresh preview is fetched.
+    private(set) var hostMismatchAcknowledged = false
 
     private let catalog: A2AAgentCatalog
     private let store: A2AAgentStore
@@ -64,6 +72,8 @@ final class A2AServersViewModel {
         case .delete(let agentID):
             catalog.delete(agentID: agentID)
             load()
+        case .acknowledgeHostMismatch:
+            hostMismatchAcknowledged = true
         }
     }
 
@@ -73,6 +83,7 @@ final class A2AServersViewModel {
 
     private func fetchPreview() {
         state = .loading
+        hostMismatchAcknowledged = false
         let url = enteredURL
         Task { [weak self] in
             guard let self else { return }
@@ -83,6 +94,9 @@ final class A2AServersViewModel {
                 switch error {
                 case .fetchFailed(let message): self.state = .failed(message)
                 }
+            } catch let error as A2AError {
+                // An unusable address reports its own reason instead of a generic network failure.
+                self.state = .failed(error.localizedDescription)
             } catch {
                 self.state = .failed(A2AError.transportFailure.localizedDescription)
             }
@@ -97,14 +111,35 @@ final class A2AServersViewModel {
 
     private func saveCredential(agentID: String, secret: String) {
         guard let agent = store.listAgents().record(named: agentID) else { return }
-        let origin = A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/"))
         switch agent.authentication {
         case .apiKey, .bearerToken:
-            let credential = A2AAgentCredential(token: secret, origin: origin)
-            _ = keychainManager.setA2AAgentCredential(credential, agentID: agent.id)
-        case .none, .openIDConnect:
+            let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            let origin = A2AAgentOrigin.originString(
+                from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")
+            )
+            _ = keychainManager.setA2AAgentCredential(
+                A2AAgentCredential(token: trimmed, origin: origin), agentID: agent.id
+            )
+            load()
+        case .openIDConnect:
+            signInWithOIDC(agent: agent)
+        case .none:
             break
         }
-        load()
+    }
+
+    private func signInWithOIDC(agent: A2AAgentRecord) {
+        signingInAgentIDs.insert(agent.id)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.store.oidcManager(for: agent).signIn()
+                self.signInFailures[agent.id] = nil
+            } catch {
+                self.signInFailures[agent.id] = error.localizedDescription
+            }
+            self.signingInAgentIDs.remove(agent.id)
+        }
     }
 }

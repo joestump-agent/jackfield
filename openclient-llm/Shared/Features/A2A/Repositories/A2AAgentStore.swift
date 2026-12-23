@@ -18,6 +18,9 @@ protocol A2AAgentStoreProtocol: Sendable {
     func delete(agentID: String)
     func repository(for agent: A2AAgentRecord) -> any A2ARepository
     func header(for agent: A2AAgentRecord) async throws -> A2ARequestHeader?
+    func oidcManager(for agent: A2AAgentRecord) -> A2AAgentOIDCAuthManager
+    @discardableResult
+    func handleOAuthCallback(_ url: URL) -> Bool
 }
 
 // MARK: - A2AAgentStore
@@ -29,16 +32,25 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     private let settingsManager: SettingsManagerProtocol
     private let keychainManager: KeychainManagerProtocol
     private let transportFactory: @Sendable () -> any A2ATransport
+    private let oidcDiscovery: any A2AOIDCDiscovering
+    private let oidcPresentationProvider: any AppAuthOIDCPresentationProviding
+    private let revokeSession: URLSession
     private let oidcManagers: LockedBox<[String: A2AAgentOIDCAuthManager]>
 
     init(
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         keychainManager: KeychainManagerProtocol = KeychainManager(),
-        transportFactory: @escaping @Sendable () -> any A2ATransport = { URLSessionA2ATransport() }
+        transportFactory: @escaping @Sendable () -> any A2ATransport = { URLSessionA2ATransport() },
+        oidcDiscovery: any A2AOIDCDiscovering = A2AOIDCDiscovery(),
+        oidcPresentationProvider: any AppAuthOIDCPresentationProviding = DefaultAppAuthOIDCPresentationProvider(),
+        revokeSession: URLSession = .shared
     ) {
         self.settingsManager = settingsManager
         self.keychainManager = keychainManager
         self.transportFactory = transportFactory
+        self.oidcDiscovery = oidcDiscovery
+        self.oidcPresentationProvider = oidcPresentationProvider
+        self.revokeSession = revokeSession
         oidcManagers = LockedBox([:])
     }
 
@@ -61,6 +73,11 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     }
 
     func delete(agentID: String) {
+        // Capture the OIDC tokens and endpoints before removal so the revocation below can use
+        // them once the agent's records are gone.
+        let oidcCredentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agentID)
+        let oauthMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: agentID)
+
         let agents = listAgents()
         let legacyIDs = agents.first(where: { $0.id == agentID })?.legacyIDs ?? []
         settingsManager.setA2AAgents(agents.filter { $0.id != agentID })
@@ -73,6 +90,21 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             keychainManager.deleteA2AAgentOIDCCredentials(agentID: legacyID)
         }
         _ = oidcManagers.withValue { $0.removeValue(forKey: agentID) }
+
+        // Revoke the OIDC tokens (RFC 7009) so a removed agent leaves no live refresh token at the
+        // authorization server.
+        if let token = oidcCredentials?.refreshToken ?? oidcCredentials?.accessToken, !token.isEmpty,
+           let revocationEndpoint = oauthMetadata?.revocationEndpoint.flatMap(URL.init(string:)) {
+            let session = revokeSession
+            Task {
+                await AppAuthOIDCManager.revoke(
+                    endpoint: revocationEndpoint,
+                    clientID: A2AAgentOIDCAuthManager.clientID,
+                    refreshToken: token,
+                    session: session
+                )
+            }
+        }
         NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
     }
 
@@ -102,7 +134,13 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             guard let credential = keychainManager.getA2AAgentCredential(agentID: agent.id),
                   credential.origin == endpointOrigin(for: agent),
                   let headerName = agent.headerName else { throw A2AError.authenticationRequired }
-            return A2ARequestHeader(name: headerName, value: credential.token)
+            let location: A2ARequestHeader.Location
+            switch agent.apiKeyLocation?.lowercased() {
+            case "query": location = .query
+            case "cookie": location = .cookie
+            default: location = .header
+            }
+            return A2ARequestHeader(name: headerName, value: credential.token, location: location)
         case .bearerToken:
             guard let credential = keychainManager.getA2AAgentCredential(agentID: agent.id),
                   credential.origin == endpointOrigin(for: agent) else { throw A2AError.authenticationRequired }
@@ -120,7 +158,9 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         let manager = A2AAgentOIDCAuthManager(
             agent: agent,
             settingsManager: settingsManager,
-            keychainManager: keychainManager
+            keychainManager: keychainManager,
+            discovery: oidcDiscovery,
+            presentationProvider: oidcPresentationProvider
         )
         oidcManagers.withValue { $0[agent.id] = manager }
         return manager
@@ -131,8 +171,8 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     /// it and the rest ignore it.
     @discardableResult
     func handleOAuthCallback(_ url: URL) -> Bool {
-        for manager in oidcManagers.withValue({ Array($0.values) }) {
-            if manager.handleCallbackURL(url) { return true }
+        for manager in oidcManagers.withValue({ Array($0.values) }) where manager.handleCallbackURL(url) {
+            return true
         }
         return false
     }
@@ -178,6 +218,8 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                     securitySchemeName: agent.securitySchemeName,
                     cardOpenIDConnectURL: agent.cardOpenIDConnectURL,
                     supportsStreaming: agent.supportsStreaming,
+                    scopes: agent.scopes,
+                    apiKeyLocation: agent.apiKeyLocation,
                     legacyIDs: mergeIDs(existing.legacyIDs, agent.legacyIDs)
                 )
                 changed = true
@@ -228,6 +270,8 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             securitySchemeName: agent.securitySchemeName,
             cardOpenIDConnectURL: agent.cardOpenIDConnectURL,
             supportsStreaming: agent.supportsStreaming,
+            scopes: agent.scopes,
+            apiKeyLocation: agent.apiKeyLocation,
             legacyIDs: mergeIDs(agent.legacyIDs, [agent.id])
         )
     }

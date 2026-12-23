@@ -23,7 +23,9 @@ final class ChatTargetAgentsModel {
     }
 
     private(set) var state: State = .idle
-    private(set) var isSigningIn = false
+    /// The agent whose OpenID Connect sign-in is in flight, if any. Only one browser flow runs at
+    /// a time, so a single id names the agent being signed in.
+    private(set) var signingInAgentID: String?
 
     private let a2aAgentStore: A2AAgentStoreProtocol
 
@@ -41,7 +43,19 @@ final class ChatTargetAgentsModel {
         state = agents.isEmpty ? .unconfigured : .loaded(agents)
     }
 
-    func signInTapped() {}
+    /// Starts the OpenID Connect sign-in for an agent that needs it. The callback arrives through
+    /// the app's URL scheme and resumes the flow the store's manager started.
+    func signInTapped(for agent: ChatTargetAgent) {
+        guard case .a2a(let record) = agent else { return }
+        guard record.authentication == .openIDConnect else { return }
+        guard signingInAgentID == nil else { return }
+        signingInAgentID = record.id
+        let store = a2aAgentStore
+        Task { [weak self] in
+            defer { Task { @MainActor in self?.signingInAgentID = nil } }
+            _ = try? await store.oidcManager(for: record).signIn()
+        }
+    }
 }
 
 nonisolated enum ChatTargetAgent: Identifiable, Equatable, Sendable {

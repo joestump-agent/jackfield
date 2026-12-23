@@ -27,6 +27,10 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
     /// The card's `capabilities.streaming`. An agent that does not stream refuses both streaming
     /// operations, so its turns are polled instead.
     let supportsStreaming: Bool
+    /// The scopes the chosen security requirement asked for, in the card's order.
+    let scopes: [String]
+    /// Where an API key travels: `"header"`, `"query"` or `"cookie"`, per the card's scheme.
+    let apiKeyLocation: String?
     /// Ids this record carried before its id became the one derived from its card. Agent chats
     /// written with those ids stay findable on a device that re-keyed the record.
     let legacyIDs: [String]
@@ -44,6 +48,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         securitySchemeName: String? = nil,
         cardOpenIDConnectURL: String? = nil,
         supportsStreaming: Bool = true,
+        scopes: [String] = [],
+        apiKeyLocation: String? = nil,
         legacyIDs: [String] = []
     ) {
         self.id = id ?? Self.stableID(cardURL: cardURL, tenant: tenant)
@@ -58,6 +64,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         self.securitySchemeName = securitySchemeName
         self.cardOpenIDConnectURL = cardOpenIDConnectURL
         self.supportsStreaming = supportsStreaming
+        self.scopes = scopes
+        self.apiKeyLocation = apiKeyLocation
         self.legacyIDs = legacyIDs
     }
 
@@ -78,6 +86,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         securitySchemeName = try container.decodeIfPresent(String.self, forKey: .securitySchemeName)
         cardOpenIDConnectURL = try container.decodeIfPresent(String.self, forKey: .cardOpenIDConnectURL)
         supportsStreaming = try container.decodeIfPresent(Bool.self, forKey: .supportsStreaming) ?? true
+        scopes = try container.decodeIfPresent([String].self, forKey: .scopes) ?? []
+        apiKeyLocation = try container.decodeIfPresent(String.self, forKey: .apiKeyLocation)
         legacyIDs = try container.decodeIfPresent([String].self, forKey: .legacyIDs) ?? []
     }
 }

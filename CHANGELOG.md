@@ -13,6 +13,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The app has one root on iPhone, iPad and Mac: the chat. The tab bar, the Settings and Agents tabs and the Mac sidebar destinations are gone; everything else is in a drawer, a panel over the chat's leading edge on iPhone and the sidebar on iPad and Mac, holding Pinned, the Projects toggles, Recents, and a bar with Settings, search and New Chat.
 - Folders are Projects: several can be on at once and Recents shows their chats, with every chat when none is on. Search filters the list in place and carries the tag filter, replacing the separate search screen.
 - Agent chats are reached from the chat's target picker and from Recents; each open agent chat keeps streaming while you are elsewhere in the app.
+- OpenID Connect discovery fetches the URL the agent card's security scheme declares as it is, because that URL is already the discovery document's, and validates the document's issuer against the URL it was fetched from per OpenID Connect Discovery §4.3.
+- A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.
+- An API key travels where the card's scheme places it: as the declared header field, as a query item, or as a Cookie header.
+- The add-agent preview names the endpoint host the credentials will travel to; a save to a host different from the card's waits for confirmation, and secrets are typed into a secure field.
 
 ### Added
 - Model chats now run their turns through a chat turn engine: the chat screen starts, stops, and answers turns through one engine seam, and the chat-completions work — the agent loop with MCP tools, web search and built-in tools, regular streaming, and dedicated image generation — runs behind it.
@@ -26,6 +30,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Debug builds add an A2UI Samples page to Settings: the bundled A2UI v1.0 sample streams run through the official Swift SDK, and the resulting surface renders natively, selectable between Jackfield's catalog and the Basic Catalog fallback.
 - A new A2UI surface store gives the A2A and model chat paths one place to fold A2UI message batches into surface state, look up surfaces by id, build renderer-to-agent action envelopes, and advertise renderer capabilities for protocol version 1.0, reporting per-message errors instead of failing a whole batch.
 - A new Jackfield Liquid Glass A2UI catalog registers alongside the Basic Catalog for every supported protocol version — glass buttons and text fields, plain card surfaces, glass tab pills — and a new showcase sample streams a form, a card list and a confirm dialog through it.
+- An A2A agent whose card asks for OpenID Connect can be signed in to from the Agents page and from the chat's target picker: a Sign In control starts the shared authorization-code flow with PKCE, and the scopes the card's security requirement named are requested with `openid` ensured.
 - Settings > Models gains a Customization page: choose the chat-capable model that writes conversation metadata and proposes session starters, or None to keep customization off and retain the static starters.
 - Model chats and kagent agent chats automatically generate titles, tags and project placement with the selected customization model after the first assistant reply, while preserving user-edited fields in a local customization ledger, and an Update Metadata action in the chat options menu and history context menu manually regenerates eligible fields.
 - Empty-chat session starters are generated from the selected customization model and cached in a local per-context pool: opening an empty chat picks four random candidates without waiting on a model call, and the pool regenerates every 7 days or when requested.
@@ -36,6 +41,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.
 - Reset App Data during a kagent sign-in now ends that sign-in as cancelled, so the kagent Settings section returns to signed-out with no error instead of staying stuck on a spinner that Cancel cannot clear.
 - Hundreds of strings added since the last string-catalog batch — the kagent sign-in and error messages, session-state labels, the chat drawer's Projects controls, tool-call and user-question UI, speech-server settings and the memory cloud statuses — now carry their translations in all ten catalog languages instead of falling back to English.
+- Deleting an A2A agent revokes its OpenID Connect tokens at the authorization server before removing them from the device, and a refresh the token endpoint rejects outright drops the expired credentials so the agent reads as needing sign-in.
+- An address that is not a usable URL is reported to the user as its own reason instead of a generic network failure.
 - A new agent chat's first turn now learns the agent's context from its first stream frame: the chat's binding names it even when the follow-up task read fails, the next turn opens the same server context instead of a new one, and a stream that closes mid-reply is caught up on the session instead of reading as interrupted.
 - The recents reconcile reads the device's bindings again after it reads the agents' tasks, so a context an in-flight first turn binds no longer gets a second conversation.
 - Deleted agent chats no longer come back on the next reload: the chat's binding stays behind as the tombstone of its agent context, so recents skips that context while the agent still lists it.
@@ -44,6 +51,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Security
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
+- An A2A agent that sends a credential over plain http is refused before saving, because the credential would travel in clear text.
 
 ## [1.9.0-build-154] - 2026-12-18
 

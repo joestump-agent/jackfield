@@ -24,7 +24,9 @@ struct A2AServersView: View {
                     viewModel.send(.fetchPreview)
                 }
             } footer: {
-                Text(String(localized: "Add A2A agents by their server URL or card URL. Jackfield fetches the card before saving it."))
+                Text(String(localized: """
+                    Add A2A agents by their server URL or card URL. Jackfield fetches the card before saving it.
+                    """))
             }
 
             switch viewModel.state {
@@ -54,6 +56,12 @@ struct A2AServersView: View {
             if !draft.description.isEmpty {
                 Text(draft.description)
             }
+            HStack {
+                Text(String(localized: "Endpoint"))
+                Spacer()
+                Text(verbatim: draft.endpointHost)
+                    .foregroundStyle(.secondary)
+            }
             if !draft.skills.isEmpty {
                 ForEach(draft.skills) { skill in
                     VStack(alignment: .leading, spacing: 4) {
@@ -66,9 +74,20 @@ struct A2AServersView: View {
                     }
                 }
             }
+            if !draft.endpointHostMatchesCard {
+                Text(hostMismatchNote(endpointHost: draft.endpointHost, cardHost: draft.cardHost))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !viewModel.hostMismatchAcknowledged {
+                    Button(String(localized: "Send credentials to \(draft.endpointHost)")) {
+                        viewModel.send(.acknowledgeHostMismatch)
+                    }
+                }
+            }
             Button(String(localized: "Save Agent")) {
                 viewModel.send(.savePreview)
             }
+            .disabled(!draft.endpointHostMatchesCard && !viewModel.hostMismatchAcknowledged)
             Button(String(localized: "Cancel"), role: .cancel) {
                 viewModel.send(.clearPreview)
             }
@@ -94,20 +113,7 @@ struct A2AServersView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        if entry.record.authentication == .apiKey || entry.record.authentication == .bearerToken {
-                            TextField(
-                                entry.record.authentication == .apiKey
-                                    ? String(localized: "API key")
-                                    : String(localized: "Bearer token"),
-                                text: Binding(
-                                    get: { secretInputs[entry.id] ?? "" },
-                                    set: { secretInputs[entry.id] = $0 }
-                                )
-                            )
-                            Button(String(localized: "Save Credential")) {
-                                viewModel.send(.signIn(agentID: entry.id, secret: secretInputs[entry.id] ?? ""))
-                            }
-                        }
+                        credentialInputs(for: entry.record)
                         Button(String(localized: "Remove Agent"), role: .destructive) {
                             viewModel.send(.delete(agentID: entry.id))
                         }
@@ -117,6 +123,46 @@ struct A2AServersView: View {
         } header: {
             Text(String(localized: "Agents"))
         }
+    }
+
+    @ViewBuilder
+    private func credentialInputs(for record: A2AAgentRecord) -> some View {
+        switch record.authentication {
+        case .apiKey, .bearerToken:
+            SecureField(
+                record.authentication == .apiKey
+                    ? String(localized: "API key")
+                    : String(localized: "Bearer token"),
+                text: Binding(
+                    get: { secretInputs[record.id] ?? "" },
+                    set: { secretInputs[record.id] = $0 }
+                )
+            )
+            Button(String(localized: "Save Credential")) {
+                viewModel.send(.signIn(agentID: record.id, secret: secretInputs[record.id] ?? ""))
+            }
+        case .openIDConnect:
+            Button(String(localized: "Sign In")) {
+                viewModel.send(.signIn(agentID: record.id, secret: ""))
+            }
+            .disabled(viewModel.signingInAgentIDs.contains(record.id))
+            if viewModel.signingInAgentIDs.contains(record.id) {
+                Text(String(localized: "Signing in..."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let failure = viewModel.signInFailures[record.id] {
+                Text(verbatim: failure)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .none:
+            EmptyView()
+        }
+    }
+
+    private func hostMismatchNote(endpointHost: String, cardHost: String) -> String {
+        String(localized: "This agent sends credentials to \(endpointHost), not its card's host (\(cardHost)).")
     }
 
     private func authenticationDescription(for authentication: A2AAgentAuthentication) -> String {

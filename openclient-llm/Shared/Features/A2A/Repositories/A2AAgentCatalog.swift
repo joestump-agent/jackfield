@@ -31,12 +31,62 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
     let headerName: String?
     let securitySchemeName: String?
     let openIDConnectURL: String?
+    let scopes: [String]
+    let apiKeyLocation: String?
+
+    init(
+        cardURL: URL,
+        endpoint: A2AAgentEndpoint,
+        name: String,
+        description: String,
+        skills: [A2AAgentSkillRecord],
+        authentication: A2AAgentAuthentication,
+        headerName: String? = nil,
+        securitySchemeName: String? = nil,
+        openIDConnectURL: String? = nil,
+        scopes: [String] = [],
+        apiKeyLocation: String? = nil
+    ) {
+        self.cardURL = cardURL
+        self.endpoint = endpoint
+        self.name = name
+        self.description = description
+        self.skills = skills
+        self.authentication = authentication
+        self.headerName = headerName
+        self.securitySchemeName = securitySchemeName
+        self.openIDConnectURL = openIDConnectURL
+        self.scopes = scopes
+        self.apiKeyLocation = apiKeyLocation
+    }
+
+    /// The endpoint host the credentials will travel to.
+    var endpointHost: String { endpoint.url.host ?? "" }
+    /// The host the card was fetched from.
+    var cardHost: String { cardURL.host ?? "" }
+    /// Whether the endpoint sits on the same host as the card, compared without case.
+    var endpointHostMatchesCard: Bool {
+        endpointHost.caseInsensitiveCompare(cardHost) == .orderedSame
+    }
 }
 
 // MARK: - A2AAgentCatalogError
 
 nonisolated enum A2AAgentCatalogError: Error, Equatable {
     case fetchFailed(String)
+}
+
+// MARK: - ResolvedSecurity
+
+/// The security a card's requirement list resolves to, ready to be written into a draft. The
+/// defaults describe a card with no security requirements: anonymous access.
+nonisolated struct ResolvedSecurity: Equatable, Sendable {
+    var authentication: A2AAgentAuthentication = .none
+    var headerName: String?
+    var schemeName: String?
+    var openIDConnectURL: String?
+    var scopes: [String] = []
+    var apiKeyLocation: String?
 }
 
 // MARK: - A2AAgentCatalog
@@ -99,7 +149,9 @@ final class A2AAgentCatalog {
             headerName: draft.headerName,
             securitySchemeName: draft.securitySchemeName,
             cardOpenIDConnectURL: draft.openIDConnectURL,
-            supportsStreaming: draft.endpoint.supportsStreaming
+            supportsStreaming: draft.endpoint.supportsStreaming,
+            scopes: draft.scopes,
+            apiKeyLocation: draft.apiKeyLocation
         )
         store.save(record)
         return record
@@ -110,47 +162,80 @@ final class A2AAgentCatalog {
     }
 
     private func makeDraft(cardURL: URL, card: A2AAgentCard, endpoint: A2AAgentEndpoint) throws -> A2AAgentDraft {
-        let requirement = card.securityRequirements.first
-        let authentication: A2AAgentAuthentication
-        let headerName: String?
-        let schemeName = requirement?.scheme
-        let openIDConnectURL: String?
-        if let requirement,
-           let scheme = card.securitySchemes[requirement.scheme] {
-            switch scheme {
-            case .apiKey(_, _, let name):
-                authentication = .apiKey
-                headerName = name
-                openIDConnectURL = nil
-            case .http(_, let scheme, _):
-                guard scheme.caseInsensitiveCompare("bearer") == .orderedSame else {
-                    throw A2AAgentCatalogError.fetchFailed(A2AError.invalidResponse.localizedDescription)
-                }
-                authentication = .bearerToken
-                headerName = nil
-                openIDConnectURL = nil
-            case .openIDConnect(_, let openIDConnect):
-                authentication = .openIDConnect
-                headerName = nil
-                openIDConnectURL = openIDConnect
-            default:
-                throw A2AAgentCatalogError.fetchFailed(String(localized: "This agent asks for a sign-in method Jackfield does not support."))
-            }
-        } else {
-            authentication = .none
-            headerName = nil
-            openIDConnectURL = nil
+        let security = try chosenSecurity(from: card)
+        // An agent that sends credentials over plain http puts them on the wire in clear text, so
+        // a credential-bearing agent must be reached over https.
+        if endpoint.url.scheme?.lowercased() == "http", security.authentication != .none {
+            throw A2AAgentCatalogError.fetchFailed(String(localized: """
+                This agent sends credentials over plain http, which Jackfield refuses. Use an https address.
+                """))
         }
         return A2AAgentDraft(
             cardURL: cardURL,
             endpoint: endpoint,
             name: card.name,
             description: card.description,
-            skills: card.skills.map { A2AAgentSkillRecord(id: $0.id, name: $0.name, description: $0.description, tags: $0.tags) },
-            authentication: authentication,
-            headerName: headerName,
-            securitySchemeName: schemeName,
-            openIDConnectURL: openIDConnectURL
+            skills: card.skills.map {
+                A2AAgentSkillRecord(id: $0.id, name: $0.name, description: $0.description, tags: $0.tags)
+            },
+            authentication: security.authentication,
+            headerName: security.headerName,
+            securitySchemeName: security.schemeName,
+            openIDConnectURL: security.openIDConnectURL,
+            scopes: security.scopes,
+            apiKeyLocation: security.apiKeyLocation
         )
+    }
+
+    /// The security a card's requirement list resolves to. The list holds alternatives and the
+    /// client satisfies the first one it can; a requirement with no keys at all (`{}`) names no
+    /// schemes, which allows anonymous access. Every scheme a chosen requirement names must be
+    /// declared by the card, and a requirement that names several schemes at once is refused:
+    /// the agent record carries one credential. The decoder does not promise the card's key
+    /// order, so a requirement that relies on entry order should name one scheme.
+    private func chosenSecurity(from card: A2AAgentCard) throws -> ResolvedSecurity {
+        guard let requirement = card.securityRequirements.first(where: { !$0.entries.isEmpty }) else {
+            return ResolvedSecurity()
+        }
+        for entry in requirement.entries where card.securitySchemes[entry.scheme] == nil {
+            throw A2AAgentCatalogError.fetchFailed(
+                String(localized: "The agent's card names a security scheme it does not declare.")
+            )
+        }
+        guard requirement.entries.count == 1 else {
+            throw A2AAgentCatalogError.fetchFailed(
+                String(
+                    localized: "This agent asks for several sign-in schemes at once, which Jackfield does not support."
+                )
+            )
+        }
+        let entry = requirement.entries[0]
+        guard let scheme = card.securitySchemes[entry.scheme] else { return ResolvedSecurity() }
+        switch scheme {
+        case .apiKey(_, let location, let name):
+            return ResolvedSecurity(
+                authentication: .apiKey, headerName: name, schemeName: entry.scheme,
+                openIDConnectURL: nil, scopes: entry.scopes, apiKeyLocation: location
+            )
+        case .http(_, let httpScheme, _):
+            guard httpScheme.caseInsensitiveCompare("bearer") == .orderedSame else {
+                throw A2AAgentCatalogError.fetchFailed(
+                    String(localized: "This agent asks for a sign-in method Jackfield does not support.")
+                )
+            }
+            return ResolvedSecurity(
+                authentication: .bearerToken, headerName: nil, schemeName: entry.scheme,
+                openIDConnectURL: nil, scopes: entry.scopes, apiKeyLocation: nil
+            )
+        case .openIDConnect(_, let openIDConnect):
+            return ResolvedSecurity(
+                authentication: .openIDConnect, headerName: nil, schemeName: entry.scheme,
+                openIDConnectURL: openIDConnect, scopes: entry.scopes, apiKeyLocation: nil
+            )
+        case .oauth2, .mutualTLS:
+            throw A2AAgentCatalogError.fetchFailed(
+                String(localized: "This agent asks for a sign-in method Jackfield does not support.")
+            )
+        }
     }
 }
