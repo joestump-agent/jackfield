@@ -50,6 +50,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
 
 ### Security
+- Adding an A2A agent again after its endpoint, sign-in provider or authentication method changed no longer sends the old sign-in to the new endpoint: the stored credentials are removed and OpenID Connect tokens revoked, while the agent's earlier chats stay linked to it.
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
 - An A2A agent that sends a credential over plain http is refused before saving, because the credential would travel in clear text.
 
