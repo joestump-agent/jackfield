@@ -49,11 +49,13 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Reopening an agent chat now keeps tool calls, thinking, and reply text apart in the local copy, and a reopen with nothing new on the server no longer bumps the conversation's revision.
 - A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
 - An agent chat reached by switching agents in the target picker, or by starting a new chat in place, is no longer let go while it is on screen when the app's root renders again, and an agent chat with unsent text keeps it while another chat is open.
+- Re-keying an A2A agent to the id its card derives no longer loses its credentials when the Keychain write fails: the old entry is deleted only after the new one is stored, and a failed move is retried on the next read.
 
 ### Security
 - Adding an A2A agent again after its endpoint, sign-in provider or authentication method changed no longer sends the old sign-in to the new endpoint: the stored credentials are removed and OpenID Connect tokens revoked, while the agent's earlier chats stay linked to it.
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
 - An A2A agent that sends a credential over plain http is refused before saving, because the credential would travel in clear text.
+- An A2A API key travels intact: `+` is carried as `%2B` in the query item and in the OpenID Connect revocation body, where servers read it as a space otherwise, and a Cookie value holding `;` is percent-encoded so it cannot end the cookie early.
 
 ## [1.9.0-build-154] - 2026-12-18
 

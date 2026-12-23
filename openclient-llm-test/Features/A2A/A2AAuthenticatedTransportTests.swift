@@ -78,6 +78,46 @@ final class A2AAuthenticatedTransportTests: XCTestCase {
         XCTAssertEqual(base.requests.first?.header("Cookie"), "session=secret")
     }
 
+    func test_data_apiKeyWithPlus_travelsAsPercent2BInQuery() async throws {
+        // Given: a key holding `+`, which a server reading the query as form-encoded reads as
+        // a space.
+        let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
+        base.respond(to: "GET", with: .json(body: A2AFixtures.specificationCard))
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: "https://agent.example.com",
+            headerProvider: { A2ARequestHeader(name: "key", value: "sec+ret", location: .query) }
+        )
+        var request = URLRequest(url: URL(string: "https://agent.example.com/.well-known/agent-card.json")!)
+        request.httpMethod = "GET"
+
+        // When
+        _ = try await transport.data(for: request)
+
+        // Then
+        let sent = try XCTUnwrap(base.requests.first)
+        XCTAssertEqual(sent.url.query, "key=sec%2Bret")
+    }
+
+    func test_data_apiKeyInCookieWithSemicolon_encodesTheValue() async throws {
+        // Given: a key holding `;`, which would end the cookie early if sent as is.
+        let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
+        base.respond(to: "GET", with: .json(body: A2AFixtures.specificationCard))
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: "https://agent.example.com",
+            headerProvider: { A2ARequestHeader(name: "session", value: "sec;ret", location: .cookie) }
+        )
+        var request = URLRequest(url: URL(string: "https://agent.example.com/.well-known/agent-card.json")!)
+        request.httpMethod = "GET"
+
+        // When
+        _ = try await transport.data(for: request)
+
+        // Then
+        XCTAssertEqual(base.requests.first?.header("Cookie"), "session=sec%3Bret")
+    }
+
     func test_data_crossOriginRequestIsRefused() async {
         let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
         let transport = A2AAuthenticatedTransport(

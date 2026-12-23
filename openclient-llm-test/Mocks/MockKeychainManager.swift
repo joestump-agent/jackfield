@@ -24,6 +24,8 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var persistsSpeechServerAPIKey = true
     var persistsMCPAuthorizationScope = true
     var persistsServerConfiguration = true
+    var persistsA2AAgentCredentials = true
+    var persistsA2AAgentOIDCCredentials = true
     var mcpAuthorizationScopeWriteCount = 0
     var deleteAllCalled: Bool = false
     var deleteLegacyKagentCredentialsCallCount = 0
@@ -155,6 +157,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     @discardableResult
     func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool {
+        guard persistsA2AAgentCredentials else { return false }
         a2aAgentCredentials[agentID] = credential
         return true
     }
@@ -169,6 +172,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     @discardableResult
     func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool {
+        guard persistsA2AAgentOIDCCredentials else { return false }
         a2aAgentOIDCCredentials[agentID] = credential
         return true
     }

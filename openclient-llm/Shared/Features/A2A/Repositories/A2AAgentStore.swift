@@ -63,8 +63,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     func save(_ agent: A2AAgentRecord) {
         var agents = listAgents()
         var saved = agent
-        if agent.id != agent.derivedID {
-            moveIdentityData(from: agent.id, to: agent.derivedID)
+        if agent.id != agent.derivedID, moveIdentityData(from: agent.id, to: agent.derivedID) {
             saved = rekeyed(agent, to: agent.derivedID)
         }
         if let replaced = agents.first(where: { $0.id == saved.id }) {
@@ -213,7 +212,9 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             let agent = stored[index]
             let derived = agent.derivedID
             guard agent.id != derived else { continue }
-            moveIdentityData(from: agent.id, to: derived)
+            // A move whose Keychain write failed leaves the record under its old id, so the
+            // next read retries it.
+            guard moveIdentityData(from: agent.id, to: derived) else { continue }
             stored[index] = rekeyed(agent, to: derived)
             changed = true
         }
@@ -254,17 +255,26 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     }
 
     /// Moves the credentials and sign-in metadata one id held under another, so a re-keyed agent
-    /// keeps its sign-in.
-    private func moveIdentityData(from oldID: String, to newID: String) {
-        guard oldID != newID else { return }
+    /// keeps its sign-in. An old entry is deleted only after the new one is stored, so a failed
+    /// write leaves the old entry in place and the next read retries the move. Returns whether
+    /// every entry that was moved is now stored under the new id.
+    private func moveIdentityData(from oldID: String, to newID: String) -> Bool {
+        guard oldID != newID else { return true }
+        var moved = true
         if let credential = keychainManager.getA2AAgentCredential(agentID: oldID) {
-            keychainManager.setA2AAgentCredential(credential, agentID: newID)
+            if keychainManager.setA2AAgentCredential(credential, agentID: newID) {
+                keychainManager.deleteA2AAgentCredential(agentID: oldID)
+            } else {
+                moved = false
+            }
         }
-        keychainManager.deleteA2AAgentCredential(agentID: oldID)
         if let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: oldID) {
-            keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: newID)
+            if keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: newID) {
+                keychainManager.deleteA2AAgentOIDCCredentials(agentID: oldID)
+            } else {
+                moved = false
+            }
         }
-        keychainManager.deleteA2AAgentOIDCCredentials(agentID: oldID)
         if let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: oldID) {
             settingsManager.setA2AAgentOAuthMetadata(metadata, agentID: newID)
         }
@@ -272,6 +282,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         // The manager holds the record it was built from; the next lookup builds one for the new
         // id.
         dropOIDCManagers(agentID: oldID)
+        return moved
     }
 
     /// The record under the id derived from its card, keeping the ids it carried before.
