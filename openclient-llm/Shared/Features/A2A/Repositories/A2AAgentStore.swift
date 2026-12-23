@@ -35,7 +35,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     private let oidcDiscovery: any A2AOIDCDiscovering
     private let oidcPresentationProvider: any AppAuthOIDCPresentationProviding
     private let revokeSession: URLSession
-    private let oidcManagers: LockedBox<[String: A2AAgentOIDCAuthManager]>
+    private let oidcManagers: LockedBox<[OIDCManagerKey: A2AAgentOIDCAuthManager]>
 
     init(
         settingsManager: SettingsManagerProtocol = SettingsManager(),
@@ -58,14 +58,20 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         normalizeStoredAgents()
     }
 
+    /// Saves an agent, in place of the record already stored for the same card. The ids the replaced
+    /// record carried stay on the new one, and a sign-in the new record cannot use is dropped.
     func save(_ agent: A2AAgentRecord) {
         var agents = listAgents()
-        let saved: A2AAgentRecord
+        var saved = agent
         if agent.id != agent.derivedID {
             moveIdentityData(from: agent.id, to: agent.derivedID)
             saved = rekeyed(agent, to: agent.derivedID)
-        } else {
-            saved = agent
+        }
+        if let replaced = agents.first(where: { $0.id == saved.id }) {
+            saved = copy(saved, id: saved.id, legacyIDs: mergeIDs(replaced.legacyIDs, saved.legacyIDs))
+            if !replaced.sharesSignIn(with: saved) {
+                discardSignIn(agentID: saved.id)
+            }
         }
         agents.removeAll { $0.id == saved.id }
         agents.append(saved)
@@ -73,26 +79,30 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
     }
 
     func delete(agentID: String) {
-        // Capture the OIDC tokens and endpoints before removal so the revocation below can use
-        // them once the agent's records are gone.
-        let oidcCredentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agentID)
-        let oauthMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: agentID)
-
         let agents = listAgents()
         let legacyIDs = agents.first(where: { $0.id == agentID })?.legacyIDs ?? []
         settingsManager.setA2AAgents(agents.filter { $0.id != agentID })
-        settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agentID)
-        keychainManager.deleteA2AAgentCredential(agentID: agentID)
-        keychainManager.deleteA2AAgentOIDCCredentials(agentID: agentID)
+        discardSignIn(agentID: agentID)
         for legacyID in legacyIDs where legacyID != agentID {
             settingsManager.setA2AAgentOAuthMetadata(nil, agentID: legacyID)
             keychainManager.deleteA2AAgentCredential(agentID: legacyID)
             keychainManager.deleteA2AAgentOIDCCredentials(agentID: legacyID)
         }
-        _ = oidcManagers.withValue { $0.removeValue(forKey: agentID) }
+        NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
+    }
 
-        // Revoke the OIDC tokens (RFC 7009) so a removed agent leaves no live refresh token at the
-        // authorization server.
+    /// Removes the credentials, sign-in metadata and managers kept for an agent, and revokes its
+    /// OIDC tokens (RFC 7009) so no live refresh token stays at the authorization server.
+    private func discardSignIn(agentID: String) {
+        // Capture the OIDC tokens and endpoints before removal so the revocation below can use
+        // them once the records are gone.
+        let oidcCredentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agentID)
+        let oauthMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: agentID)
+        settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agentID)
+        keychainManager.deleteA2AAgentCredential(agentID: agentID)
+        keychainManager.deleteA2AAgentOIDCCredentials(agentID: agentID)
+        dropOIDCManagers(agentID: agentID)
+
         if let token = oidcCredentials?.refreshToken ?? oidcCredentials?.accessToken, !token.isEmpty,
            let revocationEndpoint = oauthMetadata?.revocationEndpoint.flatMap(URL.init(string:)) {
             let session = revokeSession
@@ -105,7 +115,12 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                 )
             }
         }
-        NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
+    }
+
+    private func dropOIDCManagers(agentID: String) {
+        oidcManagers.withValue { managers in
+            managers = managers.filter { $0.key.agentID != agentID }
+        }
     }
 
     func repository(for agent: A2AAgentRecord) -> any A2ARepository {
@@ -151,8 +166,12 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         }
     }
 
+    /// The sign-in manager for an agent as this record describes it. An open chat can still hold the
+    /// record an agent had before it was added again, so records that differ in what a manager was
+    /// built from never share one: a token is checked against the endpoint it is about to go to.
     func oidcManager(for agent: A2AAgentRecord) -> A2AAgentOIDCAuthManager {
-        if let existing = oidcManagers.withValue({ $0[agent.id] }) {
+        let key = OIDCManagerKey(agent)
+        if let existing = oidcManagers.withValue({ $0[key] }) {
             return existing
         }
         let manager = A2AAgentOIDCAuthManager(
@@ -162,7 +181,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             discovery: oidcDiscovery,
             presentationProvider: oidcPresentationProvider
         )
-        oidcManagers.withValue { $0[agent.id] = manager }
+        oidcManagers.withValue { $0[key] = manager }
         return manager
     }
 
@@ -252,13 +271,17 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         settingsManager.setA2AAgentOAuthMetadata(nil, agentID: oldID)
         // The manager holds the record it was built from; the next lookup builds one for the new
         // id.
-        _ = oidcManagers.withValue { $0.removeValue(forKey: oldID) }
+        dropOIDCManagers(agentID: oldID)
     }
 
     /// The record under the id derived from its card, keeping the ids it carried before.
     private func rekeyed(_ agent: A2AAgentRecord, to derivedID: String) -> A2AAgentRecord {
+        copy(agent, id: derivedID, legacyIDs: mergeIDs(agent.legacyIDs, [agent.id]))
+    }
+
+    private func copy(_ agent: A2AAgentRecord, id: String, legacyIDs: [String]) -> A2AAgentRecord {
         A2AAgentRecord(
-            id: derivedID,
+            id: id,
             cardURL: agent.cardURL,
             endpointURL: agent.endpointURL,
             tenant: agent.tenant,
@@ -272,7 +295,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             supportsStreaming: agent.supportsStreaming,
             scopes: agent.scopes,
             apiKeyLocation: agent.apiKeyLocation,
-            legacyIDs: mergeIDs(agent.legacyIDs, [agent.id])
+            legacyIDs: legacyIDs
         )
     }
 
@@ -285,5 +308,22 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             }
         }
         return merged
+    }
+}
+
+// MARK: - OIDCManagerKey
+
+/// What a sign-in manager is built from: a record that differs in any of these needs its own.
+private nonisolated struct OIDCManagerKey: Hashable, Sendable {
+    let agentID: String
+    let endpointURL: String
+    let openIDConnectURL: String?
+    let scopes: [String]
+
+    init(_ agent: A2AAgentRecord) {
+        agentID = agent.id
+        endpointURL = agent.endpointURL
+        openIDConnectURL = agent.cardOpenIDConnectURL
+        scopes = agent.scopes
     }
 }

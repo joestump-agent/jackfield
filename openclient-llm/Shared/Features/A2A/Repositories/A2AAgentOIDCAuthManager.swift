@@ -75,6 +75,16 @@ final class A2AAgentOIDCAuthManager {
             redirectURL: Self.redirectURL,
             scopes: requestedScopes()
         ))
+        let agents = settingsManager.getA2AAgents()
+        guard agents.contains(where: { $0.sharesSignIn(with: agent) }) else {
+            // The agent was deleted, or added again with another sign-in, while the browser flow was
+            // open, so these tokens belong to no agent on the device. A deleted agent leaves the
+            // metadata stored above orphaned; one added again has its own.
+            if !agents.contains(where: { $0.id == agent.id }) {
+                settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agent.id)
+            }
+            return
+        }
         _ = keychainManager.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken,
@@ -82,14 +92,6 @@ final class A2AAgentOIDCAuthManager {
             origin: origin(),
             issuer: configuration.issuer.absoluteString
         ), agentID: agent.id)
-        // A delete that landed while the browser flow was open already removed the agent, so the
-        // records the flow just stored would be orphaned; keep them only while the agent is still
-        // on the device.
-        guard settingsManager.getA2AAgents().contains(where: { $0.id == agent.id }) else {
-            settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agent.id)
-            keychainManager.deleteA2AAgentOIDCCredentials(agentID: agent.id)
-            return
-        }
     }
 
     func validAccessToken() async throws -> String {
@@ -118,9 +120,8 @@ final class A2AAgentOIDCAuthManager {
         let oidc = oidcManager
         let keychain = keychainManager
         let settings = settingsManager
-        let agentID = agent.id
+        let agent = agent
         let agentOrigin = origin()
-        let issuerString = metadata.issuer
         let task = Task {
             let tokens = try await oidc.refresh(
                 authorizationEndpoint: authorizationEndpoint,
@@ -130,16 +131,16 @@ final class A2AAgentOIDCAuthManager {
                 refreshToken: refreshToken
             )
             // A delete that landed while the exchange was in flight already removed the agent's
-            // Keychain entry; re-storing would leave a refresh token behind, so only write while
-            // the agent is still on the device.
-            if settings.getA2AAgents().contains(where: { $0.id == agentID }) {
+            // Keychain entry, and one that was added again may have a sign-in of its own; only write
+            // while the agent on the device is still the one these tokens belong to.
+            if settings.getA2AAgents().contains(where: { $0.sharesSignIn(with: agent) }) {
                 _ = keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
                     accessToken: tokens.accessToken,
                     refreshToken: tokens.refreshToken ?? refreshToken,
                     expirationDate: tokens.expirationDate,
                     origin: agentOrigin,
-                    issuer: issuerString
-                ), agentID: agentID)
+                    issuer: metadata.issuer
+                ), agentID: agent.id)
             }
             return tokens.accessToken
         }
@@ -157,7 +158,10 @@ final class A2AAgentOIDCAuthManager {
             let rejections: [OIDErrorCodeOAuthToken] = [.invalidGrant, .invalidClient, .unauthorizedClient]
             if nsError.domain == OIDOAuthTokenErrorDomain,
                rejections.contains(where: { $0.rawValue == nsError.code }) {
-                keychain.deleteA2AAgentOIDCCredentials(agentID: agentID)
+                // Tokens stored since, by a later sign-in, are not the ones that were rejected.
+                if keychain.getA2AAgentOIDCCredentials(agentID: agent.id)?.refreshToken == refreshToken {
+                    keychain.deleteA2AAgentOIDCCredentials(agentID: agent.id)
+                }
                 throw A2AError.authenticationRequired
             }
             throw error

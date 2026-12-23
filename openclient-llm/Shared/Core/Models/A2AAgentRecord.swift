@@ -111,6 +111,16 @@ nonisolated extension A2AAgentRecord {
     /// The id derived from this record's own card.
     var derivedID: String { Self.stableID(cardURL: cardURL, tenant: tenant) }
 
+    /// Whether a sign-in made for one record is good for the other: the same agent, reached at the
+    /// same origin and authenticated the same way by the same provider.
+    func sharesSignIn(with other: A2AAgentRecord) -> Bool {
+        id == other.id
+            && authentication == other.authentication
+            && cardOpenIDConnectURL == other.cardOpenIDConnectURL
+            && URL(string: endpointURL).map(A2AAgentOrigin.originString(from:))
+                == URL(string: other.endpointURL).map(A2AAgentOrigin.originString(from:))
+    }
+
     /// The card URL as the identity sees it: lowercased scheme and host, the scheme's default port
     /// dropped, query and fragment removed, and a trailing slash kept only where the path is the
     /// root. The same card reached through a server address and through its well-known URL

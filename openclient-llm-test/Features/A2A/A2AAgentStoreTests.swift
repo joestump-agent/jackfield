@@ -1,0 +1,237 @@
+//
+//  A2AAgentStoreTests.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 22/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
+//
+
+import XCTest
+@testable import openclient_llm
+
+/// Adding an agent again: the record of the same card is replaced, and a sign-in made for the old
+/// one is never used for a record it does not fit.
+@MainActor
+final class A2AAgentStoreTests: XCTestCase {
+    private var settings: MockSettingsManager!
+    private var keychain: MockKeychainManager!
+    private var store: A2AAgentStore!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        settings = MockSettingsManager()
+        keychain = MockKeychainManager()
+        store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+    }
+
+    override func tearDown() async throws {
+        store = nil
+        keychain = nil
+        settings = nil
+        try await super.tearDown()
+    }
+
+    // MARK: - Endpoint change
+
+    func test_save_newEndpointOrigin_neverSendsTheOldToken() async throws {
+        // Given: a signed-in agent whose manager has already served a token.
+        let old = makeAgent()
+        store.save(old)
+        signIn(old)
+        let header = try await store.header(for: old)
+        XCTAssertEqual(header?.value, "Bearer access-old")
+
+        // When: the same card is added again with an endpoint on another host.
+        let new = makeAgent(endpoint: "https://new.example.com/rpc")
+        XCTAssertEqual(new.id, old.id)
+        store.save(new)
+
+        // Then
+        await assertNeedsSignIn(new)
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.id))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: new.id))
+    }
+
+    func test_header_openChatHoldingTheOldRecord_doesNotBringItsManagerBack() async throws {
+        // Given: an agent added again on another host, then signed in to there.
+        let old = makeAgent()
+        store.save(old)
+        let new = makeAgent(endpoint: "https://new.example.com/rpc")
+        store.save(new)
+        signIn(new, token: "access-new")
+
+        // When: a chat opened before the change asks with the record it holds.
+        await assertNeedsSignIn(old)
+
+        // Then: the new record still gets its own token.
+        let header = try await store.header(for: new)
+        XCTAssertEqual(header?.value, "Bearer access-new")
+    }
+
+    func test_save_newPathOnTheSameOrigin_keepsTheSignIn() async throws {
+        // Given
+        let old = makeAgent()
+        store.save(old)
+        signIn(old)
+
+        // When
+        let new = makeAgent(endpoint: "https://agent.example.com/v2/rpc")
+        store.save(new)
+
+        // Then
+        let header = try await store.header(for: new)
+        XCTAssertEqual(header?.value, "Bearer access-old")
+    }
+
+    func test_signIn_agentReplacedWhileTheFlowIsOpen_storesNothingForTheNewRecord() async throws {
+        // Given: a sign-in under way when the agent is added again on another host.
+        let old = makeAgent()
+        let new = makeAgent(endpoint: "https://new.example.com/rpc")
+        let settings = try XCTUnwrap(settings)
+        let sut = A2AAgentOIDCAuthManager(
+            agent: old,
+            settingsManager: settings,
+            keychainManager: keychain,
+            discovery: ReplacingDiscovery(replace: { settings.setA2AAgents([new]) }),
+            presentationProvider: StubOIDCPresentationProvider()
+        )
+        settings.setA2AAgents([old])
+
+        // When
+        try await sut.signIn()
+
+        // Then
+        XCTAssertEqual(settings.getA2AAgents(), [new])
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.id))
+    }
+
+    // MARK: - Scope and provider changes
+
+    func test_save_newScopes_buildsAManagerThatRequestsThem() async throws {
+        // Given
+        let old = makeAgent(scopes: ["openid"])
+        store.save(old)
+        let oldManager = store.oidcManager(for: old)
+
+        // When
+        let new = makeAgent(scopes: ["openid", "tasks"])
+        store.save(new)
+
+        // Then
+        XCTAssertFalse(store.oidcManager(for: new) === oldManager)
+        XCTAssertTrue(store.oidcManager(for: new) === store.oidcManager(for: new))
+    }
+
+    func test_save_newSignInProvider_dropsTheOldSignIn() async throws {
+        // Given
+        let old = makeAgent()
+        store.save(old)
+        signIn(old)
+
+        // When
+        let new = makeAgent(openIDConnectURL: "https://other-id.example.com/.well-known/openid-configuration")
+        store.save(new)
+
+        // Then
+        await assertNeedsSignIn(new)
+    }
+
+    // MARK: - Authentication change
+
+    func test_save_newAuthenticationMethod_dropsTheStoredCredential() async throws {
+        // Given: an agent that took a bearer token.
+        let old = makeAgent(authentication: .bearerToken)
+        store.save(old)
+        keychain.setA2AAgentCredential(
+            A2AAgentCredential(token: "bearer-old", origin: "https://agent.example.com"), agentID: old.id
+        )
+
+        // When: its card now asks for an API key.
+        let new = makeAgent(authentication: .apiKey, headerName: "X-Key")
+        store.save(new)
+
+        // Then
+        await assertNeedsSignIn(new)
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: new.id))
+    }
+
+    // MARK: - Legacy ids
+
+    func test_save_replacingARecord_keepsItsLegacyIDs() throws {
+        // Given: an agent stored under an id from before ids came from the card.
+        store.save(makeAgent(id: "random-id"))
+
+        // When: the same card is added again.
+        store.save(makeAgent())
+
+        // Then
+        let stored = try XCTUnwrap(store.listAgents().first)
+        XCTAssertEqual(store.listAgents().count, 1)
+        XCTAssertEqual(stored.legacyIDs, ["random-id"])
+        XCTAssertNotNil(store.listAgents().record(named: "random-id"))
+    }
+
+    // MARK: - Helpers
+
+    private func makeAgent(
+        id: String? = nil,
+        endpoint: String = "https://agent.example.com/rpc",
+        authentication: A2AAgentAuthentication = .openIDConnect,
+        headerName: String? = nil,
+        openIDConnectURL: String = "https://id.example.com/.well-known/openid-configuration",
+        scopes: [String] = []
+    ) -> A2AAgentRecord {
+        A2AAgentRecord(
+            id: id,
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: endpoint,
+            tenant: "",
+            name: "Agent",
+            description: "",
+            skills: [],
+            authentication: authentication,
+            headerName: headerName,
+            cardOpenIDConnectURL: authentication == .openIDConnect ? openIDConnectURL : nil,
+            scopes: scopes
+        )
+    }
+
+    private func signIn(_ agent: A2AAgentRecord, token: String = "access-old") {
+        let origin = URL(string: agent.endpointURL).map(A2AAgentOrigin.originString(from:)) ?? ""
+        // No revocation endpoint, so dropping the sign-in sends nothing over the network.
+        settings.setA2AAgentOAuthMetadata(A2AAgentOAuthMetadata(
+            issuer: "https://id.example.com",
+            authorizationEndpoint: "https://id.example.com/authorize",
+            tokenEndpoint: "https://id.example.com/token",
+            revocationEndpoint: nil
+        ), agentID: agent.id)
+        keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
+            accessToken: token, refreshToken: nil, expirationDate: nil,
+            origin: origin, issuer: "https://id.example.com"
+        ), agentID: agent.id)
+    }
+
+    private func assertNeedsSignIn(
+        _ agent: A2AAgentRecord, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            _ = try await store.header(for: agent)
+            XCTFail("Expected the agent to need sign-in", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? A2AError, .authenticationRequired, file: file, line: line)
+        }
+    }
+}
+
+// MARK: - ReplacingDiscovery
+
+/// Answers discovery like the stub does, after replacing the agent the sign-in was started for.
+private struct ReplacingDiscovery: A2AOIDCDiscovering {
+    let replace: @MainActor @Sendable () -> Void
+
+    func discoverConfiguration(discoveryURL: URL) async throws -> A2AOIDCConfiguration {
+        await replace()
+        return try await StubOIDCDiscoveryResolver().discoverConfiguration(discoveryURL: discoveryURL)
+    }
+}
