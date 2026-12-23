@@ -172,29 +172,22 @@ final class KagentOpenChatsViewModel {
     /// The chat of an agent conversation: the one opened before, the chat already open on the
     /// context it is bound to, or a new one for it. A context has one chat, so a second
     /// conversation bound to the same session, which the reconciliation removes, opens the chat
-    /// that is already open.
+    /// that is already open. A view asks while it renders, for the conversation it was given rather
+    /// than the chat it shows, so asking neither changes which chat is visible nor releases one.
     func chat(for conversation: Conversation, agent: KagentAgentSummary) -> KagentChatViewModel {
-        if let chat = chats[conversation.id] {
-            markVisible(chat)
-            return chat
-        }
+        if let chat = chats[conversation.id] { return chat }
         // A context has one chat whichever route opens it: the chat already open on the context
         // the conversation is bound to is the one this conversation opens.
         let boundID = boundSessionIDs[conversation.id] ?? boundContextIDs[conversation.id]
         if let boundID {
-            if let chat = contextChats[boundID] {
-                markVisible(chat)
-                return chat
-            }
+            if let chat = contextChats[boundID] { return chat }
             if let chat = openChats.first(where: { $0.session?.id == boundID || $0.agentContextID == boundID }) {
-                markVisible(chat)
                 return chat
             }
         }
         let chat = makeChat(agent, nil, conversation)
         chats[conversation.id] = chat
         noteChatRegistered(chat)
-        markVisible(chat)
         return chat
     }
 
@@ -210,14 +203,18 @@ final class KagentOpenChatsViewModel {
 
     /// Marks the chat on screen as the visible one, which the stream cap never closes, and
     /// releases the chats that are neither visible nor streaming: they end with it, and
-    /// reopening makes a fresh chat that catches up from the server.
-    func markVisible(_ chat: KagentChatViewModel) {
+    /// reopening makes a fresh chat that catches up from the server. `nil` says that no agent chat
+    /// is on screen, as when a model chat is: the cap no longer exempts one, and the chat left
+    /// behind stays open until another agent chat takes the screen or the app leaves it.
+    func markVisible(_ chat: KagentChatViewModel?) {
         visibleChat = chat
+        guard chat != nil else { return }
         releaseHiddenChats()
     }
 
+    /// A chat with text typed and not sent is kept, because nothing else holds that text.
     private func releaseHiddenChats() {
-        let hidden = openChats.filter { $0 !== visibleChat && !$0.isTurnActive }
+        let hidden = openChats.filter { $0 !== visibleChat && !$0.isTurnActive && $0.draft.isEmpty }
         guard !hidden.isEmpty else { return }
         let hiddenIDs = Set(hidden.map { ObjectIdentifier($0) })
         for chat in hidden { chat.release() }

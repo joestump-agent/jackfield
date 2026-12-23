@@ -147,26 +147,6 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(reused === openChat)
     }
 
-    func test_chatsThatAreNeitherVisibleNorStreaming_areReleased() async throws {
-        // Given: two idle chats, the second one becoming the visible one.
-        let viewModel = makeOpenChats()
-        let firstConversation = Conversation(
-            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
-        )
-        let secondConversation = Conversation(
-            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
-        )
-        let firstChat = viewModel.chat(for: firstConversation, agent: agent)
-        let secondChat = viewModel.chat(for: secondConversation, agent: agent)
-
-        // Then: the hidden idle chat is released, and asking for its conversation again makes
-        // a fresh chat.
-        XCTAssertEqual(viewModel.openChats.count, 1)
-        XCTAssertTrue(viewModel.openChats.first === secondChat)
-        let reopened = viewModel.chat(for: firstConversation, agent: agent)
-        XCTAssertTrue(reopened !== firstChat)
-    }
-
     func test_noteChatTargetChanged_closesTheSupersededChat() async throws {
         // Given: two chats on the same context, one of them streaming.
         let viewModel = makeOpenChats()

@@ -114,6 +114,16 @@ struct ChatView: View {
     // MARK: - View
 
     var body: some View {
+        sessionBody
+            // The session on screen is the one that says which agent chat is visible: the picker
+            // can move it off the conversation this view was opened with.
+            .onChange(of: session.agentSession.map { ObjectIdentifier($0.viewModel) }, initial: true) {
+                agentChatsOwner?.markVisible(session.agentSession?.viewModel)
+            }
+    }
+
+    @ViewBuilder
+    private var sessionBody: some View {
         switch session {
         case .model(let modelSession):
             platformBody(modelSession)
