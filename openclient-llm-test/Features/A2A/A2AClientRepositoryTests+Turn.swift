@@ -313,7 +313,7 @@ extension A2AClientRepositoryTests {
 
         // Then: the turn ends without a word more.
         let events = await collected.value
-        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID))
+        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID))
         XCTAssertTrue(events.contains { if case .stateChanged(.working) = $0 { true } else { false } })
         XCTAssertFalse(events.contains { if case .finished = $0 { true } else { false } })
     }
