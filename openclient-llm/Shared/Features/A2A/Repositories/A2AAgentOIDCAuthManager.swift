@@ -82,6 +82,14 @@ final class A2AAgentOIDCAuthManager {
             origin: origin(),
             issuer: configuration.issuer.absoluteString
         ), agentID: agent.id)
+        // A delete that landed while the browser flow was open already removed the agent, so the
+        // records the flow just stored would be orphaned; keep them only while the agent is still
+        // on the device.
+        guard settingsManager.getA2AAgents().contains(where: { $0.id == agent.id }) else {
+            settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agent.id)
+            keychainManager.deleteA2AAgentOIDCCredentials(agentID: agent.id)
+            return
+        }
     }
 
     func validAccessToken() async throws -> String {

@@ -203,6 +203,8 @@ final class A2AAgentOIDCAuthManagerTests: XCTestCase {
             cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration",
             scopes: scopes
         )
+        // The manager is built for a saved agent, the way the store builds it.
+        settings.setA2AAgents([agent])
         return A2AAgentOIDCAuthManager(
             agent: agent,
             settingsManager: settings,
