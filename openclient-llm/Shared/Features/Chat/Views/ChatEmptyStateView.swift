@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 31/03/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -11,10 +12,12 @@ import SwiftUI
 struct ChatEmptyStateView: View {
     // MARK: - Properties
 
-    let selectedModel: LLMModel?
+    var selectedModel: LLMModel?
     let conversationStarters: [ConversationStarter]
     var isPrivateChat: Bool = false
+    var isAgentChat: Bool = false
     var onSuggestionTapped: (String) -> Void
+    var onRefreshStarters: (() -> Void)?
 
     // MARK: - View
 
@@ -36,7 +39,7 @@ struct ChatEmptyStateView: View {
                     Text(String(localized: "This chat is not saved or added to memory."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else if selectedModel == nil {
+                } else if selectedModel == nil && !isAgentChat {
                     Text(
                         String(
                             localized:
@@ -48,8 +51,20 @@ struct ChatEmptyStateView: View {
                 }
             }
 
-            if selectedModel != nil, !isPrivateChat {
+            let hasTarget = selectedModel != nil || isAgentChat
+            if hasTarget, !isPrivateChat, !conversationStarters.isEmpty {
                 suggestionChipsGrid
+                if let onRefreshStarters {
+                    Button {
+                        onRefreshStarters()
+                    } label: {
+                        Label(String(localized: "Refresh"), systemImage: "arrow.clockwise")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Refresh starters"))
+                }
             }
 
             Spacer()

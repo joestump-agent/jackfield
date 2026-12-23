@@ -85,7 +85,17 @@ final class ModelChatSession: @MainActor ChatSession {
                 selectedModel: value.selectedModel,
                 conversationStarters: value.conversationStarters,
                 isPrivateChat: viewModel.isPrivateChat,
-                onSuggestionTapped: { self.viewModel.send(.suggestionTapped($0)) }
+                onSuggestionTapped: { self.viewModel.send(.suggestionTapped($0)) },
+                onRefreshStarters: { [weak self] in
+                    guard let self else { return }
+                    if case .loaded(var loadedState) = self.viewModel.state {
+                        loadedState.conversationStarters = self.viewModel.getConversationStartersUseCase.execute(
+                            count: 4,
+                            context: .model
+                        )
+                        self.viewModel.state = .loaded(loadedState)
+                    }
+                }
             )
         } else {
             messagesList(value)
@@ -267,6 +277,9 @@ final class ModelChatSession: @MainActor ChatSession {
         }
         items.append(.modelParameters)
         items.append(.systemPrompt)
+        if loadedState.messages.isEmpty && !viewModel.isPrivateChat {
+            items.append(.regenerateStarters)
+        }
         return items.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
@@ -282,6 +295,18 @@ final class ModelChatSession: @MainActor ChatSession {
 
     func startNewChatInPlace() {}
 
+    func regenerateStarters() {
+        Task { [weak self] in
+            guard let self else { return }
+            if let replacements = try? await self.viewModel.getConversationStartersUseCase.regenerate(context: .model) {
+                if case .loaded(var loadedState) = self.viewModel.state, loadedState.messages.isEmpty {
+                    loadedState.conversationStarters = replacements
+                    self.viewModel.state = .loaded(loadedState)
+                }
+            }
+        }
+    }
+
     func updateMetadata() {
         viewModel.send(.updateMetadataTapped)
     }
@@ -292,6 +317,22 @@ final class ModelChatSession: @MainActor ChatSession {
 
     func screenAppeared() {
         viewModel.send(.viewAppeared)
+        regenerateStartersIfNeeded()
+    }
+
+    private func regenerateStartersIfNeeded() {
+        guard case .loaded(let loadedState) = viewModel.state, loadedState.messages.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if let replacements = try? await self.viewModel.getConversationStartersUseCase.regenerateIfNeeded(
+                context: .model
+            ) {
+                if case .loaded(var loadedState) = self.viewModel.state, loadedState.messages.isEmpty {
+                    loadedState.conversationStarters = replacements
+                    self.viewModel.state = .loaded(loadedState)
+                }
+            }
+        }
     }
 
     func screenDisappeared() {

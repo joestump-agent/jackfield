@@ -163,6 +163,34 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(binding.lastTaskID, A2AFixtures.taskID)
     }
 
+    func test_persistMirror_adoptsTheBindingOfTheChatsOwnAgent() async throws {
+        // Given: a chat with a session, and two conversations bound to the same context under
+        // different agents — one device's conversation for the chat's own agent beside another
+        // agent's.
+        let viewModel = makeViewModel(a2a: true)
+        let ownConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+        )
+        let otherConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "other/agent")
+        )
+        conversationsRepository.conversations = [otherConversation, ownConversation]
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(
+                conversationId: otherConversation.id, agentID: "other/agent", contextID: "ctx-1"
+            ),
+            ConversationAgentBinding(
+                conversationId: ownConversation.id, agentID: "kagent/coder", contextID: "ctx-1"
+            ),
+        ]
+
+        // When
+        await viewModel.persistMirror()
+
+        // Then: the chat adopts the conversation its own agent's binding names.
+        XCTAssertEqual(viewModel.conversationID, ownConversation.id)
+    }
+
     func test_persistMirror_onTheDirectPath_namesTheSessionInTheBinding() async throws {
         // Given: a chat on the direct kagent path, which has no A2A context of its own.
         let viewModel = makeViewModel(a2a: false)

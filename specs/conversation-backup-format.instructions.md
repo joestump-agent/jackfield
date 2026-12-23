@@ -47,6 +47,7 @@ written as version `1`, which older builds and OpenClient read. Versions 1 and 2
       "agentID": "local added-agent UUID",
       "contextID": "A2A context id string",
       "lastTaskID": "task id string",
+      "cardURL": "agent card URL string",
       "updatedAt": "2026-07-13T08:00:00Z"
     }
   ]
@@ -66,7 +67,7 @@ written as version `1`, which older builds and OpenClient read. Versions 1 and 2
 | `attachments[].data` | Base64 string | Yes | Binary attachment content. |
 | `folders` | Array | No | Live folders, including empty ones; each has `id` (UUID), `name` (string), and `updatedAt` (ISO 8601 date). |
 | `memberships` | Array | No | Placement records with `conversationId` (UUID), optional `folderId` (UUID), and `updatedAt` (ISO 8601 date). |
-| `agentBindings` | Array | No | A2A bindings have `conversationId` (UUID), the added agent's local `agentID` (string), optional `contextID` and `lastTaskID` (strings), and `updatedAt` (ISO 8601 date). Version 2 kagent records instead have `namespace/name` and optional `sessionID`. No sign-in is exported. |
+| `agentBindings` | Array | No | A2A bindings have `conversationId` (UUID), the added agent's local `agentID` (string), optional `contextID`, `lastTaskID`, and `cardURL` (strings), and `updatedAt` (ISO 8601 date). Version 2 kagent records instead have `namespace/name` and optional `sessionID`. No sign-in is exported. |
 
 Contract rules:
 
@@ -137,7 +138,7 @@ Contract rules:
   Existing same-named folders are not reused. Invalid organization rejects the whole document
   before persistence. The import result includes the count of restored folders, even when the conversation count is zero.
 - Imported agent bindings are rewritten with the imported conversation IDs and use the import time for their revision;
-  `contextID` and `lastTaskID` are preserved, along with `sessionID` when importing a pre-migration version 2 record.
+  `contextID`, `lastTaskID`, and `cardURL` are preserved, along with `sessionID` when importing a pre-migration version 2 record.
   A binding without a mapped conversation invalidates the document. Version 1 documents carry no bindings, so their
   import restores conversations only. No imported binding acquires a sign-in; current A2A bindings have no session.
 - Attachment payloads are decoded and written to new local paths; exported paths are ignored. Missing or invalid base64

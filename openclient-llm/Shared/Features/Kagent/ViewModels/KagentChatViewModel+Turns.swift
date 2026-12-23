@@ -148,6 +148,7 @@ extension KagentChatViewModel {
         conversationID = UUID()
         mirroredConversation = nil
         awaitsBoundSession = false
+        conversationStarters = getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
         onTargetChanged?()
     }
 

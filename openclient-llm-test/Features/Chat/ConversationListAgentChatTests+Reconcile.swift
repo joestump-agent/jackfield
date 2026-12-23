@@ -13,6 +13,45 @@ import XCTest
 // MARK: - Reconcile Reload
 
 extension ConversationListAgentChatTests {
+    // MARK: - One conversation per context
+
+    func test_reload_twoConversationsOfOneContext_keepTheOneWithTheMostMessages() async throws {
+        // Given: two conversations bound to the same context of one agent — what two devices each
+        // give the context before their agent ids agree.
+        let kept = Conversation(
+            title: "Kept",
+            modelId: Conversation.agentModelID(for: "agent-coder"),
+            messages: [
+                ChatMessage(role: .user, content: "Plan a route"),
+                ChatMessage(role: .assistant, content: "The shortest route is ready."),
+            ]
+        )
+        let removed = Conversation(title: "Removed", modelId: Conversation.agentModelID(for: "agent-coder"))
+        loadConversations.result = .success([kept, removed])
+        syncConversations.result = .synchronized
+        conversationsRepository.conversations = [kept, removed]
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(conversationId: kept.id, agentID: "agent-coder", contextID: "ctx-1"),
+            ConversationAgentBinding(conversationId: removed.id, agentID: "agent-coder", contextID: "ctx-1")
+        ]
+        let a2a = GatedStubA2ARepository(tasks: [Self.a2aTask(id: "t1", context: "ctx-1", state: .completed)])
+        let sut = makeSUT(a2aRepository: a2a)
+
+        // When
+        sut.send(.viewAppeared)
+        await waitUntil { !sut.agentContextChats.isEmpty }
+        await settle()
+
+        // Then: the conversation with the most messages stays and the other goes, with its
+        // binding, as the kagent reconcile does for sessions.
+        XCTAssertTrue(conversationsRepository.deletedIds.contains(removed.id))
+        XCTAssertEqual(conversationsRepository.conversations.count, 1)
+        XCTAssertTrue(conversationsRepository.conversations.contains { $0.id == kept.id })
+        XCTAssertTrue(conversationsRepository.agentBindings.contains { $0.conversationId == kept.id })
+    }
+
+    // MARK: - Reconcile Reload
+
     func test_reload_reconcileFindsNothingNew_readsTheAgentOnceAndStops() async throws {
         // Given: an agent chat already bound to the only context its agent returns, so the
         // reconcile has no conversation to create.

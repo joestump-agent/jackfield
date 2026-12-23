@@ -117,15 +117,17 @@ extension ConversationStorage {
         let barrier = try newestMarker(loadDeleteAllMarker(), loadLocalResetMarker())?.deletedAt
         let revision = max(Date(), barrier?.addingTimeInterval(0.001) ?? .distantPast)
         // A writer that names no sign-in, such as a chat writing its turn, keeps the one the
-        // binding already has.
-        let signInID = binding.signInID
-            ?? bindings.first { $0.conversationId == binding.conversationId }?.signInID
+        // binding already has. A writer that names no card URL keeps the one it already carries.
+        let existing = bindings.first { $0.conversationId == binding.conversationId }
+        let signInID = binding.signInID ?? existing?.signInID
+        let cardURL = binding.cardURL ?? existing?.cardURL
         let updated = ConversationAgentBinding(
             conversationId: binding.conversationId,
             agentID: binding.agentID,
             sessionID: binding.sessionID,
             contextID: binding.contextID,
             lastTaskID: binding.lastTaskID,
+            cardURL: cardURL,
             signInID: signInID,
             updatedAt: revision
         )
