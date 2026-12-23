@@ -14,7 +14,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Folders are Projects: several can be on at once and Recents shows their chats, with every chat when none is on. Search filters the list in place and carries the tag filter, replacing the separate search screen.
 - Agent chats are reached from the chat's target picker and from Recents; each open agent chat keeps streaming while you are elsewhere in the app.
 - OpenID Connect discovery fetches the URL the agent card's security scheme declares as it is, because that URL is already the discovery document's, and validates the document's issuer against the URL it was fetched from per OpenID Connect Discovery §4.3.
-- A card's `security` requirement list is read as alternatives: the first requirement Jackfield can satisfy is adopted, within one requirement the first scheme it can present is adopted, and an empty requirement allows anonymous access.
+- A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.
 - An API key travels where the card's scheme places it: as the declared header field, as a query item, or as a Cookie header.
 - The add-agent preview names the endpoint host the credentials will travel to; a save to a host different from the card's waits for confirmation, and secrets are typed into a secure field.
 
@@ -33,6 +33,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - An A2A agent whose card asks for OpenID Connect can be signed in to from the Agents page and from the chat's target picker: a Sign In control starts the shared authorization-code flow with PKCE, and the scopes the card's security requirement named are requested with `openid` ensured.
 - Settings > Models gains a Customization page: choose the chat-capable model that writes conversation metadata and proposes session starters, or None to keep customization off and retain the static starters.
 - Model chats and kagent agent chats automatically generate titles, tags and project placement with the selected customization model after the first assistant reply, while preserving user-edited fields in a local customization ledger, and an Update Metadata action in the chat options menu and history context menu manually regenerates eligible fields.
+- Empty-chat session starters are generated from the selected customization model and cached in a local per-context pool: opening an empty chat picks four random candidates without waiting on a model call, and the pool regenerates every 7 days or when requested.
 
 ### Fixed
 - Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
