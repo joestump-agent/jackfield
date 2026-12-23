@@ -60,6 +60,9 @@ final class KagentChatViewModel {
 
     let agent: KagentAgentSummary
 
+    /// The conversation starters shown when the transcript has no messages.
+    var conversationStarters: [ConversationStarter] = []
+
     /// The session the next message goes to. `nil` until the first message creates one.
     var session: KagentSessionSummary?
     var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
@@ -92,6 +95,7 @@ final class KagentChatViewModel {
     let repository: any KagentRepository
     var a2aRepository: (any A2ARepository)?
     private let settingsManager: SettingsManagerProtocol
+    let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
     let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
@@ -220,7 +224,8 @@ final class KagentChatViewModel {
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
-            UpdateConversationMetadataUseCase()
+            UpdateConversationMetadataUseCase(),
+        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase()
     ) {
         self.agent = agent
         self.session = session
@@ -233,6 +238,10 @@ final class KagentChatViewModel {
         self.a2aRepository = a2aRepository
         self.settingsManager = settingsManager
         self.backgroundUseCase = backgroundUseCase
+        self.getConversationStartersUseCase = getConversationStartersUseCase
+        conversationStarters = (conversation?.messages ?? []).isEmpty
+            ? getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
+            : []
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
     }
@@ -259,12 +268,7 @@ final class KagentChatViewModel {
         case .stopTapped:
             stopTurn()
         case .viewAppeared:
-            showsTokenUsage = settingsManager.getShowTokenUsage()
-            showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-            resolveBindingSession()
-            loadTranscriptIfNeverAsked()
-            seedBlocksFromMirror()
-            userCameBack()
+            handleViewAppeared()
         case .transcriptRetryTapped:
             retryTranscript()
         case .historyOpened, .historyRefreshTapped:
@@ -284,15 +288,18 @@ final class KagentChatViewModel {
 
     // MARK: - Private
 
-    func updateMetadata() {
-        let id = conversationID
-        Task {
-            if let updated = try? await updateConversationMetadataUseCase.execute(
-                conversationId: id,
-                isAutomaticRun: false
-            ) {
-                self.mirroredConversation = updated
-            }
+    private func handleViewAppeared() {
+        showsTokenUsage = settingsManager.getShowTokenUsage()
+        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+        resolveBindingSession()
+        loadTranscriptIfNeverAsked()
+        seedBlocksFromMirror()
+        userCameBack()
+        if isEmpty && conversationStarters.isEmpty {
+            conversationStarters = getConversationStartersUseCase.execute(
+                count: 4,
+                context: .agent(id: agent.id)
+            )
         }
     }
 
@@ -606,6 +613,7 @@ extension KagentChatViewModel {
         conversationID = UUID()
         mirroredConversation = nil
         awaitsBoundSession = false
+        conversationStarters = getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
         onTargetChanged?()
     }
 
@@ -628,6 +636,4 @@ extension KagentChatViewModel {
         // is sent until that happens.
         awaitsBoundSession = mirroredConversation != nil
     }
-
-
 }

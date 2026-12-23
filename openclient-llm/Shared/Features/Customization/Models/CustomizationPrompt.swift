@@ -134,6 +134,81 @@ nonisolated enum CustomizationPrompt {
         """
     }
 
+    // MARK: - Agent card context
+
+    /// Formats an agent record's card context within the agent-card character budget.
+    static func agentCardContext(name: String, description: String, skills: [String]) -> String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let namePart = trimmedName.isEmpty ? nil : "Name: \(trimmedName)"
+
+        let validSkills = skills
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        var skillsPart = validSkills.isEmpty ? nil : "Skills: \(validSkills.joined(separator: ", "))"
+
+        let trimmedDesc = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        var descPart = trimmedDesc.isEmpty ? nil : "Description: \(trimmedDesc)"
+
+        func buildContext(desc: String?, skills: String?) -> String {
+            [namePart, desc, skills].compactMap { $0 }.joined(separator: "\n")
+        }
+
+        var result = buildContext(desc: descPart, skills: skillsPart)
+        if result.count <= agentCardCharacterBudget {
+            return result
+        }
+
+        if descPart != nil {
+            let overhead = buildContext(desc: nil, skills: skillsPart).count +
+                (!validSkills.isEmpty || namePart != nil ? 1 : 0)
+            let availableForDesc = agentCardCharacterBudget - overhead
+            let descPrefix = "Description: "
+            if availableForDesc > descPrefix.count {
+                let maxDescLen = availableForDesc - descPrefix.count
+                let truncatedDesc = String(trimmedDesc.prefix(maxDescLen))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                descPart = "\(descPrefix)\(truncatedDesc)"
+            } else {
+                descPart = nil
+            }
+            result = buildContext(desc: descPart, skills: skillsPart)
+        }
+
+        if result.count > agentCardCharacterBudget, skillsPart != nil {
+            let overhead = buildContext(desc: descPart, skills: nil).count +
+                (descPart != nil || namePart != nil ? 1 : 0)
+            let availableForSkills = agentCardCharacterBudget - overhead
+            let skillsPrefix = "Skills: "
+            if availableForSkills > skillsPrefix.count {
+                let maxSkillsLen = availableForSkills - skillsPrefix.count
+                let joinedSkills = validSkills.joined(separator: ", ")
+                let truncatedSkills = String(joinedSkills.prefix(maxSkillsLen))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                skillsPart = "\(skillsPrefix)\(truncatedSkills)"
+            } else {
+                skillsPart = nil
+            }
+            result = buildContext(desc: descPart, skills: skillsPart)
+        }
+
+        if result.count > agentCardCharacterBudget {
+            return String(result.prefix(agentCardCharacterBudget))
+        }
+        return result
+    }
+
+    /// Formats an A2AAgentRecord's card context within the agent-card character budget.
+    static func agentCardContext(from record: A2AAgentRecord) -> String {
+        agentCardContext(
+            name: record.name,
+            description: record.description,
+            skills: record.skills.map { skill in
+                let desc = skill.description.trimmingCharacters(in: .whitespacesAndNewlines)
+                return desc.isEmpty ? skill.name : "\(skill.name): \(desc)"
+            }
+        )
+    }
+
     // MARK: - Private
 
     private static func boundedExcerpt(_ text: String) -> String {

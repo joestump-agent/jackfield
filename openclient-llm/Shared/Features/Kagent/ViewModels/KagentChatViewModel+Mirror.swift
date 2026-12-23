@@ -285,6 +285,19 @@ extension KagentChatViewModel {
         // whose turn ended before it returned.
         endOpenToolRows()
     }
+
+    /// Runs manual metadata update for the mirrored conversation.
+    func updateMetadata() {
+        let id = conversationID
+        Task {
+            if let updated = try? await updateConversationMetadataUseCase.execute(
+                conversationId: id,
+                isAutomaticRun: false
+            ) {
+                self.mirroredConversation = updated
+            }
+        }
+    }
 }
 
 // MARK: - Private

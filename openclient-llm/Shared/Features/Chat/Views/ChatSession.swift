@@ -176,6 +176,8 @@ protocol ChatSession: AnyObject {
     var showsOptionsMenuTip: Bool { get }
     /// Empties the chat in place, for the agent chat's New Chat.
     func startNewChatInPlace()
+    /// Regenerates session starters for the current target context.
+    func regenerateStarters()
     /// Runs manual metadata update for eligible fields.
     func updateMetadata()
 
@@ -196,6 +198,10 @@ protocol ChatSession: AnyObject {
     func flushDraftIfNeeded()
     /// Refreshes the draft after another window of the same chat changed it.
     func refreshDraft(for changedID: UUID?)
+}
+
+extension ChatSession {
+    func regenerateStarters() {}
 }
 
 // MARK: - AnyChatSession
@@ -461,6 +467,13 @@ enum AnyChatSession {
         switch self {
         case .model(let session): session.startNewChatInPlace()
         case .agent(let session): session.startNewChatInPlace()
+        }
+    }
+
+    func regenerateStarters() {
+        switch self {
+        case .model(let session): session.regenerateStarters()
+        case .agent(let session): session.regenerateStarters()
         }
     }
 

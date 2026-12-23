@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -97,6 +98,37 @@ final class KagentChatSession: @MainActor ChatSession {
 
     @ViewBuilder
     func transcriptContent(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> some View {
+        if isEmptyChat, viewModel.transcript != .loading, !isTranscriptFailed {
+            emptyStateView
+        } else {
+            populatedTranscriptView(items)
+        }
+    }
+
+    @ViewBuilder
+    private var emptyStateView: some View {
+        ChatEmptyStateView(
+            selectedModel: selectedModel,
+            conversationStarters: viewModel.conversationStarters,
+            isPrivateChat: false,
+            isAgentChat: true,
+            onSuggestionTapped: { [weak self] suggestion in
+                guard let self else { return }
+                self.viewModel.send(.draftChanged(suggestion))
+                self.viewModel.send(.sendTapped)
+            },
+            onRefreshStarters: { [weak self] in
+                guard let self else { return }
+                self.viewModel.conversationStarters = self.viewModel.getConversationStartersUseCase.execute(
+                    count: 4,
+                    context: .agent(id: self.viewModel.agent.id)
+                )
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func populatedTranscriptView(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> some View {
         VStack(spacing: ChatTranscriptLayout.messageSpacing) {
             transcriptFailureView
             if viewModel.transcript == .loading {
@@ -146,6 +178,11 @@ final class KagentChatSession: @MainActor ChatSession {
         live: [ChatTranscriptItem<KagentChatMessage>]
     ) -> [ChatTranscriptItem<KagentChatMessage>] {
         frozen
+    }
+
+    private var isTranscriptFailed: Bool {
+        if case .failed = viewModel.transcript { return true }
+        return false
     }
 
     var isStreaming: Bool {
@@ -265,7 +302,10 @@ final class KagentChatSession: @MainActor ChatSession {
         if viewModel.mirroredConversation != nil {
             actions.append(.updateMetadata)
         }
-        return actions
+        if viewModel.isEmpty {
+            actions.append(.regenerateStarters)
+        }
+        return actions.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
     var menuExportedData: Data? { nil }
@@ -274,6 +314,19 @@ final class KagentChatSession: @MainActor ChatSession {
 
     func startNewChatInPlace() {
         viewModel.send(.newChatTapped)
+    }
+
+    func regenerateStarters() {
+        Task { [weak self] in
+            guard let self else { return }
+            if let replacements = try? await self.viewModel.getConversationStartersUseCase.regenerate(
+                context: .agent(id: self.viewModel.agent.id)
+            ) {
+                if self.viewModel.isEmpty {
+                    self.viewModel.conversationStarters = replacements
+                }
+            }
+        }
     }
 
     func updateMetadata() {
@@ -286,6 +339,21 @@ final class KagentChatSession: @MainActor ChatSession {
 
     func screenAppeared() {
         viewModel.send(.viewAppeared)
+        regenerateStartersIfNeeded()
+    }
+
+    private func regenerateStartersIfNeeded() {
+        guard viewModel.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if let replacements = try? await self.viewModel.getConversationStartersUseCase.regenerateIfNeeded(
+                context: .agent(id: self.viewModel.agent.id)
+            ) {
+                if self.viewModel.isEmpty {
+                    self.viewModel.conversationStarters = replacements
+                }
+            }
+        }
     }
 
     func screenDisappeared() {}
