@@ -48,6 +48,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Deleted agent chats no longer come back on the next reload: the chat's binding stays behind as the tombstone of its agent context, so recents skips that context while the agent still lists it.
 - Reopening an agent chat now keeps tool calls, thinking, and reply text apart in the local copy, and a reopen with nothing new on the server no longer bumps the conversation's revision.
 - A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
+- An agent chat reached by switching agents in the target picker, or by starting a new chat in place, is no longer let go while it is on screen when the app's root renders again, and an agent chat with unsent text keeps it while another chat is open.
 
 ### Security
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
