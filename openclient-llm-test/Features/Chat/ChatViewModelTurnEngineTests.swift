@@ -67,6 +67,20 @@ final class ChatViewModelTurnEngineTests: XCTestCase {
         XCTAssertEqual(mockStreamingBackground.completionResults, [true])
     }
 
+    /// The chat the app builds injects neither use case, so the defaults must reach the engine:
+    /// without them a model chat silently stops sending the user's profile and memories.
+    func test_init_defaultEngine_isGivenTheProfileAndMemoryContexts() throws {
+        for (isPrivateChat, expected) in [(false, true), (true, false)] {
+            let sut = ChatViewModel(isPrivateChat: isPrivateChat, settingsManager: MockSettingsManager())
+            viewModels.append(sut)
+            let engine = try XCTUnwrap(sut.turnEngine as? ChatCompletionsTurnEngine)
+            for name in ["getUserProfileContextUseCase", "getMemoryContextUseCase"] {
+                let held = try XCTUnwrap(Mirror(reflecting: engine).children.first { $0.label == name }).value
+                XCTAssertEqual(!Mirror(reflecting: held).children.isEmpty, expected, "\(name) private=\(isPrivateChat)")
+            }
+        }
+    }
+
     func test_send_scriptedEngine_requestCarriesTurnInputs() async throws {
         // Given
         engine.events = []

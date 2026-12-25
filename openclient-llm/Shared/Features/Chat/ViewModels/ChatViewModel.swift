@@ -180,13 +180,15 @@ final class ChatViewModel {
         self.setWebSearchEnabledUseCase = setWebSearchEnabledUseCase
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
         self.settingsManager = settingsManager
-        let authorization = mcpAuthorizationCoordinator ?? MCPToolAuthorizationCoordinator(settingsManager: settingsManager)
+        let authorization = mcpAuthorizationCoordinator
+            ?? MCPToolAuthorizationCoordinator(settingsManager: settingsManager)
         self.mcpAuthorizationCoordinator = authorization
         self.resolveAudioModelIdsUseCase = resolveAudioModelIdsUseCase
         let profileContext = getUserProfileContextUseCase ?? (isPrivateChat ? nil : GetUserProfileContextUseCase())
         self.getUserProfileContextUseCase = profileContext
         self.conversationHistoryUseCase = conversationHistoryUseCase
-        self.getMemoryContextUseCase = getMemoryContextUseCase ?? (isPrivateChat ? nil : GetMemoryContextUseCase())
+        let memoryContext = getMemoryContextUseCase ?? (isPrivateChat ? nil : GetMemoryContextUseCase())
+        self.getMemoryContextUseCase = memoryContext
         self.memoryManager = memoryManager ?? (isPrivateChat ? nil : MemoryManager())
         self.getConversationStartersUseCase = getConversationStartersUseCase
         self.playAudioUseCase = playAudioUseCase
@@ -200,8 +202,8 @@ final class ChatViewModel {
         self.turnEngine = turnEngine ?? ChatCompletionsTurnEngine(agentStreamUseCase: agentStreamUseCase,
             streamMessageUseCase: streamMessageUseCase, generateImageUseCase: generateImageUseCase,
             compactConversationUseCase: compactConversationUseCase, settingsManager: settingsManager,
-            attachmentRepository: attachmentRepository, getUserProfileContextUseCase: getUserProfileContextUseCase,
-            getMemoryContextUseCase: getMemoryContextUseCase,
+            attachmentRepository: attachmentRepository, getUserProfileContextUseCase: profileContext,
+            getMemoryContextUseCase: memoryContext,
             mcpAuthorizationCoordinator: authorization, userQuestionCoordinator: userQuestionCoordinator
         )
         startObservingChanges()
