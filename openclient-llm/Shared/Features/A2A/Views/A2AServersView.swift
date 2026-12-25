@@ -73,6 +73,7 @@ struct A2AServersView: View {
             if !draft.skills.isEmpty {
                 skillsList(draft.skills)
             }
+            declaredSignInSection(for: draft)
             if !draft.endpointHostMatchesCard {
                 Text(hostMismatchNote(endpointHost: draft.endpointHost, cardHost: draft.cardHost))
                     .font(.caption)
@@ -86,14 +87,48 @@ struct A2AServersView: View {
             Button(String(localized: "Save Agent")) {
                 viewModel.send(.savePreview)
             }
-            .disabled(!draft.endpointHostMatchesCard && !viewModel.hostMismatchAcknowledged)
+            .disabled(
+                (!draft.endpointHostMatchesCard && !viewModel.hostMismatchAcknowledged)
+                    || (draft.authentication == .none && viewModel.declaresOpenIDConnect
+                        && viewModel.declaredIssuer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            )
             Button(String(localized: "Cancel"), role: .cancel) {
                 viewModel.send(.clearPreview)
             }
         } header: {
             Text(String(localized: "Preview"))
         } footer: {
-            Text(authenticationDescription(for: draft.authentication))
+            Text(authenticationDescription(for: effectiveAuthentication(of: draft)))
+        }
+    }
+
+    @ViewBuilder
+    private func declaredSignInSection(for draft: A2AAgentDraft) -> some View {
+        if draft.authentication == .none && draft.canDeclareSignIn {
+            Toggle(String(localized: "Sign in with OpenID Connect for this host"), isOn: Binding(
+                get: { viewModel.declaresOpenIDConnect },
+                set: { viewModel.send(.declaresOpenIDConnectChanged($0)) }
+            ))
+            if viewModel.declaresOpenIDConnect {
+                TextField(String(localized: "OpenID Connect issuer URL"), text: Binding(
+                    get: { viewModel.declaredIssuer },
+                    set: { viewModel.send(.declaredIssuerChanged($0)) }
+                ))
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textContentType(.URL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                #endif
+                Text(String(localized: "Saved for agents on the same endpoint origin."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let previewError = viewModel.previewError {
+                Text(verbatim: previewError)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -176,6 +211,12 @@ struct A2AServersView: View {
                 }
             }
         }
+    }
+
+    private func effectiveAuthentication(of draft: A2AAgentDraft) -> A2AAgentAuthentication {
+        draft.canDeclareSignIn && draft.authentication == .none && viewModel.declaresOpenIDConnect
+            ? .openIDConnect
+            : draft.authentication
     }
 
     private func authenticationDescription(for authentication: A2AAgentAuthentication) -> String {

@@ -305,3 +305,146 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: legacyID))
     }
 }
+
+@MainActor
+final class A2AHostSignInTests: XCTestCase {
+    func test_prepareAgent_missingSecurity_inheritsHostSignInForEndpointOrigin() async throws {
+        let settings = MockSettingsManager()
+        settings.setA2AHostSignIns([
+            A2AHostSignIn(origin: "https://gw.example.com", issuer: "https://id.example.com/realms/home/")
+        ])
+        let card = gatewayCard
+        let catalog = A2AAgentCatalog(
+            settingsManager: settings,
+            store: StubA2AAgentStore(),
+            fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+        )
+
+        let draft = try await catalog.prepareAgent(urlString: "https://gw.example.com")
+
+        XCTAssertEqual(draft.authentication, .openIDConnect)
+        XCTAssertEqual(
+            draft.openIDConnectURL,
+            "https://id.example.com/realms/home/.well-known/openid-configuration"
+        )
+        XCTAssertEqual(draft.hostSignIn?.origin, "https://gw.example.com")
+    }
+
+    func test_prepareAgent_missingSecurity_doesNotInheritAnotherOrigin() async throws {
+        let settings = MockSettingsManager()
+        settings.setA2AHostSignIns([
+            A2AHostSignIn(origin: "https://other.example.com", issuer: "https://id.example.com")
+        ])
+        let card = gatewayCard
+        let catalog = A2AAgentCatalog(
+            settingsManager: settings,
+            store: StubA2AAgentStore(),
+            fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+        )
+
+        let draft = try await catalog.prepareAgent(urlString: "https://gw.example.com")
+
+        XCTAssertEqual(draft.authentication, .none)
+        XCTAssertNil(draft.hostSignIn)
+    }
+
+    func test_prepareAgent_explicitAnonymousRequirement_doesNotInheritHostSignIn() async throws {
+        let settings = MockSettingsManager()
+        settings.setA2AHostSignIns([
+            A2AHostSignIn(origin: "https://gw.example.com", issuer: "https://id.example.com")
+        ])
+        let card = gatewayCard.replacingOccurrences(
+            of: "\"skills\": []",
+            with: "\"skills\": [], \"security\": [{}]"
+        )
+        let catalog = A2AAgentCatalog(
+            settingsManager: settings,
+            store: StubA2AAgentStore(),
+            fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+        )
+
+        let draft = try await catalog.prepareAgent(urlString: "https://gw.example.com")
+
+        XCTAssertEqual(draft.authentication, .none)
+        XCTAssertFalse(draft.canDeclareSignIn)
+        XCTAssertNil(draft.hostSignIn)
+    }
+
+    func test_declaringOpenIDConnect_validatesAndNormalizesIssuer() async throws {
+        let card = gatewayCard
+        let catalog = A2AAgentCatalog(
+            settingsManager: MockSettingsManager(),
+            store: StubA2AAgentStore(),
+            fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+        )
+        let draft = try await catalog.prepareAgent(urlString: "https://gw.example.com")
+
+        let declared = try draft.declaringOpenIDConnect(issuer: "  HTTPS://ID.EXAMPLE.COM/realms/home/  ")
+        XCTAssertEqual(declared.authentication, .openIDConnect)
+        XCTAssertEqual(
+            declared.openIDConnectURL,
+            "https://id.example.com/realms/home/.well-known/openid-configuration"
+        )
+        for issuer in ["", "id.example.com", "http://id.example.com", "https://user@id.example.com",
+                       "https://id.example.com?x=1", "ftp://id.example.com"] {
+            XCTAssertThrowsError(try draft.declaringOpenIDConnect(issuer: issuer), "issuer: \(issuer)")
+        }
+        let loopback = try draft.declaringOpenIDConnect(issuer: "http://localhost:8080")
+        XCTAssertEqual(loopback.openIDConnectURL, "http://localhost:8080/.well-known/openid-configuration")
+    }
+
+    func test_prepareAgent_missingSecurity_normalizesDefaultPortForHostSignIn() async throws {
+        let settings = MockSettingsManager()
+        settings.setA2AHostSignIns([
+            A2AHostSignIn(origin: "https://gw.example.com", issuer: "https://id.example.com")
+        ])
+        let card = gatewayCard.replacingOccurrences(
+            of: "https://gw.example.com/rpc",
+            with: "https://gw.example.com:443/rpc"
+        )
+        let catalog = A2AAgentCatalog(
+            settingsManager: settings,
+            store: StubA2AAgentStore(),
+            fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+        )
+
+        let draft = try await catalog.prepareAgent(urlString: "https://gw.example.com")
+
+        XCTAssertEqual(draft.authentication, .openIDConnect)
+        XCTAssertEqual(draft.hostSignIn?.origin, "https://gw.example.com")
+    }
+
+    func test_deleteAll_removesHostSignIns() {
+        let suiteName = "wtf.stump.jackfield.test.a2a-host-sign-in-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated defaults")
+            return
+        }
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+        let settings = SettingsManager(defaults: defaults, keychainManager: MockKeychainManager())
+        settings.setA2AHostSignIns([
+            A2AHostSignIn(origin: "https://gw.example.com", issuer: "https://id.example.com")
+        ])
+
+        settings.deleteAll()
+
+        XCTAssertTrue(settings.getA2AHostSignIns().isEmpty)
+    }
+
+    private var gatewayCard: String {
+        #"""
+        {
+          "name": "Gateway agent",
+          "description": "",
+          "supportedInterfaces": [{
+            "url": "https://gw.example.com/rpc",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0"
+          }],
+          "version": "1",
+          "capabilities": {"streaming": true},
+          "skills": []
+        }
+        """#
+    }
+}

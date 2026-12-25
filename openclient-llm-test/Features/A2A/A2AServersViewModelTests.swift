@@ -254,6 +254,53 @@ final class A2AServersViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.signInFailures[agent.id])
     }
 
+    func test_savePreview_declaredHostSignIn_savesAgentAndHostSetting() async throws {
+        let settings = MockSettingsManager()
+        let keychain = MockKeychainManager()
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+        let viewModel = makeGatewayViewModel(settings: settings, store: store, keychain: keychain)
+        viewModel.send(.addURLChanged("https://gw.example.com"))
+        viewModel.send(.fetchPreview)
+        await waitForStateToSettle(viewModel)
+
+        viewModel.send(.declaresOpenIDConnectChanged(true))
+        viewModel.send(.declaredIssuerChanged("https://id.example.com/realms/home/"))
+        viewModel.send(.savePreview)
+
+        let saved = try XCTUnwrap(store.listAgents().first)
+        XCTAssertEqual(saved.authentication, .openIDConnect)
+        XCTAssertEqual(
+            saved.cardOpenIDConnectURL,
+            "https://id.example.com/realms/home/.well-known/openid-configuration"
+        )
+        let hostSignIn = try XCTUnwrap(settings.getA2AHostSignIns().first)
+        XCTAssertEqual(hostSignIn.origin, "https://gw.example.com")
+        XCTAssertEqual(hostSignIn.issuer, "https://id.example.com/realms/home")
+        XCTAssertNil(viewModel.previewError)
+    }
+
+    func test_savePreview_invalidDeclaredIssuer_keepsPreviewWithoutSaving() async {
+        let settings = MockSettingsManager()
+        let keychain = MockKeychainManager()
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+        let viewModel = makeGatewayViewModel(settings: settings, store: store, keychain: keychain)
+        viewModel.send(.addURLChanged("https://gw.example.com"))
+        viewModel.send(.fetchPreview)
+        await waitForStateToSettle(viewModel)
+
+        viewModel.send(.declaresOpenIDConnectChanged(true))
+        viewModel.send(.declaredIssuerChanged("http://id.example.com"))
+        viewModel.send(.savePreview)
+
+        XCTAssertTrue(store.listAgents().isEmpty)
+        XCTAssertTrue(settings.getA2AHostSignIns().isEmpty)
+        XCTAssertNotNil(viewModel.previewError)
+        guard case .preview = viewModel.state else {
+            XCTFail("Expected the preview to stay, got \(viewModel.state)")
+            return
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeViewModel(
@@ -266,6 +313,40 @@ final class A2AServersViewModelTests: XCTestCase {
             store: store,
             keychainManager: keychain
         )
+    }
+
+    private func makeGatewayViewModel(
+        settings: MockSettingsManager,
+        store: A2AAgentStore,
+        keychain: MockKeychainManager
+    ) -> A2AServersViewModel {
+        let card = gatewayCard
+        return A2AServersViewModel(
+            catalog: A2AAgentCatalog(
+                settingsManager: settings,
+                store: store,
+                fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+            ),
+            store: store,
+            keychainManager: keychain
+        )
+    }
+
+    private var gatewayCard: String {
+        #"""
+        {
+          "name": "Gateway agent",
+          "description": "",
+          "supportedInterfaces": [{
+            "url": "https://gw.example.com/rpc",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0"
+          }],
+          "version": "1",
+          "capabilities": {"streaming": true},
+          "skills": []
+        }
+        """#
     }
 
     /// Yields until the view model leaves `.loading`, so a fetch kicked off in a task has landed.
