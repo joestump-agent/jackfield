@@ -29,6 +29,8 @@ final class A2AServersViewModel {
         case signIn(agentID: String, secret: String)
         case delete(agentID: String)
         case acknowledgeHostMismatch
+        case declaresOpenIDConnectChanged(Bool)
+        case declaredIssuerChanged(String)
     }
 
     private(set) var state: State = .idle
@@ -40,6 +42,9 @@ final class A2AServersViewModel {
     /// Whether the user has confirmed saving an agent whose endpoint sits on a different host
     /// than its card. Reset whenever a fresh preview is fetched.
     private(set) var hostMismatchAcknowledged = false
+    private(set) var declaresOpenIDConnect = false
+    private(set) var declaredIssuer = ""
+    private(set) var previewError: String?
 
     private let catalog: A2AAgentCatalog
     private let store: A2AAgentStore
@@ -74,6 +79,12 @@ final class A2AServersViewModel {
             load()
         case .acknowledgeHostMismatch:
             hostMismatchAcknowledged = true
+        case .declaresOpenIDConnectChanged(let declares):
+            declaresOpenIDConnect = declares
+            previewError = nil
+        case .declaredIssuerChanged(let issuer):
+            declaredIssuer = issuer
+            previewError = nil
         }
     }
 
@@ -84,11 +95,16 @@ final class A2AServersViewModel {
     private func fetchPreview() {
         state = .loading
         hostMismatchAcknowledged = false
+        declaresOpenIDConnect = false
+        declaredIssuer = ""
+        previewError = nil
         let url = enteredURL
         Task { [weak self] in
             guard let self else { return }
             do {
                 let draft = try await self.catalog.prepareAgent(urlString: url)
+                self.declaresOpenIDConnect = draft.hostSignIn != nil
+                self.declaredIssuer = draft.hostSignIn?.issuer ?? ""
                 self.state = .preview(draft)
             } catch let error as A2AAgentCatalogError {
                 switch error {
@@ -104,7 +120,20 @@ final class A2AServersViewModel {
     }
 
     private func savePreview() {
-        guard case .preview(let draft) = state else { return }
+        guard case .preview(var draft) = state else { return }
+        if draft.authentication == .none, declaresOpenIDConnect {
+            do {
+                draft = try draft.declaringOpenIDConnect(issuer: declaredIssuer)
+            } catch let error as A2AAgentCatalogError {
+                guard case .fetchFailed(let message) = error else { return }
+                previewError = message
+                return
+            } catch {
+                previewError = A2AError.invalidURL.localizedDescription
+                return
+            }
+        }
+        previewError = nil
         _ = catalog.save(draft)
         load()
     }

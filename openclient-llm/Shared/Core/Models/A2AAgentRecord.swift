@@ -160,6 +160,16 @@ nonisolated struct A2AAgentSkillRecord: Codable, Equatable, Identifiable, Sendab
     let tags: [String]
 }
 
+nonisolated struct A2AHostSignIn: Codable, Equatable, Sendable {
+    let origin: String
+    let issuer: String
+
+    var openIDConnectURL: String {
+        guard let url = URL(string: issuer) else { return issuer }
+        return url.appending(path: ".well-known/openid-configuration").absoluteString
+    }
+}
+
 // MARK: - A2AAgentAuthentication
 
 nonisolated enum A2AAgentAuthentication: String, Codable, Equatable, Sendable {

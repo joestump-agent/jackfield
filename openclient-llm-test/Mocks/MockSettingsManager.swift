@@ -50,6 +50,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var personalMCPServers: [MCPServerConfiguration] = []
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
     var a2aAgents: [A2AAgentRecord] = []
+    var a2aHostSignIns: [A2AHostSignIn] = []
     var a2aAgentOAuthMetadata: [String: A2AAgentOAuthMetadata] = [:]
     var enabledSkillIds: [String] = []
     var enabledSkillWriteCount = 0
@@ -311,6 +312,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         memoryCloudSyncEnabled = false
         memoryCloudNamespace = ""
         a2aAgents = []
+        a2aHostSignIns = []
         a2aAgentOAuthMetadata = [:]
         speechServerConfiguration = .empty
     }
@@ -319,6 +321,8 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 extension MockSettingsManager {
     func getA2AAgents() -> [A2AAgentRecord] { a2aAgents }
     func setA2AAgents(_ agents: [A2AAgentRecord]) { a2aAgents = agents }
+    func getA2AHostSignIns() -> [A2AHostSignIn] { a2aHostSignIns }
+    func setA2AHostSignIns(_ signIns: [A2AHostSignIn]) { a2aHostSignIns = signIns }
     func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? { a2aAgentOAuthMetadata[agentID] }
     func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) { a2aAgentOAuthMetadata[agentID] = metadata }
 }
