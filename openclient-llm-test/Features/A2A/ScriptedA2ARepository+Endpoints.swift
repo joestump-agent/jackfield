@@ -6,9 +6,7 @@
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Connect
 import Foundation
-import SwiftProtobuf
 @testable import openclient_llm
 
 /// The two protocols' calls, answered from the scripts a test wrote: the engine's `A2ARepository`
@@ -270,6 +268,8 @@ extension ScriptedA2ARepository {
     // MARK: - Conversion
 
     /// One turn event as the feature event the owner's stream carries.
+    // One case per event: a flat table, so the limit is lifted here and nowhere else.
+    // swiftlint:disable:next cyclomatic_complexity
     static func kagentEvent(from event: A2ATurnEvent) -> KagentTurnEvent {
         switch event {
         case .taskStarted(let id, let contextID):

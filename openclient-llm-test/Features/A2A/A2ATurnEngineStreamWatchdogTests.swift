@@ -6,8 +6,6 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
-import SwiftProtobuf
 import XCTest
 @testable import openclient_llm
 

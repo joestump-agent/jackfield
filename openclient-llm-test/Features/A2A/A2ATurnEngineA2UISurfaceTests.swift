@@ -7,7 +7,6 @@
 //
 
 import A2UICore
-import Connect
 import OrderedJSON
 import XCTest
 @testable import openclient_llm

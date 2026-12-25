@@ -2,11 +2,11 @@
 //  A2ATurnEngine+Lifecycle.swift
 //  openclient-llm
 //
-//  Created by Joe Stump on 20/12/2026.
+//  Created by Joe Stump on 17/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Connect
 import Foundation
 
 extension A2ATurnEngine {

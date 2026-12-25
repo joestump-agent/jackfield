@@ -26,10 +26,6 @@ function_body_length:
   warning: 50
   error: 80
 
-cyclomatic_complexity:
-  warning: 25
-  error: 50
-
 type_body_length:
   warning: 300
   error: 400

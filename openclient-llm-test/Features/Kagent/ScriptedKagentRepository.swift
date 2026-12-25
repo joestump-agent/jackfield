@@ -6,9 +6,7 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
 import Foundation
-import SwiftProtobuf
 @testable import openclient_llm
 
 /// `KagentRepository` double that records calls and answers from a script. Streams are built

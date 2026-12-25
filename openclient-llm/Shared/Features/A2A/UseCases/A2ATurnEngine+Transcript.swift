@@ -2,7 +2,8 @@
 //  A2ATurnEngine+Transcript.swift
 //  openclient-llm
 //
-//  Created by Joe Stump on 20/12/2026.
+//  Created by Joe Stump on 15/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
