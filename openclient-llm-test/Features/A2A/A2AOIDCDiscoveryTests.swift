@@ -245,6 +245,68 @@ final class A2AOIDCDiscoveryTests: XCTestCase {
         XCTAssertEqual(configuration.tokenEndpoint.absoluteString, "http://127.0.0.1:9090/token")
     }
 
+    func test_isSecureTransport_httpLoopbackHosts_areAccepted() throws {
+        XCTAssertTrue(A2AOIDCDiscovery.isSecureTransport(try url("http://localhost/token")))
+        XCTAssertTrue(A2AOIDCDiscovery.isSecureTransport(try url("http://localhost.:8080/token")))
+        XCTAssertTrue(A2AOIDCDiscovery.isSecureTransport(try url("http://[::1]:8080/token")))
+        XCTAssertTrue(A2AOIDCDiscovery.isSecureTransport(try url("http://127.0.0.1/token")))
+        XCTAssertTrue(A2AOIDCDiscovery.isSecureTransport(try url("http://127.255.255.254:9090/token")))
+    }
+
+    func test_isSecureTransport_httpLookalikeHosts_areRejected() throws {
+        // Given: hostnames that merely start with 127. but are not IPv4 loopback literals.
+        XCTAssertFalse(A2AOIDCDiscovery.isSecureTransport(try url("http://127.evil.example/token")))
+        XCTAssertFalse(A2AOIDCDiscovery.isSecureTransport(try url("http://127.0.0.1.evil.example/token")))
+        XCTAssertFalse(A2AOIDCDiscovery.isSecureTransport(try url("http://id.example.com/token")))
+    }
+
+    func test_isSecureTransport_httpsIsAcceptedAnywhere() throws {
+        XCTAssertTrue(A2AOIDCDiscovery.isSecureTransport(try url("https://id.example.com/token")))
+    }
+
+    func test_discoverConfiguration_httpLookalikeLoopbackEndpoint_throwsInvalidResponse() async {
+        // Given: a document whose token endpoint sits on a hostname that merely starts with 127.
+        StubOIDCDiscoveryURLProtocol.responses["https://id.example.com/.well-known/openid-configuration"] = (
+            200,
+            """
+            {"issuer":"https://id.example.com","authorization_endpoint":"https://id.example.com/authorize",\
+            "token_endpoint":"http://127.evil.example/token"}
+            """
+        )
+        let sut = A2AOIDCDiscovery(session: session)
+
+        // When / Then
+        do {
+            _ = try await sut.discoverConfiguration(
+                discoveryURL: url("https://id.example.com/.well-known/openid-configuration")
+            )
+            XCTFail("Expected the lookalike hostname to be rejected")
+        } catch {
+            XCTAssertEqual(error as? A2AError, .invalidResponse)
+        }
+    }
+
+    func test_discoverConfiguration_httpLoopbackIPv4DiscoveryURL_isAccepted() async throws {
+        // Given: a discovery URL on the IPv4 loopback address.
+        StubOIDCDiscoveryURLProtocol.responses["http://127.0.0.1:8080/.well-known/openid-configuration"] = (
+            200,
+            """
+            {"issuer":"http://127.0.0.1:8080","authorization_endpoint":"http://127.0.0.1:8080/authorize",\
+            "token_endpoint":"http://127.0.0.1:8080/token"}
+            """
+        )
+        let sut = A2AOIDCDiscovery(session: session)
+
+        // When
+        let configuration = try await sut.discoverConfiguration(
+            discoveryURL: url("http://127.0.0.1:8080/.well-known/openid-configuration")
+        )
+
+        // Then
+        XCTAssertEqual(configuration.issuer.absoluteString, "http://127.0.0.1:8080")
+        XCTAssertEqual(configuration.tokenEndpoint.absoluteString, "http://127.0.0.1:8080/token")
+    }
+
     func test_discoverConfiguration_missingDocument_throwsAuthenticationRequired() async {
         // Given: a non-200 from the discovery URL.
         StubOIDCDiscoveryURLProtocol.responses["https://id.example.com/.well-known/openid-configuration"] = (404, "")

@@ -71,9 +71,31 @@ nonisolated struct A2AOIDCDiscovery: A2AOIDCDiscovering {
               let host = url.host?.lowercased(), !host.isEmpty else { return false }
         switch scheme {
         case "https": return true
-        case "http": return host == "localhost" || host == "::1" || host.hasPrefix("127.")
+        case "http": return isLoopbackHost(host)
         default: return false
         }
+    }
+
+    /// Whether a hostname is a loopback host: `localhost` with an optional trailing dot, the
+    /// IPv6 literal `::1`, or an IPv4 address in 127.0.0.0/8. A hostname that merely starts
+    /// with `127.` is not a loopback address.
+    private static func isLoopbackHost(_ host: String) -> Bool {
+        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
+        return name == "localhost" || name == "::1" || isIPv4Loopback(name)
+    }
+
+    /// Whether the host is a strict dotted-quad IPv4 literal whose first octet is 127: four
+    /// numeric octets, each 0...255.
+    private static func isIPv4Loopback(_ host: String) -> Bool {
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard octets.count == 4 else { return false }
+        var values: [Int] = []
+        for octet in octets {
+            guard octet.count <= 3, octet.allSatisfy({ $0.isASCII && $0.isNumber }),
+                  let value = Int(octet), value <= 255 else { return false }
+            values.append(value)
+        }
+        return values[0] == 127
     }
 
     /// Whether two URLs name the same resource: scheme and host compare without case (RFC 3986
