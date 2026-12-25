@@ -59,6 +59,45 @@ final class A2AAgentCatalogTests: XCTestCase {
 
         XCTAssertEqual(draft.authentication, .openIDConnect)
         XCTAssertEqual(draft.openIDConnectURL, "https://issuer.example.com/.well-known/openid-configuration")
+        XCTAssertEqual(draft.openIDConnectHost, "issuer.example.com")
+    }
+
+    func test_prepareAgent_openIDConnectWithoutHost_namesNoProviderHost() async throws {
+        // Given: a card whose OpenID Connect URL names no host.
+        let card = #"""
+        {
+          "name": "Hostless OIDC",
+          "description": "",
+          "url": "https://agent.example.com",
+          "version": "1",
+          "supportedInterfaces": [{
+            "url": "https://agent.example.com/rpc",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0"
+          }],
+          "skills": [],
+          "securitySchemes": {
+            "oidc": {
+              "openIdConnectSecurityScheme": {
+                "openIdConnectUrl": "not-a-url"
+              }
+            }
+          },
+          "security": [{"oidc": []}]
+        }
+        """#
+        let catalog = A2AAgentCatalog(
+            settingsManager: MockSettingsManager(),
+            store: StubA2AAgentStore(),
+            fetchCard: { _ in try A2AAgentCard.decode(Data(card.utf8)) }
+        )
+
+        // When
+        let draft = try await catalog.prepareAgent(urlString: "https://agent.example.com")
+
+        // Then: the preview has no provider host to name.
+        XCTAssertEqual(draft.authentication, .openIDConnect)
+        XCTAssertNil(draft.openIDConnectHost)
     }
 
     func test_prepareAgent_unsupportedSchemeIsRefusedWithReason() async {

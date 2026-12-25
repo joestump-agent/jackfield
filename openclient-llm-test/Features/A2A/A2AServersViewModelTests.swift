@@ -164,6 +164,57 @@ final class A2AServersViewModelTests: XCTestCase {
         XCTAssertTrue(draft.endpointHostMatchesCard)
     }
 
+    func test_fetchPreview_openIDConnectAgent_namesTheSignInProviderHost() async throws {
+        // Given: a card whose OpenID Connect provider sits on a host of its own.
+        let settings = MockSettingsManager()
+        let keychain = MockKeychainManager()
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+        let card = #"""
+        {
+          "name": "OIDC agent",
+          "description": "",
+          "supportedInterfaces": [{
+            "url": "https://card.example.com/rpc",
+            "protocolBinding": "JSONRPC",
+            "protocolVersion": "1.0"
+          }],
+          "version": "1",
+          "capabilities": {},
+          "defaultInputModes": [],
+          "defaultOutputModes": [],
+          "skills": [],
+          "securitySchemes": {
+            "oidc": {
+              "openIdConnectSecurityScheme": {
+                "openIdConnectUrl": "https://provider.example.com/.well-known/openid-configuration"
+              }
+            }
+          },
+          "security": [{"oidc": []}]
+        }
+        """#
+        let viewModel = A2AServersViewModel(
+            catalog: A2AAgentCatalog(settingsManager: settings, store: store, fetchCard: { _ in
+                try A2AAgentCard.decode(Data(card.utf8))
+            }),
+            store: store,
+            keychainManager: keychain
+        )
+
+        // When
+        viewModel.send(.addURLChanged("https://card.example.com"))
+        viewModel.send(.fetchPreview)
+        await waitForStateToSettle(viewModel)
+
+        // Then: the preview carries the provider's host for the sign-in provider row.
+        guard case .preview(let draft) = viewModel.state else {
+            XCTFail("Expected a preview, got \(viewModel.state)")
+            return
+        }
+        XCTAssertEqual(draft.authentication, .openIDConnect)
+        XCTAssertEqual(draft.openIDConnectHost, "provider.example.com")
+    }
+
     // MARK: - OpenID Connect sign-in
 
     func test_signIn_oidcAgent_runsTheFlowAndStoresCredentials() async throws {
