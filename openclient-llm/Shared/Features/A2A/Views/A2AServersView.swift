@@ -62,17 +62,16 @@ struct A2AServersView: View {
                 Text(verbatim: draft.endpointHost)
                     .foregroundStyle(.secondary)
             }
-            if !draft.skills.isEmpty {
-                ForEach(draft.skills) { skill in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(skill.name)
-                        if !skill.description.isEmpty {
-                            Text(skill.description)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+            if draft.authentication == .openIDConnect, let providerHost = draft.openIDConnectHost {
+                HStack {
+                    Text(String(localized: "Sign-in provider"))
+                    Spacer()
+                    Text(verbatim: providerHost)
+                        .foregroundStyle(.secondary)
                 }
+            }
+            if !draft.skills.isEmpty {
+                skillsList(draft.skills)
             }
             if !draft.endpointHostMatchesCard {
                 Text(hostMismatchNote(endpointHost: draft.endpointHost, cardHost: draft.cardHost))
@@ -163,6 +162,20 @@ struct A2AServersView: View {
 
     private func hostMismatchNote(endpointHost: String, cardHost: String) -> String {
         String(localized: "This agent sends credentials to \(endpointHost), not its card's host (\(cardHost)).")
+    }
+
+    @ViewBuilder
+    private func skillsList(_ skills: [A2AAgentSkillRecord]) -> some View {
+        ForEach(skills) { skill in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(skill.name)
+                if !skill.description.isEmpty {
+                    Text(skill.description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 
     private func authenticationDescription(for authentication: A2AAgentAuthentication) -> String {
