@@ -68,6 +68,13 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
     var endpointHostMatchesCard: Bool {
         endpointHost.caseInsensitiveCompare(cardHost) == .orderedSame
     }
+    /// The host of the OpenID Connect sign-in provider the card names, when it names one.
+    var openIDConnectHost: String? {
+        guard let openIDConnectURL, let host = URL(string: openIDConnectURL)?.host, !host.isEmpty else {
+            return nil
+        }
+        return host
+    }
 }
 
 // MARK: - A2AAgentCatalogError

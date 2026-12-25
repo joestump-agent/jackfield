@@ -17,6 +17,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.
 - An API key travels where the card's scheme places it: as the declared header field, as a query item, or as a Cookie header.
 - The add-agent preview names the endpoint host the credentials will travel to; a save to a host different from the card's waits for confirmation, and secrets are typed into a secure field.
+- The add-agent preview of an OpenID Connect agent also names the sign-in provider's host, because a card can name any provider.
 
 ### Added
 - Model chats now run their turns through a chat turn engine: the chat screen starts, stops, and answers turns through one engine seam, and the chat-completions work — the agent loop with MCP tools, web search and built-in tools, regular streaming, and dedicated image generation — runs behind it.
@@ -54,6 +55,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Adding an A2A agent again after its endpoint, sign-in provider or authentication method changed no longer sends the old sign-in to the new endpoint: the stored credentials are removed and OpenID Connect tokens revoked, while the agent's earlier chats stay linked to it.
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
 - An A2A agent that sends a credential over plain http is refused before saving, because the credential would travel in clear text.
+- OpenID Connect discovery requires https for the discovery URL and for every endpoint it returns — issuer, authorization, token and revocation — with plain http allowed only on a loopback host, so sign-in tokens no longer travel unencrypted to a remote server.
 
 ## [1.9.0-build-154] - 2026-12-18
 
