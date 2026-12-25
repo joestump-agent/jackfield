@@ -2,7 +2,8 @@
 //  A2ATurnEngine+Send.swift
 //  openclient-llm
 //
-//  Created by Joe Stump on 20/12/2026.
+//  Created by Joe Stump on 17/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
@@ -120,10 +121,7 @@ extension A2ATurnEngine {
                 return
             }
             do {
-                let repository = try await self.activeRepository()
-                let turn = try await repository.streamTurn(
-                    sessionID: contextID, agentID: self.agentID, text: send.text, messageID: send.messageID
-                )
+                let turn = try await self.openTurn(text: send.text, messageID: send.messageID, in: contextID)
                 guard self.turnGeneration == generation else {
                     turn.cancel()
                     return
@@ -237,23 +235,38 @@ extension A2ATurnEngine {
         blocks.append(.userMessage(id: messageID, text: text, sentAt: userMessage?.timestamp ?? Date()))
         sendRetry = PendingSend(draft: userMessage?.content ?? text, text: text, messageID: messageID)
         let generation = turnGeneration
-        let repository = try await activeRepository()
         let target: String
         if let existingSessionID = session?.id {
             target = existingSessionID
+        } else if a2aRepository != nil {
+            // The server names the context of a first message, so there is no session to create.
+            target = agentContextID ?? ""
+            if transcript == .notLoaded { transcript = .loaded }
         } else {
-            let created = try await repository.createSession(agentID: agentID, name: Self.sessionName(for: text))
+            let created = try await activeRepository().createSession(
+                agentID: agentID, name: Self.sessionName(for: text)
+            )
             guard adopt(created, for: generation) else { throw CancellationError() }
             target = created.id
         }
-        let turn = try await repository.streamTurn(
-            sessionID: target, agentID: agentID, text: text, messageID: messageID
-        )
+        let turn = try await openTurn(text: text, messageID: messageID, in: target)
         guard turnGeneration == generation else {
             turn.cancel()
             return
         }
         await follow(turn, for: generation, into: continuation)
+    }
+
+    /// Sends one message and opens the stream of the turn it starts, over A2A when the chat has an
+    /// agent's repository.
+    private func openTurn(text: String, messageID: String, in contextID: String) async throws -> KagentTurnStream {
+        if let a2aRepository {
+            let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
+            return try await A2ATask.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
+        }
+        return try await activeRepository().streamTurn(
+            sessionID: contextID, agentID: agentID, text: text, messageID: messageID
+        )
     }
 
     /// Assembles the A2A send of one turn: the user's text, its attachments as file parts, and the
