@@ -33,6 +33,8 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
     let openIDConnectURL: String?
     let scopes: [String]
     let apiKeyLocation: String?
+    let canDeclareSignIn: Bool
+    var hostSignIn: A2AHostSignIn?
 
     init(
         cardURL: URL,
@@ -45,7 +47,9 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
         securitySchemeName: String? = nil,
         openIDConnectURL: String? = nil,
         scopes: [String] = [],
-        apiKeyLocation: String? = nil
+        apiKeyLocation: String? = nil,
+        canDeclareSignIn: Bool = true,
+        hostSignIn: A2AHostSignIn? = nil
     ) {
         self.cardURL = cardURL
         self.endpoint = endpoint
@@ -58,7 +62,14 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
         self.openIDConnectURL = openIDConnectURL
         self.scopes = scopes
         self.apiKeyLocation = apiKeyLocation
+        self.canDeclareSignIn = canDeclareSignIn
+        self.hostSignIn = hostSignIn
     }
+
+    /// Which token the saved agent is sent. Only a host sign-in chooses; a sign-in the card itself
+    /// declares sends the access token.
+    var signInToken: A2ASignInToken { hostSignIn?.token ?? .accessToken }
+    var endpointOrigin: String { A2AAgentOrigin.originString(from: endpoint.url) }
 
     /// The endpoint host the credentials will travel to.
     var endpointHost: String { endpoint.url.host ?? "" }
@@ -67,6 +78,82 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
     /// Whether the endpoint sits on the same host as the card, compared without case.
     var endpointHostMatchesCard: Bool {
         endpointHost.caseInsensitiveCompare(cardHost) == .orderedSame
+    }
+    /// The host of the OpenID Connect sign-in provider the card names, when it names one.
+    var openIDConnectHost: String? {
+        guard let openIDConnectURL, let host = URL(string: openIDConnectURL)?.host, !host.isEmpty else {
+            return nil
+        }
+        return host
+    }
+}
+
+extension A2AAgentDraft {
+    func declaringOpenIDConnect(issuer: String, token: A2ASignInToken = .accessToken) throws -> A2AAgentDraft {
+        guard canDeclareSignIn else {
+            throw A2AAgentCatalogError.fetchFailed(
+                String(localized: "This agent's card explicitly allows anonymous access.")
+            )
+        }
+        guard authentication == .none else {
+            throw A2AAgentCatalogError.fetchFailed(
+                String(localized: "This agent's card already says how to sign in.")
+            )
+        }
+        guard endpoint.url.scheme?.lowercased() == "https" else {
+            throw A2AAgentCatalogError.fetchFailed(String(localized: """
+                This agent sends credentials over plain http, which Jackfield refuses. Use an https address.
+                """))
+        }
+        let normalized = try normalizedIssuer(from: issuer)
+        let signIn = A2AHostSignIn(origin: endpointOrigin, issuer: normalized, token: token)
+        return A2AAgentDraft(
+            cardURL: cardURL,
+            endpoint: endpoint,
+            name: name,
+            description: description,
+            skills: skills,
+            authentication: .openIDConnect,
+            headerName: headerName,
+            securitySchemeName: securitySchemeName,
+            openIDConnectURL: signIn.openIDConnectURL,
+            scopes: scopes,
+            apiKeyLocation: apiKeyLocation,
+            canDeclareSignIn: canDeclareSignIn,
+            hostSignIn: signIn
+        )
+    }
+
+    private func normalizedIssuer(from issuer: String) throws -> String {
+        let trimmed = issuer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host, !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              let issuerURL = components.url,
+              A2AOIDCDiscovery.isSecureTransport(issuerURL) else {
+            throw A2AAgentCatalogError.fetchFailed(
+                String(localized: "Enter a valid OpenID Connect issuer URL.")
+            )
+        }
+        var normalized = components
+        normalized.scheme = scheme
+        normalized.host = host.lowercased()
+        var path = normalized.percentEncodedPath
+        while path.hasSuffix("/") { path.removeLast() }
+        normalized.percentEncodedPath = path
+        guard let normalizedURL = normalized.url else {
+            throw A2AAgentCatalogError.fetchFailed(
+                String(localized: "Enter a valid OpenID Connect issuer URL.")
+            )
+        }
+        return normalizedURL.absoluteString
+    }
+
+    func applyingHostSignIn(_ signIn: A2AHostSignIn) -> A2AAgentDraft? {
+        guard signIn.origin == endpointOrigin else { return nil }
+        return try? declaringOpenIDConnect(issuer: signIn.issuer, token: signIn.token)
     }
 }
 
@@ -134,10 +221,20 @@ final class A2AAgentCatalog {
             throw A2AAgentCatalogError.fetchFailed(A2AError.invalidResponse.localizedDescription)
         }
         let draft = try makeDraft(cardURL: cardURL, card: card, endpoint: endpoint)
+        if draft.canDeclareSignIn, draft.authentication == .none,
+           let signIn = hostSignIn(for: draft) {
+            return draft.applyingHostSignIn(signIn) ?? draft
+        }
         return draft
     }
 
     func save(_ draft: A2AAgentDraft) -> A2AAgentRecord {
+        if let signIn = draft.hostSignIn,
+           draft.authentication == .openIDConnect,
+           signIn.origin == draft.endpointOrigin {
+            let others = settingsManager.getA2AHostSignIns().filter { $0.origin != signIn.origin }
+            settingsManager.setA2AHostSignIns(others + [signIn])
+        }
         let record = A2AAgentRecord(
             cardURL: draft.cardURL.absoluteString,
             endpointURL: draft.endpoint.url.absoluteString,
@@ -151,7 +248,8 @@ final class A2AAgentCatalog {
             cardOpenIDConnectURL: draft.openIDConnectURL,
             supportsStreaming: draft.endpoint.supportsStreaming,
             scopes: draft.scopes,
-            apiKeyLocation: draft.apiKeyLocation
+            apiKeyLocation: draft.apiKeyLocation,
+            signInToken: draft.signInToken
         )
         store.save(record)
         return record
@@ -183,8 +281,32 @@ final class A2AAgentCatalog {
             securitySchemeName: security.schemeName,
             openIDConnectURL: security.openIDConnectURL,
             scopes: security.scopes,
-            apiKeyLocation: security.apiKeyLocation
+            apiKeyLocation: security.apiKeyLocation,
+            canDeclareSignIn: card.securityRequirements.isEmpty && card.securitySchemes.isEmpty
         )
+    }
+
+    private func hostSignIn(for draft: A2AAgentDraft) -> A2AHostSignIn? {
+        if let saved = settingsManager.getA2AHostSignIns().first(where: { $0.origin == draft.endpointOrigin }) {
+            return saved
+        }
+        let suffix = "/.well-known/openid-configuration"
+        return store.listAgents()
+            .filter { $0.authentication == .openIDConnect }
+            .filter { agent in
+                URL(string: agent.endpointURL).map(A2AAgentOrigin.originString(from:)) == draft.endpointOrigin
+            }
+            .compactMap { agent in
+                guard let discoveryURL = agent.cardOpenIDConnectURL, discoveryURL.hasSuffix(suffix) else {
+                    return nil
+                }
+                return A2AHostSignIn(
+                    origin: draft.endpointOrigin,
+                    issuer: String(discoveryURL.dropLast(suffix.count)),
+                    token: agent.signInToken
+                )
+            }
+            .first
     }
 
     /// The security a card's requirement list resolves to. The list holds alternatives and the

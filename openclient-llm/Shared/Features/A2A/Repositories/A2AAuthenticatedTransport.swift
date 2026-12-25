@@ -51,12 +51,37 @@ nonisolated struct A2AAuthenticatedTransport: A2ATransport {
             var queryItems = components.queryItems ?? []
             queryItems.append(URLQueryItem(name: header.name, value: header.value))
             components.queryItems = queryItems
+            // Many servers read a query as form-encoded, where `+` means a space, so the key
+            // carries `+` as %2B. Percent-encoding leaves every other `+` a literal one, so
+            // replacing them all is safe.
+            guard let encoded = components.percentEncodedQuery?
+                .replacingOccurrences(of: "+", with: "%2B")
+            else {
+                throw A2AError.invalidURL
+            }
+            components.percentEncodedQuery = encoded
             guard let url = components.url else { throw A2AError.invalidURL }
             request.url = url
         case .cookie:
-            request.setValue("\(header.name)=\(header.value)", forHTTPHeaderField: "Cookie")
+            // A value holding `;` would end the cookie early, so it is percent-encoded with
+            // the characters RFC 6265 cookie values allow unquoted.
+            let value = header.value.addingPercentEncoding(withAllowedCharacters: Self.cookieValueCharacters)
+                ?? header.value
+            request.setValue("\(header.name)=\(value)", forHTTPHeaderField: "Cookie")
         }
         return request
+    }
+}
+
+// MARK: - Private
+
+private extension A2AAuthenticatedTransport {
+    /// The characters RFC 6265 cookie values allow unquoted: every printable ASCII octet
+    /// except `"`, `,`, `;`, `\`, and the control characters and DEL.
+    static var cookieValueCharacters: CharacterSet {
+        var allowed = CharacterSet(charactersIn: "!#$%&'()*+-./0123456789:<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[")
+        allowed.formUnion(CharacterSet(charactersIn: "]^_`abcdefghijklmnopqrstuvwxyz{|}~"))
+        return allowed
     }
 }
 
@@ -84,6 +109,10 @@ nonisolated enum A2AAgentOrigin {
         components.scheme = url.scheme?.lowercased()
         components.host = url.host?.lowercased()
         components.port = url.port
+        if let port = components.port,
+           (components.scheme == "http" && port == 80) || (components.scheme == "https" && port == 443) {
+            components.port = nil
+        }
         return components.string ?? ""
     }
 }

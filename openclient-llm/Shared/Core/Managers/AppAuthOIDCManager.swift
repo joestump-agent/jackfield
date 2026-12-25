@@ -27,6 +27,7 @@ nonisolated struct AppAuthOIDCTokenSet: Equatable, Sendable {
     let accessToken: String
     let refreshToken: String?
     let expirationDate: Date?
+    var idToken: String?
 }
 
 // MARK: - AppAuthOIDCErrorMapper
@@ -156,7 +157,8 @@ final class AppAuthOIDCManager {
                     continuation.resume(returning: AppAuthOIDCTokenSet(
                         accessToken: accessToken,
                         refreshToken: response.refreshToken,
-                        expirationDate: response.accessTokenExpirationDate
+                        expirationDate: response.accessTokenExpirationDate,
+                        idToken: response.idToken
                     ))
                 } else {
                     Task { @MainActor in
@@ -183,7 +185,11 @@ final class AppAuthOIDCManager {
             .init(name: "token_type_hint", value: "refresh_token"),
             .init(name: "client_id", value: clientID)
         ]
-        request.httpBody = body.percentEncodedQuery?.data(using: .utf8)
+        // The body is read as form-encoded, where `+` means a space, so a token holding `+`
+        // carries it as %2B. Percent-encoding leaves every other `+` a literal one, so
+        // replacing them all is safe.
+        let encodedBody = body.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        request.httpBody = encodedBody?.data(using: .utf8)
         _ = try? await session.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
     }
 
@@ -218,7 +224,8 @@ final class AppAuthOIDCManager {
         return AppAuthOIDCTokenSet(
             accessToken: accessToken,
             refreshToken: response.refreshToken,
-            expirationDate: response.accessTokenExpirationDate
+            expirationDate: response.accessTokenExpirationDate,
+            idToken: response.idToken
         )
     }
 }

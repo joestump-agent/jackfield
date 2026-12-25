@@ -17,8 +17,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.
 - An API key travels where the card's scheme places it: as the declared header field, as a query item, or as a Cookie header.
 - The add-agent preview names the endpoint host the credentials will travel to; a save to a host different from the card's waits for confirmation, and secrets are typed into a secure field.
+- The add-agent preview of an OpenID Connect agent also names the sign-in provider's host, because a card can name any provider.
 
 ### Added
+- When you set up sign-in for an agent's host, you can choose to send it the ID token instead of the access token, for gateways that check your groups. The access token stays the default.
 - Model chats now run their turns through a chat turn engine: the chat screen starts, stops, and answers turns through one engine seam, and the chat-completions work — the agent loop with MCP tools, web search and built-in tools, regular streaming, and dedicated image generation — runs behind it.
 - Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
 - A new Track Tasks built-in tool lets the assistant keep a checklist while it works through several steps; the chat's activity feed shows the checklist as rows, with the collapsed row naming how many items are done.
@@ -49,11 +51,14 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Reopening an agent chat now keeps tool calls, thinking, and reply text apart in the local copy, and a reopen with nothing new on the server no longer bumps the conversation's revision.
 - A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
 - An agent chat reached by switching agents in the target picker, or by starting a new chat in place, is no longer let go while it is on screen when the app's root renders again, and an agent chat with unsent text keeps it while another chat is open.
+- Re-keying an A2A agent to the id its card derives no longer loses its credentials when the Keychain write fails: the old entry is deleted only after the new one is stored, and a failed move is retried on the next read. A failed Keychain read no longer passes for a missing entry, and the agent's sign-in metadata stays under its old id until every credential write succeeds.
 
 ### Security
 - Adding an A2A agent again after its endpoint, sign-in provider or authentication method changed no longer sends the old sign-in to the new endpoint: the stored credentials are removed and OpenID Connect tokens revoked, while the agent's earlier chats stay linked to it.
 - The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
 - An A2A agent that sends a credential over plain http is refused before saving, because the credential would travel in clear text.
+- An A2A API key travels intact: `+` is carried as `%2B` in the query item and in the OpenID Connect revocation body, where servers read it as a space otherwise, and a Cookie value holding `;` is percent-encoded so it cannot end the cookie early.
+- OpenID Connect discovery requires https for the discovery URL and for every endpoint it returns — issuer, authorization, token and revocation — with plain http allowed only on a loopback host, so sign-in tokens no longer travel unencrypted to a remote server.
 
 ## [1.9.0-build-154] - 2026-12-18
 

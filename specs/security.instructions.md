@@ -13,8 +13,17 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
   `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
   build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
+- When credentials move between Keychain entries — an agent id re-keyed to the one derived from its card, for example —
+  the old entry is deleted only after the new one is stored, and a failed write is retried on the next read rather than
+  losing the credential. A failed read is told apart from a genuinely absent entry and fails the move, and the sign-in
+  metadata moves with the credentials only once every write succeeded.
 - Store app-facing non-sensitive user preferences through `SettingsManager`. App Group snapshots, cross-process signals,
-  migration markers, caches, and other specialized state may use dedicated stores.
+  migration markers, caches, and other specialized state may use dedicated stores. A2A host sign-in settings contain only
+  an endpoint origin, OpenID Connect issuer/discovery metadata and which token to send; access, refresh and ID tokens
+  remain in Keychain records bound to the agent endpoint origin.
+- Send an agent the access token unless the user chose the ID token for that host. An ID token carries more about the
+  person, so it is never sent by default, never kept for an agent that is not sent it, and never sent past the expiry it
+  states.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not
   required, and enable synchronization only for an explicitly designed feature.
 - Treat values compiled from build configuration into an app bundle as recoverable client configuration, not privileged
