@@ -6,9 +6,7 @@
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
-import Connect
 import Foundation
-import SwiftProtobuf
 @testable import openclient_llm
 
 /// One double that is both data accesses: the `A2ARepository` the turn engine runs over, and the
@@ -69,6 +67,10 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     var listedAgentIDs: [String?] = []
     var isStreamCancelled = false
     var heldStreams: [HeldStream] = []
+    /// Streams a call returned that stay open but whose task has not registered them yet, and the
+    /// failure of a drop that came in that gap. The chat says it is streaming before the task runs.
+    var unregisteredStreams = 0
+    var earlyDrop: A2AError?
     var heldKagentStreams: [(continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
     var subscribedTaskIDs: [String] = []
     var activityChecks: [Date] = []
@@ -132,6 +134,7 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     /// The engine's stream of one scripted turn: the events in order, then held open or ended.
     func a2aStream(for script: TurnScript) -> A2ATurnStream {
         let repository = self
+        if script.keepsStreamOpen { lock.withLock { unregisteredStreams += 1 } }
         return A2ATurnStream(cancelStream: { repository.noteStreamCancelled() }, produce: { continuation in
             for event in script.events { continuation.yield(event) }
             guard script.keepsStreamOpen else { return }
@@ -145,6 +148,7 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     /// The owner's stream of one scripted turn, carried as the events the chat reads.
     func kagentStream(for script: TurnScript) -> KagentTurnStream {
         let repository = self
+        if script.keepsStreamOpen { lock.withLock { unregisteredStreams += 1 } }
         return KagentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
             for event in script.events {
                 if let result = KagentTurnFixtures.result(for: Self.kagentEvent(from: event)) {
@@ -162,13 +166,28 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     func holdOpen(
         continuation: AsyncStream<A2ATurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
     ) {
-        lock.withLock { heldStreams.append(HeldStream(continuation: continuation, release: release)) }
+        let drop = lock.withLock {
+            heldStreams.append(HeldStream(continuation: continuation, release: release))
+            return takeEarlyDrop()
+        }
+        if let drop { dropOpenStreams(failingWith: drop) }
+    }
+
+    /// Counts one stream as registered. Call it with the lock held.
+    private func takeEarlyDrop() -> A2AError? {
+        unregisteredStreams -= 1
+        defer { if unregisteredStreams == 0 { earlyDrop = nil } }
+        return earlyDrop
     }
 
     func holdKagentOpen(
         continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
     ) {
-        lock.withLock { heldKagentStreams.append((continuation: continuation, release: release)) }
+        let drop = lock.withLock {
+            heldKagentStreams.append((continuation: continuation, release: release))
+            return takeEarlyDrop()
+        }
+        if let drop { dropOpenStreams(failingWith: drop) }
     }
 
     func noteStreamCancelled() {

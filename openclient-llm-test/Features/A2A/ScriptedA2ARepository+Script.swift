@@ -37,6 +37,7 @@ extension ScriptedA2ARepository {
     /// Fails every stream still open, as a network that drops does.
     func dropOpenStreams(failingWith error: A2AError) {
         let held = lock.withLock {
+            if unregisteredStreams > 0 { earlyDrop = error }
             defer { heldStreams = [] }
             return heldStreams
         }
