@@ -26,6 +26,14 @@ enum ModelsRowStatus {
         return names.isEmpty ? String(localized: "None") : names.joined(separator: ", ")
     }
 
+    /// The customization model, or None when customization is off.
+    static func customization(loadedState: ModelsViewModel.LoadedState) -> String {
+        guard let selectedCustomizationModelId = loadedState.selectedCustomizationModelId else {
+            return String(localized: "None")
+        }
+        return displayName(selectedCustomizationModelId, in: loadedState) ?? String(localized: "None")
+    }
+
     private static func displayName(_ modelId: String?, in loadedState: ModelsViewModel.LoadedState) -> String? {
         guard let modelId else { return nil }
         return loadedState.models.first { $0.id == modelId }?.displayName ?? LLMModel.serverWireID(for: modelId)

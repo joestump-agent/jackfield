@@ -13,7 +13,7 @@ import Foundation
 
 extension A2ATurnEngine {
     func openA2AContext(_ contextID: String) {
-        self.contextID = contextID
+        self.agentContextID = contextID
         open(KagentSessionSummary(
             id: contextID, agentID: agentID, name: mirroredConversation?.title ?? "",
             state: .ready, updatedAt: mirroredConversation?.updatedAt, failureMessage: nil

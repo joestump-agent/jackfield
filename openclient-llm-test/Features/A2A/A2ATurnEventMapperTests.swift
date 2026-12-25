@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
@@ -23,7 +24,7 @@ final class A2ATurnEventMapperTests: XCTestCase {
 
         // Then
         XCTAssertEqual(events, [
-            .taskStarted(id: Self.taskID),
+            .taskStarted(id: Self.taskID, contextID: Self.contextID),
             .message(Self.message(id: "user-1", text: "Hi")),
             .stateChanged(.completed),
             .statusTimestamp(Self.timestamp),
@@ -56,7 +57,11 @@ final class A2ATurnEventMapperTests: XCTestCase {
 
         // Then
         XCTAssertEqual(
-            events, [.taskStarted(id: Self.taskID), .stateChanged(.working), .statusTimestamp(Self.timestamp)]
+            events, [
+                .taskStarted(id: Self.taskID, contextID: Self.contextID),
+                .stateChanged(.working),
+                .statusTimestamp(Self.timestamp)
+            ]
         )
         XCTAssertFalse(mapper.isFinished)
     }
@@ -143,7 +148,7 @@ final class A2ATurnEventMapperTests: XCTestCase {
         let events = mapper.events(for: Self.update(text: "Hi", appends: false))
 
         // Then
-        XCTAssertEqual(events.first, .taskStarted(id: Self.taskID))
+        XCTAssertEqual(events.first, .taskStarted(id: Self.taskID, contextID: Self.contextID))
     }
 
     func test_statusEvents_unchangedStateAndTime_saysNothing() {
@@ -191,8 +196,16 @@ final class A2ATurnEventMapperTests: XCTestCase {
         let events = mapper.events(forMessage: reply)
 
         // Then
-        XCTAssertEqual(events, [.message(reply)])
+        XCTAssertEqual(events, [.taskStarted(id: "agent-1", contextID: Self.contextID), .message(reply)])
         XCTAssertEqual(mapper.streamEnded(), [.finished(.completed)])
+    }
+
+    func test_streamEnded_beforeAnyFrame_failsTheTurn() {
+        // Given: a stream that closed cleanly before its first frame.
+        var mapper = A2ATurnEventMapper.Turn()
+
+        // When / Then
+        XCTAssertEqual(mapper.streamEnded(), [.failed(.transportFailure)])
     }
 
     func test_events_forMessage_sameMessageSeenTwice_isToldOnce() {
@@ -204,12 +217,13 @@ final class A2ATurnEventMapperTests: XCTestCase {
         let events = mapper.events(forMessage: reply) + mapper.events(forMessage: reply)
 
         // Then
-        XCTAssertEqual(events, [.message(reply)])
+        XCTAssertEqual(events, [.taskStarted(id: "agent-1", contextID: Self.contextID), .message(reply)])
     }
 
     // MARK: - Fixtures
 
     private static let taskID = "task-uuid"
+    private static let contextID = "context-uuid"
     private static let artifactID = "artifact-uuid"
     private static let timestamp = Date(timeIntervalSince1970: 1_761_643_800)
 

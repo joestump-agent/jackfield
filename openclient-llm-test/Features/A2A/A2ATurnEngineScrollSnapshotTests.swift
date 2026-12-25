@@ -87,7 +87,7 @@ final class A2ATurnEngineScrollSnapshotTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: ScriptedA2ARepository(),
+            agent: agent, session: session, repository: ScriptedA2ARepository(),
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

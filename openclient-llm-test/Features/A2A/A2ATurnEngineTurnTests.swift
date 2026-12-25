@@ -41,7 +41,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         // Given: a reply in two rows, with a run that keeps going.
         repository.willStream(
             events: [
-                .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "One"), .textReplaced(id: "b", text: "Two")
+                .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "One"), .textReplaced(id: "b", text: "Two")
             ],
             keepingStreamOpen: true
         )
@@ -68,7 +68,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
     func test_newChat_whileATurnStreams_leavesTheNewChatEmpty() async throws {
         // Given
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
@@ -161,7 +161,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         repository.willAnswerCancel(with: .completed)
         repository.willHoldCancel()
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
@@ -265,7 +265,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -274,7 +274,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
     /// A chat whose streaming turn the user just stopped, once the server was asked to stop it.
     private func stoppedSUT() async throws -> A2ATurnEngine {
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))

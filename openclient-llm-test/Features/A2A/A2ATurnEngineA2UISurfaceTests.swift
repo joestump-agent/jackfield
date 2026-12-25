@@ -70,7 +70,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
     func test_streamedTurn_showsTheSurfaceWhereItsDataPartArrived() async throws {
         // Given: text, the surface, more text.
         repository.willStream(events: [
-            .taskStarted(id: "task-9"),
+            .taskStarted(id: "task-9", contextID: "task-9"),
             .textReplaced(id: "a", text: "Building it."),
             .a2ui(create), .a2ui(updateComponents(text: "Ready")),
             .textReplaced(id: "b", text: "Done."),
@@ -127,7 +127,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
             KagentTurnFixtures.a2uiJSON(Self.deleteSurface("stale"))
         ]
         XCTAssertEqual(events, [
-            .taskStarted(id: KagentTurnFixtures.taskID),
+            .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.sessionID),
             .a2ui(KagentA2UIBatch(
                 id: "artifact-1/a2ui/0", messages: messages, surfaceIDs: ["fresh"], deletedSurfaceIDs: ["stale"]
             ))
@@ -217,7 +217,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         sut.rebuildsReplyOnFirstEvent = true
 
         // When
-        sut.rebuildReplyIfFirst(.taskStarted(id: "task-9"))
+        sut.rebuildReplyIfFirst(.taskStarted(id: "task-9", contextID: "task-9"))
 
         // Then: the surface of the first turn is back as that turn left it.
         XCTAssertEqual(sut.blocks.map(\.id), ["u", create.id, "a", "u2"])
@@ -303,7 +303,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         let sut = A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

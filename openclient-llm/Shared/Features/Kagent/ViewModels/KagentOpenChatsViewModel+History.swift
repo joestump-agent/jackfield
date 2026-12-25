@@ -22,6 +22,20 @@ extension KagentOpenChatsViewModel {
         )
     }
 
+    /// The A2A context each bound conversation names, by conversation id: the binding's context,
+    /// falling back to its session for a binding written before contexts were captured.
+    nonisolated static func contextIDsByConversation(
+        _ bindings: [ConversationAgentBinding]
+    ) -> [UUID: String] {
+        Dictionary(
+            bindings.compactMap { binding in
+                guard let contextID = binding.contextID ?? binding.sessionID else { return nil }
+                return (binding.conversationId, contextID)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
     /// Gives every session the server holds a local conversation and binding, keeps one
     /// conversation per session, and removes the conversations of sessions the server deleted.
     /// Runs when the root comes up and when the session changes, so a session started in the kagent
@@ -73,6 +87,7 @@ private extension KagentOpenChatsViewModel {
                 conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
             )
             boundSessionIDs = Self.sessionIDsByConversation(bindings)
+            boundContextIDs = Self.contextIDsByConversation(bindings)
             let liveSessionIDs = Set(sessions.filter { $0.state != .deleted }.map(\.id))
             let bound = try await bindUnboundSessions(
                 in: sessions, live: liveSessionIDs, bindings: bindings,
@@ -90,6 +105,7 @@ private extension KagentOpenChatsViewModel {
                 // What the passes left is what a conversation's chat is found through.
                 let remaining = try await conversationRepository.loadAgentBindings()
                 boundSessionIDs = Self.sessionIDsByConversation(remaining)
+                boundContextIDs = Self.contextIDsByConversation(remaining)
                 await settleOpenChats(on: remaining)
                 NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
             }
@@ -253,6 +269,21 @@ private extension KagentOpenChatsViewModel {
         if let contextID = chat.session?.id {
             contextChats[contextID] = chat
         }
+        // A chat that moved onto a target leaves any other chat on the same target behind: it
+        // gives up its stream here, so one context does not stream through two chats at once.
+        let superseded = openChats.filter { other in
+            other !== chat
+                && (other.conversationID == chat.conversationID
+                    || (chat.session?.id != nil && other.session?.id == chat.session?.id)
+                    || (chat.agentContextID != nil && other.agentContextID == chat.agentContextID))
+        }
+        guard !superseded.isEmpty else { return }
+        for other in superseded {
+            other.yieldTurnStream()
+        }
+        let supersededIDs = Set(superseded.map { ObjectIdentifier($0) })
+        chats = chats.filter { !supersededIDs.contains(ObjectIdentifier($0.value)) }
+        contextChats = contextChats.filter { !supersededIDs.contains(ObjectIdentifier($0.value)) }
     }
 
     func noteChatStartedStreaming(_ chat: KagentChatSession) {
@@ -261,9 +292,11 @@ private extension KagentOpenChatsViewModel {
         streamingChats.removeAll { $0.chat === chat || !$0.chat.isTurnActive }
         streamingChats.append((chat: chat, startedAt: Date()))
         while streamingChats.count > Self.maximumStreamingChats {
-            // Closing the stream leaves the agent's run going: the chat's state comes from the
-            // server's answer, and the chat catches up when it is next in front.
-            let oldest = streamingChats.removeFirst()
+            // The chat on screen keeps its stream even when it is the oldest; the oldest hidden
+            // stream yields. Closing the stream leaves the agent's run going: the chat's state
+            // comes from the server's answer, and the chat catches up when it is next in front.
+            guard let oldest = streamingChats.first(where: { $0.chat !== visibleChat }) else { break }
+            streamingChats.removeAll { $0.chat === oldest.chat }
             oldest.chat.yieldTurnStream()
         }
     }

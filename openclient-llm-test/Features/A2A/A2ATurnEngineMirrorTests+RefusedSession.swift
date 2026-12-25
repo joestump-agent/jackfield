@@ -81,7 +81,7 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
             for: session.id
         )
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.authenticationRequired)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.authenticationRequired)
         ])
         let sut = makeRecentsChat(on: chat, session: session)
         sut.send(.viewAppeared)
@@ -114,7 +114,7 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
         session: KagentSessionSummary? = nil
     ) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )

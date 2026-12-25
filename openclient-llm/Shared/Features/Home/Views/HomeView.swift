@@ -23,7 +23,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
-    @Environment(\.openSettings) private var openSettingsAction
+    @Environment(\.openWindow) private var openWindow
     #endif
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -292,7 +292,8 @@ struct HomeView: View {
                 },
                 onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
                 onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
-                onOpenDrawer: openDrawerButton
+                onOpenDrawer: openDrawerButton,
+                agentChatsOwner: agentChats
             )
         }
     }
@@ -345,7 +346,7 @@ struct HomeView: View {
 
     func openSettings() {
         #if os(macOS)
-        openSettingsAction()
+        openWindow(id: SettingsWindow.id)
         #else
         showsSettings = true
         #endif
@@ -353,7 +354,7 @@ struct HomeView: View {
 
     func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
         if let agentID = conversation.a2aAgentID,
-           let record = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) {
+           let record = A2AAgentStore.shared.listAgents().record(named: agentID) {
             return KagentAgentSummary(id: record.id, namespace: record.id, name: record.name)
         }
         return conversation.kagentChatTarget

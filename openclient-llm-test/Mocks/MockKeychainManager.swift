@@ -26,6 +26,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var persistsServerConfiguration = true
     var mcpAuthorizationScopeWriteCount = 0
     var deleteAllCalled: Bool = false
+    var deleteLegacyKagentCredentialsCallCount = 0
     var mcpServerBearerTokens: [String: String] = [:]
     var mcpServerOAuthCredentials: [String: MCPServerOAuthCredentials] = [:]
     var mcpServerOAuthClients: [String: MCPServerOAuthClient] = [:]
@@ -174,6 +175,10 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     func deleteA2AAgentOIDCCredentials(agentID: String) {
         a2aAgentOIDCCredentials.removeValue(forKey: agentID)
+    }
+
+    func deleteLegacyKagentCredentials() {
+        deleteLegacyKagentCredentialsCallCount += 1
     }
 
     func deleteAll() {

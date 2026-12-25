@@ -88,10 +88,10 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // Given
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
         ])
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -114,7 +114,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
             .message(id: "a", role: .agent, text: "Partial and the rest")
         ], for: session.id)
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -147,7 +147,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // When
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
         await waitUntil { sut.streamingBlockID == "task-9:a" }
@@ -162,7 +162,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // Given
         repository.willFailTranscript(with: .unavailable)
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
@@ -195,7 +195,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(events: [.failed(.transportFailure)])
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -229,7 +229,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(events: [.failed(.sendNotAccepted(retryAfter: nil))])
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         let sut = makeSUT(session: session)
 
@@ -250,7 +250,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // Given
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
 
@@ -276,7 +276,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
     func test_turn_holdsBackgroundTimeUntilItEnds() async throws {
         // Given
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Hi"), .finished(.completed)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Hi"), .finished(.completed)
         ])
         let sut = makeSUT(session: session)
 
@@ -310,7 +310,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // When
         repository.willLoad(transcript: runningTranscript, for: session.id)
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
         await waitUntil { sut.streamingBlockID == "task-9:a" }
@@ -326,7 +326,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // When
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
             keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
@@ -368,7 +368,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // When
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
             keepingStreamOpen: true
         )
         sut.send(.connectionMayHaveDropped)
@@ -403,7 +403,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -412,7 +412,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
     /// A chat whose turn is streaming in an open session, with the run's task known.
     private func streamingSUT() async throws -> A2ATurnEngine {
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))

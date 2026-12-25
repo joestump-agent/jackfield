@@ -10,7 +10,7 @@
 import Foundation
 
 nonisolated protocol A2AOIDCDiscovering: Sendable {
-    func discoverConfiguration(issuer: URL) async throws -> A2AOIDCConfiguration
+    func discoverConfiguration(discoveryURL: URL) async throws -> A2AOIDCConfiguration
 }
 
 nonisolated struct A2AOIDCConfiguration: Equatable, Sendable {
@@ -20,38 +20,109 @@ nonisolated struct A2AOIDCConfiguration: Equatable, Sendable {
     let revocationEndpoint: URL?
 }
 
+/// Loads the OpenID Connect metadata from the discovery URL a card's security scheme names.
+///
+/// The card's `openIdConnectUrl` is already the discovery document's URL, so it is fetched as
+/// given. OpenID Connect Discovery §4.3 then requires the document's `issuer` to be identical to
+/// the issuer URL used as the prefix to `/.well-known/openid-configuration` to retrieve it.
 nonisolated struct A2AOIDCDiscovery: A2AOIDCDiscovering {
-    func discoverConfiguration(issuer: URL) async throws -> A2AOIDCConfiguration {
-        let discoveryURL = issuer.appending(path: ".well-known/openid-configuration")
-        let (data, response) = try await URLSession.shared.data(from: discoveryURL)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw A2AError.authenticationRequired
-        }
-        let metadata = try JSONDecoder().decode(Metadata.self, from: data)
-        guard metadata.issuer == issuer.absoluteString,
-              let authorizationEndpoint = URL(string: metadata.authorizationEndpoint),
-              let tokenEndpoint = URL(string: metadata.tokenEndpoint) else {
+    private let session: URLSession
+    private let timeoutInterval: TimeInterval
+
+    init(session: URLSession = .shared, timeoutInterval: TimeInterval = 30) {
+        self.session = session
+        self.timeoutInterval = timeoutInterval
+    }
+
+    func discoverConfiguration(discoveryURL: URL) async throws -> A2AOIDCConfiguration {
+        let metadata = try await fetch(discoveryURL)
+        guard let configuration = metadata.configuration else {
             throw A2AError.invalidResponse
         }
+        // OpenID Connect Discovery §4.3: the document's issuer is identical to the issuer URL
+        // used as the prefix to /.well-known/openid-configuration to retrieve the document.
+        let expectedFetchedURL = configuration.issuer.appending(path: ".well-known/openid-configuration")
+        guard Self.urlsMatch(expectedFetchedURL, discoveryURL) else {
+            throw A2AError.invalidResponse
+        }
+        return configuration
+    }
+
+    private func fetch(_ url: URL) async throws -> DiscoveryMetadata {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeoutInterval
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await session.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw A2AError.authenticationRequired
+        }
+        return try JSONDecoder().decode(DiscoveryMetadata.self, from: data)
+    }
+
+    /// Whether two URLs name the same resource: scheme and host compare without case (RFC 3986
+    /// §6.2.1), an explicit default port names the same authority, and one trailing slash carries
+    /// no meaning. Query and fragment stay significant.
+    static func urlsMatch(_ lhs: URL, _ rhs: URL) -> Bool {
+        guard let left = normalized(lhs), let right = normalized(rhs) else { return false }
+        return left == right
+    }
+
+    private static func normalized(_ url: URL) -> String? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(), !host.isEmpty,
+              components.query == nil, components.fragment == nil else { return nil }
+        var path = components.percentEncodedPath
+        if path.hasSuffix("/") { path.removeLast() }
+        components.scheme = scheme
+        components.host = host
+        components.percentEncodedPath = path
+        if let port = components.port, port == defaultPort(forScheme: scheme) { components.port = nil }
+        return components.string
+    }
+
+    private static func defaultPort(forScheme scheme: String) -> Int? {
+        switch scheme {
+        case "https": return 443
+        case "http": return 80
+        default: return nil
+        }
+    }
+}
+
+// MARK: - DiscoveryMetadata
+
+private nonisolated struct DiscoveryMetadata: Decodable {
+    let issuer: String
+    let authorizationEndpoint: String
+    let tokenEndpoint: String
+    let revocationEndpoint: String?
+
+    enum CodingKeys: String, CodingKey {
+        case issuer
+        case authorizationEndpoint = "authorization_endpoint"
+        case tokenEndpoint = "token_endpoint"
+        case revocationEndpoint = "revocation_endpoint"
+    }
+
+    var configuration: A2AOIDCConfiguration? {
+        guard let issuer = webURL(issuer),
+              let authorizationEndpoint = webURL(authorizationEndpoint),
+              let tokenEndpoint = webURL(tokenEndpoint) else { return nil }
         return A2AOIDCConfiguration(
             issuer: issuer,
             authorizationEndpoint: authorizationEndpoint,
             tokenEndpoint: tokenEndpoint,
-            revocationEndpoint: metadata.revocationEndpoint.flatMap(URL.init(string:))
+            revocationEndpoint: revocationEndpoint.flatMap(webURL)
         )
     }
 
-    private struct Metadata: Decodable {
-        let issuer: String
-        let authorizationEndpoint: String
-        let tokenEndpoint: String
-        let revocationEndpoint: String?
-
-        enum CodingKeys: String, CodingKey {
-            case issuer
-            case authorizationEndpoint = "authorization_endpoint"
-            case tokenEndpoint = "token_endpoint"
-            case revocationEndpoint = "revocation_endpoint"
-        }
+    /// A URL usable for an OpenID Connect endpoint: http or https with a host.
+    private func webURL(_ value: String) -> URL? {
+        guard let url = URL(string: value),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host?.isEmpty == false else { return nil }
+        return url
     }
 }

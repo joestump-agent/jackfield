@@ -166,10 +166,18 @@ final class A2AAPIClientStreamTests: XCTestCase, @unchecked Sendable {
         transport.respond(to: "SendStreamingMessage", with: .openStream(events: [first]))
         let delivery = transport.expectationForDelivery(to: "SendStreamingMessage")
         let stream = try await client.sendStreamingMessage(Self.parameters)
-        let collected = Task { await A2AAPIClientTests.collect(stream) }
+        let firstItem = expectation(description: "The first frame arrives")
+        let collected = Task {
+            var items: [A2AWireStreamItem] = []
+            for await item in stream.events {
+                items.append(item)
+                if items.count == 1 { firstItem.fulfill() }
+            }
+            return items
+        }
 
-        // When
-        await fulfillment(of: [delivery], timeout: 5)
+        // When: the first frame has arrived, then the stream is cancelled.
+        await fulfillment(of: [delivery, firstItem], timeout: 5)
         stream.cancel()
 
         // Then

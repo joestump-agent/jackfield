@@ -25,7 +25,7 @@ extension KagentOpenChatsViewModelTests {
         let sut = fixture.makeSUT()
         let ended = sut.chat(for: fixture.conversation(1), agent: fixture.agent)
         fixture.chatRepository(1).willStream(
-            events: [.taskStarted(id: "task-1"), .textAppended(id: "a", text: "done"), .finished(.completed)]
+            events: [.taskStarted(id: "task-1", contextID: "task-1"), .textAppended(id: "a", text: "done"), .finished(.completed)]
         )
         ended.send(.draftChanged("go"))
         ended.send(.sendTapped)
@@ -58,7 +58,7 @@ extension KagentOpenChatsViewModelTests {
         let fixture = StreamCapFixture()
         let streamed = fixture.session(1)
         fixture.repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textAppended(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textAppended(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = fixture.makeSUT(makeChat: { agent, _, conversation in
             fixture.makeChat(
@@ -88,7 +88,7 @@ extension KagentOpenChatsViewModelTests {
             for: streamed.id
         )
         fixture.repository.willSubscribe(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
         ])
         chat.send(.viewAppeared)
 
@@ -100,18 +100,6 @@ extension KagentOpenChatsViewModelTests {
         XCTAssertEqual(fixture.repository.recordedCancelledRuns, [])
     }
 
-    // MARK: - Private
-
-    private func waitUntil(
-        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
-    ) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while !condition(), clock.now < deadline {
-            await Task.yield()
-        }
-        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
-    }
 }
 
 /// One test's server and local store, with a chat per conversation over its own repository.
@@ -171,7 +159,7 @@ private final class StreamCapFixture {
         repository: ScriptedA2ARepository
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
-            agentID: agent.id, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )

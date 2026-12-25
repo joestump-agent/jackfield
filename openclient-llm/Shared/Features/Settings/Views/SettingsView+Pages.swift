@@ -38,7 +38,7 @@ extension SettingsView {
         loadedState: SettingsViewModel.LoadedState
     ) -> some View {
         switch destination {
-        case .models, .modelsChat, .modelsImages, .modelsSpeech:
+        case .models, .modelsChat, .modelsImages, .modelsSpeech, .modelsCustomization:
             modelsDestinationPage(destination, settingsLoadedState: loadedState)
         case .server, .cloudSync, .agents, .personalization:
             serverAndPersonalizationSections(destination, loadedState: loadedState)

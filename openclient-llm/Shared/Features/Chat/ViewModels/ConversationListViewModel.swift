@@ -27,6 +27,7 @@ final class ConversationListViewModel {
         static func pinToggled(_ id: UUID) -> Self { .conversation(.pinToggled(id)) }
         static func tagsUpdated(_ id: UUID, _ tags: [ConversationTag]) -> Self { .conversation(.tagsUpdated(id, tags)) }
         static func titleEdited(_ id: UUID, _ title: String) -> Self { .conversation(.titleEdited(id, title)) }
+        static func updateMetadata(_ id: UUID) -> Self { .conversation(.updateMetadata(id)) }
         static func searchChanged(_ query: String) -> Self { .filter(.searchChanged(query)) }
         static func tagFilterChanged(_ tag: String?) -> Self { .filter(.tagChanged(tag)) }
         static var exportBackupTapped: Self { .backup(.exportTapped) }
@@ -44,6 +45,7 @@ final class ConversationListViewModel {
         case pinToggled(UUID)
         case tagsUpdated(UUID, [ConversationTag])
         case titleEdited(UUID, String)
+        case updateMetadata(UUID)
     }
 
     enum BackupEvent {
@@ -93,6 +95,7 @@ final class ConversationListViewModel {
     private let pinConversationUseCase: PinConversationUseCaseProtocol
     private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
     private let renameConversationUseCase: RenameConversationUseCaseProtocol
+    private let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
     private let exportBackupUseCase: ExportBackupUseCaseProtocol
@@ -121,10 +124,9 @@ final class ConversationListViewModel {
     var agentContextChats: [String: [A2AContextChat]] = [:]
     /// Coalesces the agent-chats read, so a fast refresh does not read twice at once.
     var agentReconcileTask: Task<Void, Never>?
-    let makeKagentRepository: @MainActor () -> any KagentRepository
     let a2aAgentStore: any A2AAgentStoreProtocol
-    /// Builds the A2A repository one agent's chats are read through. It is built per agent, the way
-    /// `makeKagentRepository` builds the kagent one, so each agent is reached at its own endpoint.
+    /// Builds the A2A repository one agent's chats are read through, per agent, so each agent is
+    /// reached at its own endpoint.
     let makeA2ARepository: @MainActor (String) async throws -> any A2ARepository
     let agentConversationRepository: ConversationRepositoryProtocol
 
@@ -137,13 +139,14 @@ final class ConversationListViewModel {
         pinConversationUseCase: PinConversationUseCaseProtocol = PinConversationUseCase(),
         updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol = UpdateConversationTagsUseCase(),
         renameConversationUseCase: RenameConversationUseCaseProtocol = RenameConversationUseCase(),
+        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
+            UpdateConversationMetadataUseCase(),
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
         syncConversationsUseCase: SyncConversationsUseCaseProtocol = SyncConversationsUseCase(),
         exportBackupUseCase: ExportBackupUseCaseProtocol = ExportBackupUseCase(),
         importConversationsUseCase: ImportConversationsUseCaseProtocol = ImportConversationsUseCase(),
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         folderRepository: any ConversationFolderRepositoryProtocol = ConversationFolderRepository(),
-        makeKagentRepository: @escaping @MainActor () -> any KagentRepository = { UnavailableKagentRepository() },
         a2aAgentStore: any A2AAgentStoreProtocol = A2AAgentStore.shared,
         makeA2ARepository: @escaping @MainActor (String) async throws -> any A2ARepository = { agentID in
             try await ConversationListViewModel.liveA2ARepository(for: agentID)
@@ -157,13 +160,13 @@ final class ConversationListViewModel {
         self.pinConversationUseCase = pinConversationUseCase
         self.updateConversationTagsUseCase = updateConversationTagsUseCase
         self.renameConversationUseCase = renameConversationUseCase
+        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.fetchModelsUseCase = fetchModelsUseCase
         self.syncConversationsUseCase = syncConversationsUseCase
         self.exportBackupUseCase = exportBackupUseCase
         self.importConversationsUseCase = importConversationsUseCase
         self.settingsManager = settingsManager
         self.folderRepository = folderRepository
-        self.makeKagentRepository = makeKagentRepository
         self.a2aAgentStore = a2aAgentStore
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
@@ -176,7 +179,7 @@ final class ConversationListViewModel {
     @MainActor static func liveA2ARepository(
         for agentID: String, settingsManager: SettingsManagerProtocol = SettingsManager()
     ) async throws -> any A2ARepository {
-        guard let agent = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) else {
+        guard let agent = A2AAgentStore.shared.listAgents().record(named: agentID) else {
             throw A2AError.agentCardNotFound
         }
         return A2AAgentStore.shared.repository(for: agent)
@@ -310,6 +313,8 @@ private extension ConversationListViewModel {
             Task { await updateTags(id, tags: tags) }
         case .titleEdited(let id, let title):
             Task { await renameConversation(id, newTitle: title) }
+        case .updateMetadata(let id):
+            Task { await updateMetadata(id) }
         }
     }
 
@@ -446,6 +451,28 @@ private extension ConversationListViewModel {
             loadedState.conversations[index].updatedAt = Date()
             applySearchFilter(&loadedState)
             state = .loaded(loadedState)
+        } catch {
+            guard case .loaded(var loadedState) = state else { return }
+            loadedState.errorMessage = error.localizedDescription
+            state = .loaded(loadedState)
+            scheduleErrorDismiss()
+        }
+    }
+
+    func updateMetadata(_ id: UUID) async {
+        guard case .loaded(let initialState) = state,
+              initialState.conversations.contains(where: { $0.id == id }) else { return }
+        do {
+            if let updated = try await updateConversationMetadataUseCase.execute(
+                conversationId: id,
+                isAutomaticRun: false
+            ) {
+                guard case .loaded(var loadedState) = state,
+                      let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
+                loadedState.conversations[index] = updated
+                applySearchFilter(&loadedState)
+                state = .loaded(loadedState)
+            }
         } catch {
             guard case .loaded(var loadedState) = state else { return }
             loadedState.errorMessage = error.localizedDescription

@@ -319,18 +319,6 @@ extension KagentOpenChatsViewModelTests {
         XCTAssertEqual(sut.boundSessionIDs.count, 1)
     }
 
-    // MARK: - Private
-
-    private func waitUntil(
-        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
-    ) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while !condition(), clock.now < deadline {
-            await Task.yield()
-        }
-        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
-    }
 }
 
 /// One test's server and local store, so no test depends on another's.
@@ -356,7 +344,7 @@ private final class HistoryFixture {
         agent: KagentAgentSummary, session: KagentSessionSummary?, conversation: Conversation
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
-            agentID: agent.id, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )

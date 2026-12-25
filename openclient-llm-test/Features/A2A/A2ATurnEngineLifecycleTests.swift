@@ -193,7 +193,7 @@ final class A2ATurnEngineLifecycleTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

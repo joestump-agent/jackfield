@@ -168,6 +168,34 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(binding.lastTaskID, A2AFixtures.taskID)
     }
 
+    func test_persistMirror_adoptsTheBindingOfTheChatsOwnAgent() async throws {
+        // Given: a chat with a session, and two conversations bound to the same context under
+        // different agents — one device's conversation for the chat's own agent beside another
+        // agent's.
+        let viewModel = makeViewModel(a2a: true)
+        let ownConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
+        )
+        let otherConversation = Conversation(
+            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "other/agent")
+        )
+        conversationsRepository.conversations = [otherConversation, ownConversation]
+        conversationsRepository.agentBindings = [
+            ConversationAgentBinding(
+                conversationId: otherConversation.id, agentID: "other/agent", contextID: "ctx-1"
+            ),
+            ConversationAgentBinding(
+                conversationId: ownConversation.id, agentID: "kagent/coder", contextID: "ctx-1"
+            ),
+        ]
+
+        // When
+        await viewModel.persistMirror()
+
+        // Then: the chat adopts the conversation its own agent's binding names.
+        XCTAssertEqual(viewModel.conversationID, ownConversation.id)
+    }
+
     func test_persistMirror_onTheDirectPath_namesTheSessionInTheBinding() async throws {
         // Given: a chat on the direct kagent path, which has no A2A context of its own.
         let viewModel = makeViewModel(a2a: false)
@@ -185,11 +213,33 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(binding.sessionID, "ctx-1")
     }
 
+    func test_persistMirror_reopenWithNothingNew_keepsTheRevision() async throws {
+        // Given: a chat whose settled turn is mirrored once.
+        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("completed"))))
+        let viewModel = makeViewModel(a2a: true)
+        viewModel.blocks = [
+            .userMessage(id: "m1", text: "Hello", sentAt: Date(timeIntervalSince1970: 100)),
+            .agentText(id: "art-1", text: "Hi.", isStreaming: false),
+        ]
+        viewModel.settledTaskID = A2AFixtures.taskID
+        await viewModel.persistMirror()
+        let first = try XCTUnwrap(conversationsRepository.savedConversations.first)
+
+        // When: the chat reopens and reads the same transcript back from the server.
+        await viewModel.persistMirror()
+
+        // Then: nothing new on the server leaves the conversation as it is, so this device's copy
+        // does not win newest-wins sync over a richer one another device holds.
+        let second = try XCTUnwrap(conversationsRepository.savedConversations.last)
+        XCTAssertEqual(second.messages, first.messages)
+        XCTAssertEqual(second.updatedAt, first.updatedAt)
+    }
+
     // MARK: - Helpers
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(), conversationRepository: conversationsRepository,
             isSignedIn: { true }
         )
@@ -202,7 +252,7 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
         session: KagentSessionSummary? = nil
     ) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversationsRepository, isSignedIn: { true }
         )

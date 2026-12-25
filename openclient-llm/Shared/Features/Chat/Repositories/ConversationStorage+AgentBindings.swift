@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -81,16 +82,13 @@ extension ConversationStorage {
         if let barrier {
             remote.removeAll { $0.updatedAt <= barrier }
         }
-        let liveIDs = Set(conversations)
-        let deleted = Dictionary(
-            conversationTombstones.map { ($0.conversationId, $0.deletedAt) }, uniquingKeysWith: max
-        )
-        func keep(_ binding: ConversationAgentBinding) -> Bool {
-            guard let date = deleted[binding.conversationId] else { return true }
-            return liveIDs.contains(binding.conversationId) && binding.updatedAt > date
-        }
+        // A binding of a conversation the device deleted stays as the tombstone of its agent
+        // context: the recents reconcile skips a context a binding names, on every device, so a
+        // deleted chat does not come back while the agent still lists its context. The binding
+        // is keyed by conversation id, so it names the conversation it was written for and never
+        // inherits a recreated one.
         let merged = try mergeRevisionedRecords(
-            local.filter(keep) + remote.filter(keep),
+            local + remote,
             id: \.conversationId, date: \.updatedAt, recovery: ConversationAgentBinding.recordsDirectory
         )
         return sortAgentBindings(merged)
@@ -119,15 +117,17 @@ extension ConversationStorage {
         let barrier = try newestMarker(loadDeleteAllMarker(), loadLocalResetMarker())?.deletedAt
         let revision = max(Date(), barrier?.addingTimeInterval(0.001) ?? .distantPast)
         // A writer that names no sign-in, such as a chat writing its turn, keeps the one the
-        // binding already has.
-        let signInID = binding.signInID
-            ?? bindings.first { $0.conversationId == binding.conversationId }?.signInID
+        // binding already has. A writer that names no card URL keeps the one it already carries.
+        let existing = bindings.first { $0.conversationId == binding.conversationId }
+        let signInID = binding.signInID ?? existing?.signInID
+        let cardURL = binding.cardURL ?? existing?.cardURL
         let updated = ConversationAgentBinding(
             conversationId: binding.conversationId,
             agentID: binding.agentID,
             sessionID: binding.sessionID,
             contextID: binding.contextID,
             lastTaskID: binding.lastTaskID,
+            cardURL: cardURL,
             signInID: signInID,
             updatedAt: revision
         )

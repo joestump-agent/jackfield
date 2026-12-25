@@ -338,7 +338,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
     func test_stoppedTurn_leavesNoCallRunning_andALaterCallIsARowOfItsOwn() async {
         // Given: an agent that gives its calls no id, stopped while its first call ran.
         let search = KagentToolActivity(id: "a/0", callID: "", name: "search", arguments: "{}", response: nil)
-        repository.willStream(events: [.taskStarted(id: "task-1"), .toolCall(search)], keepingStreamOpen: true)
+        repository.willStream(events: [.taskStarted(id: "task-1", contextID: "task-1"), .toolCall(search)], keepingStreamOpen: true)
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Find it"))
         sut.send(.sendTapped)
@@ -371,7 +371,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
     func test_thinking_isARowOfItsOwn_thatGrowsAsItStreams() async {
         // Given
         repository.willStream(events: [
-            .taskStarted(id: "task-1"), .thoughtReplaced(id: "a/thought", text: "Let me "),
+            .taskStarted(id: "task-1", contextID: "task-1"), .thoughtReplaced(id: "a/thought", text: "Let me "),
             .thoughtAppended(id: "a/thought", text: "check."), .textReplaced(id: "a", text: "It is 4."),
             .finished(.completed)
         ])
@@ -395,7 +395,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
     /// stream has settled by the time it returns, so the rows the chat holds are the ones the
     /// test goes on with.
     private func ask(_ request: KagentQuestionRequest, in sut: A2ATurnEngine) async {
-        repository.willStream(events: [.taskStarted(id: request.taskID), .toolCall(call), .questionAsked(request)])
+        repository.willStream(events: [.taskStarted(id: request.taskID, contextID: request.taskID), .toolCall(call), .questionAsked(request)])
         sut.send(.draftChanged("Ask me"))
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .idle && sut.pendingQuestion != nil }
@@ -404,7 +404,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }

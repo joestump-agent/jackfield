@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -14,6 +15,10 @@ import Foundation
 /// lines are joined with a newline; fields other than `data` and comment lines are ignored. An
 /// event that the stream ends before a blank line is not delivered, as the format requires.
 nonisolated struct A2ASSEParser {
+    /// How much one line may grow before a server that never sends a line ending exhausts
+    /// memory: the line is dropped at the bound, and the stream goes on with the next one.
+    nonisolated static let maximumLineBytes = 32 * 1_024 * 1_024
+
     private var pendingLine: [UInt8] = []
     private var dataLines: [String] = []
     /// Set after a carriage return, so the line feed that follows it is not read as another end.
@@ -33,6 +38,9 @@ nonisolated struct A2ASSEParser {
             default:
                 isAfterCarriageReturn = false
                 pendingLine.append(byte)
+                if pendingLine.count > Self.maximumLineBytes {
+                    pendingLine.removeAll(keepingCapacity: true)
+                }
             }
         }
         return events
@@ -46,7 +54,9 @@ nonisolated struct A2ASSEParser {
 
     /// Handles a complete line and answers the event a blank line closes, if any.
     private mutating func lineEnded() -> String? {
-        var line = String(bytes: pendingLine, encoding: .utf8) ?? ""
+        // Undecodable bytes become the replacement character rather than a blank line, which
+        // would end the event in the middle.
+        var line = String(decoding: pendingLine, as: Unicode.UTF8.self)
         // A stream may open with a byte order mark, which belongs to no field.
         if isFirstLine {
             isFirstLine = false
@@ -59,11 +69,18 @@ nonisolated struct A2ASSEParser {
             dataLines.removeAll(keepingCapacity: true)
             return event
         }
-        guard line.hasPrefix(Self.dataPrefix) else { return nil }
-        let value = String(line.dropFirst(Self.dataPrefix.count))
-        dataLines.append(value.first == " " ? String(value.dropFirst()) : value)
+        // A field is the part before the first colon and its value the part after; a line
+        // with no colon names a field with an empty value, so a bare `data` line counts.
+        guard let colon = line.firstIndex(of: ":") else {
+            if line == Self.dataField { dataLines.append("") }
+            return nil
+        }
+        guard line[..<colon] == Self.dataField else { return nil }
+        var value = line[line.index(after: colon)...]
+        if value.first == " " { value = value.dropFirst() }
+        dataLines.append(String(value))
         return nil
     }
 
-    private static let dataPrefix = "data:"
+    private static let dataField = "data"
 }

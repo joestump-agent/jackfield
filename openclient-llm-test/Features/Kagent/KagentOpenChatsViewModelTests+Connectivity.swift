@@ -93,10 +93,10 @@ extension KagentOpenChatsViewModelTests {
         let monitor = MockKagentConnectivityMonitor()
         let repository = ScriptedA2ARepository()
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
             keepingStreamOpen: true
         )
         let sut = KagentOpenChatsViewModel(
@@ -152,7 +152,7 @@ extension KagentOpenChatsViewModelTests {
 
         // When the scene comes back.
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest")],
             keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
@@ -183,7 +183,7 @@ extension KagentOpenChatsViewModelTests {
         agent: KagentAgentSummary, conversation: Conversation, repository: ScriptedA2ARepository
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
-            agentID: agent.id, session: session(for: agent.id), conversation: conversation, repository: repository,
+            agent: agent, session: session(for: agent.id), conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -197,10 +197,10 @@ extension KagentOpenChatsViewModelTests {
     private static func streamingRepository() -> ScriptedA2ARepository {
         let repository = ScriptedA2ARepository()
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         return repository
     }
@@ -218,14 +218,4 @@ extension KagentOpenChatsViewModelTests {
         }
     }
 
-    private func waitUntil(
-        _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
-    ) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(5))
-        while !condition(), clock.now < deadline {
-            await Task.yield()
-        }
-        XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
-    }
 }

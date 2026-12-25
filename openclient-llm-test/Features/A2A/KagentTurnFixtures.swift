@@ -115,7 +115,7 @@ nonisolated enum KagentTurnFixtures {
         _ state: A2ATaskState, taskID: String = taskID, message: String = "", timestamp: Date? = nil
     ) -> [KagentTurnEvent] {
         var events: [KagentTurnEvent] = []
-        if !taskID.isEmpty { events.append(.taskStarted(id: taskID)) }
+        if !taskID.isEmpty { events.append(.taskStarted(id: taskID, contextID: taskID)) }
         events.append(.stateChanged(KagentTurnState(state)))
         if let timestamp { events.append(.statusTimestamp(timestamp)) }
         return events

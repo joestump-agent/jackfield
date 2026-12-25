@@ -50,7 +50,7 @@ extension A2ATurnEngine {
     func handleSendRefusal(retryAfter: TimeInterval?, failingWith failure: KagentError) -> Bool {
         guard let send = sendRetry, send.messageID == turnMessageID else { return false }
         let delay = send.nextDelay(after: retryAfter)
-        guard let contextID = session?.id ?? self.contextID,
+        guard let contextID = session?.id ?? self.agentContextID,
               send.waited + delay <= Self.maximumSendRetryWindow else {
             giveUpSend(send, failingWith: failure)
             return true
@@ -216,9 +216,9 @@ extension A2ATurnEngine {
     /// first turn, which A2A needs no call to make.
     func currentContextID() -> String {
         if let sessionID = session?.id { return sessionID }
-        if let contextID { return contextID }
+        if let agentContextID { return agentContextID }
         let contextID = UUID().uuidString
-        self.contextID = contextID
+        self.agentContextID = contextID
         return contextID
     }
 

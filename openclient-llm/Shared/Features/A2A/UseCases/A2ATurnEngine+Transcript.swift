@@ -14,7 +14,7 @@ extension A2ATurnEngine {
     /// Adds what one event of the current turn brought to the transcript.
     func apply(_ event: KagentTurnEvent) {
         switch event {
-        case .taskStarted(let id):
+        case .taskStarted(let id, _):
             taskID = id
         case .stateChanged:
             break
@@ -412,7 +412,7 @@ extension A2ATurnEngine {
         endOpenToolRows()
         appendTurnEnded(.cancelled)
         let taskID = request.taskID
-        let sessionID = session?.id ?? contextID ?? ""
+        let sessionID = session?.id ?? agentContextID ?? ""
         let agentID = agentID
         let generation = turnGeneration
         Task { [weak self] in
@@ -452,7 +452,7 @@ extension A2ATurnEngine {
         )
         let generation = turnGeneration
         let agentID = agentID
-        let sessionID = session?.id ?? contextID ?? ""
+        let sessionID = session?.id ?? agentContextID ?? ""
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {

@@ -31,7 +31,7 @@ final class A2ATurnEngineHistoryTests: XCTestCase {
         ]
         repository.willList(tasks: tasks)
         let sut = A2ATurnEngine(
-            agentID: agent.id, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

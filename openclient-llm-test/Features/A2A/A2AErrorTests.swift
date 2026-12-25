@@ -106,6 +106,15 @@ final class A2AErrorTests: XCTestCase {
         XCTAssertTrue(taskCancelled is CancellationError)
     }
 
+    func test_transport_anA2AErrorTheTransportChose_isKept() {
+        // When: the authenticated transport refuses a request it has no credential for.
+        let refused = A2AError.transport(A2AError.authenticationRequired)
+
+        // Then: the caller sees a sign-in problem, not a retryable connection failure.
+        XCTAssertEqual(refused as? A2AError, .authenticationRequired)
+        XCTAssertFalse((refused as? A2AError)?.isRetryable ?? true)
+    }
+
     // MARK: - Tests — Messages
 
     func test_isRetryable_onlyTransportFailure() {

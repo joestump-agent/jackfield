@@ -47,6 +47,10 @@ struct ChatView: View {
     var onOpenDrawer: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
+    /// The owner of the open agent chats, which keeps agent chats built here and by the target
+    /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
+    /// the presentations that own no root, such as previews.
+    var agentChatsOwner: KagentOpenChatsViewModel?
 
     // MARK: - Init
 
@@ -70,13 +74,14 @@ struct ChatView: View {
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
         onURLSchemeTextProcessed: (() -> Void)? = nil,
-        onOpenDrawer: (() -> Void)? = nil
+        onOpenDrawer: (() -> Void)? = nil,
+        agentChatsOwner: KagentOpenChatsViewModel? = nil
     ) {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
             ChatLastTargetStore.shared.save(.agent(agentChat.agent))
         } else if let agent {
-            let engine = A2ATurnEngine(agentID: agent.id, session: agentSession, conversation: conversation)
+            let engine = A2ATurnEngine(agent: agent, session: agentSession, conversation: conversation)
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
             _session = State(initialValue: .agent(KagentChatSession(chat, engine: engine, agent: agent)))
             ChatLastTargetStore.shared.save(.agent(agent))
@@ -100,11 +105,22 @@ struct ChatView: View {
         self.onShareItemProcessed = onShareItemProcessed
         self.onURLSchemeTextProcessed = onURLSchemeTextProcessed
         self.onOpenDrawer = onOpenDrawer
+        self.agentChatsOwner = agentChatsOwner
     }
 
     // MARK: - View
 
     var body: some View {
+        sessionBody
+            // The session on screen is the one that says which agent chat is visible: the picker
+            // can move it off the conversation this view was opened with.
+            .onChange(of: session.agentSession.map { ObjectIdentifier($0.viewModel) }, initial: true) {
+                agentChatsOwner?.markVisible(session.agentSession)
+            }
+    }
+
+    @ViewBuilder
+    private var sessionBody: some View {
         switch session {
         case .model(let modelSession):
             platformBody(modelSession)

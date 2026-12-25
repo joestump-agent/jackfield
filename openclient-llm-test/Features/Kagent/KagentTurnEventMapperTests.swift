@@ -10,7 +10,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// `KagentTurnEventMapper`, the one place outside `Generated/` that names the wire shapes of the
+/// `KagentTurnEventMapper`, the one place that names the wire shapes of the
 /// kagent extensions: it maps A2A feature models to the turn events and transcript entries the
 /// agent chat shows.
 @MainActor
@@ -238,12 +238,12 @@ final class KagentTurnEventMapperTests: XCTestCase {
     func test_toolActivity_readsAFunctionCallAndItsResult() throws {
         let call = A2APart.data(A2ADataPart(
             data: .object([
-                KagentTurnEventMapper.partTypeKey: .string("function_call"),
                 "id": .string("call-1"),
                 "name": .string("get_weather"),
                 "args": .object(["city": .string("Paris")]),
             ]),
-            mediaType: "application/json", metadata: [:]
+            mediaType: "application/json",
+            metadata: [KagentTurnEventMapper.partTypeKey: .string("function_call")]
         ))
         let activity = try XCTUnwrap(KagentTurnEventMapper.toolActivity(call, artifactID: "art-1", index: 0))
         XCTAssertEqual(activity.id, "art-1/0")
@@ -254,12 +254,12 @@ final class KagentTurnEventMapperTests: XCTestCase {
 
         let result = A2APart.data(A2ADataPart(
             data: .object([
-                KagentTurnEventMapper.partTypeKey: .string("function_response"),
                 "id": .string("call-1"),
                 "name": .string("get_weather"),
                 "response": .object(["temp": .number(18)]),
             ]),
-            mediaType: "application/json", metadata: [:]
+            mediaType: "application/json",
+            metadata: [KagentTurnEventMapper.partTypeKey: .string("function_response")]
         ))
         let resultActivity = try XCTUnwrap(
             KagentTurnEventMapper.toolActivity(result, artifactID: "art-1", index: 1)
@@ -272,11 +272,9 @@ final class KagentTurnEventMapperTests: XCTestCase {
             artifactID: "art-1", name: "Report", description: "",
             parts: [
                 .data(A2ADataPart(
-                    data: .object([
-                        KagentTurnEventMapper.partTypeKey: .string("function_call"),
-                        "name": .string("search"), "args": .object([:]),
-                    ]),
-                    mediaType: "application/json", metadata: [:]
+                    data: .object(["name": .string("search"), "args": .object([:])]),
+                    mediaType: "application/json",
+                    metadata: [KagentTurnEventMapper.partTypeKey: .string("function_call")]
                 )),
             ],
             metadata: [KagentTurnEventMapper.artifactUsageKey: .object([
@@ -287,6 +285,47 @@ final class KagentTurnEventMapperTests: XCTestCase {
         let activities = KagentTurnEventMapper.toolActivities(in: artifact)
         XCTAssertEqual(activities.count, 1)
         XCTAssertEqual(activities.first?.usage?.totalTokens, 7)
+    }
+
+    func test_toolActivity_aCallAsKagentSendsIt_isReadFromThePartsMetadata() throws {
+        // Given: a call and its result as kagent's ADK adapter writes them. `canonicalizeADKPart`
+        // (kagent-dev/kagent db28452a, go/adk/pkg/a2a/metadata.go) puts the part type in the
+        // part's metadata; the payload is the call.
+        let callJSON = #"{"data": {"id": "call_1", "name": "get_weather", "args": {"city": "Paris"}}, "#
+            + #""metadata": {"kagent.dev/a2a/part-type": "function_call"}}"#
+        let resultJSON = #"{"data": {"id": "call_1", "name": "get_weather", "response": {"temp": 18}}, "#
+            + #""metadata": {"kagent.dev/a2a/part-type": "function_response"}}"#
+        let call = try XCTUnwrap(A2APart(wire: JSONDecoder().decode(A2AWire.Part.self, from: Data(callJSON.utf8))))
+        let result = try XCTUnwrap(
+            A2APart(wire: JSONDecoder().decode(A2AWire.Part.self, from: Data(resultJSON.utf8)))
+        )
+
+        // When
+        let callActivity = KagentTurnEventMapper.toolActivity(call, id: "art-1#0")
+        let resultActivity = KagentTurnEventMapper.toolActivity(result, id: "art-2#0")
+
+        // Then
+        XCTAssertEqual(callActivity?.callID, "call_1")
+        XCTAssertEqual(callActivity?.name, "get_weather")
+        XCTAssertEqual(callActivity?.arguments, #"{"city":"Paris"}"#)
+        XCTAssertNil(callActivity?.response)
+        XCTAssertEqual(resultActivity?.callID, "call_1")
+        XCTAssertEqual(resultActivity?.response, #"{"temp":18}"#)
+    }
+
+    func test_toolActivity_aPartTypeOnlyInThePayload_isNotAToolCall() {
+        // Given: the key in the payload, where kagent never puts it.
+        let part = A2APart.data(A2ADataPart(
+            data: .object([
+                KagentTurnEventMapper.partTypeKey: .string("function_call"),
+                "name": .string("get_weather"),
+                "args": .object([:]),
+            ]),
+            mediaType: "application/json", metadata: [:]
+        ))
+
+        // Then
+        XCTAssertNil(KagentTurnEventMapper.toolActivity(part, id: "art-1"))
     }
 
     // MARK: - A2UI

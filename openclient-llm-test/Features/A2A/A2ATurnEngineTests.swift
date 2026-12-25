@@ -211,7 +211,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         // The frames name the run's task, so the chat first tries to catch up with it; the
         // reload that would show the rest of the reply fails too.
         repository.willStream(events: [
-            .taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
+            .taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
         repository.willFailTranscript(with: .unavailable)
         let sut = makeSUT(session: session)
@@ -236,7 +236,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         // A task the stream named, then a stream that ends before the task ends. The run went on
         // and finished on the server.
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")
         ])
         repository.willLoad(transcript: [
             .message(id: "user-1", role: .user, text: "Hello"),
@@ -257,7 +257,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
     func test_agentStopsForInput_endsTheTurnWithANoticeInsteadOfAReply() async throws {
         // Given
-        repository.willStream(events: [.taskStarted(id: "task-9"), .finished(.inputRequired)])
+        repository.willStream(events: [.taskStarted(id: "task-9", contextID: "task-9"), .finished(.inputRequired)])
         let sut = makeSUT(session: session)
 
         // When
@@ -273,7 +273,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     func test_toolCallAndResult_mergeIntoOneRow() async throws {
         // Given
         repository.willStream(events: [
-            .taskStarted(id: "task-9"),
+            .taskStarted(id: "task-9", contextID: "task-9"),
             .toolCall(KagentToolActivity(id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: nil)),
             .toolResult(KagentToolActivity(
                 id: "r/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
@@ -311,7 +311,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     func test_stop_cancelsTheRunOnTheServer_closesTheStreamAndKeepsThePartialReply() async throws {
         // Given: a run that keeps going until it is stopped.
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
@@ -435,7 +435,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     func test_turnRefusedAsSignedOut_discardsTheTranscriptAndTheSession() async throws {
         // Given
         repository.willStream(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.authenticationRequired)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.authenticationRequired)
         ])
         let sut = makeSUT(session: session)
 
@@ -538,7 +538,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

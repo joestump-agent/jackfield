@@ -144,12 +144,16 @@ deterministically; persist and verify local then cloud output; and apply deletio
 - Agent context bindings are one additive record category within conversations, in
   `ConversationAgentBindings/<conversation UUID>.json`. Each current binding carries `conversationId`, the added A2A
   agent's **local** `agentID`, an optional `contextID` (nil before the first answer names one), an optional
-  `lastTaskID`, and its own `updatedAt`. A2A writers leave `sessionID` and `signInID` nil. The legacy kagent shape may
-  carry a session id and the kagent server/principal sign-in; the one-shot migration advances the binding's revision,
+  `lastTaskID`, an optional card URL that finds the agent on a device that added it independently, and its own
+  `updatedAt`. A2A writers leave `sessionID` and `signInID` nil. The legacy kagent shape may
+  carry a session id and the kagent server/principal sign-in; the migration advances the binding's revision,
   moves the session id to `contextID` when no context is present, and clears both legacy fields. No sign-in is exported.
   Bindings reconcile by conversation UUID, newest revision first; different values at the same revision use canonical
-  JSON byte order and preserve the loser locally. A deleted conversation's binding is removed; a recreated conversation
-  cannot inherit a pre-deletion binding. Binding files participate in the same snapshot, download preflight,
+  JSON byte order and preserve the loser locally. A deleted conversation's binding stays behind as the tombstone of its
+  agent context: the recents reconcile skips a context a binding names, so a deleted chat does not come back on the
+  next reload while the agent still lists the context, on every device. Bindings are keyed by conversation id, so a
+  surviving one names the conversation it was written for and never inherits a recreated one. Binding files participate
+  in the same snapshot, download preflight,
   coordinated compare-and-apply, metadata observation, and purge category as conversations, and the delete-all and purge
   barriers reject stale binding payloads. The binding file is one of the items a `ConversationLocalTransaction`
   rollback restores. Local reset removes the local binding file without publishing a cloud tombstone. Missing
@@ -159,8 +163,10 @@ deterministically; persist and verify local then cloud output; and apply deletio
   continues to mean the primary server. These additive forms remain schema Version 1: readers that ignore `serverId`
   retain the reserved model id and therefore cannot accidentally route the chat to an ordinary model. Device-model
   suffixes and catalog escaping are unchanged. `ConversationAgentTargetMigration.json` is a local, unsynchronized,
-  unexported completion marker. Each upgraded store migrates its downloaded kagent records once with newer revisions;
-  no empty category or absent marker means deletion.
+  unexported completion marker. Each store migrates its kagent records on every read, so a record that syncs in after
+  an earlier pass found the store empty is migrated when it arrives; a migrated record keeps the revision it was
+  written with plus the smallest tie-break, so an edit made on another device after the record still wins.
+  No empty category or absent marker means deletion.
 - Memory is merged by `MemoryItem.id`, and custom templates by `PromptTemplate.id`, using their modification values and
   durable per-item deletion metadata. Built-in templates are not cloud user data.
 - Personal MCP servers are merged by server `id`, using `updatedAt` and durable per-server deletion metadata. Transport,

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -14,8 +15,9 @@ import Foundation
 /// wire type leaves it. The shape follows `KagentTurnEvent`, which the agent chat's view models
 /// consume, so that chat can move onto this client without rewriting that logic.
 nonisolated enum A2ATurnEvent: Equatable, Sendable {
-    /// A frame named the task the agent runs for this turn. Sent once per stream.
-    case taskStarted(id: String)
+    /// A frame named the task the agent runs for this turn, and the context it runs in. Sent
+    /// once per stream. A new chat has no context until a frame names one, so it carries it.
+    case taskStarted(id: String, contextID: String)
     /// The task changed state.
     case stateChanged(A2ATaskState)
     /// When the server recorded the state the task is in.

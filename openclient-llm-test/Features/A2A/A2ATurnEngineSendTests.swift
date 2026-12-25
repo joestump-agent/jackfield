@@ -43,7 +43,7 @@ final class A2ATurnEngineSendTests: XCTestCase {
         // Given: the session refuses the first ask as still busy and takes the second.
         repository.willStreamTurns(events: [
             [.failed(.sendNotAccepted(retryAfter: 0.1))],
-            [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Hi"), .finished(.completed)]
+            [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Hi"), .finished(.completed)]
         ])
         let sut = makeSUT(session: session)
         let waits = DelayRecorder()
@@ -194,7 +194,7 @@ final class A2ATurnEngineSendTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

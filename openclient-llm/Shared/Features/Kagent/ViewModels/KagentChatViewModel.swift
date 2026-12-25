@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -32,12 +33,7 @@ extension A2ATurnEngine {
         case .stopTapped:
             stopTurn()
         case .viewAppeared:
-            showsTokenUsage = settingsManager.getShowTokenUsage()
-            showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-            resolveBindingSession()
-            loadTranscriptIfNeverAsked()
-            seedBlocksFromMirror()
-            userCameBack()
+            handleViewAppeared()
         case .transcriptRetryTapped:
             retryTranscript()
         case .historyOpened, .historyRefreshTapped:
@@ -48,6 +44,8 @@ extension A2ATurnEngine {
             startNewChat()
         case .signedOut:
             sessionInvalidated()
+        case .updateMetadataTapped:
+            updateMetadata()
         case .sceneBecameActive, .sceneEnteredBackground, .connectionMayHaveDropped:
             sceneChanged(event)
         }
@@ -55,7 +53,22 @@ extension A2ATurnEngine {
 
     // MARK: - Private
 
-    func sendDraft() {
+    private func handleViewAppeared() {
+        showsTokenUsage = settingsManager.getShowTokenUsage()
+        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
+        resolveBindingSession()
+        loadTranscriptIfNeverAsked()
+        seedBlocksFromMirror()
+        userCameBack()
+        if isEmpty && conversationStarters.isEmpty {
+            conversationStarters = getConversationStartersUseCase.execute(
+                count: 4,
+                context: .agent(id: agent.id)
+            )
+        }
+    }
+
+    private func sendDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
         // A send the server never takes returns to the composer exactly as the user typed it.
@@ -114,7 +127,7 @@ extension A2ATurnEngine {
                 if let existingSessionID {
                     target = existingSessionID
                 } else if self.a2aRepository != nil {
-                    target = self.contextID ?? ""
+                    target = self.agentContextID ?? ""
                     if self.transcript == .notLoaded { self.transcript = .loaded }
                 } else {
                     let created = try await repository.createSession(agentID: agentID, name: name)
@@ -135,7 +148,7 @@ extension A2ATurnEngine {
     func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
         guard turnGeneration == generation else { return false }
         session = created
-        if a2aRepository == nil { contextID = created.id }
+        if a2aRepository == nil { agentContextID = created.id }
         // It was created here, empty: there is no stored transcript to load over the turn.
         transcript = .loaded
         awaitsBoundSession = false
@@ -244,112 +257,11 @@ extension A2ATurnEngine {
         // with nothing, and sync that to the device's other copies.
         let keepsTranscript = failure.map(Self.invalidatesSession) != true
         if keepsTranscript, !blocks.isEmpty {
-            if a2aRepository != nil, contextID == nil, let runningTaskID {
+            if a2aRepository != nil, agentContextID == nil, let runningTaskID {
                 scheduleA2ATaskMirrorPersistence(taskID: runningTaskID)
             } else {
                 scheduleMirrorPersistence()
             }
         }
-    }
-
-    /// Shows a turn's events as they arrive, until its stream ends or the chat moves on from it.
-    /// The view model stays alive for as long as the turn streams; Stop, leaving the turn, and a
-    /// turn that ends release it.
-    func follow(_ turn: KagentTurnStream, for generation: Int) async {
-        guard turnGeneration == generation, !Task.isCancelled else {
-            turn.cancel()
-            turnDidEnd(for: generation)
-            return
-        }
-        activeTurn = turn
-        phase = .streaming
-        onTurnBeganStreaming?()
-        startStreamWatchdog(for: generation)
-        for await event in turn.events {
-            guard turnGeneration == generation else { break }
-            if contextID == nil { contextID = session?.id }
-            rebuildReplyIfFirst(event)
-            apply(event)
-            streamFrameCount += 1
-            if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
-            if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
-        }
-        turnDidEnd(for: generation)
-    }
-
-    /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
-    /// on the server, where reopening the session finds it.
-    func abandonTurn() {
-        closeTurnStream()
-        needsResume = false
-    }
-
-    /// Closes the stream of the turn in progress without stopping its run on the server.
-    func closeTurnStream() {
-        if isTurnActive {
-            activeTurn?.cancel()
-            turnTask?.cancel()
-            clearTurn(succeeded: false)
-        }
-        // Whatever the turn's tasks do from here on belongs to no transcript.
-        turnGeneration += 1
-        isCancelRequested = false
-        lostTurn = nil
-    }
-
-    func open(_ summary: KagentSessionSummary, keepingConversation: Bool = false) {
-        abandonTurn()
-        resetQuestion()
-        if !keepingConversation {
-            // Another session is another conversation. The next write adopts the one bound to
-            // this session or makes it a new one, instead of writing this session's turns over the
-            // old session's transcript.
-            conversationID = UUID()
-            mirroredConversation = nil
-        }
-        awaitsBoundSession = false
-        session = summary
-        contextID = summary.id
-        blocks = []
-        resetSurfaces()
-        transcript = .notLoaded
-        loadTranscript()
-        onTargetChanged?()
-    }
-
-    func startNewChat() {
-        abandonTurn()
-        resetQuestion()
-        session = nil
-        contextID = nil
-        blocks = []
-        resetSurfaces()
-        transcript = .notLoaded
-        // A new chat is a new conversation: keeping the old one's id would write the new session's
-        // turns over the old session's transcript and rebind its conversation.
-        conversationID = UUID()
-        mirroredConversation = nil
-        awaitsBoundSession = false
-        onTargetChanged?()
-    }
-
-    /// Signs the user out of this chat: the session and its transcript belong to a principal.
-    func sessionInvalidated() {
-        abandonTurn()
-        discardTranscript()
-    }
-
-    func discardTranscript() {
-        resetQuestion()
-        session = nil
-        contextID = nil
-        blocks = []
-        resetSurfaces()
-        transcript = .notLoaded
-        historySessions = []
-        historyState = .idle
-        // The conversation stays the chat's, so a later sign-in finds its session again. Nothing
-        // is sent until that happens.
-        awaitsBoundSession = mirroredConversation != nil
     }
 }

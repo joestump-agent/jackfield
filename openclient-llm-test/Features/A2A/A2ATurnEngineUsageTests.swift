@@ -52,7 +52,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
         // Given: two text rows with a tool call between them, then what the turn used.
         let call = KagentToolActivity(id: "tools/0", callID: "call-1", name: "search", arguments: "{}", response: nil)
         repository.willStream(events: [
-            .taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Looking"), .toolCall(call),
+            .taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Looking"), .toolCall(call),
             .textReplaced(id: "b", text: "Found it"), .usageReported(usage), .finished(.completed)
         ])
         let sut = makeSUT()
@@ -94,7 +94,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
     func test_turn_reportingUsageWithoutAnyText_leavesTheTurnBeforeItAlone() async throws {
         // Given: a first turn whose reply shows its usage.
         repository.willStream(events: [
-            .taskStarted(id: "task-1"), .textReplaced(id: "a", text: "One"), .usageReported(usage),
+            .taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "One"), .usageReported(usage),
             .finished(.completed)
         ])
         let sut = makeSUT()
@@ -206,7 +206,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         repository.willCreate(session: self.session)
         return A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: settingsManager,
+            agent: agent, session: session, repository: repository, settingsManager: settingsManager,
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

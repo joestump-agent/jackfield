@@ -63,7 +63,7 @@ final class KagentChatSessionTests: XCTestCase {
         getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase()
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
-            agentID: agent.id,
+            agent: agent,
             session: nil,
             repository: repository,
             conversationRepository: MockConversationRepository(),
@@ -143,7 +143,7 @@ final class KagentChatSessionTests: XCTestCase {
     func test_stop_whileStreaming_cancelsTheTurn() async throws {
         // Given
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSession()
         sut.setComposerText("Hello")
@@ -200,7 +200,7 @@ final class KagentChatSessionTests: XCTestCase {
         // Given
         let sut = makeSession()
         repository.willStream(events: [
-            .taskStarted(id: KagentTurnFixtures.taskID),
+            .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.taskID),
             .toolCall(call),
             .questionAsked(KagentTurnFixtures.singleRequest),
             .finished(.inputRequired)
@@ -227,7 +227,7 @@ final class KagentChatSessionTests: XCTestCase {
         // Given
         let sut = makeSession()
         repository.willStream(events: [
-            .taskStarted(id: KagentTurnFixtures.taskID),
+            .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.taskID),
             .toolCall(call),
             .questionAsked(KagentTurnFixtures.request),
             .finished(.inputRequired)
@@ -261,7 +261,7 @@ final class KagentChatSessionTests: XCTestCase {
         // Given
         let sut = makeSession()
         repository.willStream(events: [
-            .taskStarted(id: KagentTurnFixtures.taskID),
+            .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.taskID),
             .toolCall(call),
             .questionAsked(KagentTurnFixtures.request)
         ])
@@ -283,7 +283,7 @@ final class KagentChatSessionTests: XCTestCase {
         // Given
         let sut = makeSession()
         repository.willStream(events: [
-            .taskStarted(id: KagentTurnFixtures.taskID),
+            .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.taskID),
             .toolCall(call),
             .questionAsked(KagentTurnFixtures.singleRequest)
         ])
@@ -322,12 +322,12 @@ final class KagentChatSessionTests: XCTestCase {
 
     // MARK: - Tests — Options menu
 
-    func test_optionsMenuActions_forAnAgentChat_offerNewChatOnly() {
+    func test_optionsMenuActions_forAnAgentChat_offerNewChatAndRegenerateStarters() {
         // Given
         let sut = makeSession()
 
         // Then
-        XCTAssertEqual(sut.optionsMenuActions(), [.newChat])
+        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateStarters])
         XCTAssertNil(sut.menuExportedData)
         XCTAssertFalse(sut.showsOptionsMenuTip)
     }

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 #if DEBUG
@@ -24,7 +25,7 @@ private func previewChatSession(
     repository: PreviewA2ARepository = PreviewA2ARepository()
 ) -> KagentChatSession {
     let engine = A2ATurnEngine(
-        agentID: previewAgent.id, session: session, repository: repository, isSignedIn: { true }
+        agent: previewAgent, session: session, repository: repository, isSignedIn: { true }
     )
     engine.load(entries)
     return KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: previewAgent)
@@ -34,7 +35,7 @@ private func previewChatSession(
 private func previewChatSession(isStreaming: Bool) -> KagentChatSession {
     let repository = PreviewA2ARepository()
     let engine = A2ATurnEngine(
-        agentID: previewAgent.id, repository: repository, isSignedIn: { true }
+        agent: previewAgent, repository: repository, isSignedIn: { true }
     )
     engine.load([
         .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
@@ -265,7 +266,7 @@ final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
 
     func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
         KagentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.taskStarted(id: taskID))
+            continuation.yield(.taskStarted(id: taskID, contextID: sessionID))
             continuation.yield(.finished(.completed))
             continuation.finish()
         }
@@ -385,7 +386,7 @@ final class PreviewA2ARepository: A2ARepository, KagentRepository, @unchecked Se
 
     func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
         KagentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.taskStarted(id: taskID))
+            continuation.yield(.taskStarted(id: taskID, contextID: sessionID))
             continuation.yield(.finished(.completed))
             continuation.finish()
         }

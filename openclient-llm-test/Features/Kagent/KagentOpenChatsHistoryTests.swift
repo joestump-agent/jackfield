@@ -182,7 +182,7 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
             )
             chatRepositories[conversation.id] = chatRepository
             let engine = A2ATurnEngine(
-                agentID: agent.id, session: ownSession, conversation: conversation, repository: chatRepository,
+                agent: agent, session: ownSession, conversation: conversation, repository: chatRepository,
                 settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
                 conversationRepository: store, isSignedIn: { true }
             )
@@ -229,7 +229,7 @@ final class KagentOpenChatsHistoryTests: XCTestCase {
             makeRepository: makeRepository ?? { [unowned self] in self.repository },
             makeChat: makeChat ?? { agent, session, conversation in
                 let engine = A2ATurnEngine(
-                    agentID: agent.id, session: session, conversation: conversation,
+                    agent: agent, session: session, conversation: conversation,
                     repository: ScriptedA2ARepository(),
                     settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
                     conversationRepository: self.conversations, isSignedIn: { true }

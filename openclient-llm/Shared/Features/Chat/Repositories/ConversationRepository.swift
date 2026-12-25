@@ -39,6 +39,8 @@ protocol ConversationRepositoryProtocol: Sendable {
     func validateLocalReset() async throws
     func loadAgentBindings() async throws -> [ConversationAgentBinding]
     func saveAgentBinding(_ binding: ConversationAgentBinding) async throws
+    func loadCustomizationLedgerRecord(for conversationId: UUID) async throws -> CustomizationLedgerRecord?
+    func saveCustomizationLedgerRecord(_ record: CustomizationLedgerRecord) async throws
 }
 
 extension ConversationRepositoryProtocol {
@@ -98,6 +100,16 @@ struct ConversationRepository: ConversationRepositoryProtocol {
 
     func migrateLegacyAgentTargets() async throws {
         try await storage.migrateLegacyAgentTargetsIfNeeded()
+        try await migrateAgentIdentityReferences()
+    }
+
+    /// Brings the store's agent references up to date with the identity every device derives from
+    /// an agent's card: the kagent mirror shape into its A2A form, and the ids a device's store
+    /// gave agents onto the ids their cards derive.
+    private func migrateAgentIdentityReferences() async throws {
+        let records = settingsManager.getA2AAgents()
+        guard !records.isEmpty else { return }
+        try await storage.migrateAgentIdentityReferences(agentRecords: records)
     }
 
     func loadBackupSnapshot() async throws -> ConversationBackupSnapshot {
@@ -119,6 +131,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
 
     func loadLocal() async throws -> [Conversation] {
         try await storage.migrateLegacyAgentTargetsIfNeeded()
+        try await migrateAgentIdentityReferences()
         let conversations = try await storage.loadLocal()
         updateWidgetSnapshot(conversations: conversations)
         return conversations
@@ -368,6 +381,18 @@ extension ConversationRepository {
         try await performMutation { synchronize in
             try await self.storage.saveAgentBinding(binding, synchronize: synchronize)
         }
+    }
+}
+
+// MARK: - Customization Ledger
+
+extension ConversationRepository {
+    func loadCustomizationLedgerRecord(for conversationId: UUID) async throws -> CustomizationLedgerRecord? {
+        try await storage.loadCustomizationLedgerRecord(for: conversationId)
+    }
+
+    func saveCustomizationLedgerRecord(_ record: CustomizationLedgerRecord) async throws {
+        try await storage.saveCustomizationLedgerRecord(record)
     }
 }
 

@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 20/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import XCTest
@@ -27,7 +28,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertEqual(events, [
-            .taskStarted(id: A2AFixtures.taskID),
+            .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID),
             .stateChanged(.working),
             .textReplaced(id: "artifact-uuid", text: "# Climate Change Report\n\n"),
             .textAppended(id: "artifact-uuid", text: "The planet is warming."),
@@ -53,8 +54,9 @@ extension A2AClientRepositoryTests {
         let events = await A2AClientRepositoryTests.collect(stream)
 
         // Then
-        XCTAssertEqual(events.count, 2)
-        XCTAssertEqual(events.first, .message(A2AClientRepositoryTests.directReply))
+        XCTAssertEqual(events.count, 3)
+        XCTAssertEqual(events.first, .taskStarted(id: "msg-uuid", contextID: "context-uuid"))
+        XCTAssertEqual(events[1], .message(A2AClientRepositoryTests.directReply))
         XCTAssertEqual(events.last, .finished(.completed))
     }
 
@@ -96,7 +98,7 @@ extension A2AClientRepositoryTests {
         XCTAssertEqual(
             events,
             [
-                .taskStarted(id: A2AFixtures.taskID),
+                .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID),
                 .stateChanged(.working),
                 .failed(.serverError)
             ]
@@ -127,7 +129,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertGreaterThanOrEqual(events.count, 1, "Expected a task snapshot, got \(events)")
-        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID))
+        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID))
         XCTAssertGreaterThanOrEqual(events.count, 2, "Expected a message after the snapshot, got \(events)")
         XCTAssertEqual(events[1], .message(A2AMessage(
             messageID: "msg-1",
@@ -190,7 +192,7 @@ extension A2AClientRepositoryTests {
 
         // Then
         XCTAssertEqual(events, [
-            .taskStarted(id: A2AFixtures.taskID),
+            .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID),
             .stateChanged(.working),
             .statusTimestamp(A2AClientRepositoryTests.timestamp),
             .stateChanged(.completed),
@@ -273,6 +275,59 @@ extension A2AClientRepositoryTests {
         // Then
         XCTAssertEqual(events.last, .failed(.taskNotFound))
         XCTAssertEqual(transport.requests(for: "GetTask").count, 1)
+    }
+
+    func test_streamMessage_streamThatClosesBeforeTheFirstFrame_failsTheTurn() async throws {
+        // Given: the server answers an event stream and says nothing at all.
+        let repository = makeRepository(streaming: true)
+        transport.respond(to: "SendStreamingMessage", with: .stream(events: []))
+
+        // When
+        let stream = try await repository.streamMessage(Self.request)
+        let events = await A2AClientRepositoryTests.collect(stream)
+
+        // Then
+        XCTAssertEqual(events, [.failed(.transportFailure)])
+    }
+
+    func test_streamMessage_cancelledStream_endsWithoutAFinishedEvent() async throws {
+        // Given
+        let repository = makeRepository(streaming: true)
+        let first = A2AFixtures.result(#"{"task": \#(A2AFixtures.taskResult("working"))}"#)
+        transport.respond(to: "SendStreamingMessage", with: .openStream(events: [first]))
+        let stream = try await repository.streamMessage(Self.request)
+        let delivery = transport.expectationForDelivery(to: "SendStreamingMessage")
+        let firstEvent = expectation(description: "The first frame reaches the turn")
+        let collected = Task {
+            var events: [A2ATurnEvent] = []
+            for await event in stream.events {
+                events.append(event)
+                if events.count == 1 { firstEvent.fulfill() }
+            }
+            return events
+        }
+
+        // When: the first frame has been mapped, then the stream is cancelled.
+        await fulfillment(of: [delivery, firstEvent], timeout: 5)
+        stream.cancel()
+
+        // Then: the turn ends without a word more.
+        let events = await collected.value
+        XCTAssertEqual(events.first, .taskStarted(id: A2AFixtures.taskID, contextID: A2AFixtures.contextID))
+        XCTAssertTrue(events.contains { if case .stateChanged(.working) = $0 { true } else { false } })
+        XCTAssertFalse(events.contains { if case .finished = $0 { true } else { false } })
+    }
+
+    func test_stream_answerThatIsNotAnEventStream_whoseBodyReadFails_mapsTheStatus() async throws {
+        // Given: the connection dies while the error body is being read.
+        let repository = makeRepository(streaming: true)
+        transport.respond(
+            to: "SendStreamingMessage",
+            with: .jsonThrowing(status: 404, body: "<html>Not here</html>", error: URLError(.networkConnectionLost))
+        )
+
+        // When / Then: the status still maps, and no raw transport error escapes as one.
+        await assertThrowsEqual(try await repository.streamMessage(Self.request), .httpStatus(code: 404))
     }
 }
 

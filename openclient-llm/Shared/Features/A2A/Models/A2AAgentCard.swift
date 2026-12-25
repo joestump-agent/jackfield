@@ -168,20 +168,33 @@ nonisolated enum A2ASecurityScheme: Decodable, Equatable, Sendable {
     }
 }
 
-// MARK: - A2ASecurityRequirement
+// MARK: - A2ASecurityRequirementEntry
 
-/// The schemes a request may authenticate with: one entry per alternative, each naming one scheme
-/// and the scopes it asks for.
-nonisolated struct A2ASecurityRequirement: Decodable, Equatable, Sendable {
+/// One scheme a security requirement names, together with the scopes it asks for.
+nonisolated struct A2ASecurityRequirementEntry: Equatable, Sendable {
     let scheme: String
     let scopes: [String]
+}
 
-    init(scheme: String, scopes: [String]) {
-        self.scheme = scheme
-        self.scopes = scopes
+// MARK: - A2ASecurityRequirement
+
+/// One entry of a card's `security` list. The list holds alternatives: the client satisfies the
+/// first one it can. An entry with no keys at all (`{}`) names none, which allows anonymous
+/// access. The decoder does not promise the card's key order, so an entry whose keys' order the
+/// client relies on should carry one key.
+nonisolated struct A2ASecurityRequirement: Decodable, Equatable, Sendable {
+    /// One entry per key the requirement object carries.
+    let entries: [A2ASecurityRequirementEntry]
+
+    init(entries: [A2ASecurityRequirementEntry]) {
+        self.entries = entries
     }
 
-    /// A requirement is an object with one key, the scheme's name, whose value is its scopes.
+    init(scheme: String, scopes: [String]) {
+        self.entries = [A2ASecurityRequirementEntry(scheme: scheme, scopes: scopes)]
+    }
+
+    /// A requirement is an object whose keys are scheme names and whose values are their scopes.
     private struct AnyKey: CodingKey {
         var stringValue: String
         var intValue: Int?
@@ -198,14 +211,16 @@ nonisolated struct A2ASecurityRequirement: Decodable, Equatable, Sendable {
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: AnyKey.self)
-        guard let key = container.allKeys.first else {
-            throw DecodingError.dataCorrupted(
-                DecodingError.Context(
-                    codingPath: decoder.codingPath, debugDescription: "Empty security requirement"
+        var entries: [A2ASecurityRequirementEntry] = []
+        for key in container.allKeys {
+            entries.append(
+                A2ASecurityRequirementEntry(
+                    scheme: key.stringValue,
+                    scopes: try container.decode([String].self, forKey: key)
                 )
             )
         }
-        self.init(scheme: key.stringValue, scopes: try container.decode([String].self, forKey: key))
+        self.entries = entries
     }
 }
 

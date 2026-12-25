@@ -46,7 +46,6 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── Repositories/
 │   │   │   └── UseCases/
 │   │   ├── Kagent/                  # Plugin layer riding A2A turns (HITL, usage, tool calls, thinking, A2UI)
-│   │   │   ├── Generated/
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
 │   │   │   ├── Services/

@@ -272,8 +272,8 @@ extension ScriptedA2ARepository {
     /// One turn event as the feature event the owner's stream carries.
     static func kagentEvent(from event: A2ATurnEvent) -> KagentTurnEvent {
         switch event {
-        case .taskStarted(let id):
-            return .taskStarted(id: id)
+        case .taskStarted(let id, let contextID):
+            return .taskStarted(id: id, contextID: contextID)
         case .stateChanged(let state):
             return .stateChanged(KagentTurnState(state))
         case .statusTimestamp(let date):

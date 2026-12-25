@@ -75,7 +75,7 @@ extension A2ATurnEngine {
         guard keepsStreamWatchdog(for: generation) else { return false }
         // The watch can only attach to a task a frame named; a stream that dies before that is
         // caught up through the message the chat sent, as before.
-        guard let contextID = session?.id ?? self.contextID, let runningTaskID = taskID else { return true }
+        guard let contextID = session?.id ?? self.agentContextID, let runningTaskID = taskID else { return true }
         let after = streamStatusAt ?? latestActivityAt ?? .distantPast
         let agentID = agentID
         let newest: Date?

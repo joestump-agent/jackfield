@@ -177,6 +177,7 @@ private extension ImportConversationsUseCase {
                 sessionID: binding.sessionID,
                 contextID: binding.contextID,
                 lastTaskID: binding.lastTaskID,
+                cardURL: binding.cardURL,
                 updatedAt: now
             )
         }

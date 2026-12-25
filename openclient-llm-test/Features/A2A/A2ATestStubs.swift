@@ -7,16 +7,144 @@
 //  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
+import AppAuth
 import Foundation
 @testable import openclient_llm
 
 @MainActor
 final class StubA2AAgentStore: A2AAgentStoreProtocol {
     var agents: [A2AAgentRecord] = []
+    let settingsManager: SettingsManagerProtocol
+    let keychainManager: KeychainManagerProtocol
+    private var oidcManagers: [String: A2AAgentOIDCAuthManager] = [:]
+
+    init(
+        settingsManager: SettingsManagerProtocol = MockSettingsManager(),
+        keychainManager: KeychainManagerProtocol = MockKeychainManager()
+    ) {
+        self.settingsManager = settingsManager
+        self.keychainManager = keychainManager
+    }
 
     func listAgents() -> [A2AAgentRecord] { agents }
     func save(_ agent: A2AAgentRecord) { agents.append(agent) }
     func delete(agentID: String) { agents.removeAll { $0.id == agentID } }
     func repository(for agent: A2AAgentRecord) -> any A2ARepository { fatalError() }
     func header(for agent: A2AAgentRecord) async throws -> A2ARequestHeader? { nil }
+
+    func oidcManager(for agent: A2AAgentRecord) -> A2AAgentOIDCAuthManager {
+        if let existing = oidcManagers[agent.id] { return existing }
+        let manager = A2AAgentOIDCAuthManager(
+            agent: agent,
+            settingsManager: settingsManager,
+            keychainManager: keychainManager
+        )
+        oidcManagers[agent.id] = manager
+        return manager
+    }
+
+    @discardableResult
+    func handleOAuthCallback(_ url: URL) -> Bool {
+        for manager in oidcManagers.values where manager.handleCallbackURL(url) { return true }
+        return false
+    }
+}
+
+// MARK: - StubOIDCDiscoveryResolver
+
+/// Returns a fixed OpenID Connect configuration so a sign-in can be driven without a network.
+struct StubOIDCDiscoveryResolver: A2AOIDCDiscovering {
+    func discoverConfiguration(discoveryURL: URL) async throws -> A2AOIDCConfiguration {
+        guard let issuer = URL(string: "https://id.example.com"),
+              let authorizationEndpoint = URL(string: "https://id.example.com/authorize"),
+              let tokenEndpoint = URL(string: "https://id.example.com/token"),
+              let revocationEndpoint = URL(string: "https://id.example.com/revoke") else {
+            throw A2AError.invalidResponse
+        }
+        return A2AOIDCConfiguration(
+            issuer: issuer,
+            authorizationEndpoint: authorizationEndpoint,
+            tokenEndpoint: tokenEndpoint,
+            revocationEndpoint: revocationEndpoint
+        )
+    }
+}
+
+// MARK: - StubOIDCFlowSession
+
+/// The in-flight authorization session the stub hands back. It records the resume URL so a test
+/// can assert the callback flowed through, and completes immediately because the stub already
+/// delivered the auth state.
+final class StubOIDCFlowSession: NSObject, OIDExternalUserAgentSession {
+    private(set) var lastResumedURL: URL?
+    private(set) var cancelCount = 0
+
+    func cancel() {
+        cancelCount += 1
+    }
+
+    func cancel(completion: (() -> Void)?) {
+        cancelCount += 1
+        completion?()
+    }
+
+    /// The deprecated single-argument form AppAuth still declares on the protocol.
+    func resumeExternalUserAgentFlow(with URL: URL) -> Bool {
+        lastResumedURL = URL
+        return true
+    }
+
+    /// The throwing form the production code calls; its `BOOL` result folds into `throws`.
+    func resumeExternalUserAgentFlow(_ URL: URL) throws {
+        lastResumedURL = URL
+    }
+
+    func failExternalUserAgentFlowWithError(_ error: any Error) {}
+}
+
+// MARK: - StubOIDCPresentationProvider
+
+/// Completes the authorization flow immediately with a fixed token set, recording what the
+/// authorization request asked for so a test can assert on the scopes and client.
+///
+/// `@unchecked Sendable` invariant: the protocol is `@MainActor`, so `capturedScopes` and
+/// `capturedClientID` are written only on the main actor, and every test that reads them is a
+/// `@MainActor` XCTest class; no other context touches them.
+final class StubOIDCPresentationProvider: AppAuthOIDCPresentationProviding, @unchecked Sendable {
+    nonisolated(unsafe) static var capturedScopes: [String]?
+    nonisolated(unsafe) static var capturedClientID: String?
+
+    func presentAuthorizationRequest(
+        _ request: OIDAuthorizationRequest,
+        callback: @escaping OIDAuthStateAuthorizationCallback
+    ) throws -> any OIDExternalUserAgentSession {
+        Self.capturedClientID = request.clientID
+        Self.capturedScopes = request.scope?.split(separator: " ").map(String.init)
+
+        let tokenRequest = OIDTokenRequest(
+            configuration: request.configuration,
+            grantType: OIDGrantTypeAuthorizationCode,
+            authorizationCode: "auth-code",
+            redirectURL: request.redirectURL,
+            clientID: request.clientID,
+            clientSecret: nil,
+            scopes: nil,
+            refreshToken: nil,
+            codeVerifier: nil,
+            additionalParameters: nil
+        )
+        let tokenResponse = OIDTokenResponse(request: tokenRequest, parameters: [
+            "access_token": "access-1" as NSString,
+            "refresh_token": "refresh-1" as NSString,
+            "expires_in": NSNumber(value: 3600),
+            "token_type": "Bearer" as NSString,
+        ])
+        let authResponse = OIDAuthorizationResponse(request: request, parameters: [
+            "code": "auth-code" as NSString,
+            "state": (request.state ?? "state") as NSString,
+        ])
+        let authState = OIDAuthState(authorizationResponse: authResponse, tokenResponse: tokenResponse)
+        callback(authState, nil)
+        return StubOIDCFlowSession()
+    }
 }

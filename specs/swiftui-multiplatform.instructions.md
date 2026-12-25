@@ -46,8 +46,10 @@ description: "Use when deciding how Jackfield SwiftUI code and behavior are shar
   move them into a platform target or duplicate the drawer per platform.
 - The chat's leading toolbar button toggles the drawer, except on macOS, where `HomeView` passes no action and the
   window's own sidebar toggle serves. Keep that decision in `HomeView`, not in `ChatView`.
-- Settings is a sheet presented by `HomeView` on iOS and iPadOS, and the standard macOS Settings scene, which the gear
-  opens through the environment's `openSettingsAction`. `SettingsView` is shared; only the presentation differs.
+- Settings is a sheet presented by `HomeView` on iOS and iPadOS, and on macOS a `Window` scene with the id
+  `SettingsWindow.id`, which the gear and the app menu's Settings… command (⌘,) open through `openWindow`. It is not the
+  system `Settings` scene: that scene draws a pushed page's toolbar items as preference tabs and gives a
+  `NavigationStack` of `List`s no size. `SettingsView` is shared; only the presentation differs.
 
 ## View Responsibilities
 

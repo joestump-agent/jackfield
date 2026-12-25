@@ -20,7 +20,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     // MARK: - Properties
 
     private var conversationsRepository: MockConversationRepository!
-    private var agent: KagentAgentSummary!
+    var agent: KagentAgentSummary!
 
     // MARK: - Setup
 
@@ -114,145 +114,6 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(chats[0].needsResume)
     }
 
-    // MARK: - Tests - session change
-
-    func test_send_sessionChanged_dropsTheOpenChats_andForwardsSignedOutToEach() {
-        // Given: each agent's chat is open in its own conversation, on the session it was given.
-        let sut = makeSUT(makeChat: { agent, _, conversation in
-            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id), conversation: conversation)
-        })
-        let chats = Self.agents.map { agent in
-            sut.chat(for: Conversation(title: agent.name, modelId: "kagent:\(agent.id)"), agent: agent)
-        }
-        XCTAssertEqual(sut.openChats.count, Self.agents.count)
-        XCTAssertTrue(chats.allSatisfy { $0.session != nil })
-
-        // When
-        sut.send(.sessionChanged)
-
-        // Then: the chats of the session that ended are gone, and each was told its session ended.
-        XCTAssertTrue(sut.openChats.isEmpty)
-        XCTAssertTrue(chats.allSatisfy { $0.session == nil })
-
-        // When a conversation is opened in the new session.
-        let conversation = Conversation(title: "Reviewer", modelId: "kagent:\(Self.agents[0].id)")
-        let reopened = sut.chat(for: conversation, agent: Self.agents[0])
-
-        // Then: it is a chat of the new session, not the one that was dropped.
-        XCTAssertTrue(chats.allSatisfy { reopened !== $0 })
-        XCTAssertEqual(reopened.conversationID, conversation.id)
-    }
-
-    func test_send_sessionChanged_closesTheStreamOfAChatStillStreaming() async {
-        // Given: an open chat streaming over a held-open stream.
-        let chatRepository = ScriptedA2ARepository()
-        chatRepository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
-        )
-        let sut = makeSUT(makeChat: { agent, _, conversation in
-            Self.makeChat(
-                agent: agent, session: Self.session(agentID: agent.id), conversation: conversation,
-                repository: chatRepository
-            )
-        })
-        let chat = sut.chat(
-            for: Conversation(title: "Drafting", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
-        )
-        chat.send(.draftChanged("Hello"))
-        chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "task-9:a" }
-
-        // When
-        sut.send(.sessionChanged)
-
-        // Then: the stream closes, the session is dropped, and the run is left to the server.
-        XCTAssertNil(chat.session)
-        XCTAssertTrue(chatRepository.isClientStreamCancelled)
-        XCTAssertEqual(chatRepository.recordedCancelledRuns, [])
-        XCTAssertTrue(chat.blocks.isEmpty)
-    }
-
-    // MARK: - Tests - repository of the session
-
-    func test_send_viewAppeared_whenSignedOut_buildsNoRepositoryAndAsksNothing() async {
-        // Given
-        let repository = ScriptedA2ARepository()
-        var builds = 0
-        let sut = makeSUT(makeRepository: {
-            builds += 1
-            return repository
-        }, isSignedIn: false)
-
-        // When
-        sut.send(.viewAppeared)
-        await sut.settleHistoryReconciliation()
-
-        // Then
-        XCTAssertEqual(builds, 0)
-        XCTAssertEqual(repository.recordedCalls, [])
-    }
-
-    func test_send_viewAppeared_againInTheSameSession_keepsItsRepository() async {
-        // Given
-        let repository = ScriptedA2ARepository()
-        var builds = 0
-        let sut = makeSUT(makeRepository: {
-            builds += 1
-            return repository
-        })
-        sut.send(.viewAppeared)
-        await sut.settleHistoryReconciliation()
-
-        // When
-        sut.send(.viewAppeared)
-        await sut.settleHistoryReconciliation()
-
-        // Then: the sessions are read again, from the repository built for this session.
-        XCTAssertEqual(builds, 1)
-        XCTAssertEqual(repository.recordedCalls.filter { $0 == "listSessions" }.count, 2)
-    }
-
-    func test_send_sessionChanged_newSession_reconcilesFromANewRepository() async {
-        // Given: the sessions of the server that was signed in when the app came up.
-        let previous = ScriptedA2ARepository()
-        let current = ScriptedA2ARepository()
-        var repositories: [any KagentRepository] = [previous, current]
-        let sut = makeSUT(makeRepository: { repositories.removeFirst() })
-        sut.send(.viewAppeared)
-        await sut.settleHistoryReconciliation()
-
-        // When: the user signed out and in again, possibly to another server.
-        sut.send(.sessionChanged)
-        await sut.settleHistoryReconciliation()
-
-        // Then: the previous server is not asked again, and the new one is.
-        XCTAssertEqual(previous.recordedCalls.filter { $0 == "listSessions" }.count, 1)
-        XCTAssertEqual(current.recordedCalls.filter { $0 == "listSessions" }.count, 1)
-        XCTAssertTrue(repositories.isEmpty)
-    }
-
-    // MARK: - Tests - scene events
-
-    func test_send_sceneEvents_reachEveryOpenChat() {
-        // Given
-        let sut = makeSUT()
-        let chats = Self.agents.map { agent in
-            sut.chat(for: Conversation(title: "Chat", modelId: "kagent:\(agent.id)"), agent: agent)
-        }
-
-        // When
-        sut.send(.sceneEnteredBackground)
-
-        // Then
-        XCTAssertEqual(chats.map(\.isInForeground), [false, false])
-
-        // When
-        sut.send(.sceneBecameActive)
-
-        // Then
-        XCTAssertEqual(chats.map(\.isInForeground), [true, true])
-    }
-
     // MARK: - Tests — Activity
 
     func test_activity_reportsTheRunningOrWaitingStateOfAnOpenChat() async throws {
@@ -289,10 +150,10 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         // Given: the server is asked nothing; the open chat is streaming a turn that named its task.
         let chatRepository = ScriptedA2ARepository()
         chatRepository.willStream(
-            events: [.taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(makeChat: { agent, _, _ in
-            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id), repository: chatRepository)
+            Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
         })
         let chat = sut.chat(
             for: Conversation(title: "Drafting", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
@@ -311,9 +172,9 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     func test_activity_anOpenChatWaitingForAnAnswer_isInputRequired() async {
         // Given: the open chat is parked on a question.
         let chatRepository = ScriptedA2ARepository()
-        chatRepository.willStream(events: [.taskStarted(id: "task-1"), .questionAsked(KagentTurnFixtures.request)])
+        chatRepository.willStream(events: [.taskStarted(id: "task-1", contextID: "task-1"), .questionAsked(KagentTurnFixtures.request)])
         let sut = makeSUT(makeChat: { agent, _, _ in
-            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id), repository: chatRepository)
+            Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
         })
         let chat = sut.chat(
             for: Conversation(title: "Asking", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
@@ -331,7 +192,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     func test_activity_noOpenChatHoldsTheSession_isNil() {
         // Given: one agent's chat is open on its session.
         let sut = makeSUT(makeChat: { agent, _, _ in
-            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id))
+            Self.makeChat(agent: agent, session: Self.session(agent: agent))
         })
         _ = sut.chat(
             for: Conversation(title: "Reviewer", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
@@ -352,7 +213,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         // Given: an agent with a chat open on one session, and not on another.
         let sut = makeSUT(makeChat: { agent, _, _ in
             Self.makeChat(
-                agent: agent, session: Self.session(id: "another-session", agentID: agent.id),
+                agent: agent, session: Self.session(id: "another-session", agent: agent),
                 repository: ScriptedA2ARepository()
             )
         })
@@ -367,7 +228,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     func test_activity_anOpenChatThatIsIdle_isNil() {
         // Given: an open chat on its session, with nothing running or waiting.
         let sut = makeSUT(makeChat: { agent, _, _ in
-            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id))
+            Self.makeChat(agent: agent, session: Self.session(agent: agent))
         })
         let chat = sut.chat(
             for: Conversation(title: "Reviewer", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
@@ -383,10 +244,10 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         // Given: an open chat streaming a turn.
         let chatRepository = ScriptedA2ARepository()
         chatRepository.willStream(
-            events: [.taskStarted(id: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(makeChat: { agent, _, _ in
-            Self.makeChat(agent: agent, session: Self.session(agentID: agent.id), repository: chatRepository)
+            Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
         })
         let chat = sut.chat(
             for: Conversation(title: "Drafting", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
@@ -475,29 +336,46 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(conversationsRepository.deletedIds, [conversationID])
     }
 
+    func test_sessionChanged_cancelsAReconcileStillInFlight() async throws {
+        // Given: a reconcile in flight, waiting on the server's session listing.
+        let repository = GatedKagentRepository()
+        let viewModel = makeOpenChats(repository: repository)
+        viewModel.send(.viewAppeared)
+        await waitUntil { repository.listSessionsCallCount == 1 }
+
+        // When: the session changes while the reconcile is in flight.
+        viewModel.send(.sessionChanged)
+        repository.releaseGate()
+        await viewModel.settleHistoryReconciliation()
+
+        // Then: the first reconcile was cancelled in flight, and the second one ran.
+        XCTAssertTrue(repository.recordedCancellationWhileInFlight)
+        XCTAssertEqual(repository.listSessionsCallCount, 2)
+    }
+
     // MARK: - Helpers
 
-    private static let agents = [
+    static let agents = [
         KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "Reviewer"),
         KagentAgentSummary(id: "team-support/support", namespace: "team-support", name: "Support")
     ]
 
-    private static let sessionID = "6F1A0B2C-3D4E-4F50-8161-728394A5B6C7"
+    static let sessionID = "6F1A0B2C-3D4E-4F50-8161-728394A5B6C7"
 
-    private static func session(id: String = sessionID, agentID: String) -> KagentSessionSummary {
+    static func session(id: String = sessionID, agent: KagentAgentSummary) -> KagentSessionSummary {
         KagentSessionSummary(
-            id: id, agentID: agentID, name: "Drafting", state: .ready, updatedAt: nil, failureMessage: nil
+            id: id, agentID: agent.id, name: "Drafting", state: .ready, updatedAt: nil, failureMessage: nil
         )
     }
 
-    private static func makeChat(
+    static func makeChat(
         agent: KagentAgentSummary,
         session: KagentSessionSummary? = nil,
         conversation: Conversation? = nil,
         repository: ScriptedA2ARepository = ScriptedA2ARepository()
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
-            agentID: agent.id, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, repository: repository,
             settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
@@ -509,7 +387,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
 
     /// The owner over doubles, so no test builds a client for a real server or touches the real
     /// conversation store.
-    private func makeSUT(
+    func makeSUT(
         makeRepository: KagentOpenChatsViewModel.MakeRepository? = nil,
         makeChat: KagentOpenChatsViewModel.MakeChat? = nil,
         isSignedIn: Bool = true,
@@ -527,8 +405,8 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         )
     }
 
-    private func makeOpenChats(
-        repository: FakeKagentRepository? = nil,
+    func makeOpenChats(
+        repository: (any KagentRepository)? = nil,
         signInID: String? = nil
     ) -> KagentOpenChatsViewModel {
         KagentOpenChatsViewModel(
@@ -549,7 +427,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         )
     }
 
-    private func waitUntil(
+    func waitUntil(
         _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {
         let clock = ContinuousClock()
@@ -572,6 +450,88 @@ private final class FakeKagentRepository: KagentRepository, @unchecked Sendable 
     }
 
     func listSessions(agentID: String?) async throws -> [KagentSessionSummary] { sessions }
+
+    func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> KagentTurnStream {
+        KagentTurnStream { _ in }
+    }
+
+    func answerQuestion(
+        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
+    ) async throws -> KagentTurnStream {
+        KagentTurnStream { _ in }
+    }
+
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState { .cancelled }
+
+    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
+        KagentTranscript(entries: [], lastActivityAt: nil)
+    }
+
+    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] { [] }
+
+    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: "sess-new", agentID: agentID, name: name, state: .ready, updatedAt: nil, failureMessage: nil
+        )
+    }
+
+    func getSession(id: String) async throws -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: id, agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
+        )
+    }
+
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+        KagentTurnStream { _ in }
+    }
+}
+
+/// A kagent repository whose first `listSessions` waits on a gate the test releases, so a test can
+/// drive a reconcile that is still in flight.
+///
+/// Safety: `lock` guards every stored property. The view model's reconcile task and the test touch
+/// them from different tasks, and the lock is what makes those accesses safe.
+private final class GatedKagentRepository: KagentRepository, @unchecked Sendable {
+    private let lock = NSLock()
+    private var callCount = 0
+    private var gate: CheckedContinuation<Void, Never>?
+    private var cancellationRecorded = false
+
+    var listSessionsCallCount: Int {
+        lock.withLock { callCount }
+    }
+
+    var recordedCancellationWhileInFlight: Bool {
+        lock.withLock { cancellationRecorded }
+    }
+
+    /// Lets the first `listSessions` return.
+    func releaseGate() {
+        let gate = lock.withLock {
+            let gate = self.gate
+            self.gate = nil
+            return gate
+        }
+        gate?.resume()
+    }
+
+    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+        let call = lock.withLock {
+            callCount += 1
+            return callCount
+        }
+        guard call == 1 else { return [] }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                lock.withLock { gate = continuation }
+            }
+        } onCancel: {
+            lock.withLock { cancellationRecorded = true }
+        }
+        return []
+    }
 
     func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> KagentTurnStream {
         KagentTurnStream { _ in }

@@ -27,6 +27,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let selectedRealtimeModelId = "selectedRealtimeModelId"
         static let selectedVisionModelId = "selectedVisionModelId"
         static let selectedImageGenerationModelId = "selectedImageGenerationModelId"
+        static let selectedCustomizationModelId = "selectedCustomizationModelId"
         static let webSearchToolName = "webSearchToolName"
         static let webSearchMaxResults = "webSearchMaxResults"
         static let availableSearchTools = "availableSearchTools"
@@ -45,6 +46,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let personalMCPServers = "personalMCPServers"
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
         static let a2aAgents = "a2aAgents"
+        static let legacyKagentDefaults = ["kagentServerConfiguration", "kagentOAuthMetadata"]
         static let a2aAgentOAuthPrefix = "a2aAgentOAuth."
         static let speechServerBaseURL = "speechServerBaseURL"
         static let speechServerTranscriptionModelId = "speechServerTranscriptionModelId"
@@ -208,6 +210,14 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
     }
 
+    func getSelectedCustomizationModelId() -> String? {
+        serverSelection(forKey: Keys.selectedCustomizationModelId)
+    }
+
+    func setSelectedCustomizationModelId(_ value: String?) {
+        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedCustomizationModelId)
+    }
+
     func getWebSearchToolName() -> String {
         defaults.string(forKey: Keys.webSearchToolName) ?? ""
     }
@@ -272,6 +282,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     private func removeAllUserPreferenceDefaults() {
         defaults.removeObject(forKey: Keys.isOnboardingCompleted)
+        Keys.legacyKagentDefaults.forEach(defaults.removeObject(forKey:))
         resetSelectedModel()
         defaults.removeObject(forKey: Keys.isCloudSyncEnabled)
         defaults.removeObject(forKey: Keys.lastSuccessfulCloudSyncDate)
@@ -287,6 +298,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.selectedRealtimeModelId)
         defaults.removeObject(forKey: Keys.selectedVisionModelId)
         defaults.removeObject(forKey: Keys.selectedImageGenerationModelId)
+        defaults.removeObject(forKey: Keys.selectedCustomizationModelId)
         defaults.removeObject(forKey: Keys.webSearchToolName)
         defaults.removeObject(forKey: Keys.webSearchMaxResults)
         defaults.removeObject(forKey: Keys.availableSearchTools)

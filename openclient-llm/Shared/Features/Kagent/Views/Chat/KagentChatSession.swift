@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 18/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -106,6 +107,37 @@ final class KagentChatSession: @MainActor ChatSession {
 
     @ViewBuilder
     func transcriptContent(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> some View {
+        if isEmptyChat, engine.transcript != .loading, !isTranscriptFailed {
+            emptyStateView
+        } else {
+            populatedTranscriptView(items)
+        }
+    }
+
+    @ViewBuilder
+    private var emptyStateView: some View {
+        ChatEmptyStateView(
+            selectedModel: selectedModel,
+            conversationStarters: engine.conversationStarters,
+            isPrivateChat: false,
+            isAgentChat: true,
+            onSuggestionTapped: { [weak self] suggestion in
+                guard let self else { return }
+                self.engine.send(.draftChanged(suggestion))
+                self.engine.send(.sendTapped)
+            },
+            onRefreshStarters: { [weak self] in
+                guard let self else { return }
+                self.engine.conversationStarters = self.engine.getConversationStartersUseCase.execute(
+                    count: 4,
+                    context: .agent(id: self.engine.agent.id)
+                )
+            }
+        )
+    }
+
+    @ViewBuilder
+    private func populatedTranscriptView(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> some View {
         VStack(spacing: ChatTranscriptLayout.messageSpacing) {
             transcriptFailureView
             if engine.transcript == .loading {
@@ -157,6 +189,11 @@ final class KagentChatSession: @MainActor ChatSession {
         frozen
     }
 
+    private var isTranscriptFailed: Bool {
+        if case .failed = engine.transcript { return true }
+        return false
+    }
+
     var isStreaming: Bool {
         engine.isTurnActive || engine.isWaitingForAnswer
     }
@@ -181,6 +218,11 @@ final class KagentChatSession: @MainActor ChatSession {
 
     func setComposerText(_ text: String) {
         engine.send(.draftChanged(text))
+    }
+
+    /// Ends the chat turn and frees the capped stream when the owner releases it.
+    func release() {
+        engine.release()
     }
 
     var canSend: Bool { engine.canSend }
@@ -278,7 +320,16 @@ final class KagentChatSession: @MainActor ChatSession {
 
     // MARK: Options menu
 
-    func optionsMenuActions() -> [ChatView.MenuAction] { [.newChat] }
+    func optionsMenuActions() -> [ChatView.MenuAction] {
+        var actions: [ChatView.MenuAction] = [.newChat]
+        if engine.mirroredConversation != nil {
+            actions.append(.updateMetadata)
+        }
+        if engine.isEmpty {
+            actions.append(.regenerateStarters)
+        }
+        return actions.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+    }
 
     var menuExportedData: Data? { nil }
 
@@ -288,12 +339,44 @@ final class KagentChatSession: @MainActor ChatSession {
         engine.send(.newChatTapped)
     }
 
+    func regenerateStarters() {
+        Task { [weak self] in
+            guard let self else { return }
+            if let replacements = try? await self.engine.getConversationStartersUseCase.regenerate(
+                context: .agent(id: self.engine.agent.id)
+            ) {
+                if self.engine.isEmpty {
+                    self.engine.conversationStarters = replacements
+                }
+            }
+        }
+    }
+
+    func updateMetadata() {
+        engine.send(.updateMetadataTapped)
+    }
+
     // MARK: Screen plumbing
 
     var modelViewModel: ChatViewModel? { nil }
 
     func screenAppeared() {
         engine.send(.viewAppeared)
+        regenerateStartersIfNeeded()
+    }
+
+    private func regenerateStartersIfNeeded() {
+        guard engine.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if let replacements = try? await self.engine.getConversationStartersUseCase.regenerateIfNeeded(
+                context: .agent(id: self.engine.agent.id)
+            ) {
+                if self.engine.isEmpty {
+                    self.engine.conversationStarters = replacements
+                }
+            }
+        }
     }
 
     func screenDisappeared() {}
@@ -313,10 +396,19 @@ final class KagentChatSession: @MainActor ChatSession {
     // MARK: - Engine forwarding
 
     /// The session the chat is on, `nil` until its first message names a context.
-    var session: KagentSessionSummary? { engine.session }
+    var session: KagentSessionSummary? {
+        get { engine.session }
+        set { engine.session = newValue }
+    }
 
     /// The local conversation the chat mirrors its transcript into.
     var conversationID: UUID { engine.conversationID }
+
+    /// The A2A context the chat's turns run in, named by its first turn.
+    var agentContextID: String? {
+        get { engine.agentContextID }
+        set { engine.agentContextID = newValue }
+    }
 
     /// The transcript rows, in order.
     var blocks: [KagentChatBlock] { engine.blocks }
@@ -325,7 +417,10 @@ final class KagentChatSession: @MainActor ChatSession {
     var isTurnActive: Bool { engine.isTurnActive }
 
     /// The A2A task of the turn under way, `nil` until a frame names it.
-    var taskID: String? { engine.taskID }
+    var taskID: String? {
+        get { engine.taskID }
+        set { engine.taskID = newValue }
+    }
 
     /// Whether a turn is parked on a question and nothing is streaming.
     var isWaitingForAnswer: Bool { engine.isWaitingForAnswer }
@@ -340,7 +435,10 @@ final class KagentChatSession: @MainActor ChatSession {
     var streamingBlockID: String? { engine.streamingBlockID }
 
     /// The chat's turn phase.
-    var phase: A2ATurnEngine.Phase { engine.phase }
+    var phase: A2ATurnEngine.Phase {
+        get { engine.phase }
+        set { engine.phase = newValue }
+    }
 
     /// Whether the transcript has been read from the server.
     var transcript: A2ATurnEngine.TranscriptState { engine.transcript }

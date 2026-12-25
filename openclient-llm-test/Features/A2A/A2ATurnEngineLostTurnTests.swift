@@ -109,7 +109,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
             for: session.id
         )
         repository.willSubscribe(events: [
-            .taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
+            .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial and the rest"), .finished(.completed)
         ])
 
         // When
@@ -182,7 +182,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
             for: session.id
         )
         repository.willSubscribe(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
         await waitUntil { sut.streamingBlockID == "task-9:a" }
@@ -223,7 +223,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

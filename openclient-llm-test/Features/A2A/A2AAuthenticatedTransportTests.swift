@@ -44,6 +44,40 @@ final class A2AAuthenticatedTransportTests: XCTestCase {
         XCTAssertEqual(base.requests.first?.header("Authorization"), "Bearer token")
     }
 
+    func test_data_apiKeyInQueryTravelsAsAQueryItem() async throws {
+        let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
+        base.respond(to: "GET", with: .json(body: A2AFixtures.specificationCard))
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: "https://agent.example.com",
+            headerProvider: { A2ARequestHeader(name: "key", value: "secret", location: .query) }
+        )
+        var request = URLRequest(url: URL(string: "https://agent.example.com/.well-known/agent-card.json")!)
+        request.httpMethod = "GET"
+
+        _ = try await transport.data(for: request)
+
+        let sent = try XCTUnwrap(base.requests.first)
+        XCTAssertEqual(sent.url.query, "key=secret")
+        XCTAssertNil(sent.header("key"))
+    }
+
+    func test_data_apiKeyInCookieTravelsAsACookieHeader() async throws {
+        let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
+        base.respond(to: "GET", with: .json(body: A2AFixtures.specificationCard))
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: "https://agent.example.com",
+            headerProvider: { A2ARequestHeader(name: "session", value: "secret", location: .cookie) }
+        )
+        var request = URLRequest(url: URL(string: "https://agent.example.com/.well-known/agent-card.json")!)
+        request.httpMethod = "GET"
+
+        _ = try await transport.data(for: request)
+
+        XCTAssertEqual(base.requests.first?.header("Cookie"), "session=secret")
+    }
+
     func test_data_crossOriginRequestIsRefused() async {
         let base = MockA2ATransport(baseURL: URL(string: "https://agent.example.com")!)
         let transport = A2AAuthenticatedTransport(
@@ -62,5 +96,31 @@ final class A2AAuthenticatedTransportTests: XCTestCase {
         } catch {
             XCTFail("Unexpected error \(error)")
         }
+    }
+
+    func test_client_missingCredential_reachesTheCallerAsAuthenticationRequired() async {
+        // Given: an agent the device holds no credential for, reached through the API client.
+        let base = MockA2ATransport()
+        let transport = A2AAuthenticatedTransport(
+            base: base,
+            origin: A2AAgentOrigin.originString(from: A2AFixtures.endpoint),
+            headerProvider: { throw A2AError.authenticationRequired }
+        )
+        let client = A2AAPIClient(endpoint: A2AFixtures.endpoint, tenant: A2AFixtures.tenant, transport: transport)
+        let request = A2AWire.SendParameters(
+            tenant: nil,
+            message: A2AWire.Message(A2AMessage(messageID: "m1", contextID: "c1", text: "Hello")),
+            configuration: nil,
+            metadata: nil
+        )
+
+        // When / Then
+        do {
+            _ = try await client.sendMessage(request)
+            XCTFail("Expected the send to be refused")
+        } catch {
+            XCTAssertEqual(error as? A2AError, .authenticationRequired)
+        }
+        XCTAssertTrue(base.requests.isEmpty)
     }
 }

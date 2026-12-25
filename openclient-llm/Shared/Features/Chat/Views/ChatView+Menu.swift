@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 11/04/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -19,28 +20,34 @@ extension ChatView {
         case modelParameters
         case systemPrompt
         case newChat
+        case regenerateStarters
+        case updateMetadata
 
         var id: String { title }
 
         var title: String {
             switch self {
-            case .export:          return String(localized: "Export")
-            case .favourites:      return String(localized: "Favourites")
-            case .mediaFiles:      return String(localized: "Media & Files")
-            case .modelParameters: return String(localized: "Model Parameters")
-            case .systemPrompt:    return String(localized: "System Prompt")
-            case .newChat:         return String(localized: "New Chat")
+            case .export:              return String(localized: "Export")
+            case .favourites:          return String(localized: "Favourites")
+            case .mediaFiles:          return String(localized: "Media & Files")
+            case .modelParameters:     return String(localized: "Model Parameters")
+            case .systemPrompt:        return String(localized: "System Prompt")
+            case .newChat:             return String(localized: "New Chat")
+            case .regenerateStarters:  return String(localized: "Regenerate Starters")
+            case .updateMetadata:      return String(localized: "Update Metadata")
             }
         }
 
         var systemImage: String {
             switch self {
-            case .export:          return "square.and.arrow.up"
-            case .favourites:      return "star"
-            case .mediaFiles:      return "photo.on.rectangle"
-            case .modelParameters: return "slider.horizontal.3"
-            case .systemPrompt:    return "text.bubble"
-            case .newChat:         return "square.and.pencil"
+            case .export:              return "square.and.arrow.up"
+            case .favourites:          return "star"
+            case .mediaFiles:          return "photo.on.rectangle"
+            case .modelParameters:     return "slider.horizontal.3"
+            case .systemPrompt:        return "text.bubble"
+            case .newChat:             return "square.and.pencil"
+            case .regenerateStarters:  return "arrow.clockwise"
+            case .updateMetadata:      return "sparkles"
             }
         }
     }
@@ -120,55 +127,79 @@ extension ChatView {
         exportedData: Data?
     ) -> some View {
         ForEach(actions) { action in
-            switch action {
-            case .export:
-                if let exportedData, let exportedText = String(data: exportedData, encoding: .utf8) {
-                    ShareLink(item: exportedText) {
-                        Label(action.title, systemImage: action.systemImage)
-                    }
-                } else {
-                    Button {
-                        AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                        session.modelViewModel?.send(.exportConversation)
-                    } label: {
-                        Label(action.title, systemImage: action.systemImage)
-                    }
-                }
-            case .favourites:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showFavouritesSheet = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .mediaFiles:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showMediaGallery = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .modelParameters:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showModelParametersSheet = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .systemPrompt:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showSystemPromptSheet = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .newChat:
-                Button {
-                    session.startNewChatInPlace()
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
+            menuItemView(session, action: action, exportedData: exportedData)
+        }
+    }
+
+    @ViewBuilder
+    private func menuItemView<S: ChatSession>(
+        _ session: S,
+        action: ChatView.MenuAction,
+        exportedData: Data?
+    ) -> some View {
+        switch action {
+        case .export:
+            exportMenuItem(session, action: action, exportedData: exportedData)
+        case .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .regenerateStarters, .updateMetadata:
+            standardMenuItem(session, action: action)
+        }
+    }
+
+    @ViewBuilder
+    private func exportMenuItem<S: ChatSession>(
+        _ session: S,
+        action: ChatView.MenuAction,
+        exportedData: Data?
+    ) -> some View {
+        if let exportedData, let exportedText = String(data: exportedData, encoding: .utf8) {
+            ShareLink(item: exportedText) {
+                Label(action.title, systemImage: action.systemImage)
             }
+        } else {
+            Button {
+                AppTips.chatOptions.invalidate(reason: .actionPerformed)
+                session.modelViewModel?.send(.exportConversation)
+            } label: {
+                Label(action.title, systemImage: action.systemImage)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func standardMenuItem<S: ChatSession>(
+        _ session: S,
+        action: ChatView.MenuAction
+    ) -> some View {
+        Button {
+            handleMenuAction(session, action: action)
+        } label: {
+            Label(action.title, systemImage: action.systemImage)
+        }
+    }
+
+    private func handleMenuAction<S: ChatSession>(_ session: S, action: ChatView.MenuAction) {
+        switch action {
+        case .favourites:
+            AppTips.chatOptions.invalidate(reason: .actionPerformed)
+            showFavouritesSheet = true
+        case .mediaFiles:
+            AppTips.chatOptions.invalidate(reason: .actionPerformed)
+            showMediaGallery = true
+        case .modelParameters:
+            AppTips.chatOptions.invalidate(reason: .actionPerformed)
+            showModelParametersSheet = true
+        case .systemPrompt:
+            AppTips.chatOptions.invalidate(reason: .actionPerformed)
+            showSystemPromptSheet = true
+        case .newChat:
+            session.startNewChatInPlace()
+        case .regenerateStarters:
+            session.regenerateStarters()
+        case .updateMetadata:
+            AppTips.chatOptions.invalidate(reason: .actionPerformed)
+            session.updateMetadata()
+        case .export:
+            break
         }
     }
 }

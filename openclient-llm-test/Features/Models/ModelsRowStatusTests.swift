@@ -73,4 +73,34 @@ final class ModelsRowStatusTests: XCTestCase {
         // Then
         XCTAssertEqual(ModelsRowStatus.images(loadedState: loadedState), "gpt-5.2")
     }
+
+    func test_customization_noSelectedModel_saysNone() {
+        // When
+        let status = ModelsRowStatus.customization(loadedState: .init())
+
+        // Then
+        XCTAssertEqual(status, String(localized: "None"))
+    }
+
+    func test_customization_selectedModelInCatalog_showsItsDisplayName() {
+        // Given
+        let loadedState = ModelsViewModel.LoadedState(
+            models: [LLMModel(id: "gpt-5.2")],
+            selectedCustomizationModelId: "gpt-5.2"
+        )
+
+        // Then
+        XCTAssertEqual(ModelsRowStatus.customization(loadedState: loadedState), "gpt-5.2")
+    }
+
+    func test_customization_selectedModelMissingFromCatalog_showsItsNameFromTheID() {
+        // Given
+        let loadedState = ModelsViewModel.LoadedState(
+            models: [LLMModel(id: "other")],
+            selectedCustomizationModelId: "gpt-5.2"
+        )
+
+        // Then
+        XCTAssertEqual(ModelsRowStatus.customization(loadedState: loadedState), "gpt-5.2")
+    }
 }

@@ -54,7 +54,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         // When: the server says a status newer than anything the stream delivered.
         repository.willFindActivity(changedAt)
         repository.willSubscribe(events: [
-            .taskStarted(id: "task-7"), .textReplaced(id: "a", text: "The whole answer"), .finished(.completed)
+            .taskStarted(id: "task-7", contextID: "task-7"), .textReplaced(id: "a", text: "The whole answer"), .finished(.completed)
         ])
         await sut.streamWatchdogTick(for: sut.turnGeneration)
         await waitUntil { sut.phase == .idle }
@@ -246,7 +246,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -256,7 +256,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
     /// its next ask answered by nobody, so that the test can drive one beat at a time.
     private func quietStreamingSUT(interval: Duration = .seconds(600)) async throws -> A2ATurnEngine {
         repository.willStream(
-            events: [.taskStarted(id: "task-7"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-7", contextID: "task-7"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT(session: session)
         sut.streamSilenceInterval = interval

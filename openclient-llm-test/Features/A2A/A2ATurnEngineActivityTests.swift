@@ -145,7 +145,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
             lastActivityAt: loadedAt
         )
         repository.willStream(
-            events: [.taskStarted(id: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+            events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
         )
         let sut = makeSUT()
         sut.send(.viewAppeared)
@@ -258,7 +258,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
 
     private func makeSUT() -> A2ATurnEngine {
         A2ATurnEngine(
-            agentID: agent.id, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

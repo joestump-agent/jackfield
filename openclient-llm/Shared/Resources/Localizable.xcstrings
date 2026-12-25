@@ -3908,134 +3908,6 @@
         }
       }
     },
-    "Enter the kagent server URL in Settings > Agents." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geben Sie die kagent-Server-URL unter Einstellungen > Agenten ein."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Εισάγετε τη URL του διακομιστή kagent από Ρυθμίσεις > Πράκτορες."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter the kagent server URL in Settings > Agents."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduce la URL del servidor kagent en Configuración > Agentes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisissez l’URL du serveur kagent dans Réglages > Agents."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inserisci l’URL del server kagent in Impostazioni > Agenti."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定 > エージェントでkagentサーバーのURLを入力してください。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voer de kagent-server-URL in bij Instellingen > Agenten."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduza o URL do servidor kagent em Definições > Agentes."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ange kagent-serverns URL under Inställningar > Agenter."
-          }
-        }
-      }
-    },
-    "Enter the OAuth client ID for this kagent server before signing in." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geben Sie die OAuth-Client-ID für diesen kagent-Server ein, bevor Sie sich anmelden."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Εισάγετε το αναγνωριστικό πελάτη OAuth για αυτόν τον διακομιστή kagent πριν συνδεθείτε."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter the OAuth client ID for this kagent server before signing in."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduce el ID de cliente de OAuth de este servidor kagent antes de iniciar sesión."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisissez l’ID client OAuth de ce serveur kagent avant de vous connecter."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inserisci l’ID client OAuth di questo server kagent prima di accedere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サインインする前に、このkagentサーバーのOAuthクライアントIDを入力してください。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voer het OAuth-client-id van deze kagent-server in voordat je je aanmeldt."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Introduza o ID de cliente OAuth deste servidor kagent antes de iniciar sessão."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ange OAuth-klient-ID för den här kagent-servern innan du loggar in."
-          }
-        }
-      }
-    },
     "Every todo needs a nonblank content string." : {
       "localizations" : {
         "de" : {
@@ -4740,70 +4612,6 @@
         }
       }
     },
-    "https://kagent.example.com" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://kagent.example.com"
-          }
-        }
-      }
-    },
     "Icon" : {
       "localizations" : {
         "de" : {
@@ -5184,134 +4992,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inspektera verktygsanrop"
-          }
-        }
-      }
-    },
-    "kagent" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent"
-          }
-        }
-      }
-    },
-    "kagent server URL" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-Server-URL"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL διακομιστή kagent"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent server URL"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL del servidor kagent"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL du serveur kagent"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL del server kagent"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentサーバーURL"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-server-URL"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "URL do servidor kagent"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-server-URL"
           }
         }
       }
@@ -11972,262 +11652,6 @@
         }
       }
     },
-    "Sign in to browse and chat with the agents of a kagent server. Credentials stay on this device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Melden Sie sich an, um die Agenten eines kagent-Servers zu durchsuchen und mit ihnen zu chatten. Die Zugangsdaten bleiben auf diesem Gerät."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Συνδεθείτε για να περιηγηθείτε στους πράκτορες ενός διακομιστή kagent και να συνομιλήσετε μαζί τους. Τα διαπιστευτήρια παραμένουν σε αυτή τη συσκευή."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in to browse and chat with the agents of a kagent server. Credentials stay on this device."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicia sesión para explorar los agentes de un servidor kagent y chatear con ellos. Las credenciales se quedan en este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connectez-vous pour parcourir les agents d’un serveur kagent et discuter avec eux. Les identifiants restent sur cet appareil."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accedi per sfogliare gli agenti di un server kagent e chattare con loro. Le credenziali restano su questo dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentサーバーのエージェントを閲覧し、チャットするにはサインインしてください。資格情報はこのデバイスに保存されます。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meld je aan om door de agents van een kagent-server te bladeren en met ze te chatten. De inloggegevens blijven op dit apparaat."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicie sessão para ver os agentes de um servidor kagent e conversar com eles. As credenciais ficam neste dispositivo."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Logga in för att bläddra bland en kagent-servers agenter och chatta med dem. Inloggningsuppgifterna stannar på den här enheten."
-          }
-        }
-      }
-    },
-    "Sign In to kagent" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei kagent anmelden"
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Σύνδεση στο kagent"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign In to kagent"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar sesión en kagent"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se connecter à kagent"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accedi a kagent"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentにサインイン"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inloggen bij kagent"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar sessão no kagent"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Logga in på kagent"
-          }
-        }
-      }
-    },
-    "Sign in to the kagent server from Settings > Agents." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Melden Sie sich unter Einstellungen > Agenten am kagent-Server an."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Συνδεθείτε στον διακομιστή kagent από Ρυθμίσεις > Πράκτορες."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in to the kagent server from Settings > Agents."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicia sesión en el servidor kagent desde Configuración > Agentes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connectez-vous au serveur kagent depuis Réglages > Agents."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accedi al server kagent da Impostazioni > Agenti."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定 > エージェントからkagentサーバーにサインインしてください。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meld je via Instellingen > Agenten aan bij de kagent-server."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicie sessão no servidor kagent em Definições > Agentes."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Logga in på kagent-servern via Inställningar > Agenter."
-          }
-        }
-      }
-    },
-    "Sign in to the kagent server in Settings > Agents to chat with agents." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Melden Sie sich unter Einstellungen > Agenten am kagent-Server an, um mit Agenten zu chatten."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Συνδεθείτε στον διακομιστή kagent από Ρυθμίσεις > Πράκτορες για να συνομιλήσετε με πράκτορες."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in to the kagent server in Settings > Agents to chat with agents."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicia sesión en el servidor kagent en Configuración > Agentes para chatear con agentes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connectez-vous au serveur kagent dans Réglages > Agents pour discuter avec des agents."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accedi al server kagent in Impostazioni > Agenti per chattare con gli agenti."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "エージェントとチャットするには、設定 > エージェントからkagentサーバーにサインインしてください。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meld je via Instellingen > Agenten aan bij de kagent-server om met agents te chatten."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inicie sessão no servidor kagent em Definições > Agentes para conversar com agentes."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Logga in på kagent-servern under Inställningar > Agenter för att chatta med agenter."
-          }
-        }
-      }
-    },
     "Sign in to this MCP server from Settings > Tools > MCP Servers before using its tools." : {
       "localizations" : {
         "de" : {
@@ -14340,770 +13764,514 @@
         }
       }
     },
-    "The kagent request failed." : {
+    "The agent request failed." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die kagent-Anfrage ist fehlgeschlagen."
+            "value" : "Die Agent-Anfrage ist fehlgeschlagen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η αίτηση kagent απέτυχε."
+            "value" : "Η αίτηση του πράκτορα απέτυχε."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent request failed."
+            "value" : "The agent request failed."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La solicitud kagent falló."
+            "value" : "La solicitud del agente falló."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La requête kagent a échoué."
+            "value" : "La requête de l’agent a échoué."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La richiesta kagent non è andata a buon fine."
+            "value" : "La richiesta dell’agente non è andata a buon fine."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentリクエストが失敗しました。"
+            "value" : "エージェントリクエストが失敗しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-aanvraag is mislukt."
+            "value" : "Het agentverzoek is mislukt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O pedido kagent falhou."
+            "value" : "O pedido do agente falhou."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-begäran misslyckades."
+            "value" : "Agentbegäran misslyckades."
           }
         }
       }
     },
-    "The kagent server cannot complete this request yet. Try again shortly." : {
+    "The agent cannot complete this request yet. Try again shortly." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server kann diese Anfrage noch nicht abschließen. Versuchen Sie es gleich noch einmal."
+            "value" : "Der Agent kann diese Anfrage noch nicht abschließen. Versuchen Sie es gleich noch einmal."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο διακομιστής kagent δεν μπορεί ακόμη να ολοκληρώσει αυτή την αίτηση. Δοκιμάστε ξανά σύντομα."
+            "value" : "Ο πράκτορας δεν μπορεί ακόμη να ολοκληρώσει αυτή την αίτηση. Δοκιμάστε ξανά σύντομα."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server cannot complete this request yet. Try again shortly."
+            "value" : "The agent cannot complete this request yet. Try again shortly."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor kagent aún no puede completar esta solicitud. Inténtalo de nuevo en breve."
+            "value" : "El agente aún no puede completar esta solicitud. Inténtalo de nuevo en breve."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent ne peut pas encore traiter cette requête. Réessayez sous peu."
+            "value" : "L’agent ne peut pas encore traiter cette requête. Réessayez sous peu."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server kagent non può ancora completare questa richiesta. Riprova a breve."
+            "value" : "L’agente non può ancora completare questa richiesta. Riprova a breve."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーはまだこのリクエストを処理できません。しばらくしてからもう一度お試しください。"
+            "value" : "エージェントはまだこのリクエストを処理できません。しばらくしてからもう一度お試しください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server kan dit verzoek nog niet voltooien. Probeer het zo opnieuw."
+            "value" : "De agent kan dit verzoek nog niet voltooien. Probeer het zo opnieuw."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent ainda não consegue concluir este pedido. Tente novamente em breve."
+            "value" : "O agente ainda não consegue concluir este pedido. Tente novamente em breve."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kan ännu inte slutföra denna begäran. Försök igen om en stund."
+            "value" : "Agenten kan ännu inte slutföra denna begäran. Försök igen om en stund."
           }
         }
       }
     },
-    "The kagent server could not be reached. Check the server URL and your connection." : {
+    "The agent could not be reached. Check your connection and try again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server war nicht erreichbar. Prüfen Sie die Server-URL und Ihre Verbindung."
+            "value" : "Der Agent war nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Δεν ήταν δυνατή η πρόσβαση στον διακομιστή kagent. Ελέγξτε τη URL του διακομιστή και τη σύνδεσή σας."
+            "value" : "Δεν ήταν δυνατή η πρόσβαση στον πράκτορα. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server could not be reached. Check the server URL and your connection."
+            "value" : "The agent could not be reached. Check your connection and try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo conectar con el servidor kagent. Comprueba la URL del servidor y tu conexión."
+            "value" : "No se pudo conectar con el agente. Comprueba tu conexión e inténtalo de nuevo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent est injoignable. Vérifiez l’URL du serveur et votre connexion."
+            "value" : "L’agent est injoignable. Vérifiez votre connexion et réessayez."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Impossibile raggiungere il server kagent. Controlla l’URL del server e la connessione."
+            "value" : "Impossibile raggiungere l’agente. Controlla la connessione e riprova."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーに接続できませんでした。サーバーURLと接続を確認してください。"
+            "value" : "エージェントに接続できませんでした。接続を確認してもう一度お試しください。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server was niet bereikbaar. Controleer de server-URL en je verbinding."
+            "value" : "De agent was niet bereikbaar. Controleer je verbinding en probeer het opnieuw."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Não foi possível ligar ao servidor kagent. Verifique o URL do servidor e a sua ligação."
+            "value" : "Não foi possível ligar ao agente. Verifique a sua ligação e tente novamente."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Det gick inte att nå kagent-servern. Kontrollera serverns URL och din anslutning."
+            "value" : "Det gick inte att nå agenten. Kontrollera din anslutning och försök igen."
           }
         }
       }
     },
-    "The kagent server could not confirm the signed-in user." : {
+    "The agent needs you to sign in." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server konnte den angemeldeten Benutzer nicht bestätigen."
+            "value" : "Der Agent braucht Ihre Anmeldung."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο διακομιστής kagent δεν μπόρεσε να επιβεβαιώσει τον συνδεδεμένο χρήστη."
+            "value" : "Ο πράκτορας χρειάζεται να συνδεθείτε."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server could not confirm the signed-in user."
+            "value" : "The agent needs you to sign in."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor kagent no pudo confirmar el usuario con sesión iniciada."
+            "value" : "El agente necesita que inicies sesión."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent n’a pas pu confirmer l’utilisateur connecté."
+            "value" : "L’agent nécessite que vous vous connectiez."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server kagent non è riuscito a confermare l’utente connesso."
+            "value" : "L’agente richiede l’accesso."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーがサインイン中のユーザーを確認できませんでした。"
+            "value" : "エージェントはサインインを求めています。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server kon de ingelogde gebruiker niet bevestigen."
+            "value" : "De agent vereist dat je inlogt."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent não conseguiu confirmar o utilizador com sessão iniciada."
+            "value" : "O agente precisa que inicie sessão."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kunde inte bekräfta den inloggade användaren."
+            "value" : "Agenten behöver att du loggar in."
           }
         }
       }
     },
-    "The kagent server could not find this item." : {
+    "The agent could not find this item." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server konnte dieses Element nicht finden."
+            "value" : "Der Agent konnte dieses Element nicht finden."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο διακομιστής kagent δεν μπόρεσε να βρει αυτό το στοιχείο."
+            "value" : "Ο πράκτορας δεν μπόρεσε να βρει αυτό το στοιχείο."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server could not find this item."
+            "value" : "The agent could not find this item."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor kagent no pudo encontrar este elemento."
+            "value" : "El agente no pudo encontrar este elemento."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent n’a pas pu trouver cet élément."
+            "value" : "L’agent n’a pas pu trouver cet élément."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server kagent non è riuscito a trovare questo elemento."
+            "value" : "L’agente non è riuscito a trovare questo elemento."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーでこの項目が見つかりませんでした。"
+            "value" : "エージェントでこの項目が見つかりませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server kon dit item niet vinden."
+            "value" : "De agent kon dit item niet vinden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent não conseguiu encontrar este item."
+            "value" : "O agente não conseguiu encontrar este item."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern kunde inte hitta det här objektet."
+            "value" : "Agenten kunde inte hitta det här objektet."
           }
         }
       }
     },
-    "The kagent server did not allow this request." : {
+    "The agent did not allow this request." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server hat diese Anfrage nicht zugelassen."
+            "value" : "Der Agent hat diese Anfrage nicht zugelassen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο διακομιστής kagent δεν επέτρεψε αυτή την αίτηση."
+            "value" : "Ο πράκτορας δεν επέτρεψε αυτή την αίτηση."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server did not allow this request."
+            "value" : "The agent did not allow this request."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor kagent no permitió esta solicitud."
+            "value" : "El agente no permitió esta solicitud."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent n’a pas autorisé cette requête."
+            "value" : "L’agent n’a pas autorisé cette requête."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server kagent non ha consentito questa richiesta."
+            "value" : "L’agente non ha consentito questa richiesta."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーがこのリクエストを許可しませんでした。"
+            "value" : "エージェントがこのリクエストを許可しませんでした。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server stond dit verzoek niet toe."
+            "value" : "De agent stond dit verzoek niet toe."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent não permitiu este pedido."
+            "value" : "O agente não permitiu este pedido."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern tillät inte denna begäran."
+            "value" : "Agenten tillät inte denna begäran."
           }
         }
       }
     },
-    "The kagent server is temporarily unavailable. Try again." : {
+    "The agent returned a response that could not be read." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server ist vorübergehend nicht verfügbar. Versuchen Sie es erneut."
+            "value" : "Der Agent hat eine Antwort zurückgegeben, die nicht gelesen werden konnte."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο διακομιστής kagent είναι προσωρινά μη διαθέσιμος. Δοκιμάστε ξανά."
+            "value" : "Ο πράκτορας επέστρεψε μια απάντηση που δεν μπόρεσε να διαβαστεί."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server is temporarily unavailable. Try again."
+            "value" : "The agent returned a response that could not be read."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor kagent no está disponible temporalmente. Inténtalo de nuevo."
+            "value" : "El agente devolvió una respuesta que no se pudo leer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent est temporairement indisponible. Réessayez."
+            "value" : "L’agent a renvoyé une réponse illisible."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server kagent è temporaneamente non disponibile. Riprova."
+            "value" : "L’agente ha restituito una risposta che non si riesce a leggere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーが一時的に利用できません。もう一度お試しください。"
+            "value" : "エージェントが読み取れない応答を返しました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server is tijdelijk niet beschikbaar. Probeer het opnieuw."
+            "value" : "De agent gaf een antwoord terug dat niet kon worden gelezen."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent está temporariamente indisponível. Tente novamente."
+            "value" : "O agente devolveu uma resposta que não pôde ser lida."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern är tillfälligt otillgänglig. Försök igen."
+            "value" : "Agenten returnerade ett svar som inte gick att läsa."
           }
         }
       }
     },
-    "The kagent server returned a response that could not be read." : {
+    "The agent took too long to respond." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der kagent-Server hat eine Antwort zurückgegeben, die nicht gelesen werden konnte."
+            "value" : "Der Agent hat zu lange zum Antworten gebraucht."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ο διακομιστής kagent επέστρεψε μια απάντηση που δεν μπόρεσε να διαβαστεί."
+            "value" : "Ο πράκτορας άργησε πολύ να απαντήσει."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kagent server returned a response that could not be read."
+            "value" : "The agent took too long to respond."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El servidor kagent devolvió una respuesta que no se pudo leer."
+            "value" : "El agente tardó demasiado en responder."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le serveur kagent a renvoyé une réponse illisible."
+            "value" : "L’agent a mis trop de temps à répondre."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il server kagent ha restituito una risposta che non si riesce a leggere."
+            "value" : "L’agente ha impiegato troppo tempo a rispondere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagentサーバーが読み取れない応答を返しました。"
+            "value" : "エージェントの応答に時間がかかりすぎました。"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kagent-server gaf een antwoord terug dat niet kon worden gelezen."
+            "value" : "De agent deed er te lang over om te antwoorden."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O servidor kagent devolveu uma resposta que não pôde ser lida."
+            "value" : "O agente demorou demasiado a responder."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kagent-servern returnerade ett svar som inte gick att läsa."
-          }
-        }
-      }
-    },
-    "The kagent server took too long to respond." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der kagent-Server hat zu lange zum Antworten gebraucht."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο διακομιστής kagent άργησε πολύ να απαντήσει."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The kagent server took too long to respond."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El servidor kagent tardó demasiado en responder."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le serveur kagent a mis trop de temps à répondre."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il server kagent ha impiegato troppo tempo a rispondere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentサーバーの応答に時間がかかりすぎました。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De kagent-server deed er te lang over om te antwoorden."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O servidor kagent demorou demasiado a responder."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-servern tog för lång tid på sig att svara."
-          }
-        }
-      }
-    },
-    "The kagent server URL is not valid." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die kagent-Server-URL ist ungültig."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η URL του διακομιστή kagent δεν είναι έγκυρη."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The kagent server URL is not valid."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La URL del servidor kagent no es válida."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’URL du serveur kagent n’est pas valide."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’URL del server kagent non è valido."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentサーバーのURLが無効です。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De kagent-server-URL is ongeldig."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O URL do servidor kagent não é válido."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-serverns URL är ogiltig."
-          }
-        }
-      }
-    },
-    "The kagent server was still busy with your previous message, so it was not sent." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der kagent-Server war noch mit Ihrer vorherigen Nachricht beschäftigt, daher wurde sie nicht gesendet."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ο διακομιστής kagent ήταν ακόμη απασχολημένος με το προηγούμενο μήνυμά σας, οπότε δεν στάλθηκε."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The kagent server was still busy with your previous message, so it was not sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El servidor kagent seguía ocupado con tu mensaje anterior, por lo que no se envió."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le serveur kagent était encore occupé avec votre message précédent ; il n’a donc pas été envoyé."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il server kagent era ancora occupato con il tuo messaggio precedente, quindi non è stato inviato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentサーバーが前のメッセージをまだ処理中のため、送信されませんでした。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De kagent-server was nog bezig met je vorige bericht, dus het is niet verzonden."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O servidor kagent ainda estava ocupado com a sua mensagem anterior, por isso não foi enviada."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-servern var fortfarande upptagen med ditt föregående meddelande, så det skickades inte."
-          }
-        }
-      }
-    },
-    "The kagent session was not ready to take this message, so it was not sent." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die kagent-Sitzung war nicht bereit für diese Nachricht, daher wurde sie nicht gesendet."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η συνεδρία kagent δεν ήταν έτοιμη να λάβει αυτό το μήνυμα, οπότε δεν στάλθηκε."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The kagent session was not ready to take this message, so it was not sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La sesión kagent no estaba lista para recibir este mensaje, por lo que no se envió."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La session kagent n’était pas prête à recevoir ce message ; il n’a donc pas été envoyé."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La sessione kagent non era pronta a ricevere questo messaggio, quindi non è stato inviato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentセッションがこのメッセージを受け付ける準備ができていなかったため、送信されませんでした。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De kagent-sessie was niet klaar om dit bericht te ontvangen, dus het is niet verzonden."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sessão kagent não estava pronta para receber esta mensagem, por isso não foi enviada."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagent-sessionen var inte redo att ta emot det här meddelandet, så det skickades inte."
+            "value" : "Agenten tog för lång tid på sig att svara."
           }
         }
       }
@@ -18048,70 +17216,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ditt svar"
-          }
-        }
-      }
-    },
-    "Your kagent sign-in is no longer valid. Sign in again from Settings > Agents." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ihre kagent-Anmeldung ist nicht mehr gültig. Melden Sie sich unter Einstellungen > Agenten erneut an."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Η σύνδεσή σας στο kagent δεν ισχύει πλέον. Συνδεθείτε ξανά από Ρυθμίσεις > Πράκτορες."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your kagent sign-in is no longer valid. Sign in again from Settings > Agents."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu inicio de sesión en kagent ya no es válido. Inicia sesión de nuevo desde Configuración > Agentes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre connexion kagent n’est plus valide. Reconnectez-vous depuis Réglages > Agents."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La tua connessione a kagent non è più valida. Accedi di nuovo da Impostazioni > Agenti."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kagentのサインインが無効になりました。設定 > エージェントから再サインインしてください。"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Je kagent-aanmelding is niet meer geldig. Meld je opnieuw aan via Instellingen > Agenten."
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sua sessão no kagent já não é válida. Inicie sessão novamente em Definições > Agentes."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Din kagent-inloggning är inte längre giltig. Logga in igen via Inställningar > Agenter."
           }
         }
       }

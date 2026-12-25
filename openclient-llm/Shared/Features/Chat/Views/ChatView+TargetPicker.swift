@@ -98,6 +98,20 @@ extension ChatView {
                         Text(agent.displayName)
                     }
                 }
+                if case .a2a(let record) = agent, record.authentication == .openIDConnect {
+                    Button {
+                        pickerAgents.signInTapped(for: agent)
+                    } label: {
+                        HStack {
+                            Text(String(localized: "Sign In to \(agent.displayName)"))
+                            if pickerAgents.signingInAgentID == record.id {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
+                    .disabled(pickerAgents.signingInAgentID != nil)
+                }
             }
         case .failed(let message):
             Text(verbatim: message)
@@ -124,7 +138,7 @@ extension ChatView {
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
     func selectAgent(_ agent: ChatTargetAgent) {
-        session = ChatTargetSwitch.selectAgent(agent)
+        session = ChatTargetSwitch.selectAgent(agent, owner: agentChatsOwner)
         if case .a2a(let a2aAgent) = agent {
             ChatLastTargetStore.shared.save(.agent(KagentAgentSummary(a2a: a2aAgent)))
         }
@@ -173,16 +187,21 @@ enum ChatTargetSwitch {
     }
 
     /// Choosing an agent always starts a new chat; its kagent session is created by the first
-    /// message. Picking an agent turns private off, as agent chats have no private state.
-    static func selectAgent(_ agent: ChatTargetAgent) -> AnyChatSession {
+    /// message. Picking an agent turns private off, as agent chats have no private state. The
+    /// chat goes through the owner of the open agent chats when there is one, so it is kept,
+    /// capped, and released like any other.
+    static func selectAgent(
+        _ agent: ChatTargetAgent, owner: KagentOpenChatsViewModel? = nil
+    ) -> AnyChatSession {
         switch agent {
         case .a2a(let a2aAgent):
             let agentSummary = KagentAgentSummary(a2a: a2aAgent)
             let repository = A2AAgentStore.shared.repository(for: a2aAgent)
-            let engine = A2ATurnEngine(agentID: agentSummary.id, a2aRepository: repository)
-            return .agent(
-                KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
-            )
+            let engine = A2ATurnEngine(agent: agentSummary, a2aRepository: repository)
+            let session = KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
+            owner?.adopt(session)
+            owner?.markVisible(session)
+            return .agent(session)
         }
     }
 
