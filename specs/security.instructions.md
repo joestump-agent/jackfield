@@ -15,7 +15,8 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
 - When credentials move between Keychain entries — an agent id re-keyed to the one derived from its card, for example —
   the old entry is deleted only after the new one is stored, and a failed write is retried on the next read rather than
-  losing the credential.
+  losing the credential. A failed read is told apart from a genuinely absent entry and fails the move, and the sign-in
+  metadata moves with the credentials only once every write succeeded.
 - Store app-facing non-sensitive user preferences through `SettingsManager`. App Group snapshots, cross-process signals,
   migration markers, caches, and other specialized state may use dedicated stores.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not

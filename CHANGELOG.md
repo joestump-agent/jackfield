@@ -49,7 +49,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Reopening an agent chat now keeps tool calls, thinking, and reply text apart in the local copy, and a reopen with nothing new on the server no longer bumps the conversation's revision.
 - A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
 - An agent chat reached by switching agents in the target picker, or by starting a new chat in place, is no longer let go while it is on screen when the app's root renders again, and an agent chat with unsent text keeps it while another chat is open.
-- Re-keying an A2A agent to the id its card derives no longer loses its credentials when the Keychain write fails: the old entry is deleted only after the new one is stored, and a failed move is retried on the next read.
+- Re-keying an A2A agent to the id its card derives no longer loses its credentials when the Keychain write fails: the old entry is deleted only after the new one is stored, and a failed move is retried on the next read. A failed Keychain read no longer passes for a missing entry, and the agent's sign-in metadata stays under its old id until every credential write succeeds.
 
 ### Security
 - Adding an A2A agent again after its endpoint, sign-in provider or authentication method changed no longer sends the old sign-in to the new endpoint: the stored credentials are removed and OpenID Connect tokens revoked, while the agent's earlier chats stay linked to it.

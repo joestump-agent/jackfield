@@ -256,33 +256,56 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
 
     /// Moves the credentials and sign-in metadata one id held under another, so a re-keyed agent
     /// keeps its sign-in. An old entry is deleted only after the new one is stored, so a failed
-    /// write leaves the old entry in place and the next read retries the move. Returns whether
-    /// every entry that was moved is now stored under the new id.
+    /// write leaves the old entry in place, and the sign-in metadata follows the credentials only
+    /// once every write succeeded, so a failed move leaves the metadata under the old id too. The
+    /// next read retries a move that failed. Returns whether every entry that was moved is now
+    /// stored under the new id.
     private func moveIdentityData(from oldID: String, to newID: String) -> Bool {
         guard oldID != newID else { return true }
-        var moved = true
-        if let credential = keychainManager.getA2AAgentCredential(agentID: oldID) {
-            if keychainManager.setA2AAgentCredential(credential, agentID: newID) {
-                keychainManager.deleteA2AAgentCredential(agentID: oldID)
-            } else {
-                moved = false
+        let credentialMoved = moveCredential(from: oldID, to: newID)
+        let oidcMoved = moveOIDCCredentials(from: oldID, to: newID)
+        let moved = credentialMoved && oidcMoved
+        if moved {
+            if let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: oldID) {
+                settingsManager.setA2AAgentOAuthMetadata(metadata, agentID: newID)
             }
+            settingsManager.setA2AAgentOAuthMetadata(nil, agentID: oldID)
         }
-        if let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: oldID) {
-            if keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: newID) {
-                keychainManager.deleteA2AAgentOIDCCredentials(agentID: oldID)
-            } else {
-                moved = false
-            }
-        }
-        if let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: oldID) {
-            settingsManager.setA2AAgentOAuthMetadata(metadata, agentID: newID)
-        }
-        settingsManager.setA2AAgentOAuthMetadata(nil, agentID: oldID)
         // The manager holds the record it was built from; the next lookup builds one for the new
         // id.
         dropOIDCManagers(agentID: oldID)
         return moved
+    }
+
+    /// Moves the stored API key or bearer token one id held under another. The old entry is
+    /// deleted only after the new one is stored; a failed read fails the move so the next read
+    /// retries it. Returns whether the entry moved or was genuinely absent.
+    private func moveCredential(from oldID: String, to newID: String) -> Bool {
+        switch keychainManager.readA2AAgentCredential(agentID: oldID) {
+        case .found(let credential):
+            guard keychainManager.setA2AAgentCredential(credential, agentID: newID) else { return false }
+            keychainManager.deleteA2AAgentCredential(agentID: oldID)
+            return true
+        case .notFound:
+            return true
+        case .failed:
+            return false
+        }
+    }
+
+    /// Moves the stored OpenID Connect credentials one id held under another, with the same
+    /// store-then-delete order and read-failure handling as the plain credential.
+    private func moveOIDCCredentials(from oldID: String, to newID: String) -> Bool {
+        switch keychainManager.readA2AAgentOIDCCredentials(agentID: oldID) {
+        case .found(let credentials):
+            guard keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: newID) else { return false }
+            keychainManager.deleteA2AAgentOIDCCredentials(agentID: oldID)
+            return true
+        case .notFound:
+            return true
+        case .failed:
+            return false
+        }
     }
 
     /// The record under the id derived from its card, keeping the ids it carried before.
