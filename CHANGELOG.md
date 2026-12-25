@@ -20,6 +20,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The add-agent preview of an OpenID Connect agent also names the sign-in provider's host, because a card can name any provider.
 
 ### Added
+- When you set up sign-in for an agent's host, you can choose to send it the ID token instead of the access token, for gateways that check your groups. The access token stays the default.
 - Model chats now run their turns through a chat turn engine: the chat screen starts, stops, and answers turns through one engine seam, and the chat-completions work — the agent loop with MCP tools, web search and built-in tools, regular streaming, and dedicated image generation — runs behind it.
 - Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
 - A new Track Tasks built-in tool lets the assistant keep a checklist while it works through several steps; the chat's activity feed shows the checklist as rows, with the collapsed row naming how many items are done.

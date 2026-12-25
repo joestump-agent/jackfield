@@ -31,6 +31,8 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
     let scopes: [String]
     /// Where an API key travels: `"header"`, `"query"` or `"cookie"`, per the card's scheme.
     let apiKeyLocation: String?
+    /// Which of the sign-in's tokens this agent's endpoint is sent.
+    let signInToken: A2ASignInToken
     /// Ids this record carried before its id became the one derived from its card. Agent chats
     /// written with those ids stay findable on a device that re-keyed the record.
     let legacyIDs: [String]
@@ -50,6 +52,7 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         supportsStreaming: Bool = true,
         scopes: [String] = [],
         apiKeyLocation: String? = nil,
+        signInToken: A2ASignInToken = .accessToken,
         legacyIDs: [String] = []
     ) {
         self.id = id ?? Self.stableID(cardURL: cardURL, tenant: tenant)
@@ -66,12 +69,14 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         self.supportsStreaming = supportsStreaming
         self.scopes = scopes
         self.apiKeyLocation = apiKeyLocation
+        self.signInToken = signInToken
         self.legacyIDs = legacyIDs
     }
 
     /// A record saved before the streaming capability was kept decodes as streaming, which is how
     /// every agent was reached until then. A record saved before the id was derived from the card
-    /// decodes without legacy ids.
+    /// decodes without legacy ids, and one saved before the token could be chosen sends the access
+    /// token.
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -88,6 +93,7 @@ nonisolated struct A2AAgentRecord: Codable, Equatable, Identifiable, Sendable {
         supportsStreaming = try container.decodeIfPresent(Bool.self, forKey: .supportsStreaming) ?? true
         scopes = try container.decodeIfPresent([String].self, forKey: .scopes) ?? []
         apiKeyLocation = try container.decodeIfPresent(String.self, forKey: .apiKeyLocation)
+        signInToken = try container.decodeIfPresent(A2ASignInToken.self, forKey: .signInToken) ?? .accessToken
         legacyIDs = try container.decodeIfPresent([String].self, forKey: .legacyIDs) ?? []
     }
 }
@@ -112,11 +118,12 @@ nonisolated extension A2AAgentRecord {
     var derivedID: String { Self.stableID(cardURL: cardURL, tenant: tenant) }
 
     /// Whether a sign-in made for one record is good for the other: the same agent, reached at the
-    /// same origin and authenticated the same way by the same provider.
+    /// same origin and authenticated the same way by the same provider, with the same token.
     func sharesSignIn(with other: A2AAgentRecord) -> Bool {
         id == other.id
             && authentication == other.authentication
             && cardOpenIDConnectURL == other.cardOpenIDConnectURL
+            && signInToken == other.signInToken
             && URL(string: endpointURL).map(A2AAgentOrigin.originString(from:))
                 == URL(string: other.endpointURL).map(A2AAgentOrigin.originString(from:))
     }
@@ -160,9 +167,38 @@ nonisolated struct A2AAgentSkillRecord: Codable, Equatable, Identifiable, Sendab
     let tags: [String]
 }
 
+// MARK: - A2ASignInToken
+
+/// The token an OpenID Connect sign-in sends to an agent.
+///
+/// The access token is the default and what a resource server should get. Some gateways decide by
+/// claims the provider puts only in the ID token, such as the person's groups, so the user can
+/// choose to send that one instead.
+nonisolated enum A2ASignInToken: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
+    case accessToken
+    case idToken
+}
+
+// MARK: - A2AHostSignIn
+
 nonisolated struct A2AHostSignIn: Codable, Equatable, Sendable {
     let origin: String
     let issuer: String
+    var token: A2ASignInToken
+
+    init(origin: String, issuer: String, token: A2ASignInToken = .accessToken) {
+        self.origin = origin
+        self.issuer = issuer
+        self.token = token
+    }
+
+    /// A setting saved before the token could be chosen sends the access token.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        origin = try container.decode(String.self, forKey: .origin)
+        issuer = try container.decode(String.self, forKey: .issuer)
+        token = try container.decodeIfPresent(A2ASignInToken.self, forKey: .token) ?? .accessToken
+    }
 
     var openIDConnectURL: String {
         guard let url = URL(string: issuer) else { return issuer }
@@ -191,9 +227,13 @@ nonisolated struct A2AAgentCredential: Codable, Equatable, Sendable {
 nonisolated struct A2AAgentOIDCCredentials: Codable, Equatable, Sendable {
     let accessToken: String
     let refreshToken: String?
+    /// When the access token expires.
     let expirationDate: Date?
     let origin: String
     let issuer: String
+    /// Kept only for an agent that is sent the ID token, with the expiry the token itself states.
+    var idToken: String?
+    var idTokenExpirationDate: Date?
 }
 
 // MARK: - A2AAgentOAuthMetadata

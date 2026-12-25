@@ -18,6 +18,7 @@ final class A2AAgentOIDCAuthManager {
     nonisolated static let clientID = "jackfield"
     /// The scopes requested when a card's security requirement named none.
     nonisolated static let defaultScopes = ["openid", "profile", "email", "offline_access"]
+    nonisolated static let groupsScope = "groups"
     nonisolated static let refreshSkew: TimeInterval = 60
     private let agent: A2AAgentRecord
     private let settingsManager: SettingsManagerProtocol
@@ -46,10 +47,43 @@ final class A2AAgentOIDCAuthManager {
 
     /// The scopes to request: those the card's security requirement asked for, with `openid`
     /// ensured, falling back to the defaults when the card named none.
-    private func requestedScopes() -> [String] {
+    ///
+    /// An agent that is sent the ID token also asks for `groups` when the provider lists that
+    /// scope: a gateway takes the ID token for the claims in it, and without the scope a provider
+    /// leaves the person's groups out.
+    private func requestedScopes(supported: [String]) -> [String] {
         var scopes = agent.scopes.isEmpty ? Self.defaultScopes : agent.scopes
         if !scopes.contains("openid") { scopes.insert("openid", at: 0) }
+        if agent.signInToken == .idToken, supported.contains(Self.groupsScope), !scopes.contains(Self.groupsScope) {
+            scopes.append(Self.groupsScope)
+        }
         return scopes
+    }
+
+    /// The credentials to store for a token response, or nil when the response lacks the token
+    /// this agent is sent. The ID token is kept only for an agent that needs it, and only with an
+    /// expiry that can be read from it, so an expired one is never sent for want of a date.
+    private nonisolated static func credentials(
+        from tokens: AppAuthOIDCTokenSet,
+        refreshToken: String?,
+        origin: String,
+        issuer: String,
+        sending token: A2ASignInToken
+    ) -> A2AAgentOIDCCredentials? {
+        var credentials = A2AAgentOIDCCredentials(
+            accessToken: tokens.accessToken,
+            refreshToken: refreshToken,
+            expirationDate: tokens.expirationDate,
+            origin: origin,
+            issuer: issuer
+        )
+        guard token == .idToken else { return credentials }
+        guard let idToken = tokens.idToken, let expiresAt = OIDIDToken(idTokenString: idToken)?.expiresAt else {
+            return nil
+        }
+        credentials.idToken = idToken
+        credentials.idTokenExpirationDate = expiresAt
+        return credentials
     }
 
     /// Completes the sign-in this manager started when the browser returns to the redirect URI.
@@ -73,7 +107,7 @@ final class A2AAgentOIDCAuthManager {
             issuer: configuration.issuer,
             clientID: Self.clientID,
             redirectURL: Self.redirectURL,
-            scopes: requestedScopes()
+            scopes: requestedScopes(supported: configuration.scopesSupported)
         ))
         let agents = settingsManager.getA2AAgents()
         guard agents.contains(where: { $0.sharesSignIn(with: agent) }) else {
@@ -85,25 +119,38 @@ final class A2AAgentOIDCAuthManager {
             }
             return
         }
-        _ = keychainManager.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
-            accessToken: tokens.accessToken,
+        guard let credentials = Self.credentials(
+            from: tokens,
             refreshToken: tokens.refreshToken,
-            expirationDate: tokens.expirationDate,
             origin: origin(),
-            issuer: configuration.issuer.absoluteString
-        ), agentID: agent.id)
+            issuer: configuration.issuer.absoluteString,
+            sending: agent.signInToken
+        ) else { throw A2AError.invalidResponse }
+        _ = keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: agent.id)
     }
 
+    /// The token to send to this agent, refreshed when it is about to expire: the access token, or
+    /// the ID token for an agent set to be sent that one.
     func validAccessToken() async throws -> String {
         guard let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agent.id),
               credentials.origin == origin() else {
             throw A2AError.authenticationRequired
         }
-        if let expirationDate = credentials.expirationDate,
-           expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
+        let token: String
+        let expirationDate: Date?
+        switch agent.signInToken {
+        case .accessToken:
+            token = credentials.accessToken
+            expirationDate = credentials.expirationDate
+        case .idToken:
+            guard let idToken = credentials.idToken else { throw A2AError.authenticationRequired }
+            token = idToken
+            expirationDate = credentials.idTokenExpirationDate
+        }
+        if let expirationDate, expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
             return try await refresh(credentials)
         }
-        return credentials.accessToken
+        return token
     }
 
     private func refresh(_ credentials: A2AAgentOIDCCredentials) async throws -> String {
@@ -121,7 +168,6 @@ final class A2AAgentOIDCAuthManager {
         let keychain = keychainManager
         let settings = settingsManager
         let agent = agent
-        let agentOrigin = origin()
         let task = Task {
             let tokens = try await oidc.refresh(
                 authorizationEndpoint: authorizationEndpoint,
@@ -130,19 +176,9 @@ final class A2AAgentOIDCAuthManager {
                 clientID: Self.clientID,
                 refreshToken: refreshToken
             )
-            // A delete that landed while the exchange was in flight already removed the agent's
-            // Keychain entry, and one that was added again may have a sign-in of its own; only write
-            // while the agent on the device is still the one these tokens belong to.
-            if settings.getA2AAgents().contains(where: { $0.sharesSignIn(with: agent) }) {
-                _ = keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
-                    accessToken: tokens.accessToken,
-                    refreshToken: tokens.refreshToken ?? refreshToken,
-                    expirationDate: tokens.expirationDate,
-                    origin: agentOrigin,
-                    issuer: metadata.issuer
-                ), agentID: agent.id)
-            }
-            return tokens.accessToken
+            return try Self.storeRefresh(
+                tokens, replacing: credentials, for: agent, settings: settings, keychain: keychain
+            )
         }
         refreshTask = task
         do {
@@ -166,6 +202,38 @@ final class A2AAgentOIDCAuthManager {
             }
             throw error
         }
+    }
+
+    /// Stores what a refresh returned and gives back the token to send.
+    private static func storeRefresh(
+        _ tokens: AppAuthOIDCTokenSet,
+        replacing old: A2AAgentOIDCCredentials,
+        for agent: A2AAgentRecord,
+        settings: SettingsManagerProtocol,
+        keychain: KeychainManagerProtocol
+    ) throws -> String {
+        // A delete that landed while the exchange was in flight already removed the agent's
+        // Keychain entry, and one that was added again may have a sign-in of its own; only write
+        // while the agent on the device is still the one these tokens belong to.
+        let isCurrent = settings.getA2AAgents().contains(where: { $0.sharesSignIn(with: agent) })
+        guard let refreshed = credentials(
+            from: tokens,
+            refreshToken: tokens.refreshToken ?? old.refreshToken,
+            origin: old.origin,
+            issuer: old.issuer,
+            sending: agent.signInToken
+        ) else {
+            // A provider may answer a refresh without an ID token. The old one is expiring and is
+            // never sent past that, so the agent goes back to needing sign-in.
+            if isCurrent, keychain.getA2AAgentOIDCCredentials(agentID: agent.id)?.refreshToken == old.refreshToken {
+                keychain.deleteA2AAgentOIDCCredentials(agentID: agent.id)
+            }
+            throw A2AError.authenticationRequired
+        }
+        if isCurrent {
+            _ = keychain.setA2AAgentOIDCCredentials(refreshed, agentID: agent.id)
+        }
+        return refreshed.idToken ?? refreshed.accessToken
     }
 
     private func issuer() throws -> URL {
