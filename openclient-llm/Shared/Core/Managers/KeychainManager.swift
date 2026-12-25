@@ -40,10 +40,10 @@ protocol KeychainManagerProtocol: Sendable {
     ) -> Bool
     func deleteMCPServerOAuthClient(serverId: String)
     func deleteLegacyKagentCredentials()
-    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential?
+    func readA2AAgentCredential(agentID: String) -> KeychainRead<A2AAgentCredential>
     @discardableResult func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool
     func deleteA2AAgentCredential(agentID: String)
-    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials?
+    func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials>
     @discardableResult func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool
     func deleteA2AAgentOIDCCredentials(agentID: String)
     func deleteAll()
@@ -67,6 +67,19 @@ extension KeychainManagerProtocol {
     @discardableResult
     func setServerConfiguration(serverBaseURL: String, apiKey: String) -> Bool {
         setServerConfiguration(serverBaseURL: serverBaseURL, apiKey: apiKey, customHeaders: getCustomHeaders())
+    }
+
+    /// The credential stored for an agent, or nil when none is stored or the read failed.
+    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential? {
+        guard case .found(let credential) = readA2AAgentCredential(agentID: agentID) else { return nil }
+        return credential
+    }
+
+    /// The OpenID Connect credentials stored for an agent, or nil when none is stored or the
+    /// read failed.
+    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials? {
+        guard case .found(let credentials) = readA2AAgentOIDCCredentials(agentID: agentID) else { return nil }
+        return credentials
     }
 }
 
@@ -268,9 +281,18 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.legacyKagentCredentials)
     }
 
-    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential? {
-        guard let data = getData(forKey: Keys.a2aAgentKey("credential", agentID: agentID)) else { return nil }
-        return try? JSONDecoder().decode(A2AAgentCredential.self, from: data)
+    func readA2AAgentCredential(agentID: String) -> KeychainRead<A2AAgentCredential> {
+        switch readData(forKey: Keys.a2aAgentKey("credential", agentID: agentID)) {
+        case .notFound:
+            return .notFound
+        case .failed:
+            return .failed
+        case .found(let data):
+            guard let credential = try? JSONDecoder().decode(A2AAgentCredential.self, from: data) else {
+                return .failed
+            }
+            return .found(credential)
+        }
     }
 
     @discardableResult
@@ -287,9 +309,18 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         deleteItem(forKey: Keys.a2aAgentKey("credential", agentID: agentID))
     }
 
-    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials? {
-        guard let data = getData(forKey: Keys.a2aAgentKey("oidc", agentID: agentID)) else { return nil }
-        return try? JSONDecoder().decode(A2AAgentOIDCCredentials.self, from: data)
+    func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials> {
+        switch readData(forKey: Keys.a2aAgentKey("oidc", agentID: agentID)) {
+        case .notFound:
+            return .notFound
+        case .failed:
+            return .failed
+        case .found(let data):
+            guard let credentials = try? JSONDecoder().decode(A2AAgentOIDCCredentials.self, from: data) else {
+                return .failed
+            }
+            return .found(credentials)
+        }
     }
 
     @discardableResult
@@ -363,7 +394,9 @@ private extension KeychainManager {
         return String(data: data, encoding: .utf8)
     }
 
-    func getData(forKey key: String) -> Data? {
+    /// Reads the raw bytes stored under a key, telling a genuinely absent entry apart from a
+    /// failed read. A failed read is logged with its status; a missing entry is not.
+    func readData(forKey key: String) -> KeychainRead<Data> {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -376,11 +409,17 @@ private extension KeychainManager {
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 
-        guard status == errSecSuccess, let data = result as? Data else {
+        guard status == errSecSuccess else {
             if status != errSecItemNotFound { logFailure("read", status: status) }
-            return nil
+            return status == errSecItemNotFound ? .notFound : .failed
         }
 
+        guard let data = result as? Data else { return .failed }
+        return .found(data)
+    }
+
+    func getData(forKey key: String) -> Data? {
+        guard case .found(let data) = readData(forKey: key) else { return nil }
         return data
     }
 

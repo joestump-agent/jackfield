@@ -24,6 +24,10 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var persistsSpeechServerAPIKey = true
     var persistsMCPAuthorizationScope = true
     var persistsServerConfiguration = true
+    var persistsA2AAgentCredentials = true
+    var persistsA2AAgentOIDCCredentials = true
+    var failsA2AAgentCredentialReads = false
+    var failsA2AAgentOIDCCredentialReads = false
     var mcpAuthorizationScopeWriteCount = 0
     var deleteAllCalled: Bool = false
     var deleteLegacyKagentCredentialsCallCount = 0
@@ -149,12 +153,15 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         mcpServerOAuthClients.removeValue(forKey: serverId)
     }
 
-    func getA2AAgentCredential(agentID: String) -> A2AAgentCredential? {
-        a2aAgentCredentials[agentID]
+    func readA2AAgentCredential(agentID: String) -> KeychainRead<A2AAgentCredential> {
+        if failsA2AAgentCredentialReads { return .failed }
+        guard let credential = a2aAgentCredentials[agentID] else { return .notFound }
+        return .found(credential)
     }
 
     @discardableResult
     func setA2AAgentCredential(_ credential: A2AAgentCredential, agentID: String) -> Bool {
+        guard persistsA2AAgentCredentials else { return false }
         a2aAgentCredentials[agentID] = credential
         return true
     }
@@ -163,12 +170,15 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         a2aAgentCredentials.removeValue(forKey: agentID)
     }
 
-    func getA2AAgentOIDCCredentials(agentID: String) -> A2AAgentOIDCCredentials? {
-        a2aAgentOIDCCredentials[agentID]
+    func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials> {
+        if failsA2AAgentOIDCCredentialReads { return .failed }
+        guard let credentials = a2aAgentOIDCCredentials[agentID] else { return .notFound }
+        return .found(credentials)
     }
 
     @discardableResult
     func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool {
+        guard persistsA2AAgentOIDCCredentials else { return false }
         a2aAgentOIDCCredentials[agentID] = credential
         return true
     }

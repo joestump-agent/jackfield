@@ -188,6 +188,28 @@ final class A2AAgentOIDCAuthManagerTests: XCTestCase {
         XCTAssertEqual(bodyString, "token=refresh-1&token_type_hint=refresh_token&client_id=jackfield")
     }
 
+    func test_revoke_refreshTokenWithPlus_carriesItAsPercent2B() async throws {
+        // Given: a refresh token holding `+`, which a form body read as form-encoded would
+        // otherwise turn into a space.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses =
+            [RevokeRecordingURLProtocol.self] + (configuration.protocolClasses ?? [])
+        RevokeRecordingURLProtocol.requests.removeAll()
+
+        // When
+        await AppAuthOIDCManager.revoke(
+            endpoint: URL(string: "https://id.example.com/revoke")!,
+            clientID: "jackfield",
+            refreshToken: "ref+resh-1",
+            session: URLSession(configuration: configuration)
+        )
+
+        // Then
+        let request = try XCTUnwrap(RevokeRecordingURLProtocol.requests.first)
+        let body = try XCTUnwrap(String(bytes: try XCTUnwrap(request.httpBody), encoding: .utf8))
+        XCTAssertEqual(body, "token=ref%2Bresh-1&token_type_hint=refresh_token&client_id=jackfield")
+    }
+
     // MARK: - Helpers
 
     private func makeSUT(scopes: [String] = []) -> A2AAgentOIDCAuthManager {
