@@ -51,6 +51,23 @@ final class A2AOIDCDiscoveryTests: XCTestCase {
         XCTAssertEqual(configuration.revocationEndpoint, try url("https://id.example.com/revoke"))
     }
 
+    func test_discoverConfiguration_readsTheScopesTheProviderLists() async throws {
+        let document = Self.document.replacingOccurrences(
+            of: "{\"issuer\"", with: "{\"scopes_supported\":[\"openid\",\"groups\"],\"issuer\""
+        )
+        XCTAssertNotEqual(document, Self.document)
+        let discoveryURL = try url("https://id.example.com/.well-known/openid-configuration")
+        let sut = A2AOIDCDiscovery(session: session)
+
+        StubOIDCDiscoveryURLProtocol.responses[discoveryURL.absoluteString] = (200, document)
+        let listed = try await sut.discoverConfiguration(discoveryURL: discoveryURL)
+        StubOIDCDiscoveryURLProtocol.responses[discoveryURL.absoluteString] = (200, Self.document)
+        let unlisted = try await sut.discoverConfiguration(discoveryURL: discoveryURL)
+
+        XCTAssertEqual(listed.scopesSupported, ["openid", "groups"])
+        XCTAssertEqual(unlisted.scopesSupported, [])
+    }
+
     // MARK: - OpenID Connect Discovery §4.3
 
     func test_discoverConfiguration_documentIssuerIsTheFetchPrefix() async throws {

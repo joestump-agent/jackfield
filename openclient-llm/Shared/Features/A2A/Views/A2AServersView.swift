@@ -74,6 +74,7 @@ struct A2AServersView: View {
                 skillsList(draft.skills)
             }
             declaredSignInSection(for: draft)
+            signInTokenPicker(for: draft)
             if !draft.endpointHostMatchesCard {
                 Text(hostMismatchNote(endpointHost: draft.endpointHost, cardHost: draft.cardHost))
                     .font(.caption)
@@ -99,6 +100,27 @@ struct A2AServersView: View {
             Text(String(localized: "Preview"))
         } footer: {
             Text(authenticationDescription(for: effectiveAuthentication(of: draft)))
+        }
+    }
+
+    /// The token choice stays available on a host whose sign-in is already saved, where the toggle
+    /// and issuer above it no longer show.
+    @ViewBuilder
+    private func signInTokenPicker(for draft: A2AAgentDraft) -> some View {
+        if draft.hostSignIn != nil || (draft.authentication == .none && viewModel.declaresOpenIDConnect) {
+            Picker(String(localized: "Token to send"), selection: Binding(
+                get: { viewModel.declaredToken },
+                set: { viewModel.send(.declaredTokenChanged($0)) }
+            )) {
+                Text(String(localized: "Access token")).tag(A2ASignInToken.accessToken)
+                Text(String(localized: "ID token")).tag(A2ASignInToken.idToken)
+            }
+            Text(String(localized: """
+                Choose the ID token only when the host asks for it, for example to check your groups. \
+                It tells the host more about you.
+                """))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

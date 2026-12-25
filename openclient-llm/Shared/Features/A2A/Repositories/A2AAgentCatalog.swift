@@ -34,7 +34,7 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
     let scopes: [String]
     let apiKeyLocation: String?
     let canDeclareSignIn: Bool
-    let hostSignIn: A2AHostSignIn?
+    var hostSignIn: A2AHostSignIn?
 
     init(
         cardURL: URL,
@@ -66,6 +66,9 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
         self.hostSignIn = hostSignIn
     }
 
+    /// Which token the saved agent is sent. Only a host sign-in chooses; a sign-in the card itself
+    /// declares sends the access token.
+    var signInToken: A2ASignInToken { hostSignIn?.token ?? .accessToken }
     var endpointOrigin: String { A2AAgentOrigin.originString(from: endpoint.url) }
 
     /// The endpoint host the credentials will travel to.
@@ -86,7 +89,7 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
 }
 
 extension A2AAgentDraft {
-    func declaringOpenIDConnect(issuer: String) throws -> A2AAgentDraft {
+    func declaringOpenIDConnect(issuer: String, token: A2ASignInToken = .accessToken) throws -> A2AAgentDraft {
         guard canDeclareSignIn else {
             throw A2AAgentCatalogError.fetchFailed(
                 String(localized: "This agent's card explicitly allows anonymous access.")
@@ -103,7 +106,7 @@ extension A2AAgentDraft {
                 """))
         }
         let normalized = try normalizedIssuer(from: issuer)
-        let signIn = A2AHostSignIn(origin: endpointOrigin, issuer: normalized)
+        let signIn = A2AHostSignIn(origin: endpointOrigin, issuer: normalized, token: token)
         return A2AAgentDraft(
             cardURL: cardURL,
             endpoint: endpoint,
@@ -150,7 +153,7 @@ extension A2AAgentDraft {
 
     func applyingHostSignIn(_ signIn: A2AHostSignIn) -> A2AAgentDraft? {
         guard signIn.origin == endpointOrigin else { return nil }
-        return try? declaringOpenIDConnect(issuer: signIn.issuer)
+        return try? declaringOpenIDConnect(issuer: signIn.issuer, token: signIn.token)
     }
 }
 
@@ -245,7 +248,8 @@ final class A2AAgentCatalog {
             cardOpenIDConnectURL: draft.openIDConnectURL,
             supportsStreaming: draft.endpoint.supportsStreaming,
             scopes: draft.scopes,
-            apiKeyLocation: draft.apiKeyLocation
+            apiKeyLocation: draft.apiKeyLocation,
+            signInToken: draft.signInToken
         )
         store.save(record)
         return record
@@ -298,7 +302,8 @@ final class A2AAgentCatalog {
                 }
                 return A2AHostSignIn(
                     origin: draft.endpointOrigin,
-                    issuer: String(discoveryURL.dropLast(suffix.count))
+                    issuer: String(discoveryURL.dropLast(suffix.count)),
+                    token: agent.signInToken
                 )
             }
             .first

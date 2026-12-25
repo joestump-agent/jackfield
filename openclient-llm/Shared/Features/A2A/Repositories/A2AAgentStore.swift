@@ -240,6 +240,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                     supportsStreaming: agent.supportsStreaming,
                     scopes: agent.scopes,
                     apiKeyLocation: agent.apiKeyLocation,
+                    signInToken: agent.signInToken,
                     legacyIDs: mergeIDs(existing.legacyIDs, agent.legacyIDs)
                 )
                 changed = true
@@ -329,6 +330,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             supportsStreaming: agent.supportsStreaming,
             scopes: agent.scopes,
             apiKeyLocation: agent.apiKeyLocation,
+            signInToken: agent.signInToken,
             legacyIDs: legacyIDs
         )
     }
@@ -353,11 +355,13 @@ private nonisolated struct OIDCManagerKey: Hashable, Sendable {
     let endpointURL: String
     let openIDConnectURL: String?
     let scopes: [String]
+    let signInToken: A2ASignInToken
 
     init(_ agent: A2AAgentRecord) {
         agentID = agent.id
         endpointURL = agent.endpointURL
         openIDConnectURL = agent.cardOpenIDConnectURL
         scopes = agent.scopes
+        signInToken = agent.signInToken
     }
 }

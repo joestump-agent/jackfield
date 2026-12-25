@@ -367,3 +367,51 @@ final class A2AServersViewModelTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Token choice
+
+extension A2AServersViewModelTests {
+    func test_savePreview_declaredHostSignIn_savesTheChosenToken() async throws {
+        let settings = MockSettingsManager()
+        let keychain = MockKeychainManager()
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+        let viewModel = makeGatewayViewModel(settings: settings, store: store, keychain: keychain)
+        viewModel.send(.addURLChanged("https://gw.example.com"))
+        viewModel.send(.fetchPreview)
+        await waitForStateToSettle(viewModel)
+        XCTAssertEqual(viewModel.declaredToken, .accessToken)
+
+        viewModel.send(.declaresOpenIDConnectChanged(true))
+        viewModel.send(.declaredIssuerChanged("https://id.example.com"))
+        viewModel.send(.declaredTokenChanged(.idToken))
+        viewModel.send(.savePreview)
+
+        XCTAssertEqual(store.listAgents().first?.signInToken, .idToken)
+        XCTAssertEqual(settings.getA2AHostSignIns().first?.token, .idToken)
+    }
+
+    func test_savePreview_hostWithASavedSignIn_canStillChangeTheToken() async throws {
+        // Given: the host was set up before the token could be chosen.
+        let settings = MockSettingsManager()
+        settings.setA2AHostSignIns([
+            A2AHostSignIn(origin: "https://gw.example.com", issuer: "https://id.example.com")
+        ])
+        let keychain = MockKeychainManager()
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
+        let viewModel = makeGatewayViewModel(settings: settings, store: store, keychain: keychain)
+        viewModel.send(.addURLChanged("https://gw.example.com"))
+        viewModel.send(.fetchPreview)
+        await waitForStateToSettle(viewModel)
+
+        // When
+        viewModel.send(.declaredTokenChanged(.idToken))
+        viewModel.send(.savePreview)
+
+        // Then: this agent and the next one on the host are sent the ID token.
+        XCTAssertEqual(store.listAgents().first?.signInToken, .idToken)
+        XCTAssertEqual(settings.getA2AHostSignIns().first?.token, .idToken)
+        viewModel.send(.fetchPreview)
+        await waitForStateToSettle(viewModel)
+        XCTAssertEqual(viewModel.declaredToken, .idToken)
+    }
+}
