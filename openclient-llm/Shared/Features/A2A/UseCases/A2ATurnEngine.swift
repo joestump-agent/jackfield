@@ -135,10 +135,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// Writes the conversation metadata the customization ledger keeps.
     let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
 
-    /// The kagent data access of the agent, built from its card when none is injected.
-    private let injectedRepository: (any KagentRepository)?
-    private let makeRepository: (@MainActor () async throws -> any KagentRepository)?
-    private var resolvedRepository: (any KagentRepository)?
+    /// The kagent data access the tests inject in place of A2A. The app builds none, so every
+    /// engine the app holds takes the `a2aRepository` path.
+    private let injectedRepository: any KagentRepository
     /// The agent's A2A data access, present when the chat runs against an A2A endpoint. A2A agents
     /// are reached through it; kagent ones through `activeRepository()`.
     var a2aRepository: (any A2ARepository)?
@@ -344,15 +343,13 @@ final class A2ATurnEngine: ChatTurnEngine {
     // MARK: - Init
 
     /// - Parameters:
-    ///   - repository: The agent's data access. With none injected the live one for the configured
-    ///     server stands in, so every call fails as unconfigured until there is one.
-    ///   - makeRepository: Builds the repository when none is injected.
+    ///   - repository: The agent's kagent data access. With none injected an unavailable one stands
+    ///     in, so every call over it fails as unconfigured.
     init(
         agent: KagentAgentSummary,
         session: KagentSessionSummary? = nil,
         conversation: Conversation? = nil,
         repository: (any KagentRepository)? = nil,
-        makeRepository: (@MainActor () async throws -> any KagentRepository)? = nil,
         a2aRepository: (any A2ARepository)? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
@@ -368,7 +365,6 @@ final class A2ATurnEngine: ChatTurnEngine {
         mirroredConversation = conversation
         awaitsBoundSession = conversation != nil && session == nil
         self.injectedRepository = repository ?? UnavailableKagentRepository()
-        self.makeRepository = makeRepository
         self.a2aRepository = a2aRepository
         self.conversationRepository = conversationRepository
         self.settingsManager = settingsManager
@@ -397,14 +393,10 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     // MARK: - Repository
 
-    /// The repository of the agent, resolved once from the agent's card when none was injected.
+    /// The kagent data access the chat holds, which stands in for A2A nowhere but the tests. It
+    /// never fails: there is nothing left to resolve.
     func activeRepository() async throws -> any KagentRepository {
-        if let injectedRepository { return injectedRepository }
-        if let resolvedRepository { return resolvedRepository }
-        guard let makeRepository else { throw KagentError.invalidResponse }
-        let repository = try await makeRepository()
-        resolvedRepository = repository
-        return repository
+        injectedRepository
     }
 
 }

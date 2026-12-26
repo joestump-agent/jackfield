@@ -356,16 +356,14 @@ extension A2ATurnEngine {
         }
     }
 
-    // MARK: - Transcripts from tasks
+}
 
+// MARK: - Transcripts from tasks
+
+extension A2ATask {
     /// Whether the task's history holds the user message sent under this A2A id. A stored message
     /// keeps the id it was sent with, so this is how a chat finds a turn whose stream closed
     /// before any frame named the task it runs as.
-    /// - Note: carried on the task itself as an extension of the feature model.
-}
-
-extension A2ATask {
-    /// Whether the task's history holds the user message sent under this A2A id.
     func holds(messageID: String) -> Bool {
         history.contains { message in
             message.role == .user && message.messageID == messageID
@@ -492,114 +490,5 @@ extension A2ATask {
 
     nonisolated private static func kagentError(from error: A2AError) -> KagentError {
         KagentError(error)
-    }
-}
-
-extension A2ATurnEngine {
-    /// The transcript of the session's tasks, oldest first: each task's history, its status
-    /// message, and its artifacts, in the order the transcript shows them.
-    static func transcriptEntries(from tasks: [A2ATask]) -> [KagentTranscriptEntry] {
-        tasks.flatMap(transcriptEntries(for:))
-    }
-
-    /// The entries of one stored task. A task that asked a question parks on it, and a task whose
-    /// run is still going reports it, so the chat attaches to the run.
-    static func transcriptEntries(for task: A2ATask) -> [KagentTranscriptEntry] {
-        var entries: [KagentTranscriptEntry] = []
-        for (index, message) in task.history.enumerated() {
-            let text = message.text
-            guard !text.isEmpty else { continue }
-            let id = message.messageID.isEmpty ? "\(task.id)/history/\(index)" : message.messageID
-            entries.append(
-                .message(
-                    id: id, role: message.role == .user ? .user : .agent, text: text,
-                    sentAt: Self.messageDate(message, fallback: task.status.timestamp)
-                )
-            )
-        }
-        if let statusMessage = task.status.message, statusMessage.role == .agent {
-            let text = statusMessage.text
-            if !text.isEmpty {
-                let id = statusMessage.messageID.isEmpty ? "\(task.id)/status" : statusMessage.messageID
-                entries.append(
-                    .message(
-                        id: id, role: .agent, text: text,
-                        sentAt: Self.messageDate(statusMessage, fallback: task.status.timestamp)
-                    )
-                )
-            }
-        }
-        entries.append(contentsOf: artifactEntries(for: task))
-        // The tokens the task used ride its last agent text, where the chat shows them.
-        if let usage = Self.storedUsage(for: task) {
-            attachStoredUsage(usage, to: &entries)
-        }
-        let state = KagentTurnState(task.status.state)
-        if state.isTerminal, state != .completed {
-            entries.append(.turnEnded(id: "\(task.id)/end", state: state))
-        } else if state == .submitted || state == .working {
-            entries.append(.turnRunning(taskID: task.id))
-        }
-        return entries
-    }
-
-    /// A message's own time when it carries one on its metadata, and the task's status time
-    /// otherwise, so a turn's rows keep the times the server gave them.
-    private static func messageDate(_ message: A2AMessage, fallback: Date?) -> Date? {
-        switch message.metadata["createdAt"] {
-        case .string(let wire)?:
-            return A2ATimestamp.date(from: wire) ?? fallback
-        case .number(let seconds)?:
-            return Date(timeIntervalSince1970: seconds)
-        default:
-            return fallback
-        }
-    }
-
-    /// The tokens the task used: its own count, or the last model call of its artifacts that
-    /// carried one.
-    private static func storedUsage(for task: A2ATask) -> TokenUsage? {
-        A2ATurnEventMapper.taskUsage(in: task.metadata)
-            ?? A2ATurnEventMapper.latestArtifactUsage(in: task.artifacts)
-    }
-
-    /// Puts the usage on the last agent message, rebuilding that entry with the usage attached.
-    private static func attachStoredUsage(_ usage: TokenUsage, to entries: inout [KagentTranscriptEntry]) {
-        guard let index = entries.lastIndex(where: { entry in
-            if case .message(_, .agent, _, _, _) = entry { return true }
-            return false
-        }) else { return }
-        guard case .message(let id, let role, let text, let sentAt, _) = entries[index] else { return }
-        entries[index] = .message(id: id, role: role, text: text, sentAt: sentAt, usage: usage)
-    }
-
-    /// The entries of one stored task's artifacts: their text as messages of the agent, and their
-    /// data parts as A2UI batches or tool rows.
-    private static func artifactEntries(for task: A2ATask) -> [KagentTranscriptEntry] {
-        var entries: [KagentTranscriptEntry] = []
-        for artifact in task.artifacts where !artifact.artifactID.isEmpty {
-            let text = artifact.parts.compactMap(\.text).joined()
-            if !text.isEmpty {
-                entries.append(
-                    .message(
-                        id: "\(task.id):\(artifact.artifactID)", role: .agent, text: text,
-                        sentAt: task.status.timestamp
-                    )
-                )
-            }
-            for (index, part) in artifact.parts.enumerated() where part.text == nil {
-                let partID = artifact.parts.count == 1
-                    ? artifact.artifactID
-                    : "\(artifact.artifactID)#\(index)"
-                if case .data(let dataPart) = part {
-                    if isA2UIPart(dataPart) {
-                        entries.append(.a2ui(a2uiBatch(id: "\(task.id):\(partID)", part: dataPart)))
-                    } else if let activity = toolActivity(partID: partID, dataPart: dataPart) {
-                        entries.append(.tool(activity))
-                    }
-                }
-            }
-        }
-        return entries
     }
 }

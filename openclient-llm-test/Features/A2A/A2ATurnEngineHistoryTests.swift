@@ -31,7 +31,7 @@ final class A2ATurnEngineHistoryTests: XCTestCase {
         ]
         repository.willList(tasks: tasks)
         let sut = A2ATurnEngine(
-            agent: agent, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -55,6 +55,28 @@ final class A2ATurnEngineHistoryTests: XCTestCase {
 
         // When / Then
         XCTAssertEqual(A2ATurnEngine.newestFirst(sessions).map(\.id), ["a", "b"])
+    }
+
+    func test_history_overA2AWithNoTasks_listsNothing() async {
+        // Given: the server holds no task yet.
+        let repository = ScriptedA2ARepository()
+        let sut = A2ATurnEngine(
+            agent: agent, a2aRepository: repository, settingsManager: MockSettingsManager(),
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
+        )
+
+        // When
+        sut.send(.historyOpened)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while sut.historyState != .loaded, clock.now < deadline {
+            await Task.yield()
+        }
+
+        // Then
+        XCTAssertTrue(sut.historySessions.isEmpty)
+        XCTAssertTrue(repository.recordedCalls.contains("listTasks"))
     }
 
     // MARK: - Private

@@ -269,32 +269,6 @@ extension A2ATurnEngine {
         )
     }
 
-    /// Assembles the A2A send of one turn: the user's text, its attachments as file parts, and the
-    /// renderer's A2UI capabilities on the message.
-    func makeSendRequest(
-        request: ChatTurnRequest? = nil,
-        text: String,
-        messageID: String,
-        contextID: String,
-        taskID: String = ""
-    ) -> A2ASendRequest {
-        var parts: [A2APart] = [.text(A2ATextPart(text: text, mediaType: "text/plain", metadata: [:]))]
-        if let userMessage = request?.messages.last(where: { $0.role == .user }) {
-            parts += userMessage.attachments.compactMap { attachment in
-                guard let data = attachment.transientData else { return nil }
-                return A2APart.file(A2AFilePart(
-                    content: .bytes(data), filename: attachment.fileName,
-                    mediaType: attachment.mimeType, metadata: [:]
-                ))
-            }
-        }
-        let message = A2AMessage(
-            messageID: messageID, contextID: contextID, taskID: taskID, role: .user, parts: parts,
-            metadata: Self.a2uiRendererMetadata(), extensions: [], referenceTaskIDs: []
-        )
-        return A2ASendRequest(message)
-    }
-
     /// The A2UI renderer capabilities the message advertises, keyed by protocol version.
     static func a2uiRendererMetadata() -> [String: A2AJSONValue] {
         guard !JackfieldCatalog.catalogIDs.isEmpty else { return [:] }

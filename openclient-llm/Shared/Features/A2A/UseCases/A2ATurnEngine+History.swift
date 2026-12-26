@@ -29,20 +29,15 @@ extension A2ATurnEngine {
     }
 
     /// Lists the signed-in user's sessions with this agent for the History sheet: every task the
-    /// agent holds, grouped by the context it runs in, newest context first.
+    /// A2A server holds, grouped by the context it runs in, newest context first.
     func loadHistory() {
         historyTask?.cancel()
         historyState = .loading
         historyTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                let repository = try await self.activeRepository()
-                let tasks: [A2ATask]
-                if let tasksRepository = repository as? any A2ARepository {
-                    tasks = try await tasksRepository.listTasks(A2ATaskQuery())
-                } else {
-                    tasks = []
-                }
+                // Only A2A lists tasks, so a chat without its repository lists nothing.
+                let tasks = try await self.a2aRepository?.listTasks(A2ATaskQuery()) ?? []
                 self.historySessions = Self.newestFirst(Self.sessions(from: tasks, agentID: self.agentID))
                 self.historyState = .loaded
             } catch {

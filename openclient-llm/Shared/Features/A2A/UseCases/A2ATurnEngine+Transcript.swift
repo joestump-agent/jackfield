@@ -489,29 +489,6 @@ extension A2ATurnEngine {
             }
         }
     }
-
-    /// The message that answers a request: the answers as prose, and the structured answers in
-    /// the message's metadata, one entry per question in the request's order.
-    private func makeAnswerSendRequest(
-        request: KagentQuestionRequest, answers: [KagentQuestionAnswer], contextID: String
-    ) -> A2ASendRequest {
-        var metadata: [String: A2AJSONValue] = Self.a2uiRendererMetadata()
-        metadata["askUserResponse"] = .object([
-            "type": .string("ask_user_response"),
-            "id": .string(request.id),
-            "answers": .array(answers.map { answer in
-                .object(["answer": .array(answer.values.map { .string($0) })])
-            })
-        ])
-        let message = A2AMessage(
-            messageID: UUID().uuidString, contextID: contextID, taskID: request.taskID, role: .user,
-            parts: [
-                .text(A2ATextPart(text: KagentQuestionAnswer.text(answers), mediaType: "text/plain", metadata: [:]))
-            ],
-            metadata: metadata, extensions: [], referenceTaskIDs: []
-        )
-        return A2ASendRequest(message)
-    }
 }
 
 extension A2ATurnEngine {
