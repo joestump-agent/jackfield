@@ -11,11 +11,11 @@ import Foundation
 
 // MARK: - Binding resolution
 
-extension KagentChatViewModel {
+extension A2ATurnEngine {
     func openA2AContext(_ contextID: String) {
-        agentContextID = contextID
+        self.agentContextID = contextID
         open(KagentSessionSummary(
-            id: contextID, agentID: agent.id, name: mirroredConversation?.title ?? "",
+            id: contextID, agentID: agentID, name: mirroredConversation?.title ?? "",
             state: .ready, updatedAt: mirroredConversation?.updatedAt, failureMessage: nil
         ), keepingConversation: true)
     }
@@ -27,7 +27,6 @@ extension KagentChatViewModel {
     /// server or the device does not hold simply leaves the chat as it was.
     func resolveBindingSession() {
         resolveSessionTask?.cancel()
-        let repository = repository
         let conversationRepository = conversationRepository
         let knownSessionID = session?.id
         let knownConversationID = session == nil ? conversationID : nil
@@ -69,6 +68,7 @@ extension KagentChatViewModel {
                     return
                 }
                 do {
+                    let repository = try await self.activeRepository()
                     let summary = try await repository.getSession(id: sessionID)
                     guard !Task.isCancelled, self.session == nil else { return }
                     self.open(summary, keepingConversation: true)

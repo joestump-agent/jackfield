@@ -66,8 +66,11 @@ import Foundation
         )
     }
 
-    func validateSnapshot(_ snapshot: A2AAuthorizationSnapshot) throws {
-        try validateSnapshotBinding(snapshot)
+    func validateSnapshot(
+        _ snapshot: A2AAuthorizationSnapshot,
+        allowOwnRecordLegacyID: Bool = false
+    ) throws {
+        try validateSnapshotBinding(snapshot, allowOwnRecordLegacyID: allowOwnRecordLegacyID)
         guard !snapshot.credentialReadFailed else { throw A2AError.authenticationRequired }
         guard settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey) == snapshot.metadata else {
             throw CancellationError()
@@ -80,7 +83,10 @@ import Foundation
     /// Checks the identity and the actual entries named by a snapshot before any operation uses
     /// them. A canonical key is always the identity's storage key. A legacy key is accepted only
     /// when the storage layer can prove that it belongs to this same identity.
-    func validateSnapshotBinding(_ snapshot: A2AAuthorizationSnapshot) throws {
+    func validateSnapshotBinding(
+        _ snapshot: A2AAuthorizationSnapshot,
+        allowOwnRecordLegacyID: Bool = false
+    ) throws {
         try ensureOperationActive(generation: snapshot.generation)
         let agents: [A2AAgentRecord]
         switch settingsManager.readA2AAgents() {
@@ -108,9 +114,34 @@ import Foundation
             additionalAgents: agents,
             provenanceOnly: true
         ))
-        guard snapshot.storageKey == snapshot.credentialKey || provenancedLegacyIDs.contains(snapshot.storageKey),
-              snapshot.metadataKey == snapshot.credentialKey || provenancedLegacyIDs.contains(snapshot.metadataKey) else {
+        let usesOwnRecordLegacyID = allowOwnRecordLegacyID
+            && agent.id != snapshot.credentialKey
+            && snapshot.storageKey == agent.id
+            && snapshot.metadataKey == agent.id
+            && !provenancedLegacyIDs.contains(agent.id)
+            && agents.contains(where: {
+                $0.id == agent.id &&
+                $0.credentialIdentity == snapshot.identity &&
+                $0.credentialKey == snapshot.credentialKey
+            })
+        let storageKeyIsAllowed = snapshot.storageKey == snapshot.credentialKey
+            || provenancedLegacyIDs.contains(snapshot.storageKey)
+            || usesOwnRecordLegacyID
+        let metadataKeyIsAllowed = snapshot.metadataKey == snapshot.credentialKey
+            || provenancedLegacyIDs.contains(snapshot.metadataKey)
+            || usesOwnRecordLegacyID
+        guard storageKeyIsAllowed, metadataKeyIsAllowed else {
             throw CancellationError()
+        }
+        if usesOwnRecordLegacyID {
+            let canonical = try makeAuthorizationSnapshot()
+            guard !canonical.credentialReadFailed,
+                  canonical.credentials == nil,
+                  case .notFound = settingsManager.readA2AAgentOAuthMetadata(
+                      agentID: snapshot.credentialKey
+                  ) else {
+                throw CancellationError()
+            }
         }
 
         if let metadata = snapshot.metadata {
@@ -421,5 +452,98 @@ import Foundation
         guard nsError.domain == OIDOAuthTokenErrorDomain else { return false }
         let rejections: [OIDErrorCodeOAuthToken] = [.invalidGrant, .invalidClient, .unauthorizedClient]
         return rejections.contains(where: { $0.rawValue == nsError.code })
+    }
+
+    func signIn() async throws {
+        try ensureOperationActive()
+        try await ensureSignInAuthorization()
+
+        let snapshot = try makeAuthorizationSnapshot()
+        guard !snapshot.credentialReadFailed else { throw A2AError.authenticationRequired }
+        guard let discoveryURL = URL(string: snapshot.discoveryURL),
+              A2AOIDCDiscovery.isSecureTransport(discoveryURL) else {
+            throw A2AError.invalidURL
+        }
+        try validateSnapshot(snapshot)
+        let configuration: A2AOIDCConfiguration
+        do {
+            configuration = try await discovery.discoverConfiguration(discoveryURL: discoveryURL)
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
+                throw CancellationError()
+            }
+            throw error
+        }
+        try validateSnapshot(snapshot)
+        guard let discoveredIssuer = A2AOIDCIssuer.normalized(configuration.issuer.absoluteString),
+              case .openIDConnect(let issuer, _) = snapshot.identity.scheme,
+              discoveredIssuer == issuer else {
+            throw A2AError.invalidResponse
+        }
+
+        let metadata = A2AAgentOAuthMetadata(
+            issuer: configuration.issuer.absoluteString,
+            authorizationEndpoint: configuration.authorizationEndpoint.absoluteString,
+            tokenEndpoint: configuration.tokenEndpoint.absoluteString,
+            revocationEndpoint: configuration.revocationEndpoint?.absoluteString
+        )
+        try validateConfiguration(configuration, snapshot: snapshot, metadata: metadata)
+        let request = AppAuthOIDCAuthorizationRequest(
+            authorizationEndpoint: configuration.authorizationEndpoint,
+            tokenEndpoint: configuration.tokenEndpoint,
+            issuer: configuration.issuer,
+            clientID: Self.clientID,
+            redirectURL: Self.redirectURL,
+            scopes: requestedScopes(supported: configuration.scopesSupported)
+        )
+        let tokens: AppAuthOIDCTokenSet
+        do {
+            tokens = try await oidcManager.authorize(
+                request,
+                credentialKey: snapshot.credentialKey,
+                generation: snapshot.generation
+            )
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
+                throw CancellationError()
+            }
+            throw error
+        }
+        try validateSnapshot(snapshot)
+        do {
+            if agent.signInToken == .idToken {
+                try commitAuthorizationWithIDToken(
+                    snapshot: snapshot,
+                    configuration: configuration,
+                    tokens: tokens,
+                    metadata: metadata
+                )
+            } else {
+                try commitAuthorization(snapshot: snapshot, configuration: configuration, tokens: tokens, metadata: metadata)
+            }
+            try ensureOperationActive(generation: snapshot.generation)
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
+                throw CancellationError()
+            }
+            throw error
+        }
+    }
+
+    private func ensureSignInAuthorization() async throws {
+        do {
+            _ = try await validAccessToken()
+            try ensureOperationActive()
+            return
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated {
+                throw CancellationError()
+            }
+            if let a2aError = error as? A2AError, a2aError == .authenticationRequired {
+                try ensureOperationActive()
+            } else {
+                throw error
+            }
+        }
     }
 }

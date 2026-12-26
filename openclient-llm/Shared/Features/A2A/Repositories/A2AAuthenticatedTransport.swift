@@ -109,8 +109,10 @@ nonisolated enum A2AAgentOrigin {
         components.scheme = url.scheme?.lowercased()
         components.host = url.host?.lowercased()
         components.port = url.port
-        if components.scheme == "https", components.port == 443 { components.port = nil }
-        if components.scheme == "http", components.port == 80 { components.port = nil }
+        if let port = components.port,
+           (components.scheme == "http" && port == 80) || (components.scheme == "https" && port == 443) {
+            components.port = nil
+        }
         return components.string ?? ""
     }
 }

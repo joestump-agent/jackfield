@@ -54,20 +54,12 @@ final class ChatViewModel {
     var repositoryFactory: ChatRepositoryFactory {
         ChatRepositoryFactory(settingsManager: settingsManager, attachmentRepository: attachmentRepository)
     }
-    /// The engine driving this chat's turns. It defaults to the chat-completions engine built
-    /// from the chat's collaborators; a stateless engine is rebuilt per access.
+    /// The engine driving this chat's turns: the chat-completions engine built from the chat's
+    /// collaborators, or the engine injected for an agent chat. It is held as stored state, so a
+    /// stateful engine — one that keeps the task of the turn under way, its generation, and its
+    /// stream watch — is the same instance every turn call reaches.
     @ObservationIgnored
-    private var injectedTurnEngine: (any ChatTurnEngine)?
-    var turnEngine: any ChatTurnEngine {
-        injectedTurnEngine ?? ChatCompletionsTurnEngine(
-            agentStreamUseCase: agentStreamUseCase, streamMessageUseCase: streamMessageUseCase,
-            generateImageUseCase: generateImageUseCase, compactConversationUseCase: compactConversationUseCase,
-            settingsManager: settingsManager, attachmentRepository: attachmentRepository,
-            getUserProfileContextUseCase: getUserProfileContextUseCase,
-            getMemoryContextUseCase: getMemoryContextUseCase,
-            mcpAuthorizationCoordinator: mcpAuthorizationCoordinator, userQuestionCoordinator: userQuestionCoordinator
-        )
-    }
+    let turnEngine: any ChatTurnEngine
     let resolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol
     let getUserProfileContextUseCase: GetUserProfileContextUseCaseProtocol?
     let getMemoryContextUseCase: GetMemoryContextUseCaseProtocol?
@@ -166,9 +158,7 @@ final class ChatViewModel {
         self.pendingConversation = conversation
         self.initialFolderID = isPrivateChat ? nil : initialFolderID
         self.persistenceBase = conversation
-        if case .loaded(let loaded) = state, let existing = loaded.conversation {
-            self.persistenceBase = existing
-        }
+        if case .loaded(let loaded) = state, let existing = loaded.conversation { self.persistenceBase = existing }
         self.isPrivateChat = isPrivateChat
         self.draftStore = draftStore
         self.fetchModelsUseCase = fetchModelsUseCase
@@ -190,16 +180,15 @@ final class ChatViewModel {
         self.setWebSearchEnabledUseCase = setWebSearchEnabledUseCase
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
         self.settingsManager = settingsManager
-        self.mcpAuthorizationCoordinator = mcpAuthorizationCoordinator
+        let authorization = mcpAuthorizationCoordinator
             ?? MCPToolAuthorizationCoordinator(settingsManager: settingsManager)
+        self.mcpAuthorizationCoordinator = authorization
         self.resolveAudioModelIdsUseCase = resolveAudioModelIdsUseCase
-        self.getUserProfileContextUseCase = getUserProfileContextUseCase ?? (
-            isPrivateChat ? nil : GetUserProfileContextUseCase()
-        )
+        let profileContext = getUserProfileContextUseCase ?? (isPrivateChat ? nil : GetUserProfileContextUseCase())
+        self.getUserProfileContextUseCase = profileContext
         self.conversationHistoryUseCase = conversationHistoryUseCase
-        self.getMemoryContextUseCase = getMemoryContextUseCase ?? (
-            isPrivateChat ? nil : GetMemoryContextUseCase()
-        )
+        let memoryContext = getMemoryContextUseCase ?? (isPrivateChat ? nil : GetMemoryContextUseCase())
+        self.getMemoryContextUseCase = memoryContext
         self.memoryManager = memoryManager ?? (isPrivateChat ? nil : MemoryManager())
         self.getConversationStartersUseCase = getConversationStartersUseCase
         self.playAudioUseCase = playAudioUseCase
@@ -210,7 +199,13 @@ final class ChatViewModel {
         self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.compactConversationUseCase = compactConversationUseCase
         self.reminderScheduler = reminderScheduler
-        self.injectedTurnEngine = turnEngine
+        self.turnEngine = turnEngine ?? ChatCompletionsTurnEngine(agentStreamUseCase: agentStreamUseCase,
+            streamMessageUseCase: streamMessageUseCase, generateImageUseCase: generateImageUseCase,
+            compactConversationUseCase: compactConversationUseCase, settingsManager: settingsManager,
+            attachmentRepository: attachmentRepository, getUserProfileContextUseCase: profileContext,
+            getMemoryContextUseCase: memoryContext,
+            mcpAuthorizationCoordinator: authorization, userQuestionCoordinator: userQuestionCoordinator
+        )
         startObservingChanges()
     }
 

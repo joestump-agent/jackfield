@@ -116,6 +116,8 @@ final class StubA2AAgentStore: A2AAgentStoreProtocol {
 
 /// Returns a fixed OpenID Connect configuration so a sign-in can be driven without a network.
 struct StubOIDCDiscoveryResolver: A2AOIDCDiscovering {
+    var scopesSupported: [String] = []
+
     func discoverConfiguration(discoveryURL: URL) async throws -> A2AOIDCConfiguration {
         guard let issuer = URL(string: "https://id.example.com"),
               let authorizationEndpoint = URL(string: "https://id.example.com/authorize"),
@@ -127,7 +129,8 @@ struct StubOIDCDiscoveryResolver: A2AOIDCDiscovering {
             issuer: issuer,
             authorizationEndpoint: authorizationEndpoint,
             tokenEndpoint: tokenEndpoint,
-            revocationEndpoint: revocationEndpoint
+            revocationEndpoint: revocationEndpoint,
+            scopesSupported: scopesSupported
         )
     }
 }
@@ -172,12 +175,14 @@ final class StubOIDCFlowSession: NSObject, OIDExternalUserAgentSession {
 /// Completes the authorization flow immediately with a fixed token set, recording what the
 /// authorization request asked for so a test can assert on the scopes and client.
 ///
-/// `@unchecked Sendable` invariant: the protocol is `@MainActor`, so `capturedScopes` and
-/// `capturedClientID` are written only on the main actor, and every test that reads them is a
-/// `@MainActor` XCTest class; no other context touches them.
+/// `@unchecked Sendable` invariant: the protocol is `@MainActor`, so the static properties are
+/// read and written only on the main actor, and every test that touches them is a `@MainActor`
+/// XCTest class; no other context does.
 final class StubOIDCPresentationProvider: AppAuthOIDCPresentationProviding, @unchecked Sendable {
     nonisolated(unsafe) static var capturedScopes: [String]?
     nonisolated(unsafe) static var capturedClientID: String?
+    /// The ID token the token response carries, or nil for a response without one.
+    nonisolated(unsafe) static var idToken: String?
 
     func presentAuthorizationRequest(
         _ request: OIDAuthorizationRequest,
@@ -198,12 +203,14 @@ final class StubOIDCPresentationProvider: AppAuthOIDCPresentationProviding, @unc
             codeVerifier: nil,
             additionalParameters: nil
         )
-        let tokenResponse = OIDTokenResponse(request: tokenRequest, parameters: [
+        var parameters: [String: NSCopying & NSObjectProtocol] = [
             "access_token": "access-1" as NSString,
             "refresh_token": "refresh-1" as NSString,
             "expires_in": NSNumber(value: 3600),
-            "token_type": "Bearer" as NSString,
-        ])
+            "token_type": "Bearer" as NSString
+        ]
+        if let idToken = Self.idToken { parameters["id_token"] = idToken as NSString }
+        let tokenResponse = OIDTokenResponse(request: tokenRequest, parameters: parameters)
         let authResponse = OIDAuthorizationResponse(request: request, parameters: [
             "code": "auth-code" as NSString,
             "state": (request.state ?? "state") as NSString,

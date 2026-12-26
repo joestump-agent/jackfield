@@ -113,19 +113,15 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             try await Task.sleep(nanoseconds: 3_600_000_000_000)
             throw CancellationError()
         case .stream(let events, let ending):
+            let body = sseBody(events: events, lineEnding: ending)
             return response(
-                for: request,
-                status: 200,
-                contentType: "text/event-stream",
-                body: sseBody(events: events, lineEnding: ending),
+                for: request, status: 200, contentType: "text/event-stream", body: body,
                 key: recorded.envelope?.method
             )
         case .openStream(let events):
+            let body = sseBody(events: events, lineEnding: "\n")
             return response(
-                for: request,
-                status: 200,
-                contentType: "text/event-stream",
-                body: sseBody(events: events, lineEnding: "\n"),
+                for: request, status: 200, contentType: "text/event-stream", body: body,
                 key: recorded.envelope?.method
             )
         case .json(let status, let contentType, let body):

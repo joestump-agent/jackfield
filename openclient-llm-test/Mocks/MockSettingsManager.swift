@@ -50,6 +50,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var personalMCPServers: [MCPServerConfiguration] = []
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
     var a2aAgents: [A2AAgentRecord] = []
+    var a2aHostSignIns: [A2AHostSignIn] = []
     var a2aAgentOAuthMetadata: [String: A2AAgentOAuthMetadata] = [:]
     var a2aCredentialProvenanceState = A2ACredentialProvenanceState()
     var a2aAgentsReadOverride: SettingsRead<[A2AAgentRecord]>?
@@ -316,6 +317,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         memoryCloudSyncEnabled = false
         memoryCloudNamespace = ""
         a2aAgents = []
+        a2aHostSignIns = []
         a2aAgentOAuthMetadata = [:]
         a2aCredentialProvenanceState = A2ACredentialProvenanceState()
         a2aAgentsReadOverride = nil
@@ -360,6 +362,9 @@ extension MockSettingsManager {
         guard case .found(let stored) = readA2AAgents(), stored == agents else { return false }
         return true
     }
+
+    func getA2AHostSignIns() -> [A2AHostSignIn] { a2aHostSignIns }
+    func setA2AHostSignIns(_ signIns: [A2AHostSignIn]) { a2aHostSignIns = signIns }
 
     func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? {
         guard case .found(let metadata) = readA2AAgentOAuthMetadata(agentID: agentID) else { return nil }

@@ -24,6 +24,10 @@ nonisolated enum A2AError: Error, LocalizedError, Sendable, Equatable {
     case contentTypeNotSupported
     /// `-32602`: the request's parameters were refused.
     case invalidParameters
+    /// The agent did not take the message because the session is still dispatching the previous
+    /// input or held by a lifecycle operation, and says it may be asked again. The pause the
+    /// server asked for on the refusal, when it named one.
+    case sendNotAccepted(retryAfter: TimeInterval?)
     /// The credentials were missing or refused: HTTP 401.
     case authenticationRequired
     /// The caller may not do this: HTTP 403.
@@ -64,6 +68,8 @@ nonisolated enum A2AError: Error, LocalizedError, Sendable, Equatable {
             String(localized: "The agent cannot take this kind of content.")
         case .invalidParameters:
             String(localized: "The agent refused the request. Try again with different content.")
+        case .sendNotAccepted:
+            String(localized: "The agent is still busy with the previous message.")
         case .authenticationRequired:
             String(localized: "The agent needs you to sign in.")
         case .permissionDenied:

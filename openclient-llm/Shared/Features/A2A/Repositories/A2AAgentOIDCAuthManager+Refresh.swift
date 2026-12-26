@@ -225,4 +225,101 @@ import Foundation
             throw error
         }
     }
+
+    private func expiringOwnRecordLegacyIDTokenContext(
+        identity: A2ACredentialIdentity,
+        credentialKey: String
+    ) -> A2AOIDCCredentialContext? {
+        guard agent.signInToken == .idToken,
+              agent.id != credentialKey,
+              case .notFound = keychainManager.readA2AAgentOIDCCredentials(agentID: credentialKey),
+              case .notFound = settingsManager.readA2AAgentOAuthMetadata(agentID: credentialKey) else {
+            return nil
+        }
+        let agents = settingsManager.getA2AAgents()
+        guard agents.contains(where: {
+                  $0.id == agent.id &&
+                  $0.credentialIdentity == identity &&
+                  $0.credentialKey == credentialKey
+              }),
+              currentIdentityMatches(identity, credentialKey: credentialKey, in: agents),
+              credentialStorage.legacyIDsProvenance(
+                  identity: identity,
+                  credentialKey: credentialKey,
+                  additionalAgents: agents,
+                  provenanceOnly: true
+              ).isEmpty else {
+            return nil
+        }
+        guard case .found(let credentials) = keychainManager.readA2AAgentOIDCCredentials(agentID: agent.id) else {
+            return nil
+        }
+        guard let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: agent.id),
+              metadataIsUsableForSnapshot(metadata, identity: identity),
+              credentialStorage.oidcCredentialsAreUsable(
+                  credentials,
+                  identity: identity,
+                  metadata: metadata
+              ),
+              credentialStorage.oidcCredentialsMatch(credentials, identity: identity),
+              let selected = Self.tokenAndExpiration(for: credentials, sending: .idToken),
+              let expirationDate = selected.expirationDate,
+              expirationDate.timeIntervalSinceNow <= Self.refreshSkew else {
+            return nil
+        }
+        return A2AOIDCCredentialContext(
+            credentials: credentials,
+            storageKey: agent.id,
+            metadata: metadata,
+            metadataKey: agent.id
+        )
+    }
+
+    func validAccessToken() async throws -> String {
+        try ensureOperationActive()
+        guard let identity = agent.credentialIdentity,
+              case .openIDConnect = identity.scheme,
+              let credentialKey = agent.credentialKey else {
+            throw A2AError.authenticationRequired
+        }
+        // Read and validate the canonical snapshot before the storage layer has a chance to
+        // migrate or clean up any entries. The raw-entry helper also rejects invalid metadata
+        // at provenanced legacy locations before migration can promote it.
+        let snapshot = try makeAuthorizationSnapshot()
+        try validateSnapshot(snapshot)
+        try validateStoredOIDCEntries(identity: identity, credentialKey: credentialKey)
+        let legacyContext = expiringOwnRecordLegacyIDTokenContext(
+            identity: identity,
+            credentialKey: credentialKey
+        )
+        var credentials = legacyContext?.credentials
+        if credentials == nil {
+            credentials = credentialStorage.oidcCredentials(
+                identity: identity,
+                credentialKey: credentialKey
+            )
+        }
+        guard let credentials,
+              let selected = Self.tokenAndExpiration(for: credentials, sending: agent.signInToken) else {
+            throw A2AError.authenticationRequired
+        }
+        if let expirationDate = selected.expirationDate,
+           expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
+            if agent.signInToken == .idToken, let legacyContext {
+                return try await refreshIDToken(legacyContext)
+            }
+            guard let context = credentialStorage.oidcCredentialContext(
+                identity: identity,
+                credentialKey: credentialKey
+            ) else {
+                throw A2AError.authenticationRequired
+            }
+            if agent.signInToken == .idToken {
+                return try await refreshIDToken(context)
+            }
+            return try await refresh(context)
+        }
+        try ensureOperationActive()
+        return selected.token
+    }
 }

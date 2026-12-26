@@ -8,255 +8,20 @@
 //
 
 import Foundation
-import Observation
 
 // MARK: - KagentChatViewModel
 
-/// The chat with one kagent agent. The session is created on the first message, each turn is
+/// The chat with one agent. The session is created on the first message, each turn is
 /// one A2A stream, and the transcript lives in memory until the view model goes away. Only Stop
 /// ends an agent's run: leaving the chat closes the stream, and the chat attaches to the run
 /// again when it is back in front. Every finished turn and every transcript reload is also
 /// written into the chat's local `Conversation`, which feeds recents, search, and offline
-/// reading; the kagent server stays the source of truth.
-@Observable
-@MainActor
-final class KagentChatViewModel {
-    enum Event {
-        case draftChanged(String)
-        case sendTapped
-        case stopTapped
-        case viewAppeared
-        case transcriptRetryTapped
-        case historyOpened
-        case historyRefreshTapped
-        case sessionSelected(KagentSessionSummary)
-        case newChatTapped
-        case signedOut
-        case updateMetadataTapped
-        /// The app came back to the foreground.
-        case sceneBecameActive
-        /// The app left the foreground.
-        case sceneEnteredBackground
-        /// The Mac woke from sleep, or a satisfied network path moved to other interfaces. The
-        /// scene never moved, yet the chat's stream may have died with the old connection.
-        case connectionMayHaveDropped
-    }
-
-    enum Phase: Equatable {
-        case idle
-        /// The session is being created or the stream is being opened.
-        case sending
-        case streaming
-        /// The user stopped the turn and the run is being stopped on the server.
-        case cancelling
-    }
-
-    enum TranscriptState: Equatable {
-        case notLoaded
-        case loading
-        case loaded
-        case failed(String)
-    }
-
-    let agent: KagentAgentSummary
-
-    /// The conversation starters shown when the transcript has no messages.
-    var conversationStarters: [ConversationStarter] = []
-
-    /// The session the next message goes to. `nil` until the first message creates one.
-    var session: KagentSessionSummary?
-    var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
-    /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
-    private(set) var transcriptRevision = 0
-    // The send retry keeps the phase across attempts and returns the draft when a send never
-    // lands, so both stay writable inside the view model; views read them and change the draft
-    // only through `Event.draftChanged`.
-    var phase = Phase.idle
-    var draft = ""
-    /// The agent text block still receiving text, when there is one.
-    var streamingBlockID: String?
-    var transcript = TranscriptState.notLoaded
-    /// The Show Token Usage setting, read when the chat appears.
-    private(set) var showsTokenUsage: Bool
-    /// The Show Agent Debug Details setting, read when the chat appears.
-    private(set) var showsDebugDetails: Bool
-    /// The A2UI surfaces the agent's replies build, folded from the A2UI data parts of its turns
-    /// and of the transcript. Replaced whenever the transcript is, which rebuilds them from the start.
-    private(set) var surfaceStore = A2UISurfaceStore()
-    /// Every A2UI batch the store was fed, with the turn each arrived in, in order.
-    var appliedA2UIBatches: [KagentA2UIAppliedBatch] = []
-    /// The questions a parked turn waits on, when the chat can answer them.
-    var pendingQuestion: KagentQuestionRequest?
-    /// The answers given so far to the waiting questions, in their order.
-    var questionAnswers: [KagentQuestionAnswer] = []
-    /// Whether the question on screen is being asked. A question read back with its session
-    /// waits in the transcript until the user asks to answer it.
-    var isQuestionPresented = false
-    let repository: any KagentRepository
-    var a2aRepository: (any A2ARepository)?
-    private let settingsManager: SettingsManagerProtocol
-    let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol
-    /// Keeps a turn going for a while once the app leaves the foreground.
-    let backgroundUseCase: StreamingBackgroundUseCaseProtocol
-    let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
-    var activeTurn: KagentTurnStream?
-    var turnTask: Task<Void, Never>?
-    var transcriptTask: Task<Void, Never>?
-    var historyTask: Task<Void, Never>?
-    /// The sessions of the History sheet.
-    var historySessions: [KagentSessionSummary] = []
-    var historyState = HistoryState.idle
-    /// The A2A task the current turn runs as, known once a frame names it.
-    var taskID: String?
-    /// The A2A id the current turn's message was sent under, which the chat chooses so that it can
-    /// find that message again in a transcript. Nothing for a turn that sent no message of its own.
-    var turnMessageID: String?
-    /// A turn lost before any frame named its task, looked for by the message it sent. Nothing
-    /// once the chat has found the turn or reported how it ended.
-    var lostTurn: LostTurn?
-    var turnOutcome: KagentTurnState?
-    var turnFailure: KagentError?
-    /// A message a send refused, kept so it can be tried again under the same id and, when it
-    /// never lands, handed back to the composer exactly as the user typed it. Nothing once the
-    /// turn ends for good.
-    var sendRetry: PendingSend?
-    /// Waits out the pause between two attempts of a refused send. Tests replace it so that
-    /// retries run without sleeping.
-    var sendRetryWait: @Sendable (TimeInterval) async -> Void = KagentChatViewModel.awaitSendRetry
-    /// The tokens the current turn used, as its latest frame that said so counted them.
-    var turnUsage: TokenUsage?
-    var isCancelRequested = false
-    /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
-    var streamWatchdogTask: Task<Void, Never>?
-    /// How many events of the current turn's stream arrived, which the silence watch compares with
-    /// what it last saw, so that frames arriving postpone its ask of the server.
-    var streamFrameCount = 0
-    /// The newest status timestamp this turn's stream delivered, `nil` until a frame carried one.
-    /// The silence watch asks from it, falling back to the chat's wider watermark.
-    var streamStatusAt: Date?
-    /// A turn's stream closed while its run went on: the chat catches up when it is in front.
-    var needsResume = false
-    /// Whether the app is in the foreground, as the scene last said.
-    var isInForeground = true
-    /// Catch-ups the chat started on its own since the user last came back to it, so that one
-    /// that keeps failing stops trying.
-    var automaticResumeCount = 0
-    /// The newest task status timestamp the chat has seen, from its last transcript load and from
-    /// the frames of its turns. A chat that comes back asks the server only for what is newer.
-    var latestActivityAt: Date?
-    /// Whether the cheap check of the session's activity is in flight, so the chat asks once.
-    var isCheckingActivity = false
-    /// How long a foreground stream may deliver nothing before the silence watch asks the server
-    /// about its task. kagent sends no heartbeat and the stream's idle timeout is an hour, so
-    /// without this a connection dropped without an error is waited out for that long.
-    var streamSilenceInterval: Duration = .seconds(60)
-    /// A turn attached to again rebuilds its reply from its first frame, a snapshot of the task.
-    var rebuildsReplyOnFirstEvent = false
-    /// Counts the turns and the transcripts that replaced them. A turn's tasks act only while the
-    /// count is still theirs, so a turn the user left cannot write into what came after it.
-    var turnGeneration = 0
-    /// The local conversation this chat mirrors its transcript into. It changes with the chat's
-    /// target: New Chat in place and opening another session give a new conversation, a chat
-    /// opened from a recents row keeps the row's conversation, a chat opened with a session adopts
-    /// the conversation bound to that session, and a new chat creates its own.
-    var conversationID: UUID
-    /// The task of the last turn that settled, kept after the turn's own task id resets, so the
-    /// binding can name what the session last ran.
-    var settledTaskID: String?
-    var agentContextID: String?
-    /// The last durable state of the mirrored conversation, which the next save uses as its base.
-    var mirroredConversation: Conversation?
-    /// Coalesces mirror writes, so a fast turn does not write twice at once.
-    var mirrorTask: Task<Void, Never>?
-    /// Connects the chat to its session when it was opened from a recents row.
-    var resolveSessionTask: Task<Void, Never>?
-    /// Writes the transcript into the local conversation store.
-    let conversationRepository: ConversationRepositoryProtocol
-    /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many chats
-    /// stream at once across the app.
-    var onTurnBeganStreaming: (@MainActor () -> Void)?
-    /// Called when the chat's session or local conversation changes, which the owner of the open
-    /// chats uses to keep one chat per session.
-    var onTargetChanged: (@MainActor () -> Void)?
-    /// Whether the chat is still waiting for the session its conversation is bound to. A chat
-    /// opened from a recents row cannot send until that is answered, because a send would start a
-    /// new session under the old transcript.
-    var awaitsBoundSession = false
-    /// Whether the lookup of that session is in flight, so a return to the chat does not start a
-    /// second one beside it.
-    var isResolvingBoundSession = false
-
-    /// Forgets every surface, for a transcript that starts over and rebuilds its own.
-    func resetSurfaces() {
-        surfaceStore = A2UISurfaceStore()
-        appliedA2UIBatches = []
-    }
-
-    var isTurnActive: Bool {
-        phase != .idle
-    }
-
-    var canSend: Bool {
-        // A transcript still loading would replace the turn when it arrives, and a turn that
-        // waits for an answer is not over: a new message would leave it parked for good. And a
-        // session whose lifecycle refuses messages, such as one that failed, is not offered a
-        // send the server would reject. And a chat still waiting for the session its conversation
-        // is bound to waits as well: a send would start a new session under the old transcript.
-        phase == .idle && transcript != .loading && pendingQuestion == nil
-            && !sessionRefusesMessages && !awaitsBoundSession
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    /// Whether a turn is parked on a question and nothing is streaming.
-    var isWaitingForAnswer: Bool {
-        pendingQuestion != nil && phase == .idle
-    }
-
-    /// - parameter repository: The fallback repository, read when no A2A repository is set. It
-    ///   defaults to `UnavailableKagentRepository`, whose operations fail as unavailable.
-    init(
-        agent: KagentAgentSummary,
-        session: KagentSessionSummary? = nil,
-        conversation: Conversation? = nil,
-        repository: (any KagentRepository)? = nil,
-        a2aRepository: (any A2ARepository)? = nil,
-        settingsManager: SettingsManagerProtocol = SettingsManager(),
-        backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
-        conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
-        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
-            UpdateConversationMetadataUseCase(),
-        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol = GetConversationStartersUseCase()
-    ) {
-        self.agent = agent
-        self.session = session
-        conversationID = conversation?.id ?? UUID()
-        mirroredConversation = conversation
-        awaitsBoundSession = conversation != nil && session == nil
-        self.conversationRepository = conversationRepository
-        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
-        self.repository = repository ?? UnavailableKagentRepository()
-        self.a2aRepository = a2aRepository
-        self.settingsManager = settingsManager
-        self.backgroundUseCase = backgroundUseCase
-        self.getConversationStartersUseCase = getConversationStartersUseCase
-        conversationStarters = (conversation?.messages ?? []).isEmpty
-            ? getConversationStartersUseCase.execute(count: 4, context: .agent(id: agent.id))
-            : []
-        showsTokenUsage = settingsManager.getShowTokenUsage()
-        showsDebugDetails = settingsManager.getShowAgentDebugDetails()
-    }
-
-    isolated deinit {
-        // Closing the stream leaves the agent's run going: reopening the session finds it.
-        activeTurn?.cancel()
-        turnTask?.cancel()
-        streamWatchdogTask?.cancel()
-        transcriptTask?.cancel()
-        historyTask?.cancel()
-        mirrorTask?.cancel()
-        resolveSessionTask?.cancel()
-        backgroundUseCase.end(success: false)
-    }
+/// reading; the agent server stays the source of truth.
+///
+/// `KagentChatViewModel` is `A2ATurnEngine`. The stored properties, the nested `Phase` and
+/// `TranscriptState`, both initializers, `deinit`, `resetSurfaces`, and the derived turn state
+/// live on the engine; this extension carries the turn lifecycle.
+extension A2ATurnEngine {
     // MARK: - Input functions
 
     func send(_ event: Event) {
@@ -317,7 +82,7 @@ final class KagentChatViewModel {
         beginTurn(showing: text, messageID: messageID) { repository, sessionID, agentID in
             if let a2aRepository = activeA2ARepository {
                 let message = A2AMessage(messageID: messageID, contextID: sessionID, text: text)
-                return try await Self.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
+                return try await A2ATask.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
             }
             return try await repository.streamTurn(
                 sessionID: sessionID, agentID: agentID, text: text, messageID: messageID
@@ -346,8 +111,6 @@ final class KagentChatViewModel {
         turnUsage = nil
         isCancelRequested = false
         blocks.append(.userMessage(id: messageID ?? UUID().uuidString, text: text, sentAt: Date()))
-        let repository = repository
-        let agentID = agent.id
         let existingSessionID = session?.id
         let name = Self.sessionName(for: text)
         turnGeneration += 1
@@ -357,24 +120,23 @@ final class KagentChatViewModel {
         }
         turnTask = Task { [weak self] in
             do {
+                guard let self else { return }
+                let repository = try await self.activeRepository()
+                let agentID = self.agentID
                 let target: String
                 if let existingSessionID {
                     target = existingSessionID
-                } else if self?.a2aRepository != nil {
-                    target = self?.agentContextID ?? ""
-                    if self?.transcript == .notLoaded { self?.transcript = .loaded }
+                } else if self.a2aRepository != nil {
+                    target = self.agentContextID ?? ""
+                    if self.transcript == .notLoaded { self.transcript = .loaded }
                 } else {
                     let created = try await repository.createSession(agentID: agentID, name: name)
-                    guard self?.adopt(created, for: generation) == true else { return }
+                    guard self.adopt(created, for: generation) else { return }
                     target = created.id
                     // A stop that lost the race with the answer must not send the message.
                     try Task.checkCancellation()
                 }
                 let turn = try await open(repository, target, agentID)
-                guard let self else {
-                    turn.cancel()
-                    return
-                }
                 await self.follow(turn, for: generation)
             } catch {
                 self?.turnDidEnd(for: generation, failingWith: error)
@@ -383,7 +145,7 @@ final class KagentChatViewModel {
     }
 
     /// Takes the session a turn created, unless the turn was left while it was being created.
-    private func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
+    func adopt(_ created: KagentSessionSummary, for generation: Int) -> Bool {
         guard turnGeneration == generation else { return false }
         session = created
         if a2aRepository == nil { agentContextID = created.id }
@@ -398,7 +160,7 @@ final class KagentChatViewModel {
         return true
     }
 
-    private func stopTurn() {
+    func stopTurn() {
         guard isTurnActive else {
             // Nothing streams, but a turn that waits for an answer is still the server's to stop.
             stopWaitingForAnswer()
@@ -412,9 +174,7 @@ final class KagentChatViewModel {
         turnTask?.cancel()
         turnTask = nil
         guard let taskID, let sessionID = session?.id else { return }
-        let repository = repository
-        let a2aRepository = a2aRepository
-        let agentID = agent.id
+        let agentID = agentID
         let generation = turnGeneration
         Task { [weak self] in
             do {
@@ -422,15 +182,17 @@ final class KagentChatViewModel {
                 // that resumption can land after a fast cancel answer. Waiting for it keeps the
                 // turn's Stopped notice in place before a completed run's transcript loads over it.
                 await endingTurn?.value
+                guard let self else { return }
+                let repository = try await self.activeRepository()
                 let state: KagentTurnState
-                if let a2aRepository {
-                    state = KagentChatViewModel.kagentState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
+                if let a2aRepository = self.a2aRepository {
+                    state = A2ATask.kagentState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
                 } else {
                     state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
                 }
                 // The run finished before the stop reached it: the server holds the whole reply,
                 // and what the closed stream left here is only its beginning.
-                guard state == .completed, let self, self.turnGeneration == generation else { return }
+                guard state == .completed, self.turnGeneration == generation else { return }
                 self.loadTranscript()
             } catch KagentError.notFound, KagentError.failedPrecondition {
                 // The run had already ended: there is nothing left to stop.
@@ -448,7 +210,7 @@ final class KagentChatViewModel {
         turnDidEnd(failingWith: isCancelRequested || error is CancellationError ? nil : error)
     }
 
-    private func turnDidEnd(failingWith error: (any Error)? = nil) {
+    func turnDidEnd(failingWith error: (any Error)? = nil) {
         if let error {
             turnFailure = (error as? KagentError) ?? (error as? A2AError).map { KagentError($0) } ?? .unknown
         }

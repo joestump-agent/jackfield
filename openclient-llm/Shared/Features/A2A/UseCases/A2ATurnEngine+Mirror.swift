@@ -1,5 +1,5 @@
 //
-//  KagentChatViewModel+Mirror.swift
+//  A2ATurnEngine+Mirror.swift
 //  openclient-llm
 //
 //  Created by Joe Stump on 18/12/2026.
@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: - Local mirror
 
-extension KagentChatViewModel {
+extension A2ATurnEngine {
     /// Queues a write of the transcript into the local conversation. Consecutive writes collapse
     /// into one, so a fast turn does not write twice at once.
     func scheduleMirrorPersistence() {
@@ -31,7 +31,7 @@ extension KagentChatViewModel {
     }
 
     /// Writes the transcript into the local conversation and refreshes the session binding. The
-    /// kagent server holds the truth; this copy feeds recents, search, and offline reading.
+    /// agent server holds the truth; this copy feeds recents, search, and offline reading.
     func persistMirror() async {
         do {
             try await conversationRepository.migrateLegacyAgentTargets()
@@ -88,8 +88,8 @@ extension KagentChatViewModel {
             id: conversationID,
             title: derivedMirrorTitle(),
             modelId: a2aRepository == nil
-                ? Conversation.kagentAgentModelID(for: agent.id)
-                : Conversation.agentModelID(for: agent.id),
+                ? Conversation.kagentAgentModelID(for: agentID)
+                : Conversation.agentModelID(for: agentID),
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
@@ -134,7 +134,7 @@ extension KagentChatViewModel {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
                     conversationId: conversationID,
-                    agentID: agent.id,
+                    agentID: agentID,
                     sessionID: a2aRepository == nil ? sessionID : nil,
                     contextID: contextID,
                     lastTaskID: lastTaskID,
@@ -142,7 +142,21 @@ extension KagentChatViewModel {
                 )
             )
         } catch {
-            LogManager.error("Kagent chat binding persistence failed category=chat")
+            LogManager.error("A2A chat binding persistence failed category=chat")
+        }
+    }
+
+    /// A chat opened with a session adopts the conversation bound to it, so a session has one
+    /// conversation however the chat was opened.
+    private func adoptConversationBoundToSession() async {
+        guard mirroredConversation == nil, let boundContextID = self.agentContextID ?? session?.id else { return }
+        let bindings = (try? await conversationRepository.loadAgentBindings()) ?? []
+        let localConversations = (try? await conversationRepository.loadLocal()) ?? []
+        if let binding = bindings.first(where: { $0.contextID == boundContextID || $0.sessionID == boundContextID }),
+           let conversation = localConversations.first(where: { $0.id == binding.conversationId }) {
+            mirroredConversation = conversation
+            conversationID = conversation.id
+            onTargetChanged?()
         }
     }
 
@@ -161,7 +175,7 @@ extension KagentChatViewModel {
     }
 
     /// The transcript as `ChatMessage`s: the user's text, the replies with their reasoning and
-    /// token usage, and the tool calls with their results. Message ids hash the kagent block ids,
+    /// token usage, and the tool calls with their results. Message ids hash the block ids,
     /// so the same block maps to the same message across reloads, and a message keeps the time it
     /// was first written with, so writing the same transcript again leaves the conversation as it
     /// is.
@@ -199,35 +213,47 @@ extension KagentChatViewModel {
                     tokenUsage: usage
                 ))
             case .tool(let row):
-                let pairingKey = row.activity.pairingKey
-                let callID = KagentChatBlockView.uuid(for: "\(row.id)/call")
-                let resultID = KagentChatBlockView.uuid(for: row.id)
-                messages.append(ChatMessage(
-                    id: callID,
-                    role: .assistant,
-                    content: "",
-                    timestamp: timestamp(of: callID, sentAt: nil),
-                    toolCalls: [ToolCall(
-                        id: pairingKey,
-                        type: "function",
-                        function: ToolCallFunction(name: row.activity.name, arguments: row.activity.arguments)
-                    )]
-                ))
-                messages.append(ChatMessage(
-                    id: resultID,
-                    role: .tool,
-                    content: row.activity.response
-                        ?? (row.endedWithoutResult ? KagentChatToolRow.endedWithoutResultText : ""),
-                    timestamp: timestamp(of: resultID, sentAt: nil),
-                    toolCallId: pairingKey,
-                    toolName: row.activity.name
-                ))
+                messages.append(contentsOf: toolRowMessages(for: row, keepingTimes: writtenTimes))
             case .a2ui, .notice:
                 // A surface is agent UI the server holds; the mirror keeps text and tool calls.
                 break
             }
         }
         return messages
+    }
+
+    /// The messages one stored tool row writes: the call, and its result once it arrived.
+    private func toolRowMessages(
+        for row: KagentChatToolRow, keepingTimes writtenTimes: [UUID: Date]
+    ) -> [ChatMessage] {
+        let pairingKey = row.activity.pairingKey
+        let callID = KagentChatBlockView.uuid(for: "\(row.id)/call")
+        let resultID = KagentChatBlockView.uuid(for: row.id)
+        func timestamp(of id: UUID, sentAt: Date?) -> Date {
+            sentAt ?? writtenTimes[id] ?? Date()
+        }
+        return [
+            ChatMessage(
+                id: callID,
+                role: .assistant,
+                content: "",
+                timestamp: timestamp(of: callID, sentAt: nil),
+                toolCalls: [ToolCall(
+                    id: pairingKey,
+                    type: "function",
+                    function: ToolCallFunction(name: row.activity.name, arguments: row.activity.arguments)
+                )]
+            ),
+            ChatMessage(
+                id: resultID,
+                role: .tool,
+                content: row.activity.response
+                    ?? (row.endedWithoutResult ? KagentChatToolRow.endedWithoutResultText : ""),
+                timestamp: timestamp(of: resultID, sentAt: nil),
+                toolCallId: pairingKey,
+                toolName: row.activity.name
+            )
+        ]
     }
 
     /// Rebuilds the visible rows from the local mirror for a chat that opens before the server
@@ -303,15 +329,15 @@ extension KagentChatViewModel {
 
 // MARK: - Private
 
-private extension KagentChatViewModel {
+private extension A2ATurnEngine {
     /// Puts the transcript and the agent into a record and leaves the rest as another writer may
     /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
         let before = record
         record.modelId = a2aRepository == nil
-            ? Conversation.kagentAgentModelID(for: agent.id)
-            : Conversation.agentModelID(for: agent.id)
+            ? Conversation.kagentAgentModelID(for: agentID)
+            : Conversation.agentModelID(for: agentID)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
         // A reopen reads the server's transcript back over the local copy. When the server holds

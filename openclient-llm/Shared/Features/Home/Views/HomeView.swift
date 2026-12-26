@@ -282,7 +282,7 @@ struct HomeView: View {
                 initialFolderID: placement,
                 isPrivateChat: conversation == nil,
                 agent: agent,
-                kagentViewModel: conversation.flatMap { conversation in
+                agentChat: conversation.flatMap { conversation in
                     agent.map { agentChats.chat(for: conversation, agent: $0) }
                 },
                 onForkCreated: { fork in

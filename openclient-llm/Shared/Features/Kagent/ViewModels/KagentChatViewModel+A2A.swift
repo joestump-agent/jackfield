@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: - A2A transcript copy
 
-extension KagentChatViewModel {
+extension A2ATurnEngine {
     /// After a first A2A turn completes, read the task snapshot once so the chat learns the
     /// server-assigned context before writing the local conversation binding.
     func scheduleA2ATaskMirrorPersistence(taskID: String) {
@@ -29,7 +29,7 @@ extension KagentChatViewModel {
                     if self.session == nil {
                         self.session = KagentSessionSummary(
                             id: task.contextID,
-                            agentID: self.agent.id,
+                            agentID: self.agentID,
                             name: self.derivedMirrorTitle(),
                             state: .ready,
                             updatedAt: task.status.timestamp,

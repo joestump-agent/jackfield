@@ -142,88 +142,6 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         return agents
     }
 
-    @discardableResult
-    func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
-        let agents = listAgents()
-        let replaced = agents.first {
-            $0.id == agent.derivedID || $0.id == agent.id || $0.legacyIDs.contains(agent.id)
-        }
-        let preservesSignIn = replaced?.sharesSignIn(with: agent) ?? true
-        let affected = replaced.map { old in
-            agents.filter { $0.credentialIdentity == old.credentialIdentity }
-        } ?? []
-
-        func withReplaced(_ record: A2AAgentRecord) -> A2AAgentRecord {
-            guard let replaced else { return record }
-            return copy(
-                record,
-                id: record.id,
-                legacyIDs: mergeIDs(replaced.legacyIDs, record.legacyIDs, [replaced.id]),
-                additionalAgents: [replaced]
-            )
-        }
-        func agentsReplacing(_ saved: A2AAgentRecord) -> [A2AAgentRecord] {
-            var result = agents
-            result.removeAll {
-                $0.id == saved.id || $0.id == agent.id || $0.id == replaced?.id
-            }
-            result.append(saved)
-            return result
-        }
-        func finish(_ saved: A2AAgentRecord, remaining: [A2AAgentRecord]) -> A2AAgentRecord {
-            if let replaced, replaced.credentialIdentity != saved.credentialIdentity {
-                // The new record is durable before the old sign-in is touched. If revocation or
-                // cleanup fails, restore the old record rather than reporting a successful replacement.
-                guard cleanupRemovedAgent(replaced, remaining: remaining, affected: affected) else {
-                    _ = persistAgents(agents, previous: remaining)
-                    let current = settingsManager.getA2AAgents()
-                    reconcileOIDCManagers(agents: current)
-                    return current.record(named: replaced.id) ?? replaced
-                }
-            }
-            credentialStorage.migrate(agents: remaining)
-            reconcileOIDCManagers(agents: remaining)
-            return saved
-        }
-        func currentRecord(fallback: A2AAgentRecord) -> A2AAgentRecord {
-            let current = settingsManager.getA2AAgents()
-            return current.record(named: agent.id) ?? current.record(named: agent.derivedID) ??
-                replaced ?? fallback
-        }
-
-        let rekeyedRecord = agent.id == agent.derivedID ? agent : rekeyed(agent, to: agent.derivedID)
-        let saved = withReplaced(rekeyedRecord)
-        let needsMove = agent.id != agent.derivedID && preservesSignIn
-        if needsMove {
-            let finalAgents = agentsReplacing(saved)
-            let destination = agent.credentialKey ?? agent.derivedID
-            let moved = moveIdentityData(from: agent.id, to: destination, commit: {
-                persistAgents(finalAgents, previous: agents)
-            })
-            if moved {
-                return finish(saved, remaining: finalAgents)
-            }
-            // A failed move leaves the new record under its old id, just as it did before the
-            // transaction was introduced. The original credentials and metadata remain there.
-            let fallback = withReplaced(agent)
-            let fallbackAgents = agentsReplacing(fallback)
-            guard persistAgents(fallbackAgents, previous: settingsManager.getA2AAgents()) else {
-                let current = settingsManager.getA2AAgents()
-                reconcileOIDCManagers(agents: current)
-                return currentRecord(fallback: fallback)
-            }
-            return finish(fallback, remaining: fallbackAgents)
-        }
-
-        let finalAgents = agentsReplacing(saved)
-        guard persistAgents(finalAgents, previous: agents) else {
-            let current = settingsManager.getA2AAgents()
-            reconcileOIDCManagers(agents: current)
-            return currentRecord(fallback: saved)
-        }
-        return finish(saved, remaining: finalAgents)
-    }
-
     func setCredential(for agent: A2AAgentRecord, token: String) -> Bool {
         guard let credentialKey = agent.credentialKey else { return false }
         let origin = endpointOrigin(for: agent)
@@ -287,10 +205,16 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                 credentialKey: credentialKey
             ) != nil
         case .openIDConnect:
-            return credentialStorage.oidcCredentials(
+            guard let credentials = credentialStorage.oidcCredentials(
                 identity: identity,
                 credentialKey: credentialKey
-            ) != nil
+            ) else { return false }
+            if agent.signInToken == .idToken {
+                guard let idToken = credentials.idToken,
+                      !idToken.isEmpty,
+                      credentials.idTokenExpirationDate != nil else { return false }
+            }
+            return true
         }
     }
 
@@ -341,7 +265,11 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             return A2ARequestHeader(name: "Authorization", value: "Bearer \(credential.token)")
         case .openIDConnect:
             guard let current = settingsManager.getA2AAgents().record(named: agent.id),
-                  current.credentialIdentity == agent.credentialIdentity else {
+                  current.credentialIdentity == agent.credentialIdentity,
+                  current.endpointURL == agent.endpointURL,
+                  current.cardOpenIDConnectURL == agent.cardOpenIDConnectURL,
+                  current.signInToken == agent.signInToken,
+                  A2AOIDCScopes.effective(current.scopes) == A2AOIDCScopes.effective(agent.scopes) else {
                 throw A2AError.authenticationRequired
             }
             let accessToken = try await oidcManager(for: agent).validAccessToken()
@@ -369,7 +297,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             let derived = agent.derivedID
             guard agent.id != derived else { continue }
             var candidate = stored
-            candidate[index] = rekeyed(agent, to: derived)
+            candidate[index] = rekeyedPreservingSignIn(agent, to: derived)
             let previous = settingsManager.getA2AAgents()
             let destination = agent.credentialKey ?? derived
             let moved = moveIdentityData(from: agent.id, to: destination, commit: {
@@ -382,7 +310,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         for agent in stored {
             if let existingIndex = indexByID[agent.id] {
                 let existing = collapsed[existingIndex]
-                collapsed[existingIndex] = copy(
+                collapsed[existingIndex] = copyPreservingSignIn(
                     agent,
                     id: agent.id,
                     legacyIDs: mergeIDs(existing.legacyIDs, agent.legacyIDs, [existing.id, agent.id]),
@@ -398,6 +326,55 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             guard persistAgents(collapsed, previous: previous) else { return stored }
         }
         return collapsed
+    }
+
+    /// The identity-migration copy helper predates signInToken. Rebuild from its result so all
+    /// merged legacy provenance is retained while the primary record's token choice is not reset
+    /// to the access-token default.
+    func copyPreservingSignIn(
+        _ agent: A2AAgentRecord,
+        id: String,
+        legacyIDs: [String],
+        additionalAgents: [A2AAgentRecord] = []
+    ) -> A2AAgentRecord {
+        let copied = copy(
+            agent,
+            id: id,
+            legacyIDs: legacyIDs,
+            additionalAgents: additionalAgents
+        )
+        return preservingSignIn(copied, from: agent)
+    }
+
+    func rekeyedPreservingSignIn(_ agent: A2AAgentRecord, to derivedID: String) -> A2AAgentRecord {
+        preservingSignIn(rekeyed(agent, to: derivedID), from: agent)
+    }
+
+    private func preservingSignIn(
+        _ copied: A2AAgentRecord,
+        from agent: A2AAgentRecord
+    ) -> A2AAgentRecord {
+        A2AAgentRecord(
+            id: copied.id,
+            cardURL: copied.cardURL,
+            endpointURL: copied.endpointURL,
+            tenant: copied.tenant,
+            name: copied.name,
+            description: copied.description,
+            skills: copied.skills,
+            authentication: copied.authentication,
+            headerName: copied.headerName,
+            securitySchemeName: copied.securitySchemeName,
+            cardOpenIDConnectURL: copied.cardOpenIDConnectURL,
+            supportsStreaming: copied.supportsStreaming,
+            scopes: copied.scopes,
+            apiKeyLocation: copied.apiKeyLocation,
+            signInToken: agent.signInToken,
+            legacyIDs: copied.legacyIDs,
+            legacyCredentialKeys: copied.legacyCredentialKeys,
+            legacyCredentialKeySets: copied.legacyCredentialKeySets,
+            legacyCredentialProvenance: copied.legacyCredentialProvenance
+        )
     }
 
 }
@@ -443,7 +420,12 @@ extension A2AAgentStore {
     private func managerAgent(for group: [A2AAgentRecord]) -> A2AAgentRecord? {
         guard let first = group.first else { return nil }
         let aliases = group.flatMap(agentAliases)
-        return copy(first, id: first.id, legacyIDs: aliases, additionalAgents: Array(group.dropFirst()))
+        return copyPreservingSignIn(
+            first,
+            id: first.id,
+            legacyIDs: aliases,
+            additionalAgents: Array(group.dropFirst())
+        )
     }
 
     private func migrateCanonicalCredentials(for agent: A2AAgentRecord, agents: [A2AAgentRecord]) {
@@ -464,7 +446,7 @@ extension A2AAgentStore {
         return desired
     }
 
-    private func reconcileOIDCManagers(agents: [A2AAgentRecord]) {
+    func reconcileOIDCManagers(agents: [A2AAgentRecord]) {
         let desired = desiredOIDCManagers(agents: agents)
         let current = oidcManagers.withValue { $0 }
         var staleKeys: Set<OIDCManagerKey> = []
@@ -498,7 +480,9 @@ extension A2AAgentStore {
         entry.generation == entry.manager.generation &&
             entry.source.id == source.id &&
             entry.source.credentialIdentity == source.credentialIdentity &&
+            entry.source.endpointURL == source.endpointURL &&
             entry.source.cardOpenIDConnectURL == source.cardOpenIDConnectURL &&
+            entry.source.signInToken == source.signInToken &&
             A2AOIDCScopes.effective(entry.source.scopes) == A2AOIDCScopes.effective(source.scopes) &&
             entry.aliases == Set(agentAliases(source))
     }
@@ -584,11 +568,23 @@ private struct OIDCManagerEntry {
 }
 
 private nonisolated struct OIDCManagerKey: Hashable, Sendable {
+    /// Canonical credential identity is retained from the checked store, while the record fields
+    /// from the sign-in side prevent stale chats from reusing a manager for another endpoint or
+    /// token choice. A raw agent id is deliberately not part of a canonical key: records that
+    /// share a credential identity can share its manager, with aliases reconciled separately.
     let credentialKey: String?
     let fallbackAgentID: String?
+    let endpointURL: String
+    let openIDConnectURL: String?
+    let scopes: [String]
+    let signInToken: A2ASignInToken
 
     init(_ agent: A2AAgentRecord) {
         credentialKey = agent.credentialKey
         fallbackAgentID = agent.credentialKey == nil ? agent.id : nil
+        endpointURL = agent.endpointURL
+        openIDConnectURL = agent.cardOpenIDConnectURL
+        scopes = agent.scopes
+        signInToken = agent.signInToken
     }
 }

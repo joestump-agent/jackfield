@@ -212,9 +212,12 @@ nonisolated enum A2AFixtures {
     /// A task as the specification's JSON carries it, in the state named by its short name, as
     /// the `result` of an answer or of a stream's first event. It carries no artifacts.
     static func taskResult(_ state: String = "completed") -> String {
-        let name = state.uppercased().replacingOccurrences(of: "-", with: "_")
-        let status = ##"{"state":"TASK_STATE_\##(name)","timestamp":"2025-10-28T10:30:00.000Z"}"##
-        return ##"{"id":"task-uuid","contextId":"context-uuid","status":\##(status),"metadata":{"team":"routing"}}"##
+        let wireState = "TASK_STATE_\(state.uppercased().replacingOccurrences(of: "-", with: "_"))"
+        return """
+        {"id": "task-uuid", "contextId": "context-uuid",
+         "status": {"state": "\(wireState)", "timestamp": "2025-10-28T09:30:00Z"},
+         "metadata": {"team": "routing"}}
+        """
     }
 
     /// A task with one artifact holding these parts, in the state named by its short name.

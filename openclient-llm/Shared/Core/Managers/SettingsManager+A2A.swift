@@ -28,6 +28,19 @@ extension SettingsManager {
         writeA2AValue(agents, forKey: Keys.a2aAgents)
     }
 
+    func getA2AHostSignIns() -> [A2AHostSignIn] {
+        guard let data = defaults.data(forKey: Keys.a2aHostSignIns),
+              let signIns = try? JSONDecoder().decode([A2AHostSignIn].self, from: data) else {
+            return []
+        }
+        return signIns
+    }
+
+    func setA2AHostSignIns(_ signIns: [A2AHostSignIn]) {
+        guard let data = try? JSONEncoder().encode(signIns) else { return }
+        defaults.set(data, forKey: Keys.a2aHostSignIns)
+    }
+
     func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? {
         guard case .found(let metadata) = readA2AAgentOAuthMetadata(agentID: agentID) else { return nil }
         return metadata

@@ -62,6 +62,14 @@ nonisolated struct RefreshKey: Hashable, Sendable {
     /// credential key, generation, and credentials must not join refreshes using different
     /// storage or metadata entries.
     let snapshot: A2AAuthorizationSnapshot
+    /// Access-token and ID-token refreshes must not share a reservation even when they read the
+    /// same credential entry. The default keeps existing snapshot-only callers source-compatible.
+    let signInToken: A2ASignInToken
+
+    init(snapshot: A2AAuthorizationSnapshot, signInToken: A2ASignInToken = .accessToken) {
+        self.snapshot = snapshot
+        self.signInToken = signInToken
+    }
 
     // These computed properties keep the existing storage registry's credential-key lookup
     // source-compatible. The lookup itself is not used by the refresh path below.
@@ -70,13 +78,14 @@ nonisolated struct RefreshKey: Hashable, Sendable {
     var credentials: A2AAgentOIDCCredentials? { snapshot.credentials }
 
     static func == (lhs: RefreshKey, rhs: RefreshKey) -> Bool {
-        lhs.snapshot == rhs.snapshot
+        lhs.snapshot == rhs.snapshot && lhs.signInToken == rhs.signInToken
     }
 
     func hash(into hasher: inout Hasher) {
         // Equality is intentionally the complete snapshot. A constant-ish hash is valid and
         // avoids trying to hash metadata, which is Equatable but not Hashable.
         snapshot.generation.hash(into: &hasher)
+        signInToken.hash(into: &hasher)
     }
 }
 
@@ -90,6 +99,7 @@ final class A2AAgentOIDCAuthManager {
     nonisolated static let redirectURL = URL(string: "jackfield://a2a-oauth-callback") ?? URL(fileURLWithPath: "/")
     nonisolated static let clientID = "jackfield"
     nonisolated static let defaultScopes = ["openid", "profile", "email", "offline_access"]
+    nonisolated static let groupsScope = "groups"
     nonisolated static let refreshSkew: TimeInterval = 60
 
     let agent: A2AAgentRecord
@@ -97,7 +107,7 @@ final class A2AAgentOIDCAuthManager {
     let keychainManager: KeychainManagerProtocol
     let credentialStorage: A2ACredentialStorage
     let oidcManager: AppAuthOIDCManager
-    private let discovery: any A2AOIDCDiscovering
+    let discovery: any A2AOIDCDiscovering
     var refreshTask: Task<A2AStoredOIDCCredentials, Error>?
     var refreshReservationID: UUID?
     var invalidated = false
@@ -134,8 +144,40 @@ final class A2AAgentOIDCAuthManager {
         )
     }
 
-    func requestedScopes() -> [String] {
-        A2AOIDCScopes.effective(agent.scopes)
+    func requestedScopes(supported: [String] = []) -> [String] {
+        var scopes = A2AOIDCScopes.effective(agent.scopes)
+        if agent.signInToken == .idToken,
+           supported.contains(Self.groupsScope),
+           !scopes.contains(Self.groupsScope) {
+            scopes.append(Self.groupsScope)
+        }
+        return scopes
+    }
+
+    /// Builds the credentials to persist for a token response. An ID-token sign-in is incomplete
+    /// without both the ID token and the expiry encoded in it; an access-token sign-in does not
+    /// retain an ID token merely because the provider returned one.
+    private nonisolated static func credentials(
+        from tokens: AppAuthOIDCTokenSet,
+        refreshToken: String?,
+        origin: String,
+        issuer: String,
+        sending token: A2ASignInToken
+    ) -> A2AAgentOIDCCredentials? {
+        var credentials = A2AAgentOIDCCredentials(
+            accessToken: tokens.accessToken,
+            refreshToken: refreshToken,
+            expirationDate: tokens.expirationDate,
+            origin: origin,
+            issuer: issuer
+        )
+        guard token == .idToken else { return credentials }
+        guard let idToken = tokens.idToken, let expiresAt = OIDIDToken(idTokenString: idToken)?.expiresAt else {
+            return nil
+        }
+        credentials.idToken = idToken
+        credentials.idTokenExpirationDate = expiresAt
+        return credentials
     }
 
     func authorizationSnapshotEquals(_ other: A2AAuthorizationSnapshot?) -> Bool {
@@ -175,117 +217,406 @@ final class A2AAgentOIDCAuthManager {
         generation = UUID()
     }
 
-    func signIn() async throws {
-        try ensureOperationActive()
-        do {
-            _ = try await validAccessToken()
-            try ensureOperationActive()
-            return
-        } catch {
-            if error is CancellationError || Task.isCancelled || invalidated {
+}
+
+@MainActor extension A2AAgentOIDCAuthManager {
+    static func tokenAndExpiration(
+        for credentials: A2AAgentOIDCCredentials,
+        sending token: A2ASignInToken
+    ) -> (token: String, expirationDate: Date?)? {
+        switch token {
+        case .accessToken:
+            guard !credentials.accessToken.isEmpty else { return nil }
+            return (credentials.accessToken, credentials.expirationDate)
+        case .idToken:
+            guard let idToken = credentials.idToken,
+                  !idToken.isEmpty,
+                  let expirationDate = credentials.idTokenExpirationDate else { return nil }
+            return (idToken, expirationDate)
+        }
+    }
+
+    func validateUpdatedCredentialsForTokenChoice(
+        _ credentials: A2AAgentOIDCCredentials,
+        snapshot: A2AAuthorizationSnapshot,
+        metadata: A2AAgentOAuthMetadata,
+        sending token: A2ASignInToken
+    ) throws {
+        try validateUpdatedCredentials(credentials, snapshot: snapshot, metadata: metadata)
+        guard Self.tokenAndExpiration(for: credentials, sending: token) != nil else {
+            throw A2AError.authenticationRequired
+        }
+    }
+
+    /// The ID-token equivalent of the checked authorization commit in the authorization extension.
+    /// It constructs and validates the complete credential before the first metadata write, then
+    /// uses the same read-back and rollback protections as an access-token commit.
+    func commitAuthorizationWithIDToken(
+        snapshot: A2AAuthorizationSnapshot,
+        configuration: A2AOIDCConfiguration,
+        tokens: AppAuthOIDCTokenSet,
+        metadata: A2AAgentOAuthMetadata
+    ) throws {
+        guard let newCredentials = Self.credentials(
+            from: tokens,
+            refreshToken: tokens.refreshToken,
+            origin: snapshot.origin,
+            issuer: configuration.issuer.absoluteString,
+            sending: .idToken
+        ) else {
+            throw A2AError.invalidResponse
+        }
+        try validateSnapshot(snapshot)
+        try validateConfiguration(configuration, snapshot: snapshot, metadata: metadata)
+        try validateUpdatedCredentialsForTokenChoice(
+            newCredentials,
+            snapshot: snapshot,
+            metadata: metadata,
+            sending: .idToken
+        )
+
+        let previousMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey)
+        guard previousMetadata == snapshot.metadata else { throw CancellationError() }
+        let previousRead = keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+        if case .failed = previousRead { throw A2AError.authenticationRequired }
+        guard oidcReadMatches(previousRead, snapshot.credentials) else { throw CancellationError() }
+        let previousCredentials: A2AStoredOIDCCredentials?
+        if case .found(let value) = previousRead {
+            previousCredentials = value
+        } else {
+            previousCredentials = nil
+        }
+
+        if previousMetadata != metadata {
+            settingsManager.setA2AAgentOAuthMetadata(metadata, agentID: snapshot.metadataKey)
+            let currentMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey)
+            guard currentMetadata == metadata else {
+                if currentMetadata == previousMetadata { throw A2AError.authenticationRequired }
                 throw CancellationError()
-            }
-            if let a2aError = error as? A2AError, a2aError == .authenticationRequired {
-                try ensureOperationActive()
-            } else {
-                throw error
             }
         }
 
-        let snapshot = try makeAuthorizationSnapshot()
-        guard !snapshot.credentialReadFailed else { throw A2AError.authenticationRequired }
-        guard let discoveryURL = URL(string: snapshot.discoveryURL),
-              A2AOIDCDiscovery.isSecureTransport(discoveryURL) else {
-            throw A2AError.invalidURL
-        }
-        try validateSnapshot(snapshot)
-        let configuration: A2AOIDCConfiguration
         do {
-            configuration = try await discovery.discoverConfiguration(discoveryURL: discoveryURL)
+            try validateCredentialsSnapshot(snapshot, expectedMetadata: metadata)
         } catch {
-            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
-                throw CancellationError()
+            let currentRead = keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+            if oidcReadMatches(currentRead, snapshot.credentials) {
+                rollbackAuthorization(
+                    snapshot: snapshot,
+                    previousCredentials: previousCredentials,
+                    previousMetadata: previousMetadata,
+                    expectedCredentials: newCredentials,
+                    expectedMetadata: metadata
+                )
             }
             throw error
         }
-        try validateSnapshot(snapshot)
-        guard let discoveredIssuer = A2AOIDCIssuer.normalized(configuration.issuer.absoluteString),
-              case .openIDConnect(let issuer, _) = snapshot.identity.scheme,
-              discoveredIssuer == issuer else {
-            throw A2AError.invalidResponse
+
+        guard keychainManager.setA2AAgentOIDCCredentials(newCredentials, agentID: snapshot.storageKey) else {
+            let current = keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+            if case .failed = current { throw A2AError.authenticationRequired }
+            if !oidcReadMatches(current, snapshot.credentials) { throw CancellationError() }
+            rollbackAuthorization(
+                snapshot: snapshot,
+                previousCredentials: previousCredentials,
+                previousMetadata: previousMetadata,
+                expectedCredentials: newCredentials,
+                expectedMetadata: metadata
+            )
+            throw A2AError.authenticationRequired
         }
 
-        let metadata = A2AAgentOAuthMetadata(
-            issuer: configuration.issuer.absoluteString,
-            authorizationEndpoint: configuration.authorizationEndpoint.absoluteString,
-            tokenEndpoint: configuration.tokenEndpoint.absoluteString,
-            revocationEndpoint: configuration.revocationEndpoint?.absoluteString
+        try verifyIDTokenAuthorization(
+            snapshot: snapshot,
+            newCredentials: newCredentials,
+            metadata: metadata,
+            previousCredentials: previousCredentials,
+            previousMetadata: previousMetadata
         )
-        try validateConfiguration(configuration, snapshot: snapshot, metadata: metadata)
-        let request = AppAuthOIDCAuthorizationRequest(
-            authorizationEndpoint: configuration.authorizationEndpoint,
-            tokenEndpoint: configuration.tokenEndpoint,
-            issuer: configuration.issuer,
-            clientID: Self.clientID,
-            redirectURL: Self.redirectURL,
-            scopes: snapshot.scopes
-        )
-        let tokens: AppAuthOIDCTokenSet
+    }
+
+    private func verifyIDTokenAuthorization(
+        snapshot: A2AAuthorizationSnapshot,
+        newCredentials: A2AAgentOIDCCredentials,
+        metadata: A2AAgentOAuthMetadata,
+        previousCredentials: A2AAgentOIDCCredentials?,
+        previousMetadata: A2AAgentOAuthMetadata?
+    ) throws {
+        let verification = keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+        let finalMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey)
+        guard case .found(let written) = verification,
+              written == newCredentials,
+              finalMetadata == metadata else {
+            rollbackAuthorization(
+                snapshot: snapshot,
+                previousCredentials: previousCredentials,
+                previousMetadata: previousMetadata,
+                expectedCredentials: newCredentials,
+                expectedMetadata: metadata
+            )
+            if case .failed = verification { throw A2AError.authenticationRequired }
+            if case .found = verification { throw CancellationError() }
+            throw A2AError.authenticationRequired
+        }
         do {
-            tokens = try await oidcManager.authorize(
-                request,
-                credentialKey: snapshot.credentialKey,
-                generation: snapshot.generation
+            try validateUpdatedCredentialsForTokenChoice(
+                written,
+                snapshot: snapshot,
+                metadata: metadata,
+                sending: .idToken
+            )
+        } catch {
+            rollbackAuthorization(
+                snapshot: snapshot,
+                previousCredentials: previousCredentials,
+                previousMetadata: previousMetadata,
+                expectedCredentials: newCredentials,
+                expectedMetadata: metadata
+            )
+            throw error
+        }
+    }
+
+    /// Refreshes an expiring ID token without using the access-token-only implementation in the
+    /// refresh extension. Reservation, snapshot validation, read-back, rollback and rejected-
+    /// refresh cleanup mirror that implementation; the reservation key includes the token choice.
+    func refreshIDToken(_ context: A2AOIDCCredentialContext) async throws -> String {
+        try ensureOperationActive()
+        guard let identity = agent.credentialIdentity,
+              case .openIDConnect = identity.scheme,
+              agent.credentialKey != nil,
+              let refreshToken = context.credentials.refreshToken,
+              !refreshToken.isEmpty,
+              let metadata = context.metadata,
+              context.credentials.idToken != nil,
+              context.credentials.idTokenExpirationDate != nil else {
+            throw A2AError.authenticationRequired
+        }
+        let credentials = context.credentials
+        let snapshot = try makeAuthorizationSnapshot(
+            credentials: credentials,
+            metadata: metadata,
+            credentialReadFailed: false,
+            storageKey: context.storageKey,
+            metadataKey: context.metadataKey
+        )
+        try validateIDTokenRefreshSnapshot(snapshot)
+        let key = RefreshKey(snapshot: snapshot, signInToken: .idToken)
+        let candidate = Task { @MainActor in
+            try await self.performIDTokenRefresh(
+                snapshot: snapshot,
+                refreshToken: refreshToken,
+                metadata: metadata
+            )
+        }
+        let (reservation, reservationSnapshot) = credentialStorage.reserveRefresh(
+            key,
+            task: candidate,
+            snapshot: snapshot
+        )
+        switch reservation {
+        case .existing(let task):
+            candidate.cancel()
+            return try await waitForIDTokenRefresh(task, snapshot: reservationSnapshot)
+        case .reserved(let id, let task):
+            refreshTask = task
+            refreshReservationID = id
+            defer {
+                credentialStorage.clearRefreshTask(id, for: key)
+                if refreshReservationID == id {
+                    refreshTask = nil
+                    refreshReservationID = nil
+                }
+            }
+            do {
+                return try await waitForIDTokenRefresh(task, snapshot: snapshot)
+            } catch {
+                if Task.isCancelled { task.cancel() }
+                throw error
+            }
+        }
+    }
+
+    private func validateIDTokenRefreshSnapshot(_ snapshot: A2AAuthorizationSnapshot) throws {
+        try validateSnapshot(snapshot, allowOwnRecordLegacyID: true)
+        guard let credentials = snapshot.credentials,
+              let metadata = snapshot.metadata,
+              metadataIsUsableForSnapshot(metadata, identity: snapshot.identity),
+              credentialStorage.oidcCredentialsAreUsable(
+                credentials,
+                identity: snapshot.identity,
+                metadata: metadata
+              ),
+              credentials.idToken != nil,
+              credentials.idTokenExpirationDate != nil else {
+            throw A2AError.authenticationRequired
+        }
+    }
+
+    private func performIDTokenRefresh(
+        snapshot: A2AAuthorizationSnapshot,
+        refreshToken: String,
+        metadata: A2AAgentOAuthMetadata
+    ) async throws -> A2AStoredOIDCCredentials {
+        do {
+            try validateIDTokenRefreshSnapshot(snapshot)
+            guard let issuer = URL(string: metadata.issuer),
+                  let authorizationEndpoint = URL(string: metadata.authorizationEndpoint),
+                  let tokenEndpoint = URL(string: metadata.tokenEndpoint),
+                  A2AOIDCDiscovery.isSecureTransport(issuer),
+                  A2AOIDCDiscovery.isSecureTransport(authorizationEndpoint),
+                  A2AOIDCDiscovery.isSecureTransport(tokenEndpoint) else {
+                throw A2AError.authenticationRequired
+            }
+            let tokens = try await oidcManager.refresh(
+                authorizationEndpoint: authorizationEndpoint,
+                tokenEndpoint: tokenEndpoint,
+                issuer: issuer,
+                clientID: Self.clientID,
+                refreshToken: refreshToken
+            )
+            try validateSnapshot(snapshot, allowOwnRecordLegacyID: true)
+            guard let updated = Self.credentials(
+                from: tokens,
+                refreshToken: tokens.refreshToken ?? refreshToken,
+                origin: snapshot.origin,
+                issuer: metadata.issuer,
+                sending: .idToken
+            ) else {
+                // A refresh response without a readable ID token cannot be sent as a replacement
+                // for the expiring one. Remove only the exact snapshot that was being refreshed.
+                try discardIDTokenRefreshCredentials(snapshot: snapshot)
+                throw A2AError.authenticationRequired
+            }
+            try validateUpdatedCredentialsForTokenChoice(
+                updated,
+                snapshot: snapshot,
+                metadata: metadata,
+                sending: .idToken
+            )
+            guard let selected = Self.tokenAndExpiration(for: updated, sending: .idToken),
+                  let expirationDate = selected.expirationDate,
+                  expirationDate.timeIntervalSinceNow > Self.refreshSkew else {
+                try discardIDTokenRefreshCredentials(snapshot: snapshot)
+                throw A2AError.authenticationRequired
+            }
+            guard keychainManager.setA2AAgentOIDCCredentials(updated, agentID: snapshot.storageKey) else {
+                restoreCredentials(
+                    snapshot.credentials,
+                    expected: updated,
+                    storageKey: snapshot.storageKey
+                )
+                throw A2AError.authenticationRequired
+            }
+            return try verifyIDTokenRefreshedCredentials(
+                updated: updated,
+                snapshot: snapshot,
+                metadata: metadata
             )
         } catch {
             if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
                 throw CancellationError()
             }
+            try handleRejectedIDTokenRefresh(error, snapshot: snapshot)
             throw error
         }
-        try validateSnapshot(snapshot)
+    }
+
+    private func verifyIDTokenRefreshedCredentials(
+        updated: A2AAgentOIDCCredentials,
+        snapshot: A2AAuthorizationSnapshot,
+        metadata: A2AAgentOAuthMetadata
+    ) throws -> A2AAgentOIDCCredentials {
+        let verification = keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+        let currentMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey)
+        guard case .found(let current) = verification,
+              current == updated,
+              currentMetadata == metadata,
+              metadataIsUsableForSnapshot(metadata, identity: snapshot.identity),
+              credentialStorage.oidcCredentialsAreUsable(
+                current,
+                identity: snapshot.identity,
+                metadata: metadata
+              ),
+              let selected = Self.tokenAndExpiration(for: current, sending: .idToken),
+              let expirationDate = selected.expirationDate,
+              expirationDate.timeIntervalSinceNow > Self.refreshSkew else {
+            if case .found(let current) = verification, current == updated {
+                restoreCredentials(
+                    snapshot.credentials,
+                    expected: updated,
+                    storageKey: snapshot.storageKey
+                )
+            }
+            if case .failed = verification { throw A2AError.authenticationRequired }
+            throw CancellationError()
+        }
+        return current
+    }
+
+    private func discardIDTokenRefreshCredentials(snapshot: A2AAuthorizationSnapshot) throws {
         do {
-            try commitAuthorization(snapshot: snapshot, configuration: configuration, tokens: tokens, metadata: metadata)
+            try validateSnapshotBinding(snapshot, allowOwnRecordLegacyID: true)
+        } catch {
+            throw CancellationError()
+        }
+        guard settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey) == snapshot.metadata else {
+            throw CancellationError()
+        }
+        switch keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey) {
+        case .found(let current) where current == snapshot.credentials:
+            keychainManager.deleteA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+            throw A2AError.authenticationRequired
+        case .found, .notFound:
+            throw CancellationError()
+        case .failed:
+            throw A2AError.authenticationRequired
+        }
+    }
+
+    private func handleRejectedIDTokenRefresh(
+        _ error: Error,
+        snapshot: A2AAuthorizationSnapshot
+    ) throws {
+        guard Self.isRejectedRefreshError(error) else { return }
+        try discardIDTokenRefreshCredentials(snapshot: snapshot)
+    }
+
+    private func waitForIDTokenRefresh(
+        _ task: Task<A2AStoredOIDCCredentials, Error>,
+        snapshot: A2AAuthorizationSnapshot
+    ) async throws -> String {
+        do {
+            let updated = try await task.value
             try ensureOperationActive(generation: snapshot.generation)
+            try validateSnapshotBinding(snapshot, allowOwnRecordLegacyID: true)
+            guard settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey) == snapshot.metadata,
+                  let metadata = snapshot.metadata else {
+                throw CancellationError()
+            }
+            let read = keychainManager.readA2AAgentOIDCCredentials(agentID: snapshot.storageKey)
+            if case .failed = read { throw A2AError.authenticationRequired }
+            guard case .found(let current) = read,
+                  current == updated,
+                  metadataIsUsableForSnapshot(metadata, identity: snapshot.identity),
+                  credentialStorage.oidcCredentialsAreUsable(
+                    current,
+                    identity: snapshot.identity,
+                    metadata: metadata
+                  ),
+                  credentialStorage.oidcCredentialsMatch(current, identity: snapshot.identity),
+                  let selected = Self.tokenAndExpiration(for: current, sending: .idToken),
+                  let expirationDate = selected.expirationDate,
+                  expirationDate.timeIntervalSinceNow > Self.refreshSkew else {
+                throw CancellationError()
+            }
+            return selected.token
         } catch {
             if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
                 throw CancellationError()
             }
             throw error
         }
-    }
-
-    func validAccessToken() async throws -> String {
-        try ensureOperationActive()
-        guard let identity = agent.credentialIdentity,
-              case .openIDConnect = identity.scheme,
-              let credentialKey = agent.credentialKey else {
-            throw A2AError.authenticationRequired
-        }
-        // Read and validate the canonical snapshot before the storage layer has a chance to
-        // migrate or clean up any entries. The raw-entry helper also rejects invalid metadata
-        // at provenanced legacy locations before migration can promote it.
-        let snapshot = try makeAuthorizationSnapshot()
-        try validateSnapshot(snapshot)
-        try validateStoredOIDCEntries(identity: identity, credentialKey: credentialKey)
-        guard let credentials = credentialStorage.oidcCredentials(
-            identity: identity,
-            credentialKey: credentialKey
-        ) else {
-            throw A2AError.authenticationRequired
-        }
-        if let expirationDate = credentials.expirationDate,
-           expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
-            guard let context = credentialStorage.oidcCredentialContext(
-                identity: identity,
-                credentialKey: credentialKey
-            ) else {
-                throw A2AError.authenticationRequired
-            }
-            return try await refresh(context)
-        }
-        try ensureOperationActive()
-        return credentials.accessToken
     }
 }
 

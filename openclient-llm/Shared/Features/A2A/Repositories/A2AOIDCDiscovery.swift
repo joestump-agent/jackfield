@@ -18,6 +18,8 @@ nonisolated struct A2AOIDCConfiguration: Equatable, Sendable {
     let authorizationEndpoint: URL
     let tokenEndpoint: URL
     let revocationEndpoint: URL?
+    /// The scopes the document lists. Empty when it lists none, which the specification allows.
+    var scopesSupported: [String] = []
 }
 
 /// Loads the OpenID Connect metadata from the discovery URL a card's security scheme names.
@@ -136,12 +138,14 @@ private nonisolated struct DiscoveryMetadata: Decodable {
     let authorizationEndpoint: String
     let tokenEndpoint: String
     let revocationEndpoint: String?
+    let scopesSupported: [String]?
 
     enum CodingKeys: String, CodingKey {
         case issuer
         case authorizationEndpoint = "authorization_endpoint"
         case tokenEndpoint = "token_endpoint"
         case revocationEndpoint = "revocation_endpoint"
+        case scopesSupported = "scopes_supported"
     }
 
     var configuration: A2AOIDCConfiguration? {
@@ -155,7 +159,8 @@ private nonisolated struct DiscoveryMetadata: Decodable {
                 issuer: issuer,
                 authorizationEndpoint: authorizationEndpoint,
                 tokenEndpoint: tokenEndpoint,
-                revocationEndpoint: nil
+                revocationEndpoint: nil,
+                scopesSupported: scopesSupported ?? []
             )
         }
         guard let revocation = webURL(revocationEndpoint) else { return nil }
@@ -163,7 +168,8 @@ private nonisolated struct DiscoveryMetadata: Decodable {
             issuer: issuer,
             authorizationEndpoint: authorizationEndpoint,
             tokenEndpoint: tokenEndpoint,
-            revocationEndpoint: revocation
+            revocationEndpoint: revocation,
+            scopesSupported: scopesSupported ?? []
         )
     }
 

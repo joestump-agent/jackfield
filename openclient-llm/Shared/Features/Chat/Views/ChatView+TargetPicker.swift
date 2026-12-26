@@ -195,12 +195,13 @@ enum ChatTargetSwitch {
     ) -> AnyChatSession {
         switch agent {
         case .a2a(let a2aAgent):
-            let agent = KagentAgentSummary(a2a: a2aAgent)
+            let agentSummary = KagentAgentSummary(a2a: a2aAgent)
             let repository = A2AAgentStore.shared.repository(for: a2aAgent)
-            let chat = KagentChatViewModel(agent: agent, a2aRepository: repository)
-            owner?.adopt(chat)
-            owner?.markVisible(chat)
-            return .agent(KagentChatSession(chat))
+            let engine = A2ATurnEngine(agent: agentSummary, a2aRepository: repository)
+            let session = KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
+            owner?.adopt(session)
+            owner?.markVisible(session)
+            return .agent(session)
         }
     }
 

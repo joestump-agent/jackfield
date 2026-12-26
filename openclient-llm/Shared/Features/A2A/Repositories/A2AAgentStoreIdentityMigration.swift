@@ -356,4 +356,134 @@ extension A2AAgentStore {
         }
         return merged
     }
+
+    @discardableResult
+    func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
+        let agents = listAgents()
+        let replaced = agents.first {
+            $0.id == agent.derivedID || $0.id == agent.id || $0.legacyIDs.contains(agent.id)
+        }
+        let preservesSignIn = replaced?.sharesSignIn(with: agent) ?? true
+        let sameCredentialIdentity = replaced?.credentialIdentity == agent.credentialIdentity
+        let anotherRecordSharesIdentity = replaced.map { old in
+            agents.contains { $0.id != old.id && $0.credentialIdentity == old.credentialIdentity }
+        } ?? false
+        let tokenChoiceChanged = replaced.map {
+            $0.authentication == .openIDConnect && $0.signInToken != agent.signInToken
+        } ?? false
+        // A token-only replacement can discard the old sign-in only when no other record still
+        // uses the same credential identity. Otherwise the credentials are shared and must move
+        // with the re-keyed record rather than being deleted.
+        let dropTokenOnlySignIn = tokenChoiceChanged && sameCredentialIdentity && !anotherRecordSharesIdentity
+        let affected = replaced.map { old in
+            agents.filter { $0.credentialIdentity == old.credentialIdentity }
+        } ?? []
+
+        func withReplaced(_ record: A2AAgentRecord) -> A2AAgentRecord {
+            guard let replaced else { return record }
+            return copyPreservingSignIn(
+                record,
+                id: record.id,
+                legacyIDs: mergeIDs(replaced.legacyIDs, record.legacyIDs, [replaced.id]),
+                additionalAgents: [replaced]
+            )
+        }
+        func agentsReplacing(_ saved: A2AAgentRecord) -> [A2AAgentRecord] {
+            var result = agents
+            result.removeAll {
+                $0.id == saved.id || $0.id == agent.id || $0.id == replaced?.id
+            }
+            result.append(saved)
+            return result
+        }
+        func finish(_ saved: A2AAgentRecord, remaining: [A2AAgentRecord]) -> A2AAgentRecord {
+            finishSaving(
+                saved,
+                remaining: remaining,
+                agents: agents,
+                replaced: replaced,
+                dropTokenOnlySignIn: dropTokenOnlySignIn,
+                affected: affected
+            )
+        }
+        func currentRecord(fallback: A2AAgentRecord) -> A2AAgentRecord {
+            let current = settingsManager.getA2AAgents()
+            return current.record(named: agent.id) ?? current.record(named: agent.derivedID) ??
+                replaced ?? fallback
+        }
+
+        let rekeyedRecord = agent.id == agent.derivedID ? agent : rekeyedPreservingSignIn(agent, to: agent.derivedID)
+        let saved = withReplaced(rekeyedRecord)
+        let needsMove = agent.id != agent.derivedID &&
+            (preservesSignIn || (sameCredentialIdentity && anotherRecordSharesIdentity))
+        if needsMove {
+            let finalAgents = agentsReplacing(saved)
+            let destination = agent.credentialKey ?? agent.derivedID
+            let moved = moveIdentityData(from: agent.id, to: destination, commit: {
+                persistAgents(finalAgents, previous: agents)
+            })
+            if moved {
+                return finish(saved, remaining: finalAgents)
+            }
+            // A failed move leaves the new record under its old id, just as it did before the
+            // transaction was introduced. The original credentials and metadata remain there.
+            let fallback = withReplaced(agent)
+            let fallbackAgents = agentsReplacing(fallback)
+            guard persistAgents(fallbackAgents, previous: settingsManager.getA2AAgents()) else {
+                let current = settingsManager.getA2AAgents()
+                reconcileOIDCManagers(agents: current)
+                return currentRecord(fallback: fallback)
+            }
+            return finish(fallback, remaining: fallbackAgents)
+        }
+
+        let finalAgents = agentsReplacing(saved)
+        guard persistAgents(finalAgents, previous: agents) else {
+            let current = settingsManager.getA2AAgents()
+            reconcileOIDCManagers(agents: current)
+            return currentRecord(fallback: saved)
+        }
+        return finish(saved, remaining: finalAgents)
+    }
+
+    private func finishSaving(
+        _ saved: A2AAgentRecord,
+        remaining: [A2AAgentRecord],
+        agents: [A2AAgentRecord],
+        replaced: A2AAgentRecord?,
+        dropTokenOnlySignIn: Bool,
+        affected: [A2AAgentRecord]
+    ) -> A2AAgentRecord {
+        if let replaced {
+            let identityChanged = replaced.credentialIdentity != saved.credentialIdentity
+            let shouldDropTokenOnly = dropTokenOnlySignIn &&
+                replaced.credentialIdentity == saved.credentialIdentity &&
+                !remaining.contains {
+                    $0.id != saved.id && $0.credentialIdentity == replaced.credentialIdentity
+                }
+            if identityChanged || shouldDropTokenOnly {
+                // The new record is durable before the old sign-in is touched. If revocation or
+                // cleanup fails, restore the old record rather than reporting a successful
+                // replacement. A shared identity is never cleaned up just because its token
+                // choice changed.
+                let cleaned: Bool
+                if identityChanged {
+                    cleaned = cleanupRemovedAgent(replaced, remaining: remaining, affected: affected)
+                } else if let identity = replaced.credentialIdentity {
+                    cleaned = discardSharedSignIn(identity: identity, legacyAgents: affected)
+                } else {
+                    cleaned = discardLegacySignIn(agent: replaced)
+                }
+                guard cleaned else {
+                    _ = persistAgents(agents, previous: remaining)
+                    let current = settingsManager.getA2AAgents()
+                    reconcileOIDCManagers(agents: current)
+                    return current.record(named: replaced.id) ?? replaced
+                }
+            }
+        }
+        credentialStorage.migrate(agents: remaining)
+        reconcileOIDCManagers(agents: remaining)
+        return saved
+    }
 }

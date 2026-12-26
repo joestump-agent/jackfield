@@ -91,6 +91,8 @@ protocol SettingsManagerProtocol: Sendable {
     func setPersonalMCPServerOAuthMetadata(_ metadata: MCPServerOAuthMetadata?, serverId: String)
     func getA2AAgents() -> [A2AAgentRecord]
     func setA2AAgents(_ agents: [A2AAgentRecord])
+    func getA2AHostSignIns() -> [A2AHostSignIn]
+    func setA2AHostSignIns(_ signIns: [A2AHostSignIn])
     func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata?
     func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String)
     func getA2ACredentialProvenanceState() -> A2ACredentialProvenanceState

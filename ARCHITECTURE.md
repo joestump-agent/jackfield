@@ -219,7 +219,9 @@ in `KeychainManager`. `A2ARepository` goes through `A2AAPIClient` (`Shared/Featu
 over HTTPS and streams Server-Sent Events (SSE).
 
 An agent chat is a local `Conversation` bound to an A2A context by a `ConversationAgentBinding` (using reserved target
-prefix `a2a:`). Reopening a chat loads its local transcript copy for offline reading and reloads tasks via `ListTasks(contextId)`.
+prefix `a2a:`). `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends, so
+Recents, search, backups and iCloud sync carry agent chats as they do model chats. Reopening a chat loads its local
+transcript copy for offline reading and reloads tasks via `ListTasks(contextId)`; the agent stays the source of truth.
 `ConversationAgentBinding` participates in backups (backup version 3) and iCloud sync. Deleting an agent chat is
 local-only, leaving the agent's context on the server intact. `specs/a2a.instructions.md` holds the contract.
 

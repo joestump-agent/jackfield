@@ -27,6 +27,7 @@ nonisolated struct AppAuthOIDCTokenSet: Equatable, Sendable {
     let accessToken: String
     let refreshToken: String?
     let expirationDate: Date?
+    var idToken: String?
 }
 
 // MARK: - AppAuthOIDCErrorMapper
@@ -288,7 +289,8 @@ final class AppAuthOIDCManager {
                         continuation.resume(returning: AppAuthOIDCTokenSet(
                             accessToken: accessToken,
                             refreshToken: response.refreshToken,
-                            expirationDate: response.accessTokenExpirationDate
+                            expirationDate: response.accessTokenExpirationDate,
+                            idToken: response.idToken
                         ))
                     } else {
                         Task { @MainActor in
@@ -443,7 +445,8 @@ final class AppAuthOIDCManager {
         return AppAuthOIDCTokenSet(
             accessToken: accessToken,
             refreshToken: response.refreshToken,
-            expirationDate: response.accessTokenExpirationDate
+            expirationDate: response.accessTokenExpirationDate,
+            idToken: response.idToken
         )
     }
 }
