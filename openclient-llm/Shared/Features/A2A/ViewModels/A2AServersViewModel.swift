@@ -48,6 +48,12 @@ final class A2AServersViewModel {
     private(set) var signOutAgentNames: [String] = []
     private(set) var signedInAgentIDs: Set<String> = []
 
+    /// Whether the agent's row offers Sign In: an OpenID Connect agent with no usable sign-in.
+    /// A signed-in agent offers Sign Out instead.
+    func offersSignIn(for record: A2AAgentRecord) -> Bool {
+        record.authentication == .openIDConnect && !signedInAgentIDs.contains(record.id)
+    }
+
     var previewSignInMessage: String {
         let names = previewSignInAgentNames.joined(separator: ", ")
         return String(localized: "A valid sign-in is already shared with \(names). Saving this agent will reuse it.")

@@ -218,10 +218,12 @@ struct A2AServersView: View {
                 viewModel.send(.signIn(agentID: record.id, secret: secretInputs[record.id] ?? ""))
             }
         case .openIDConnect:
-            Button(String(localized: "Sign In")) {
-                viewModel.send(.signIn(agentID: record.id, secret: ""))
+            if viewModel.offersSignIn(for: record) {
+                Button(String(localized: "Sign In")) {
+                    viewModel.send(.signIn(agentID: record.id, secret: ""))
+                }
+                .disabled(viewModel.signingInAgentIDs.contains(record.id))
             }
-            .disabled(viewModel.signingInAgentIDs.contains(record.id))
             if viewModel.signingInAgentIDs.contains(record.id) {
                 Text(String(localized: "Signing in..."))
                     .font(.caption)

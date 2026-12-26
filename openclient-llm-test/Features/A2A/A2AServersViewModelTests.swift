@@ -415,3 +415,49 @@ extension A2AServersViewModelTests {
         XCTAssertEqual(viewModel.declaredToken, .idToken)
     }
 }
+
+// MARK: - Sign In row
+
+extension A2AServersViewModelTests {
+    func test_offersSignIn_oidcAgent_onlyUntilItIsSignedIn() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        let keychain = MockKeychainManager()
+        let store = A2AAgentStore(
+            settingsManager: settings,
+            keychainManager: keychain,
+            oidcDiscovery: StubOIDCDiscoveryResolver(),
+            oidcPresentationProvider: StubOIDCPresentationProvider()
+        )
+        let agent = A2AAgentRecord(
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: "https://agent.example.com/rpc",
+            tenant: "",
+            name: "OIDC agent",
+            description: "",
+            skills: [],
+            authentication: .openIDConnect,
+            cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"
+        )
+        store.save(agent)
+        let viewModel = A2AServersViewModel(
+            catalog: A2AAgentCatalog(settingsManager: settings, store: store),
+            store: store,
+            keychainManager: keychain
+        )
+        viewModel.send(.viewAppeared)
+        XCTAssertTrue(viewModel.offersSignIn(for: agent))
+
+        // When
+        viewModel.send(.signIn(agentID: agent.id, secret: ""))
+        var attempts = 0
+        while !viewModel.signedInAgentIDs.contains(agent.id), attempts < 200 {
+            try? await Task.sleep(for: .milliseconds(10))
+            attempts += 1
+        }
+
+        // Then: a signed-in agent offers Sign Out, not Sign In as well.
+        XCTAssertTrue(viewModel.signedInAgentIDs.contains(agent.id))
+        XCTAssertFalse(viewModel.offersSignIn(for: agent))
+    }
+}

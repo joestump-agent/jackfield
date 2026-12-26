@@ -8,6 +8,7 @@
 
 import A2UICore
 import Foundation
+import Observation
 
 /// The agent chat's turn engine, under the two names the feature uses. `KagentChatViewModel` is
 /// the name the kagent feature, its views and its tests use; `A2ATurnEngine` is the name the A2A
@@ -45,6 +46,10 @@ extension KagentTurnState {
 /// session is open on it yet, and A2A needs no call to make one. Every turn is one A2A stream,
 /// and only Stop ends an agent's run: leaving the chat closes the stream, and the chat attaches
 /// to the run again when it is back in front.
+///
+/// Observable, so the views that read its draft, phase and rows update as they change: without
+/// it the composer's Send never sees the typed draft.
+@Observable
 @MainActor
 final class A2ATurnEngine: ChatTurnEngine {
     // MARK: - Types

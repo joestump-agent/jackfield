@@ -29,6 +29,14 @@ protocol A2AAgentStoreProtocol: Sendable {
     func handleOAuthCallback(_ url: URL) -> Bool
 }
 
+extension A2AAgentStoreProtocol {
+    /// Whether a chat with the agent can send: an agent that needs no credential always can,
+    /// and any other needs the credential its requests are sent with.
+    func isSignedIn(_ agent: A2AAgentRecord) -> Bool {
+        agent.authentication == .none || hasValidCredential(for: agent)
+    }
+}
+
 // MARK: - A2AAgentStore
 
 @MainActor

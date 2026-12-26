@@ -239,7 +239,7 @@ final class KagentChatSession: @MainActor ChatSession {
         if engine.isSignedOut {
             return ChatComposerNotice(
                 text: String(
-                    localized: "Sign in to the kagent server in Settings > Agents to chat with agents."
+                    localized: "Sign in to \(agent.name) to chat with it: choose Sign In under Agents in the chat's picker."
                 ),
                 symbolName: "person.crop.circle.badge.exclamationmark",
                 failureReason: nil
