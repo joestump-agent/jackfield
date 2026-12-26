@@ -11,6 +11,39 @@ import AppAuth
 import Foundation
 
 @MainActor extension A2AAgentOIDCAuthManager {
+    /// Builds the credentials a refresh stores. One stored sign-in serves every agent that shares
+    /// it, whatever token each is sent, so a refresh keeps the ID token the entry already holds
+    /// unless the response carries a new one. An ID-token agent whose sign-in holds no usable ID
+    /// token afterwards gets nothing.
+    nonisolated static func refreshedCredentials(
+        from tokens: AppAuthOIDCTokenSet,
+        refreshToken: String?,
+        origin: String,
+        issuer: String,
+        previous: A2AAgentOIDCCredentials?,
+        sending token: A2ASignInToken
+    ) -> A2AAgentOIDCCredentials? {
+        var credentials = A2AAgentOIDCCredentials(
+            accessToken: tokens.accessToken,
+            refreshToken: refreshToken,
+            expirationDate: tokens.expirationDate,
+            origin: origin,
+            issuer: issuer
+        )
+        guard let idToken = previous?.idToken,
+              let expirationDate = previous?.idTokenExpirationDate else {
+            return token == .idToken ? nil : credentials
+        }
+        if let refreshed = tokens.idToken, let expiresAt = OIDIDToken(idTokenString: refreshed)?.expiresAt {
+            credentials.idToken = refreshed
+            credentials.idTokenExpirationDate = expiresAt
+        } else {
+            credentials.idToken = idToken
+            credentials.idTokenExpirationDate = expirationDate
+        }
+        return credentials
+    }
+
     func refresh(_ context: A2AOIDCCredentialContext) async throws -> String {
         try ensureOperationActive()
         guard let identity = agent.credentialIdentity,
@@ -30,13 +63,11 @@ import Foundation
             metadataKey: context.metadataKey
         )
         try validateRefreshSnapshot(snapshot)
-        // The complete snapshot, rather than just credentialKey/generation/credentials, is the
-        // reservation key. Two different storage or metadata contexts therefore cannot join.
         let key = RefreshKey(snapshot: snapshot)
         let candidate = Task { @MainActor in
             try await self.performRefresh(snapshot: snapshot, refreshToken: refreshToken, metadata: metadata)
         }
-        let (reservation, reservationSnapshot) = credentialStorage.reserveRefresh(
+        let (reservation, _) = credentialStorage.reserveRefresh(
             key,
             task: candidate,
             snapshot: snapshot
@@ -44,7 +75,7 @@ import Foundation
         switch reservation {
         case .existing(let task):
             candidate.cancel()
-            return try await waitForRefresh(task, snapshot: reservationSnapshot)
+            return try await waitForRefresh(task, snapshot: snapshot)
         case .reserved(let id, let task):
             refreshTask = task
             refreshReservationID = id
@@ -103,13 +134,16 @@ import Foundation
             // The token response is not a commit by itself. Recheck the complete old snapshot
             // before writing, then validate every field of the proposed updated credential.
             try validateSnapshot(snapshot)
-            let updated = A2AAgentOIDCCredentials(
-                accessToken: tokens.accessToken,
+            guard let updated = Self.refreshedCredentials(
+                from: tokens,
                 refreshToken: tokens.refreshToken ?? refreshToken,
-                expirationDate: tokens.expirationDate,
                 origin: snapshot.origin,
-                issuer: metadata.issuer
-            )
+                issuer: metadata.issuer,
+                previous: snapshot.credentials,
+                sending: agent.signInToken
+            ) else {
+                throw A2AError.authenticationRequired
+            }
             try validateUpdatedCredentials(updated, snapshot: snapshot, metadata: metadata)
             guard keychainManager.setA2AAgentOIDCCredentials(updated, agentID: snapshot.storageKey) else {
                 // A failed write can still have changed the entry in a custom Keychain
