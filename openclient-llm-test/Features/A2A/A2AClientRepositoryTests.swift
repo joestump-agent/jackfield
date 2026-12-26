@@ -142,7 +142,9 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
     func test_listTasks_singlePageWithEmptyToken_askOnce() async throws {
         // Given
         let repository = makeRepository()
-        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(#"{"tasks": [], "nextPageToken": ""}"#)))
+        transport.respond(
+            to: "ListTasks", with: .json(body: A2AFixtures.result(#"{"tasks": [], "nextPageToken": ""}"#))
+        )
 
         // When
         let tasks = try await repository.listTasks(Self.query)
@@ -155,7 +157,9 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
     func test_listTasks_queryWithoutArtifacts_asksForNoneAndOmitsStatus() async throws {
         // Given
         let repository = makeRepository()
-        transport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(#"{"tasks": [], "nextPageToken": ""}"#)))
+        transport.respond(
+            to: "ListTasks", with: .json(body: A2AFixtures.result(#"{"tasks": [], "nextPageToken": ""}"#))
+        )
         var query = Self.query
         query.includeArtifacts = false
         query.status = nil
@@ -215,7 +219,7 @@ final class A2AClientRepositoryTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Private
 
-    static let timestamp = Date(timeIntervalSince1970: 1_761_647_400)
+    static let timestamp = Date(timeIntervalSince1970: 1_761_643_800)
 
     /// The direct reply of `A2AFixtures.messageResult`, as the repository maps it.
     static let directReply = A2AMessage(

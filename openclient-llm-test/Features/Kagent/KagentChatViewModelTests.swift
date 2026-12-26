@@ -300,9 +300,9 @@ final class KagentChatViewModelTests: XCTestCase, @unchecked Sendable {
 
         // When / Then: the chat shows what the user sent as its own row, so a user message in a
         // snapshot brings no events that would render it a second time, as the agent's.
-        XCTAssertEqual(KagentChatViewModel.kagentEvents(from: .message(userMessage)), [])
+        XCTAssertEqual(A2ATask.kagentEvents(from: .message(userMessage)), [])
         XCTAssertEqual(
-            KagentChatViewModel.kagentEvents(from: .message(agentMessage)),
+            A2ATask.kagentEvents(from: .message(agentMessage)),
             [.textReplaced(id: "m2", text: "Hi.")]
         )
     }
@@ -346,10 +346,3 @@ final class KagentChatViewModelTests: XCTestCase, @unchecked Sendable {
     }
 }
 
-extension KagentChatBlock {
-    /// Whether the block is a row whose text is still being written.
-    var isStreamingForTesting: Bool {
-        guard case .agentText(_, _, let isStreaming, _, _) = self else { return false }
-        return isStreaming
-    }
-}

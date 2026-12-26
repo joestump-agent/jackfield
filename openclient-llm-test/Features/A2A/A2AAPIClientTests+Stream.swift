@@ -164,8 +164,8 @@ final class A2AAPIClientStreamTests: XCTestCase, @unchecked Sendable {
         // Given
         let first = A2AFixtures.result(#"{"task": \#(A2AFixtures.taskResult("working"))}"#)
         transport.respond(to: "SendStreamingMessage", with: .openStream(events: [first]))
-        let stream = try await client.sendStreamingMessage(Self.parameters)
         let delivery = transport.expectationForDelivery(to: "SendStreamingMessage")
+        let stream = try await client.sendStreamingMessage(Self.parameters)
         let firstItem = expectation(description: "The first frame arrives")
         let collected = Task {
             var items: [A2AWireStreamItem] = []

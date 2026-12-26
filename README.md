@@ -93,7 +93,8 @@ you pick.
 - Add A2A agents in **Settings → Agents** by entering an Agent Card URL or server address. Jackfield fetches the card,
   shows its capabilities, and sets up authentication (API key, Bearer token, or OpenID Connect with PKCE).
 - Once added, agents appear in the **Agents** section of the chat's target picker. Pick one to chat: replies stream
-  over A2A (JSON-RPC over HTTPS with Server-Sent Events) with the same activity feed as any other chat.
+  over A2A (JSON-RPC over HTTPS with Server-Sent Events) with the same activity feed as any other chat, and an agent
+  can ask you questions in the same question sheet.
 - **Stop** cancels the task on the server. Leave a chat without stopping it and the agent keeps working: reopening the
   chat from **Recents** attaches back to the task or reloads the context.
 - An agent chat is saved on your device as a local conversation (`ConversationTarget.agent`), synced via iCloud with

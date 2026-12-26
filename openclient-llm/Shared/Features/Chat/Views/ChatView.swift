@@ -56,6 +56,8 @@ struct ChatView: View {
 
     /// - parameter agent: The kagent agent the chat talks to. With one, the chat is an agent chat
     ///   and `agentSession` reopens one of its earlier sessions; without, it is a model chat.
+    /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
+    ///   shell renders as it is so the same chat is the one when it is opened again.
     init(
         conversation: Conversation? = nil,
         initialFolderID: UUID? = nil,
@@ -67,7 +69,7 @@ struct ChatView: View {
         viewModel: ChatViewModel? = nil,
         agent: KagentAgentSummary? = nil,
         agentSession: KagentSessionSummary? = nil,
-        kagentViewModel: KagentChatViewModel? = nil,
+        agentChat: KagentChatSession? = nil,
         onConversationUpdated: (() -> Void)? = nil,
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
@@ -75,19 +77,14 @@ struct ChatView: View {
         onOpenDrawer: (() -> Void)? = nil,
         agentChatsOwner: KagentOpenChatsViewModel? = nil
     ) {
-        if let agent {
-            let chat = kagentViewModel ?? KagentChatViewModel(
-                agent: agent, session: agentSession, conversation: conversation
-            )
-            _session = State(initialValue: .agent(KagentChatSession(chat)))
+        if let agentChat {
+            _session = State(initialValue: .agent(agentChat))
+            ChatLastTargetStore.shared.save(.agent(agentChat.agent))
+        } else if let agent {
+            let engine = A2ATurnEngine(agent: agent, session: agentSession, conversation: conversation)
+            let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
+            _session = State(initialValue: .agent(KagentChatSession(chat, engine: engine, agent: agent)))
             ChatLastTargetStore.shared.save(.agent(agent))
-            agentChatsOwner?.adopt(chat)
-        } else if let kagentViewModel {
-            // An injected kagent view model makes an agent chat even without an `agent` parameter,
-            // taking the agent from the view model itself.
-            _session = State(initialValue: .agent(KagentChatSession(kagentViewModel)))
-            ChatLastTargetStore.shared.save(.agent(kagentViewModel.agent))
-            agentChatsOwner?.adopt(kagentViewModel)
         } else {
             let chat = viewModel ?? ChatViewModel(
                 conversation: conversation,
@@ -118,7 +115,7 @@ struct ChatView: View {
             // The session on screen is the one that says which agent chat is visible: the picker
             // can move it off the conversation this view was opened with.
             .onChange(of: session.agentSession.map { ObjectIdentifier($0.viewModel) }, initial: true) {
-                agentChatsOwner?.markVisible(session.agentSession?.viewModel)
+                agentChatsOwner?.markVisible(session.agentSession)
             }
     }
 
@@ -139,6 +136,9 @@ struct ChatView: View {
                 )
         case .agent(let agentSession):
             platformBody(agentSession)
+                .onChange(of: agentSession.engine.isSignedOut) { _, isSignedOut in
+                    if isSignedOut { agentSession.engine.send(.signedOut) }
+                }
                 .sheet(isPresented: agentQuestionBinding(agentSession)) {
                     if let question = agentSession.presentedQuestion {
                         agentQuestionView(question, session: agentSession)

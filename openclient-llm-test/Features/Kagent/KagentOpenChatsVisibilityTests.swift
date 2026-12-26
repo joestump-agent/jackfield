@@ -74,7 +74,7 @@ final class KagentOpenChatsVisibilityTests: XCTestCase, @unchecked Sendable {
             endpointURL: "https://agent.example.com/rpc", tenant: "", name: "Writer", description: "",
             skills: [], authentication: .none
         )), owner: viewModel)
-        let onScreen = try XCTUnwrap(picked.agentSession?.viewModel)
+        let onScreen = try XCTUnwrap(picked.agentSession)
 
         // When: the home view renders again, still holding the first conversation.
         _ = viewModel.chat(for: conversation, agent: agent)
@@ -158,7 +158,7 @@ final class KagentOpenChatsVisibilityTests: XCTestCase, @unchecked Sendable {
 
         // Then: opening the conversation again finds the same chat and its text.
         XCTAssertTrue(viewModel.chat(for: conversation, agent: agent) === chat)
-        XCTAssertEqual(chat.draft, "Not sent yet")
+        XCTAssertEqual(chat.composerText, "Not sent yet")
     }
 
     // MARK: - Helpers
@@ -166,9 +166,12 @@ final class KagentOpenChatsVisibilityTests: XCTestCase, @unchecked Sendable {
     private func makeOpenChats() -> KagentOpenChatsViewModel {
         KagentOpenChatsViewModel(
             makeChat: { agent, session, conversation in
-                KagentChatViewModel(
+                let engine = KagentChatViewModel(
                     agent: agent, session: session, conversation: conversation,
                     conversationRepository: self.conversationsRepository
+                )
+                return KagentChatSession(
+                    ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
                 )
             },
             conversationRepository: conversationsRepository,

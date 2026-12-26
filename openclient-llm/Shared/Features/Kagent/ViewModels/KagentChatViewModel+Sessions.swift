@@ -8,23 +8,7 @@
 
 import Foundation
 
-/// How a chat names a new session, and how it reads a failure that ends one.
-extension KagentChatViewModel {
-    /// The title a new session gets from its first message: its first line, cut to 60 characters.
-    /// kagent refuses a name that starts or ends with a separator or holds a control character,
-    /// so the cut is trimmed again: it can end on the space between two words.
-    static func sessionName(for text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        var printable = String.UnicodeScalarView()
-        for scalar in line.unicodeScalars {
-            printable.append(CharacterSet.controlCharacters.contains(scalar) ? " " : scalar)
-        }
-        return String(String(printable).trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Whether a failure means the session is no longer the user's to read.
-    static func invalidatesSession(_ error: KagentError) -> Bool {
-        error == .unauthenticated
-    }
-}
+/// Session naming and failure reading live on the engine: `sessionName(for:)` and
+/// `invalidatesSession(_:)` are on the `A2ATurnEngine+History` extension. `KagentChatViewModel`
+/// names the engine via typealias.
+extension KagentChatViewModel {}

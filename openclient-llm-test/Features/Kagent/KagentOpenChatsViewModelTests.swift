@@ -20,7 +20,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     // MARK: - Properties
 
     private var conversationsRepository: MockConversationRepository!
-    private var agent: KagentAgentSummary!
+    var agent: KagentAgentSummary!
 
     // MARK: - Setup
 
@@ -59,7 +59,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         let first = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
         let second = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
         let openChat = viewModel.chat(for: first, agent: agent)
-        openChat.session = KagentSessionSummary(
+        openChat.engine.session = KagentSessionSummary(
             id: "sess-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
         )
         viewModel.boundSessionIDs = [first.id: "sess-1", second.id: "sess-1"]
@@ -71,23 +71,36 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(reused === openChat)
     }
 
+    func test_chat_newConversation_passesNoSessionAndTheChatTakesTheConversationsID() {
+        // Given
+        let sut = makeSUT()
+        let conversation = Conversation(title: "Fresh", modelId: "kagent:default/reviewer")
+
+        // When
+        let chat = sut.chat(for: conversation, agent: Self.agents[0])
+
+        // Then: its first message creates the session, and its transcript is mirrored locally.
+        XCTAssertNil(chat.session)
+        XCTAssertEqual(chat.conversationID, conversation.id)
+    }
+
     // MARK: - Tests — The stream cap
 
     func test_streamCap_closesTheOldestChatWhenAFourthStarts() async throws {
         // Given: four conversations, each opened as its own chat.
         let viewModel = makeOpenChats()
-        var chats: [KagentChatViewModel] = []
+        var chats: [KagentChatSession] = []
         for index in 0..<4 {
             let conversation = Conversation(
                 id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
             )
             let chat = viewModel.chat(for: conversation, agent: agent)
-            chat.session = KagentSessionSummary(
+            chat.engine.session = KagentSessionSummary(
                 id: "sess-\(index)", agentID: "kagent/coder", name: "Coder", state: .ready,
                 updatedAt: nil, failureMessage: nil
             )
-            chat.phase = .streaming
-            chat.taskID = "task-\(index)"
+            chat.engine.phase = .streaming
+            chat.engine.taskID = "task-\(index)"
             chats.append(chat)
         }
 
@@ -101,84 +114,6 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(chats[0].needsResume)
     }
 
-    func test_streamCap_theVisibleChatKeepsItsStreamWhenItIsTheOldest() async throws {
-        // Given: four conversations, each opened as its own chat, the first one on screen.
-        let viewModel = makeOpenChats()
-        var chats: [KagentChatViewModel] = []
-        for index in 0..<4 {
-            let conversation = Conversation(
-                id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
-            )
-            let chat = viewModel.chat(for: conversation, agent: agent)
-            chat.session = KagentSessionSummary(
-                id: "sess-\(index)", agentID: "kagent/coder", name: "Coder", state: .ready,
-                updatedAt: nil, failureMessage: nil
-            )
-            chat.phase = .streaming
-            chat.taskID = "task-\(index)"
-            chats.append(chat)
-        }
-        viewModel.markVisible(chats[0])
-
-        // When: each chat begins streaming in turn, past the cap of three.
-        for chat in chats { chat.onTurnBeganStreaming?() }
-
-        // Then: the visible chat keeps its stream even though it is the oldest, and the oldest
-        // hidden stream is the one that yields.
-        XCTAssertEqual(viewModel.streamingChats.count, 3)
-        XCTAssertTrue(viewModel.streamingChats.contains { $0.chat === chats[0] })
-        XCTAssertFalse(viewModel.streamingChats.contains { $0.chat === chats[1] })
-        XCTAssertTrue(chats[1].needsResume)
-    }
-
-    func test_chatReusesTheChatAlreadyOpenOnTheBoundContext() async throws {
-        // Given: two conversations bound to the same A2A context, as a first turn can leave.
-        let viewModel = makeOpenChats()
-        let first = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
-        let second = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
-        let openChat = viewModel.chat(for: first, agent: agent)
-        openChat.agentContextID = "ctx-1"
-        viewModel.boundContextIDs = [first.id: "ctx-1", second.id: "ctx-1"]
-
-        // When
-        let reused = viewModel.chat(for: second, agent: agent)
-
-        // Then
-        XCTAssertTrue(reused === openChat)
-    }
-
-    func test_noteChatTargetChanged_closesTheSupersededChat() async throws {
-        // Given: two chats on the same context, one of them streaming.
-        let viewModel = makeOpenChats()
-        let firstConversation = Conversation(
-            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
-        )
-        let secondConversation = Conversation(
-            id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
-        )
-        let firstChat = viewModel.chat(for: firstConversation, agent: agent)
-        firstChat.session = KagentSessionSummary(
-            id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
-        )
-        firstChat.agentContextID = "ctx-1"
-        firstChat.phase = .streaming
-        firstChat.taskID = "task-1"
-        firstChat.onTurnBeganStreaming?()
-        let secondChat = viewModel.chat(for: secondConversation, agent: agent)
-        secondChat.session = KagentSessionSummary(
-            id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
-        )
-
-        // When: the second chat's target changes onto the first chat's context.
-        secondChat.onTargetChanged?()
-
-        // Then: the superseded chat gives up its stream and leaves the owner.
-        XCTAssertTrue(firstChat.needsResume)
-        XCTAssertFalse(viewModel.openChats.contains { $0 === firstChat })
-        XCTAssertTrue(viewModel.openChats.contains { $0 === secondChat })
-        XCTAssertTrue(viewModel.contextChats["ctx-1"] === secondChat)
-    }
-
     // MARK: - Tests — Activity
 
     func test_activity_reportsTheRunningOrWaitingStateOfAnOpenChat() async throws {
@@ -186,11 +121,11 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         let viewModel = makeOpenChats()
         let conversation = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
         let chat = viewModel.chat(for: conversation, agent: agent)
-        chat.session = KagentSessionSummary(
+        chat.engine.session = KagentSessionSummary(
             id: "sess-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
         )
-        chat.taskID = "task-1"
-        chat.phase = .streaming
+        chat.engine.taskID = "task-1"
+        chat.engine.phase = .streaming
 
         // When / Then: a running turn reports working with its task.
         let running = viewModel.activity(agentID: "kagent/coder", session: "sess-1")
@@ -198,8 +133,8 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(running?.taskIDs, ["task-1"])
 
         // A parked turn reports input-required.
-        chat.phase = .idle
-        chat.pendingQuestion = KagentQuestionRequest(
+        chat.engine.phase = .idle
+        chat.engine.pendingQuestion = KagentQuestionRequest(
             id: "req-1", taskID: "task-1",
             questions: [KagentQuestion(prompt: "Which?", choices: [], allowsMultiple: false)]
         )
@@ -207,8 +142,126 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(waiting?.state, .inputRequired)
 
         // An idle chat with no open chat on the session reports nothing.
-        chat.pendingQuestion = nil
+        chat.engine.pendingQuestion = nil
         XCTAssertNil(viewModel.activity(agentID: "kagent/coder", session: "sess-2"))
+    }
+
+    func test_activity_anOpenChatStreamingThatSession_isWorkingWithItsTask() async {
+        // Given: the server is asked nothing; the open chat is streaming a turn that named its task.
+        let chatRepository = ScriptedA2ARepository()
+        chatRepository.willStream(
+            events: [.taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let sut = makeSUT(makeChat: { agent, _, _ in
+            Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
+        })
+        let chat = sut.chat(
+            for: Conversation(title: "Drafting", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+        chat.send(.draftChanged("Hello"))
+        chat.send(.sendTapped)
+        await waitUntil { chat.streamingBlockID == "task-1:a" }
+
+        // Then: the turn's task is named by its id, so a stop can cancel it.
+        XCTAssertEqual(
+            sut.activity(agentID: Self.agents[0].id, session: Self.sessionID),
+            KagentActiveSession(sessionID: Self.sessionID, state: .working, taskIDs: ["task-1"])
+        )
+    }
+
+    func test_activity_anOpenChatWaitingForAnAnswer_isInputRequired() async {
+        // Given: the open chat is parked on a question.
+        let chatRepository = ScriptedA2ARepository()
+        chatRepository.willStream(events: [.taskStarted(id: "task-1", contextID: "task-1"), .questionAsked(KagentTurnFixtures.request)])
+        let sut = makeSUT(makeChat: { agent, _, _ in
+            Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
+        })
+        let chat = sut.chat(
+            for: Conversation(title: "Asking", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+        chat.send(.draftChanged("Ask me"))
+        chat.send(.sendTapped)
+        await waitUntil { chat.isWaitingForAnswer }
+
+        // Then
+        let shown = sut.activity(agentID: Self.agents[0].id, session: Self.sessionID)
+        XCTAssertEqual(shown, KagentActiveSession(sessionID: Self.sessionID, state: .inputRequired))
+        XCTAssertEqual(shown?.isRunning, false)
+    }
+
+    func test_activity_noOpenChatHoldsTheSession_isNil() {
+        // Given: one agent's chat is open on its session.
+        let sut = makeSUT(makeChat: { agent, _, _ in
+            Self.makeChat(agent: agent, session: Self.session(agent: agent))
+        })
+        _ = sut.chat(
+            for: Conversation(title: "Reviewer", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+        XCTAssertEqual(sut.openChats.count, 1)
+
+        // When / Then: a session nobody opened, even for the agent whose chat is open.
+        XCTAssertNil(sut.activity(agentID: Self.agents[0].id, session: "unopened-session"))
+
+        // When / Then: the open session under another agent's id.
+        XCTAssertNil(sut.activity(agentID: Self.agents[1].id, session: Self.sessionID))
+
+        // When / Then: another agent, none of whose chats is open.
+        XCTAssertNil(sut.activity(agentID: Self.agents[1].id, session: "unopened-session"))
+    }
+
+    func test_activity_anOpenChatHoldingAnotherSession_isNilForTheOneItDoesNotHold() {
+        // Given: an agent with a chat open on one session, and not on another.
+        let sut = makeSUT(makeChat: { agent, _, _ in
+            Self.makeChat(
+                agent: agent, session: Self.session(id: "another-session", agent: agent),
+                repository: ScriptedA2ARepository()
+            )
+        })
+        _ = sut.chat(
+            for: Conversation(title: "Reviewer", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+
+        // When / Then
+        XCTAssertNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
+    }
+
+    func test_activity_anOpenChatThatIsIdle_isNil() {
+        // Given: an open chat on its session, with nothing running or waiting.
+        let sut = makeSUT(makeChat: { agent, _, _ in
+            Self.makeChat(agent: agent, session: Self.session(agent: agent))
+        })
+        let chat = sut.chat(
+            for: Conversation(title: "Reviewer", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+        XCTAssertEqual(chat.session?.id, Self.sessionID)
+        XCTAssertFalse(chat.isTurnActive)
+
+        // When / Then
+        XCTAssertNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
+    }
+
+    func test_activity_afterSessionChanged_theDroppedChatsSessionIsNoLongerRunning() async {
+        // Given: an open chat streaming a turn.
+        let chatRepository = ScriptedA2ARepository()
+        chatRepository.willStream(
+            events: [.taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Par")], keepingStreamOpen: true
+        )
+        let sut = makeSUT(makeChat: { agent, _, _ in
+            Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
+        })
+        let chat = sut.chat(
+            for: Conversation(title: "Drafting", modelId: "kagent:default/reviewer"), agent: Self.agents[0]
+        )
+        chat.send(.draftChanged("Hello"))
+        chat.send(.sendTapped)
+        await waitUntil { chat.streamingBlockID == "task-1:a" }
+        XCTAssertNotNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
+
+        // When
+        sut.send(.sessionChanged)
+
+        // Then
+        XCTAssertNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
     }
 
     // MARK: - Tests — Dropping and reconciling
@@ -218,10 +271,10 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         let viewModel = makeOpenChats()
         let conversation = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
         let chat = viewModel.chat(for: conversation, agent: agent)
-        chat.session = KagentSessionSummary(
+        chat.engine.session = KagentSessionSummary(
             id: "sess-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
         )
-        chat.phase = .streaming
+        chat.engine.phase = .streaming
         chat.onTurnBeganStreaming?()
 
         // When
@@ -302,16 +355,69 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private func makeOpenChats(
+    static let agents = [
+        KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "Reviewer"),
+        KagentAgentSummary(id: "team-support/support", namespace: "team-support", name: "Support")
+    ]
+
+    static let sessionID = "6F1A0B2C-3D4E-4F50-8161-728394A5B6C7"
+
+    static func session(id: String = sessionID, agent: KagentAgentSummary) -> KagentSessionSummary {
+        KagentSessionSummary(
+            id: id, agentID: agent.id, name: "Drafting", state: .ready, updatedAt: nil, failureMessage: nil
+        )
+    }
+
+    static func makeChat(
+        agent: KagentAgentSummary,
+        session: KagentSessionSummary? = nil,
+        conversation: Conversation? = nil,
+        repository: ScriptedA2ARepository = ScriptedA2ARepository()
+    ) -> KagentChatSession {
+        let engine = A2ATurnEngine(
+            agent: agent, session: session, conversation: conversation, repository: repository,
+            settingsManager: MockSettingsManager(),
+            backgroundUseCase: MockStreamingBackgroundUseCase(),
+            conversationRepository: MockConversationRepository(), isSignedIn: { true }
+        )
+        return KagentChatSession(
+            ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
+        )
+    }
+
+    /// The owner over doubles, so no test builds a client for a real server or touches the real
+    /// conversation store.
+    func makeSUT(
+        makeRepository: KagentOpenChatsViewModel.MakeRepository? = nil,
+        makeChat: KagentOpenChatsViewModel.MakeChat? = nil,
+        isSignedIn: Bool = true,
+        signInID: String? = nil
+    ) -> KagentOpenChatsViewModel {
+        KagentOpenChatsViewModel(
+            makeRepository: makeRepository ?? { ScriptedA2ARepository() },
+            makeChat: makeChat ?? { agent, _, conversation in
+                Self.makeChat(agent: agent, conversation: conversation)
+            },
+            isSignedIn: { isSignedIn },
+            signInID: { signInID },
+            conversationRepository: conversationsRepository,
+            connectivity: FakeConnectivity()
+        )
+    }
+
+    func makeOpenChats(
         repository: (any KagentRepository)? = nil,
         signInID: String? = nil
     ) -> KagentOpenChatsViewModel {
         KagentOpenChatsViewModel(
             makeRepository: { repository ?? FakeKagentRepository(sessions: []) },
             makeChat: { agent, session, conversation in
-                KagentChatViewModel(
+                let engine = KagentChatViewModel(
                     agent: agent, session: session, conversation: conversation,
                     conversationRepository: self.conversationsRepository
+                )
+                return KagentChatSession(
+                    ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
                 )
             },
             isSignedIn: { true },
@@ -321,7 +427,7 @@ final class KagentOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         )
     }
 
-    private func waitUntil(
+    func waitUntil(
         _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
     ) async {
         let clock = ContinuousClock()

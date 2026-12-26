@@ -76,7 +76,7 @@ final class KagentChatViewModelToolCallTests: XCTestCase, @unchecked Sendable {
         ))
 
         // When
-        let events = KagentChatViewModel.kagentEvents(from: .part(id: "art-ask", part: waiting))
+        let events = A2ATask.kagentEvents(from: .part(id: "art-ask", part: waiting))
 
         // Then: as in a reloaded task, the call still has no result.
         XCTAssertEqual(events, [])

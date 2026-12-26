@@ -141,7 +141,7 @@ nonisolated struct A2AClientRepository: A2ARepository {
             events += mapper.events(for: A2AArtifactUpdate(wire: update))
         }
         if let update = result.statusUpdate {
-            events += mapper.statusEvents(A2ATaskStatus(wire: update.status))
+            events += mapper.statusEvents(A2ATaskStatus(wire: update.status), taskID: update.taskId)
         }
         if let message = result.message {
             events += mapper.events(forMessage: A2AMessage(wire: message))
@@ -158,7 +158,7 @@ nonisolated struct A2AClientRepository: A2ARepository {
         var request = request
         request.configuration.returnImmediately = true
         let (pause, now) = (self.pause, self.now)
-        // The polling budget starts when the turn starts, so a slow send counts against it.
+        // The turn's clock starts before the send: a slow answer eats into the polling budget.
         let started = now()
         let first: A2ATask
         switch try await sendMessage(request) {
