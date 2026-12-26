@@ -24,6 +24,7 @@ final class A2AAgentIDTokenTests: XCTestCase {
         StubOIDCPresentationProvider.capturedScopes = nil
         StubOIDCPresentationProvider.idToken = nil
         TokenEndpointURLProtocol.response = [:]
+        TokenEndpointURLProtocol.requestCount = 0
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [TokenEndpointURLProtocol.self]
         OIDURLSessionProvider.setSession(URLSession(configuration: configuration))
@@ -128,12 +129,120 @@ final class A2AAgentIDTokenTests: XCTestCase {
     func test_validAccessToken_refreshWithoutAnIDToken_requiresSignInAgain() async throws {
         store(idToken: makeIDToken(expiresIn: 5), expiresIn: 5)
         TokenEndpointURLProtocol.response = [
-            "access_token": "access-2", "token_type": "Bearer", "expires_in": 3600
+            "access_token": "access-new", "token_type": "Bearer", "expires_in": 3600
         ]
 
         await assertThrows(.authenticationRequired) { _ = try await self.makeSUT(token: .idToken).validAccessToken() }
 
         XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: agentID))
+    }
+
+    func test_validAccessToken_sharedRefreshWithoutAnIDToken_keepsTheAccessSignIn() async throws {
+        // Given: the shared entry holds an expiring ID token for one agent and the access token
+        // another agent on the same sign-in is sent.
+        let credentialKey = try XCTUnwrap(makeAgent(token: .idToken).credentialKey)
+        store(idToken: makeIDToken(expiresIn: 5), expiresIn: 5, agentID: credentialKey)
+        let newAccessToken = "access-" + UUID().uuidString
+        TokenEndpointURLProtocol.response = [
+            "access_token": newAccessToken, "token_type": "Bearer", "expires_in": 3600
+        ]
+
+        // When: the ID-token agent refreshes.
+        await assertThrows(.authenticationRequired) { _ = try await self.makeSUT(token: .idToken).validAccessToken() }
+
+        // Then: it needs sign-in again, and the access-token agent keeps a working sign-in.
+        let stored = try XCTUnwrap(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        XCTAssertEqual(stored.accessToken, newAccessToken)
+        XCTAssertEqual(stored.refreshToken, "refresh-1")
+        let sent = try await makeSUT(token: .accessToken).validAccessToken()
+        XCTAssertEqual(sent, newAccessToken)
+        XCTAssertEqual(TokenEndpointURLProtocol.requestCount, 1)
+    }
+
+    func test_validAccessToken_accessRefresh_keepsTheIDToken() async throws {
+        // Given: an expired access token next to an ID token with an hour left.
+        let idToken = makeIDToken(expiresIn: 3600)
+        let credentialKey = try XCTUnwrap(makeAgent(token: .accessToken).credentialKey)
+        store(idToken: idToken, expiresIn: 3600, agentID: credentialKey)
+        let before = try XCTUnwrap(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        var expired = A2AAgentOIDCCredentials(
+            accessToken: before.accessToken,
+            refreshToken: before.refreshToken,
+            expirationDate: Date().addingTimeInterval(-3600),
+            origin: before.origin,
+            issuer: before.issuer
+        )
+        expired.idToken = before.idToken
+        expired.idTokenExpirationDate = before.idTokenExpirationDate
+        keychain.setA2AAgentOIDCCredentials(expired, agentID: credentialKey)
+        let newAccessToken = "access-" + UUID().uuidString
+        TokenEndpointURLProtocol.response = [
+            "access_token": newAccessToken, "token_type": "Bearer", "expires_in": 3600
+        ]
+
+        // When: the agent that is sent the access token refreshes.
+        let sent = try await makeSUT(token: .accessToken).validAccessToken()
+
+        // Then: the sign-in the ID-token agent relies on is still there.
+        XCTAssertEqual(sent, newAccessToken)
+        let stored = try XCTUnwrap(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        XCTAssertEqual(stored.idToken, idToken)
+        XCTAssertEqual(stored.idTokenExpirationDate, before.idTokenExpirationDate)
+        let idSent = try await makeSUT(token: .idToken).validAccessToken()
+        XCTAssertEqual(idSent, idToken)
+        XCTAssertEqual(TokenEndpointURLProtocol.requestCount, 1)
+    }
+
+    func test_validAccessToken_agentsSharingASignIn_sendOneRefresh() async throws {
+        // Given: two records on the same host and issuer share one stored sign-in.
+        let idToken = makeIDToken(expiresIn: 3600)
+        let credentialKey = try XCTUnwrap(makeAgent(token: .accessToken).credentialKey)
+        store(idToken: idToken, expiresIn: 3600, agentID: credentialKey)
+        let before = try XCTUnwrap(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        var expired = A2AAgentOIDCCredentials(
+            accessToken: before.accessToken,
+            refreshToken: before.refreshToken,
+            expirationDate: Date().addingTimeInterval(-3600),
+            origin: before.origin,
+            issuer: before.issuer
+        )
+        expired.idToken = before.idToken
+        expired.idTokenExpirationDate = before.idTokenExpirationDate
+        keychain.setA2AAgentOIDCCredentials(expired, agentID: credentialKey)
+        let accessAgent = makeAgent(token: .accessToken)
+        let idAgent = A2AAgentRecord(
+            id: "agent-2",
+            cardURL: "https://agent.example.com/.well-known/second-card.json",
+            endpointURL: "https://agent.example.com/other",
+            tenant: "",
+            name: "Other OIDC agent",
+            description: "",
+            skills: [],
+            authentication: .openIDConnect,
+            cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration",
+            signInToken: .idToken
+        )
+        settings.setA2AAgents([accessAgent, idAgent])
+        let managers = [accessAgent, idAgent].map {
+            A2AAgentOIDCAuthManager(
+                agent: $0,
+                settingsManager: settings,
+                keychainManager: keychain,
+                discovery: StubOIDCDiscoveryResolver(),
+                presentationProvider: StubOIDCPresentationProvider()
+            )
+        }
+        TokenEndpointURLProtocol.response = [
+            "access_token": "access-" + UUID().uuidString, "token_type": "Bearer", "expires_in": 3600
+        ]
+
+        // When: both need the sign-in at the same moment.
+        async let first = managers[0].validAccessToken()
+        async let second = managers[1].validAccessToken()
+        _ = try await (first, second)
+
+        // Then: the refresh token was spent once.
+        XCTAssertEqual(TokenEndpointURLProtocol.requestCount, 1)
     }
 
     // MARK: - Saved data
@@ -261,11 +370,13 @@ final class A2AAgentIDTokenTests: XCTestCase {
 /// Answers the token endpoint with a fixed JSON body.
 private final class TokenEndpointURLProtocol: URLProtocol {
     nonisolated(unsafe) static var response: [String: Any] = [:]
+    nonisolated(unsafe) static var requestCount = 0
 
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.requestCount += 1
         guard let url = request.url,
               let body = try? JSONSerialization.data(withJSONObject: Self.response),
               let answer = HTTPURLResponse(

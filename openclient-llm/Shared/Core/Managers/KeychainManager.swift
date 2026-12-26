@@ -8,6 +8,7 @@
 
 import Foundation
 
+typealias KeychainOIDCRevocationHandler = (String, A2AAgentOIDCCredentials) async -> Bool
 protocol KeychainManagerProtocol: Sendable {
     func getServerBaseURL() -> String
     func setServerBaseURL(_ value: String)
@@ -46,10 +47,35 @@ protocol KeychainManagerProtocol: Sendable {
     func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials>
     @discardableResult func setA2AAgentOIDCCredentials(_ credential: A2AAgentOIDCCredentials, agentID: String) -> Bool
     func deleteA2AAgentOIDCCredentials(agentID: String)
+    @discardableResult func deleteMCPServerBearerTokenChecked(serverId: String) -> Bool
+    @discardableResult func deleteMCPServerOAuthCredentialsChecked(serverId: String) -> Bool
+    @discardableResult func deleteMCPServerOAuthClientChecked(serverId: String) -> Bool
+    @discardableResult func deleteMCPServerSecretsChecked(serverId: String) -> Bool
+    @discardableResult func deleteA2AAgentCredentialChecked(agentID: String) -> Bool
+    @discardableResult func deleteA2AAgentOIDCCredentialsChecked(agentID: String) -> Bool
+    @discardableResult func deleteLegacyKagentCredentialsChecked() -> Bool
+    @discardableResult func deleteAllChecked(revokeOIDC: KeychainOIDCRevocationHandler?) async -> Bool
     func deleteAll()
 }
 
 extension KeychainManagerProtocol {
+    // Existing conformers remain source-compatible; checked operations fail closed until they
+    // implement the new requirements.
+    @discardableResult func deleteMCPServerBearerTokenChecked(serverId: String) -> Bool { false }
+    @discardableResult func deleteMCPServerOAuthCredentialsChecked(serverId: String) -> Bool { false }
+    @discardableResult func deleteMCPServerOAuthClientChecked(serverId: String) -> Bool { false }
+    @discardableResult func deleteA2AAgentCredentialChecked(agentID: String) -> Bool { false }
+    @discardableResult func deleteA2AAgentOIDCCredentialsChecked(agentID: String) -> Bool { false }
+    @discardableResult func deleteLegacyKagentCredentialsChecked() -> Bool { false }
+    @discardableResult
+    func deleteMCPServerSecretsChecked(serverId: String) -> Bool {
+        return deleteMCPServerBearerTokenChecked(serverId: serverId) &&
+            deleteMCPServerOAuthCredentialsChecked(serverId: serverId) &&
+            deleteMCPServerOAuthClientChecked(serverId: serverId)
+    }
+    @discardableResult func deleteAllChecked() async -> Bool { await deleteAllChecked(revokeOIDC: nil) }
+    @discardableResult
+    func deleteAllChecked(revokeOIDC: KeychainOIDCRevocationHandler?) async -> Bool { false }
     func deleteMCPServerSecrets(serverId: String) {
         deleteMCPServerBearerToken(serverId: serverId)
         deleteMCPServerOAuthCredentials(serverId: serverId)
@@ -180,8 +206,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     @discardableResult
     func setSpeechServerAPIKey(_ value: String) -> Bool {
         if value.isEmpty {
-            deleteItem(forKey: Keys.speechServerAPIKey)
-            return true
+            return deleteItem(forKey: Keys.speechServerAPIKey)
         }
         return setString(value, forKey: Keys.speechServerAPIKey)
     }
@@ -217,6 +242,10 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteMCPServerBearerToken(serverId: String) {
+        _ = deleteMCPServerBearerTokenChecked(serverId: serverId)
+    }
+    @discardableResult
+    func deleteMCPServerBearerTokenChecked(serverId: String) -> Bool {
         deleteItem(forKey: Keys.mcpServerKey("bearerToken", serverId: serverId))
     }
 
@@ -239,14 +268,19 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
             guard setString(refreshToken, forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
             else { return false }
         } else {
-            deleteItem(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+            return deleteItem(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
         }
         return true
     }
 
     func deleteMCPServerOAuthCredentials(serverId: String) {
-        deleteItem(forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
-        deleteItem(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+        _ = deleteMCPServerOAuthCredentialsChecked(serverId: serverId)
+    }
+    @discardableResult
+    func deleteMCPServerOAuthCredentialsChecked(serverId: String) -> Bool {
+        let accessDeleted = deleteItem(forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
+        let refreshDeleted = deleteItem(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+        return accessDeleted && refreshDeleted
     }
 
     func getMCPServerOAuthClient(serverId: String) -> MCPServerOAuthClient? {
@@ -267,17 +301,26 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
             guard setString(clientSecret, forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
             else { return false }
         } else {
-            deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+            return deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
         }
         return true
     }
 
     func deleteMCPServerOAuthClient(serverId: String) {
-        deleteItem(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
-        deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+        _ = deleteMCPServerOAuthClientChecked(serverId: serverId)
+    }
+    @discardableResult
+    func deleteMCPServerOAuthClientChecked(serverId: String) -> Bool {
+        let clientDeleted = deleteItem(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
+        let secretDeleted = deleteItem(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+        return clientDeleted && secretDeleted
     }
 
     func deleteLegacyKagentCredentials() {
+        _ = deleteLegacyKagentCredentialsChecked()
+    }
+    @discardableResult
+    func deleteLegacyKagentCredentialsChecked() -> Bool {
         deleteItem(forKey: Keys.legacyKagentCredentials)
     }
 
@@ -306,6 +349,10 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteA2AAgentCredential(agentID: String) {
+        _ = deleteA2AAgentCredentialChecked(agentID: agentID)
+    }
+    @discardableResult
+    func deleteA2AAgentCredentialChecked(agentID: String) -> Bool {
         deleteItem(forKey: Keys.a2aAgentKey("credential", agentID: agentID))
     }
 
@@ -334,18 +381,34 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteA2AAgentOIDCCredentials(agentID: String) {
+        _ = deleteA2AAgentOIDCCredentialsChecked(agentID: agentID)
+    }
+    @discardableResult
+    func deleteA2AAgentOIDCCredentialsChecked(agentID: String) -> Bool {
         deleteItem(forKey: Keys.a2aAgentKey("oidc", agentID: agentID))
     }
 
     func deleteAll() {
-        deleteItem(forKey: Keys.serverBaseURL)
-        deleteItem(forKey: Keys.apiKey)
-        deleteItem(forKey: Keys.serverConfiguration)
-        deleteItem(forKey: Keys.mcpAuthorizationScope)
-        deleteItem(forKey: Keys.legacyKagentCredentials)
-        deleteItem(forKey: Keys.speechServerAPIKey)
-        deleteItems(accountPrefix: Keys.mcpServerPrefix)
-        deleteItems(accountPrefix: Keys.a2aAgentCredentialPrefix)
+        _ = deleteAllItems()
+    }
+    /// Revokes all stored A2A OIDC credentials before any local item is deleted. If revocation
+    /// cannot be performed or fails, the checked operation returns false and retains the items.
+    @discardableResult
+    func deleteAllChecked(revokeOIDC: KeychainOIDCRevocationHandler?) async -> Bool {
+        switch readA2AOIDCEntries() {
+        case .failed:
+            return false
+        case .notFound:
+            break
+        case .found(let entries):
+            if !entries.isEmpty {
+                guard let revokeOIDC else { return false }
+                for entry in entries {
+                    guard await revokeOIDC(entry.agentID, entry.credentials) else { return false }
+                }
+            }
+        }
+        return deleteAllItems()
     }
 }
 
@@ -464,7 +527,16 @@ private extension KeychainManager {
         return true
     }
 
-    func deleteItem(forKey key: String) {
+    struct StoredKeychainItem: Sendable {
+        let account: String
+        let data: Data?
+    }
+    struct A2AOIDCEntry: Sendable {
+        let agentID: String
+        let credentials: A2AAgentOIDCCredentials
+    }
+    @discardableResult
+    func deleteItem(forKey key: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -472,25 +544,107 @@ private extension KeychainManager {
             kSecUseDataProtectionKeychain as String: true
         ]
 
-        SecItemDelete(query as CFDictionary)
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            logFailure("delete", status: status)
+            return false
+        }
+        // A successful SecItemDelete status alone is not enough: confirm that the item is gone.
+        switch readData(forKey: key) {
+        case .notFound:
+            return true
+        case .found, .failed:
+            return false
+        }
+    }
+    @discardableResult
+    func deleteItems(accountPrefix: String) -> Bool {
+        switch readItems(accountPrefix: accountPrefix) {
+        case .notFound:
+            return true
+        case .failed:
+            return false
+        case .found(let items):
+            for item in items {
+                guard deleteItem(forKey: item.account) else { return false }
+            }
+        }
+        switch readItems(accountPrefix: accountPrefix) {
+        case .found(let remaining):
+            return remaining.isEmpty
+        case .notFound:
+            return true
+        case .failed:
+            return false
+        }
     }
 
-    func deleteItems(accountPrefix: String) {
+    func readItems(accountPrefix: String? = nil) -> KeychainRead<[StoredKeychainItem]> {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecReturnAttributes as String: true,
+            kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll,
             kSecUseDataProtectionKeychain as String: true
         ]
-
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let items = result as? [[String: Any]] else { return }
-        for item in items {
-            guard let account = item[kSecAttrAccount as String] as? String,
-                  account.hasPrefix(accountPrefix) else { continue }
-            deleteItem(forKey: account)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return .found([]) }
+        guard status == errSecSuccess else {
+            logFailure("read items", status: status)
+            return .failed
         }
+        guard let items = result as? [[String: Any]] else { return .failed }
+        var storedItems: [StoredKeychainItem] = []
+        for item in items {
+            guard let account = item[kSecAttrAccount as String] as? String else { return .failed }
+            if let accountPrefix, !account.hasPrefix(accountPrefix) { continue }
+            storedItems.append(StoredKeychainItem(
+                account: account,
+                data: item[kSecValueData as String] as? Data
+            ))
+        }
+        return .found(storedItems)
+    }
+    func readA2AOIDCEntries() -> KeychainRead<[A2AOIDCEntry]> {
+        switch readItems(accountPrefix: Keys.a2aAgentCredentialPrefix) {
+        case .failed:
+            return .failed
+        case .notFound:
+            return .found([])
+        case .found(let items):
+            var entries: [A2AOIDCEntry] = []
+            for item in items where item.account.hasSuffix(".oidc") {
+                guard let data = item.data,
+                      let credentials = try? JSONDecoder().decode(A2AAgentOIDCCredentials.self, from: data) else {
+                    return .failed
+                }
+                let agentID = item.account
+                    .dropFirst(Keys.a2aAgentCredentialPrefix.count)
+                    .dropLast(".oidc".count)
+                guard !agentID.isEmpty else { return .failed }
+                entries.append(A2AOIDCEntry(agentID: String(agentID), credentials: credentials))
+            }
+            return .found(entries)
+        }
+    }
+    @discardableResult
+    func deleteAllItems() -> Bool {
+        let fixedKeys = [
+            Keys.serverBaseURL,
+            Keys.apiKey,
+            Keys.serverConfiguration,
+            Keys.mcpAuthorizationScope,
+            Keys.legacyKagentCredentials,
+            Keys.speechServerAPIKey
+        ]
+        var result = true
+        for key in fixedKeys {
+            result = deleteItem(forKey: key) && result
+        }
+        result = deleteItems(accountPrefix: Keys.mcpServerPrefix) && result
+        result = deleteItems(accountPrefix: Keys.a2aAgentCredentialPrefix) && result
+        return result
     }
 }

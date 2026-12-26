@@ -28,6 +28,14 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var persistsA2AAgentOIDCCredentials = true
     var failsA2AAgentCredentialReads = false
     var failsA2AAgentOIDCCredentialReads = false
+    var failsMCPServerBearerTokenDeletes = false
+    var failsMCPServerOAuthCredentialsDeletes = false
+    var failsMCPServerOAuthClientDeletes = false
+    var failsA2AAgentCredentialDeletes = false
+    var failsA2AAgentOIDCCredentialDeletes = false
+    var failsLegacyKagentCredentialsDelete = false
+    var failsDeleteAll = false
+    var oidcRevocationResults: [String: Bool] = [:]
     var mcpAuthorizationScopeWriteCount = 0
     var deleteAllCalled: Bool = false
     var deleteLegacyKagentCredentialsCallCount = 0
@@ -116,7 +124,14 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteMCPServerBearerToken(serverId: String) {
+        _ = deleteMCPServerBearerTokenChecked(serverId: serverId)
+    }
+
+    @discardableResult
+    func deleteMCPServerBearerTokenChecked(serverId: String) -> Bool {
+        guard !failsMCPServerBearerTokenDeletes else { return false }
         mcpServerBearerTokens.removeValue(forKey: serverId)
+        return mcpServerBearerTokens[serverId] == nil
     }
 
     func getMCPServerOAuthCredentials(serverId: String) -> MCPServerOAuthCredentials? {
@@ -134,7 +149,14 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteMCPServerOAuthCredentials(serverId: String) {
+        _ = deleteMCPServerOAuthCredentialsChecked(serverId: serverId)
+    }
+
+    @discardableResult
+    func deleteMCPServerOAuthCredentialsChecked(serverId: String) -> Bool {
+        guard !failsMCPServerOAuthCredentialsDeletes else { return false }
         mcpServerOAuthCredentials.removeValue(forKey: serverId)
+        return mcpServerOAuthCredentials[serverId] == nil
     }
 
     func getMCPServerOAuthClient(serverId: String) -> MCPServerOAuthClient? {
@@ -150,7 +172,14 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteMCPServerOAuthClient(serverId: String) {
+        _ = deleteMCPServerOAuthClientChecked(serverId: serverId)
+    }
+
+    @discardableResult
+    func deleteMCPServerOAuthClientChecked(serverId: String) -> Bool {
+        guard !failsMCPServerOAuthClientDeletes else { return false }
         mcpServerOAuthClients.removeValue(forKey: serverId)
+        return mcpServerOAuthClients[serverId] == nil
     }
 
     func readA2AAgentCredential(agentID: String) -> KeychainRead<A2AAgentCredential> {
@@ -167,7 +196,16 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteA2AAgentCredential(agentID: String) {
+        _ = deleteA2AAgentCredentialChecked(agentID: agentID)
+    }
+
+    @discardableResult
+    func deleteA2AAgentCredentialChecked(agentID: String) -> Bool {
+        guard !failsA2AAgentCredentialDeletes else { return false }
         a2aAgentCredentials.removeValue(forKey: agentID)
+        if failsA2AAgentCredentialReads { return false }
+        guard case .notFound = readA2AAgentCredential(agentID: agentID) else { return false }
+        return true
     }
 
     func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials> {
@@ -184,11 +222,43 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func deleteA2AAgentOIDCCredentials(agentID: String) {
+        _ = deleteA2AAgentOIDCCredentialsChecked(agentID: agentID)
+    }
+
+    @discardableResult
+    func deleteA2AAgentOIDCCredentialsChecked(agentID: String) -> Bool {
+        guard !failsA2AAgentOIDCCredentialDeletes else { return false }
         a2aAgentOIDCCredentials.removeValue(forKey: agentID)
+        if failsA2AAgentOIDCCredentialReads { return false }
+        guard case .notFound = readA2AAgentOIDCCredentials(agentID: agentID) else { return false }
+        return true
     }
 
     func deleteLegacyKagentCredentials() {
+        _ = deleteLegacyKagentCredentialsChecked()
+    }
+
+    @discardableResult
+    func deleteLegacyKagentCredentialsChecked() -> Bool {
+        guard !failsLegacyKagentCredentialsDelete else { return false }
         deleteLegacyKagentCredentialsCallCount += 1
+        return true
+    }
+
+    @discardableResult
+    func deleteAllChecked(revokeOIDC: KeychainOIDCRevocationHandler?) async -> Bool {
+        guard !failsDeleteAll else { return false }
+        if failsA2AAgentOIDCCredentialReads, !a2aAgentOIDCCredentials.isEmpty { return false }
+        for (agentID, credentials) in a2aAgentOIDCCredentials {
+            if let result = oidcRevocationResults[agentID] {
+                guard result else { return false }
+            } else {
+                guard let revokeOIDC else { return false }
+                guard await revokeOIDC(agentID, credentials) else { return false }
+            }
+        }
+        deleteAll()
+        return true
     }
 
     func deleteAll() {
