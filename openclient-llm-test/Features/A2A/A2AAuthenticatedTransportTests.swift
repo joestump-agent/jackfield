@@ -138,6 +138,16 @@ final class A2AAuthenticatedTransportTests: XCTestCase {
         }
     }
 
+    func test_origin_defaultPortMatchesTheSameAuthority() {
+        let withPort = URL(string: "HTTPS://AGENT.EXAMPLE.COM:443/rpc")!
+        let withoutPort = URL(string: "https://agent.example.com/rpc")!
+
+        XCTAssertEqual(
+            A2AAgentOrigin.originString(from: withPort),
+            A2AAgentOrigin.originString(from: withoutPort)
+        )
+    }
+
     func test_client_missingCredential_reachesTheCallerAsAuthenticationRequired() async {
         // Given: an agent the device holds no credential for, reached through the API client.
         let base = MockA2ATransport()

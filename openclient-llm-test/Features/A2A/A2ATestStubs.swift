@@ -27,19 +27,81 @@ final class StubA2AAgentStore: A2AAgentStoreProtocol {
     }
 
     func listAgents() -> [A2AAgentRecord] { agents }
-    func save(_ agent: A2AAgentRecord) { agents.append(agent) }
+    @discardableResult
+    func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
+        agents.append(agent)
+        return agent
+    }
     func delete(agentID: String) { agents.removeAll { $0.id == agentID } }
+
+    func setCredential(for agent: A2AAgentRecord, token: String) -> Bool {
+        guard let credentialKey = agent.credentialKey else { return false }
+        let origin = A2AAgentOrigin.originString(
+            from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")
+        )
+        return keychainManager.setA2AAgentCredential(
+            A2AAgentCredential(token: token, origin: origin),
+            agentID: credentialKey
+        )
+    }
+
+    func hasValidCredential(for agent: A2AAgentRecord) -> Bool {
+        guard let credentialKey = agent.credentialKey else { return false }
+        let origin = A2AAgentOrigin.originString(
+            from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")
+        )
+        switch agent.authentication {
+        case .none:
+            return false
+        case .apiKey, .bearerToken:
+            guard let credential = keychainManager.getA2AAgentCredential(agentID: credentialKey) else {
+                return false
+            }
+            return !credential.token.isEmpty && credential.origin == origin
+        case .openIDConnect:
+            guard let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: credentialKey),
+                  !credentials.accessToken.isEmpty,
+                  credentials.origin == origin,
+                  case .openIDConnect(let issuer, _) = agent.credentialIdentity?.scheme,
+                  A2AOIDCIssuer.normalized(credentials.issuer) == issuer else { return false }
+            return true
+        }
+    }
+
+    @discardableResult
+    func signOut(agentID: String) -> [A2AAgentRecord] {
+        guard let agent = agents.first(where: { $0.id == agentID }) else { return [] }
+        let affected = agent.credentialIdentity.map { identity in
+            agents.filter { $0.credentialIdentity == identity }
+        } ?? [agent]
+        for item in affected {
+            for id in [item.id] + item.legacyIDs {
+                keychainManager.deleteA2AAgentCredential(agentID: id)
+                keychainManager.deleteA2AAgentOIDCCredentials(agentID: id)
+                settingsManager.setA2AAgentOAuthMetadata(nil, agentID: id)
+            }
+            if let credentialKey = item.credentialKey {
+                keychainManager.deleteA2AAgentCredential(agentID: credentialKey)
+                keychainManager.deleteA2AAgentOIDCCredentials(agentID: credentialKey)
+                settingsManager.setA2AAgentOAuthMetadata(nil, agentID: credentialKey)
+                oidcManagers.removeValue(forKey: credentialKey)
+            }
+        }
+        return affected
+    }
+
     func repository(for agent: A2AAgentRecord) -> any A2ARepository { fatalError() }
     func header(for agent: A2AAgentRecord) async throws -> A2ARequestHeader? { nil }
 
     func oidcManager(for agent: A2AAgentRecord) -> A2AAgentOIDCAuthManager {
-        if let existing = oidcManagers[agent.id] { return existing }
+        let key = agent.credentialKey ?? agent.id
+        if let existing = oidcManagers[key] { return existing }
         let manager = A2AAgentOIDCAuthManager(
             agent: agent,
             settingsManager: settingsManager,
             keychainManager: keychainManager
         )
-        oidcManagers[agent.id] = manager
+        oidcManagers[key] = manager
         return manager
     }
 
@@ -78,6 +140,7 @@ struct StubOIDCDiscoveryResolver: A2AOIDCDiscovering {
 final class StubOIDCFlowSession: NSObject, OIDExternalUserAgentSession {
     private(set) var lastResumedURL: URL?
     private(set) var cancelCount = 0
+    private(set) var failures: [any Error] = []
 
     func cancel() {
         cancelCount += 1
@@ -99,7 +162,9 @@ final class StubOIDCFlowSession: NSObject, OIDExternalUserAgentSession {
         lastResumedURL = URL
     }
 
-    func failExternalUserAgentFlowWithError(_ error: any Error) {}
+    func failExternalUserAgentFlowWithError(_ error: any Error) {
+        failures.append(error)
+    }
 }
 
 // MARK: - StubOIDCPresentationProvider

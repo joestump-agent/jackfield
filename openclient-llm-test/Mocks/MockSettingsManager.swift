@@ -51,6 +51,11 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
     var a2aAgents: [A2AAgentRecord] = []
     var a2aAgentOAuthMetadata: [String: A2AAgentOAuthMetadata] = [:]
+    var a2aCredentialProvenanceState = A2ACredentialProvenanceState()
+    var a2aAgentsReadOverride: SettingsRead<[A2AAgentRecord]>?
+    var a2aAgentOAuthMetadataReadOverrides: [String: SettingsRead<A2AAgentOAuthMetadata>] = [:]
+    var a2aCredentialProvenanceReadOverride: SettingsRead<A2ACredentialProvenanceState>?
+    var failsA2ASettingsWrites = false
     var enabledSkillIds: [String] = []
     var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
@@ -312,15 +317,119 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         memoryCloudNamespace = ""
         a2aAgents = []
         a2aAgentOAuthMetadata = [:]
+        a2aCredentialProvenanceState = A2ACredentialProvenanceState()
+        a2aAgentsReadOverride = nil
+        a2aAgentOAuthMetadataReadOverrides = [:]
+        a2aCredentialProvenanceReadOverride = nil
         speechServerConfiguration = .empty
+    }
+
+    @discardableResult
+    func deleteAllChecked() async -> Bool {
+        guard !failsA2ASettingsWrites else { return false }
+        deleteAll()
+        return true
     }
 }
 
 extension MockSettingsManager {
-    func getA2AAgents() -> [A2AAgentRecord] { a2aAgents }
-    func setA2AAgents(_ agents: [A2AAgentRecord]) { a2aAgents = agents }
-    func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? { a2aAgentOAuthMetadata[agentID] }
-    func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) { a2aAgentOAuthMetadata[agentID] = metadata }
+    func getA2AAgents() -> [A2AAgentRecord] {
+        guard case .found(let agents) = readA2AAgents() else { return [] }
+        return agents
+    }
+
+    func readA2AAgents() -> SettingsRead<[A2AAgentRecord]> {
+        a2aAgentsReadOverride ?? .found(a2aAgents)
+    }
+
+    func setA2AAgents(_ agents: [A2AAgentRecord]) {
+        _ = writeA2AAgents(agents)
+    }
+
+    @discardableResult
+    func writeA2AAgents(_ agents: [A2AAgentRecord]) -> Bool {
+        guard !failsA2ASettingsWrites else { return false }
+        switch readA2AAgents() {
+        case .corrupt, .failed:
+            return false
+        case .notFound, .found:
+            break
+        }
+        a2aAgents = agents
+        a2aAgentsReadOverride = nil
+        guard case .found(let stored) = readA2AAgents(), stored == agents else { return false }
+        return true
+    }
+
+    func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata? {
+        guard case .found(let metadata) = readA2AAgentOAuthMetadata(agentID: agentID) else { return nil }
+        return metadata
+    }
+
+    func readA2AAgentOAuthMetadata(agentID: String) -> SettingsRead<A2AAgentOAuthMetadata> {
+        if let override = a2aAgentOAuthMetadataReadOverrides[agentID] { return override }
+        guard let metadata = a2aAgentOAuthMetadata[agentID] else { return .notFound }
+        return .found(metadata)
+    }
+
+    func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) {
+        _ = writeA2AAgentOAuthMetadata(metadata, agentID: agentID)
+    }
+
+    @discardableResult
+    func writeA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) -> Bool {
+        guard !failsA2ASettingsWrites else { return false }
+        switch readA2AAgentOAuthMetadata(agentID: agentID) {
+        case .corrupt, .failed:
+            return false
+        case .notFound, .found:
+            break
+        }
+        if let metadata {
+            a2aAgentOAuthMetadata[agentID] = metadata
+        } else {
+            a2aAgentOAuthMetadata.removeValue(forKey: agentID)
+        }
+        a2aAgentOAuthMetadataReadOverrides.removeValue(forKey: agentID)
+        if let metadata {
+            guard case .found(let stored) = readA2AAgentOAuthMetadata(agentID: agentID), stored == metadata else {
+                return false
+            }
+        } else {
+            guard case .notFound = readA2AAgentOAuthMetadata(agentID: agentID) else { return false }
+        }
+        return true
+    }
+
+    func getA2ACredentialProvenanceState() -> A2ACredentialProvenanceState {
+        guard case .found(let state) = readA2ACredentialProvenanceState() else {
+            return A2ACredentialProvenanceState()
+        }
+        return state
+    }
+
+    func readA2ACredentialProvenanceState() -> SettingsRead<A2ACredentialProvenanceState> {
+        a2aCredentialProvenanceReadOverride ?? .found(a2aCredentialProvenanceState)
+    }
+
+    func setA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState) {
+        _ = writeA2ACredentialProvenanceState(state)
+    }
+
+    @discardableResult
+    func writeA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState) -> Bool {
+        guard !failsA2ASettingsWrites else { return false }
+        switch readA2ACredentialProvenanceState() {
+        case .corrupt, .failed:
+            return false
+        case .notFound, .found:
+            break
+        }
+        a2aCredentialProvenanceState = state
+        a2aCredentialProvenanceReadOverride = nil
+        guard case .found(let stored) = readA2ACredentialProvenanceState(), stored == state else { return false }
+        return true
+    }
 }
 
 extension MockSettingsManager {

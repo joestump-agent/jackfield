@@ -75,6 +75,20 @@ nonisolated struct A2AAgentDraft: Equatable, Sendable {
         }
         return host
     }
+
+    var credentialIdentity: A2ACredentialIdentity? {
+        A2ACredentialIdentity.make(
+            endpointURL: endpoint.url.absoluteString,
+            authentication: authentication,
+            headerName: headerName,
+            securitySchemeName: securitySchemeName,
+            cardOpenIDConnectURL: openIDConnectURL,
+            apiKeyLocation: apiKeyLocation,
+            scopes: scopes
+        )
+    }
+
+    var credentialKey: String? { credentialIdentity?.storageKey }
 }
 
 // MARK: - A2AAgentCatalogError
@@ -160,12 +174,22 @@ final class A2AAgentCatalog {
             scopes: draft.scopes,
             apiKeyLocation: draft.apiKeyLocation
         )
-        store.save(record)
-        return record
+        return store.save(record)
     }
 
     func delete(agentID: String) {
         store.delete(agentID: agentID)
+    }
+
+    func hasValidCredential(for record: A2AAgentRecord) -> Bool {
+        store.hasValidCredential(for: record)
+    }
+
+    func existingSignIn(for draft: A2AAgentDraft) -> [A2AAgentRecord] {
+        guard let identity = draft.credentialIdentity else { return [] }
+        return store.listAgents().filter {
+            $0.credentialIdentity == identity && store.hasValidCredential(for: $0)
+        }
     }
 
     private func makeDraft(cardURL: URL, card: A2AAgentCard, endpoint: A2AAgentEndpoint) throws -> A2AAgentDraft {

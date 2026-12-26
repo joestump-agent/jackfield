@@ -10,32 +10,122 @@
 import AppAuth
 import Foundation
 
+nonisolated struct A2AAuthorizationSnapshot: Equatable, Sendable {
+    let generation: UUID
+    let credentialKey: String
+    let identity: A2ACredentialIdentity
+    let scopes: [String]
+    let discoveryURL: String
+    let origin: String
+    let credentials: A2AAgentOIDCCredentials?
+    let metadata: A2AAgentOAuthMetadata?
+    let credentialReadFailed: Bool
+    let storageKey: String
+    let metadataKey: String
+
+    init(
+        generation: UUID,
+        credentialKey: String,
+        identity: A2ACredentialIdentity,
+        scopes: [String],
+        discoveryURL: String,
+        origin: String,
+        credentials: A2AAgentOIDCCredentials? = nil,
+        metadata: A2AAgentOAuthMetadata? = nil,
+        credentialReadFailed: Bool = false,
+        storageKey: String? = nil,
+        metadataKey: String? = nil
+    ) {
+        self.generation = generation
+        self.credentialKey = credentialKey
+        self.identity = identity
+        self.scopes = scopes
+        self.discoveryURL = discoveryURL
+        self.origin = origin
+        self.credentials = credentials
+        self.metadata = metadata
+        self.credentialReadFailed = credentialReadFailed
+        self.storageKey = storageKey ?? credentialKey
+        self.metadataKey = metadataKey ?? credentialKey
+    }
+}
+
+nonisolated struct A2AOIDCCredentialContext: Sendable {
+    let credentials: A2AAgentOIDCCredentials
+    let storageKey: String
+    let metadata: A2AAgentOAuthMetadata?
+    let metadataKey: String
+}
+
+nonisolated struct RefreshKey: Hashable, Sendable {
+    /// The complete authorization snapshot is the reservation identity. In particular, the same
+    /// credential key, generation, and credentials must not join refreshes using different
+    /// storage or metadata entries.
+    let snapshot: A2AAuthorizationSnapshot
+
+    // These computed properties keep the existing storage registry's credential-key lookup
+    // source-compatible. The lookup itself is not used by the refresh path below.
+    var credentialKey: String { snapshot.credentialKey }
+    var generation: UUID { snapshot.generation }
+    var credentials: A2AAgentOIDCCredentials? { snapshot.credentials }
+
+    static func == (lhs: RefreshKey, rhs: RefreshKey) -> Bool {
+        lhs.snapshot == rhs.snapshot
+    }
+
+    func hash(into hasher: inout Hasher) {
+        // Equality is intentionally the complete snapshot. A constant-ish hash is valid and
+        // avoids trying to hash metadata, which is Equatable but not Hashable.
+        snapshot.generation.hash(into: &hasher)
+    }
+}
+
+enum RefreshReservation {
+    case existing(Task<A2AStoredOIDCCredentials, Error>)
+    case reserved(id: UUID, task: Task<A2AStoredOIDCCredentials, Error>)
+}
+
 @MainActor
 final class A2AAgentOIDCAuthManager {
     nonisolated static let redirectURL = URL(string: "jackfield://a2a-oauth-callback") ?? URL(fileURLWithPath: "/")
-    /// The single native-app OAuth client every agent signs in as. There is no per-agent client
-    /// registration; the client is the app itself.
     nonisolated static let clientID = "jackfield"
-    /// The scopes requested when a card's security requirement named none.
     nonisolated static let defaultScopes = ["openid", "profile", "email", "offline_access"]
     nonisolated static let refreshSkew: TimeInterval = 60
-    private let agent: A2AAgentRecord
-    private let settingsManager: SettingsManagerProtocol
-    private let keychainManager: KeychainManagerProtocol
-    private let oidcManager: AppAuthOIDCManager
+
+    let agent: A2AAgentRecord
+    let settingsManager: SettingsManagerProtocol
+    let keychainManager: KeychainManagerProtocol
+    let credentialStorage: A2ACredentialStorage
+    let oidcManager: AppAuthOIDCManager
     private let discovery: any A2AOIDCDiscovering
-    private var refreshTask: Task<String, Error>?
+    var refreshTask: Task<A2AStoredOIDCCredentials, Error>?
+    var refreshReservationID: UUID?
+    var invalidated = false
+
+    private(set) var generation = UUID()
+    var credentialKey: String? { agent.credentialKey }
+    var flowCredentialKey: String { agent.credentialKey ?? agent.id }
+
+    var authorizationSnapshot: A2AAuthorizationSnapshot? {
+        guard !invalidated else { return nil }
+        return try? makeAuthorizationSnapshot()
+    }
 
     init(
         agent: A2AAgentRecord,
         settingsManager: SettingsManagerProtocol,
         keychainManager: KeychainManagerProtocol,
+        credentialStorage: A2ACredentialStorage? = nil,
         discovery: any A2AOIDCDiscovering = A2AOIDCDiscovery(),
         presentationProvider: any AppAuthOIDCPresentationProviding = DefaultAppAuthOIDCPresentationProvider()
     ) {
         self.agent = agent
         self.settingsManager = settingsManager
         self.keychainManager = keychainManager
+        self.credentialStorage = credentialStorage ?? A2ACredentialStorage(
+            settingsManager: settingsManager,
+            keychainManager: keychainManager
+        )
         self.discovery = discovery
         oidcManager = AppAuthOIDCManager(
             redirectURL: Self.redirectURL,
@@ -44,139 +134,158 @@ final class A2AAgentOIDCAuthManager {
         )
     }
 
-    /// The scopes to request: those the card's security requirement asked for, with `openid`
-    /// ensured, falling back to the defaults when the card named none.
-    private func requestedScopes() -> [String] {
-        var scopes = agent.scopes.isEmpty ? Self.defaultScopes : agent.scopes
-        if !scopes.contains("openid") { scopes.insert("openid", at: 0) }
-        return scopes
+    func requestedScopes() -> [String] {
+        A2AOIDCScopes.effective(agent.scopes)
     }
 
-    /// Completes the sign-in this manager started when the browser returns to the redirect URI.
-    /// Returns whether this manager's pending flow matched the callback.
+    func authorizationSnapshotEquals(_ other: A2AAuthorizationSnapshot?) -> Bool {
+        guard let snapshot = authorizationSnapshot else { return false }
+        return snapshot == other
+    }
+
+    func isSameAuthorization(as other: A2AAgentOIDCAuthManager) -> Bool {
+        guard let snapshot = authorizationSnapshot,
+              let otherSnapshot = other.authorizationSnapshot else { return false }
+        return snapshot == otherSnapshot
+    }
+
     func handleCallbackURL(_ url: URL) -> Bool {
-        oidcManager.handleCallbackURL(url)
+        guard !invalidated else { return false }
+        return oidcManager.handleCallbackURL(url)
+    }
+
+    func ownsAgentID(_ id: String) -> Bool {
+        id == agent.id || id == agent.derivedID || agent.legacyIDs.contains(id)
+    }
+
+    func ownsCredentialKey(_ key: String) -> Bool {
+        credentialKey == key
+    }
+
+    func cancelRefresh() {
+        refreshTask?.cancel()
+    }
+
+    func cancel() {
+        guard !invalidated else { return }
+        invalidated = true
+        let oldGeneration = generation
+        refreshTask?.cancel()
+        oidcManager.cancelPendingFlows(credentialKey: flowCredentialKey, generation: oldGeneration)
+        generation = UUID()
     }
 
     func signIn() async throws {
-        let discoveryURL = try issuer()
-        let configuration = try await discovery.discoverConfiguration(discoveryURL: discoveryURL)
-        settingsManager.setA2AAgentOAuthMetadata(A2AAgentOAuthMetadata(
+        try ensureOperationActive()
+        do {
+            _ = try await validAccessToken()
+            try ensureOperationActive()
+            return
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated {
+                throw CancellationError()
+            }
+            if let a2aError = error as? A2AError, a2aError == .authenticationRequired {
+                try ensureOperationActive()
+            } else {
+                throw error
+            }
+        }
+
+        let snapshot = try makeAuthorizationSnapshot()
+        guard !snapshot.credentialReadFailed else { throw A2AError.authenticationRequired }
+        guard let discoveryURL = URL(string: snapshot.discoveryURL),
+              A2AOIDCDiscovery.isSecureTransport(discoveryURL) else {
+            throw A2AError.invalidURL
+        }
+        try validateSnapshot(snapshot)
+        let configuration: A2AOIDCConfiguration
+        do {
+            configuration = try await discovery.discoverConfiguration(discoveryURL: discoveryURL)
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
+                throw CancellationError()
+            }
+            throw error
+        }
+        try validateSnapshot(snapshot)
+        guard let discoveredIssuer = A2AOIDCIssuer.normalized(configuration.issuer.absoluteString),
+              case .openIDConnect(let issuer, _) = snapshot.identity.scheme,
+              discoveredIssuer == issuer else {
+            throw A2AError.invalidResponse
+        }
+
+        let metadata = A2AAgentOAuthMetadata(
             issuer: configuration.issuer.absoluteString,
             authorizationEndpoint: configuration.authorizationEndpoint.absoluteString,
             tokenEndpoint: configuration.tokenEndpoint.absoluteString,
             revocationEndpoint: configuration.revocationEndpoint?.absoluteString
-        ), agentID: agent.id)
-        let tokens = try await oidcManager.authorize(AppAuthOIDCAuthorizationRequest(
+        )
+        try validateConfiguration(configuration, snapshot: snapshot, metadata: metadata)
+        let request = AppAuthOIDCAuthorizationRequest(
             authorizationEndpoint: configuration.authorizationEndpoint,
             tokenEndpoint: configuration.tokenEndpoint,
             issuer: configuration.issuer,
             clientID: Self.clientID,
             redirectURL: Self.redirectURL,
-            scopes: requestedScopes()
-        ))
-        let agents = settingsManager.getA2AAgents()
-        guard agents.contains(where: { $0.sharesSignIn(with: agent) }) else {
-            // The agent was deleted, or added again with another sign-in, while the browser flow was
-            // open, so these tokens belong to no agent on the device. A deleted agent leaves the
-            // metadata stored above orphaned; one added again has its own.
-            if !agents.contains(where: { $0.id == agent.id }) {
-                settingsManager.setA2AAgentOAuthMetadata(nil, agentID: agent.id)
-            }
-            return
-        }
-        _ = keychainManager.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
-            accessToken: tokens.accessToken,
-            refreshToken: tokens.refreshToken,
-            expirationDate: tokens.expirationDate,
-            origin: origin(),
-            issuer: configuration.issuer.absoluteString
-        ), agentID: agent.id)
-    }
-
-    func validAccessToken() async throws -> String {
-        guard let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: agent.id),
-              credentials.origin == origin() else {
-            throw A2AError.authenticationRequired
-        }
-        if let expirationDate = credentials.expirationDate,
-           expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
-            return try await refresh(credentials)
-        }
-        return credentials.accessToken
-    }
-
-    private func refresh(_ credentials: A2AAgentOIDCCredentials) async throws -> String {
-        if let refreshTask { return try await refreshTask.value }
-        guard let refreshToken = credentials.refreshToken,
-              let metadata = settingsManager.getA2AAgentOAuthMetadata(agentID: agent.id),
-              let issuer = URL(string: metadata.issuer),
-              let authorizationEndpoint = URL(string: metadata.authorizationEndpoint),
-              let tokenEndpoint = URL(string: metadata.tokenEndpoint) else {
-            throw A2AError.authenticationRequired
-        }
-        // Capture the collaborators as values so the exchange completes even when a delete removes
-        // the manager mid-refresh; the task then no longer retains the manager.
-        let oidc = oidcManager
-        let keychain = keychainManager
-        let settings = settingsManager
-        let agent = agent
-        let agentOrigin = origin()
-        let task = Task {
-            let tokens = try await oidc.refresh(
-                authorizationEndpoint: authorizationEndpoint,
-                tokenEndpoint: tokenEndpoint,
-                issuer: issuer,
-                clientID: Self.clientID,
-                refreshToken: refreshToken
-            )
-            // A delete that landed while the exchange was in flight already removed the agent's
-            // Keychain entry, and one that was added again may have a sign-in of its own; only write
-            // while the agent on the device is still the one these tokens belong to.
-            if settings.getA2AAgents().contains(where: { $0.sharesSignIn(with: agent) }) {
-                _ = keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
-                    accessToken: tokens.accessToken,
-                    refreshToken: tokens.refreshToken ?? refreshToken,
-                    expirationDate: tokens.expirationDate,
-                    origin: agentOrigin,
-                    issuer: metadata.issuer
-                ), agentID: agent.id)
-            }
-            return tokens.accessToken
-        }
-        refreshTask = task
+            scopes: snapshot.scopes
+        )
+        let tokens: AppAuthOIDCTokenSet
         do {
-            let accessToken = try await task.value
-            refreshTask = nil
-            return accessToken
+            tokens = try await oidcManager.authorize(
+                request,
+                credentialKey: snapshot.credentialKey,
+                generation: snapshot.generation
+            )
         } catch {
-            refreshTask = nil
-            // A refresh the token endpoint rejects outright would otherwise leave the expired
-            // credentials in place, so every request retried the token endpoint; drop them so the
-            // agent reads as needing sign-in. A transient failure keeps them so it retries.
-            let nsError = error as NSError
-            let rejections: [OIDErrorCodeOAuthToken] = [.invalidGrant, .invalidClient, .unauthorizedClient]
-            if nsError.domain == OIDOAuthTokenErrorDomain,
-               rejections.contains(where: { $0.rawValue == nsError.code }) {
-                // Tokens stored since, by a later sign-in, are not the ones that were rejected.
-                if keychain.getA2AAgentOIDCCredentials(agentID: agent.id)?.refreshToken == refreshToken {
-                    keychain.deleteA2AAgentOIDCCredentials(agentID: agent.id)
-                }
-                throw A2AError.authenticationRequired
+            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
+                throw CancellationError()
+            }
+            throw error
+        }
+        try validateSnapshot(snapshot)
+        do {
+            try commitAuthorization(snapshot: snapshot, configuration: configuration, tokens: tokens, metadata: metadata)
+            try ensureOperationActive(generation: snapshot.generation)
+        } catch {
+            if error is CancellationError || Task.isCancelled || invalidated || generation != snapshot.generation {
+                throw CancellationError()
             }
             throw error
         }
     }
 
-    private func issuer() throws -> URL {
-        guard let url = agent.cardOpenIDConnectURL.flatMap(URL.init(string:)) else {
+    func validAccessToken() async throws -> String {
+        try ensureOperationActive()
+        guard let identity = agent.credentialIdentity,
+              case .openIDConnect = identity.scheme,
+              let credentialKey = agent.credentialKey else {
             throw A2AError.authenticationRequired
         }
-        return url
-    }
-
-    private func origin() -> String {
-        A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/"))
+        // Read and validate the canonical snapshot before the storage layer has a chance to
+        // migrate or clean up any entries. The raw-entry helper also rejects invalid metadata
+        // at provenanced legacy locations before migration can promote it.
+        let snapshot = try makeAuthorizationSnapshot()
+        try validateSnapshot(snapshot)
+        try validateStoredOIDCEntries(identity: identity, credentialKey: credentialKey)
+        guard let credentials = credentialStorage.oidcCredentials(
+            identity: identity,
+            credentialKey: credentialKey
+        ) else {
+            throw A2AError.authenticationRequired
+        }
+        if let expirationDate = credentials.expirationDate,
+           expirationDate.timeIntervalSinceNow <= Self.refreshSkew {
+            guard let context = credentialStorage.oidcCredentialContext(
+                identity: identity,
+                credentialKey: credentialKey
+            ) else {
+                throw A2AError.authenticationRequired
+            }
+            return try await refresh(context)
+        }
+        try ensureOperationActive()
+        return credentials.accessToken
     }
 }
 

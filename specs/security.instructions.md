@@ -13,10 +13,12 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
   `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
   build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
-- When credentials move between Keychain entries — an agent id re-keyed to the one derived from its card, for example —
-  the old entry is deleted only after the new one is stored, and a failed write is retried on the next read rather than
-  losing the credential. A failed read is told apart from a genuinely absent entry and fails the move, and the sign-in
-  metadata moves with the credentials only once every write succeeded.
+- When credentials move between Keychain entries — from legacy agent ids to a shared credential key, for example — the
+  destination credential and its sign-in metadata are stored before a selected source entry is deleted. A failed write is
+  retried on the next read rather than losing the credential. A failed read is told apart from a genuinely absent entry;
+  a valid readable legacy credential remains usable as fallback, but is not promoted or cleaned up ambiguously. Source
+  cleanup removes only entries proven to belong to the same credential identity and never discards a different valid
+  credential or the only usable metadata.
 - Store app-facing non-sensitive user preferences through `SettingsManager`. App Group snapshots, cross-process signals,
   migration markers, caches, and other specialized state may use dedicated stores.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not

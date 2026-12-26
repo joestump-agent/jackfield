@@ -188,10 +188,12 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         // Then: the record carries the derived id, the old id stays findable through it, and the
         // credential moved along. A second read changes nothing.
         let derived = A2AAgentRecord.stableID(cardURL: record.cardURL, tenant: "")
+        let credentialKey = agents.first?.credentialKey ?? derived
         XCTAssertEqual(agents.count, 1)
         XCTAssertEqual(agents.first?.id, derived)
         XCTAssertEqual(agents.first?.legacyIDs, [legacyID])
-        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: derived)?.token, "tok")
+        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: credentialKey)?.token, "tok")
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: derived))
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: legacyID))
         XCTAssertEqual(store.listAgents(), agents)
     }
@@ -250,6 +252,22 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         XCTAssertNil(agents.record(named: "3E4E2C1A-7B3D-4E5F-8A9B-0C1D2E3F4A5D"))
     }
 
+    func test_lookup_derivedIDFindsTheRecordThatDerivesIt() {
+        let record = A2AAgentRecord(
+            id: "legacy-record-id",
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: "https://agent.example.com/rpc",
+            tenant: "",
+            name: "Agent",
+            description: "",
+            skills: [],
+            authentication: .none
+        )
+        let agents = [record]
+
+        XCTAssertEqual(agents.record(named: record.derivedID)?.id, record.id)
+    }
+
     func test_delete_aReKeyedRecord_cleansTheIdentityDataOfEveryIDItCarried() {
         // Given: a record saved before ids were derived from the card. The first read re-keys it to
         // the derived id and moves its credential, OIDC sign-in, and OAuth metadata onto that id,
@@ -290,18 +308,69 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         )
         let store = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
         let derived = A2AAgentRecord.stableID(cardURL: record.cardURL, tenant: "")
-        _ = store.listAgents() // Re-keys the record to the derived id and moves its identity data.
+        let agents = store.listAgents() // Re-keys the record to the derived id and moves its identity data.
+        let credentialKey = agents.first?.credentialKey ?? derived
 
         // When
         store.delete(agentID: derived)
 
         // Then: the record is gone, and every id it carried has its identity data cleaned up.
         XCTAssertTrue(settings.getA2AAgents().isEmpty)
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: credentialKey))
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: derived))
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: legacyID))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
         XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: derived))
         XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: legacyID))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: credentialKey))
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: legacyID))
+    }
+
+    func test_credentialKey_distinguishesAPIKeyLocations() {
+        let header = A2AAgentRecord(
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: "https://agent.example.com/rpc", tenant: "", name: "Agent",
+            description: "", skills: [], authentication: .apiKey, headerName: "X-Key",
+            securitySchemeName: "key", apiKeyLocation: "header"
+        )
+        let query = A2AAgentRecord(
+            cardURL: header.cardURL, endpointURL: header.endpointURL, tenant: "", name: "Agent",
+            description: "", skills: [], authentication: .apiKey, headerName: "X-Key",
+            securitySchemeName: "key", apiKeyLocation: "query"
+        )
+
+        XCTAssertNotEqual(header.credentialKey, query.credentialKey)
+    }
+
+    func test_credentialKey_doesNotConflateEncodedAndLiteralIssuerPaths() {
+        let encoded = A2AAgentRecord(
+            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            endpointURL: "https://agent.example.com/rpc", tenant: "", name: "Agent",
+            description: "", skills: [], authentication: .openIDConnect,
+            cardOpenIDConnectURL: "https://id.example.com/a%2Fb"
+        )
+        let literal = A2AAgentRecord(
+            cardURL: encoded.cardURL, endpointURL: encoded.endpointURL, tenant: "", name: "Agent",
+            description: "", skills: [], authentication: .openIDConnect,
+            cardOpenIDConnectURL: "https://id.example.com/a/b"
+        )
+
+        XCTAssertNotEqual(encoded.credentialKey, literal.credentialKey)
+    }
+
+    func test_lookup_ambiguousLegacyAlias_returnsNil() {
+        let first = A2AAgentRecord(
+            id: "first", cardURL: "https://one.example.com/.well-known/agent-card.json",
+            endpointURL: "https://one.example.com/rpc", tenant: "", name: "One",
+            description: "", skills: [], authentication: .none, legacyIDs: ["shared"]
+        )
+        let second = A2AAgentRecord(
+            id: "second", cardURL: "https://two.example.com/.well-known/agent-card.json",
+            endpointURL: "https://two.example.com/rpc", tenant: "", name: "Two",
+            description: "", skills: [], authentication: .none, legacyIDs: ["shared"]
+        )
+
+        XCTAssertNil([first, second].record(named: "shared"))
     }
 }

@@ -27,6 +27,7 @@ final class A2AServersViewModel {
         case savePreview
         case clearPreview
         case signIn(agentID: String, secret: String)
+        case signOut(agentID: String)
         case delete(agentID: String)
         case acknowledgeHostMismatch
     }
@@ -40,19 +41,25 @@ final class A2AServersViewModel {
     /// Whether the user has confirmed saving an agent whose endpoint sits on a different host
     /// than its card. Reset whenever a fresh preview is fetched.
     private(set) var hostMismatchAcknowledged = false
+    private(set) var previewSignInAgentNames: [String] = []
+    private(set) var signOutAgentNames: [String] = []
+    private(set) var signedInAgentIDs: Set<String> = []
+
+    var previewSignInMessage: String {
+        let names = previewSignInAgentNames.joined(separator: ", ")
+        return String(localized: "A valid sign-in is already shared with \(names). Saving this agent will reuse it.")
+    }
 
     private let catalog: A2AAgentCatalog
-    private let store: A2AAgentStore
-    private let keychainManager: KeychainManagerProtocol
+    private let store: A2AAgentStoreProtocol
 
     init(
         catalog: A2AAgentCatalog = A2AAgentCatalog(),
-        store: A2AAgentStore = .shared,
+        store: A2AAgentStoreProtocol = A2AAgentStore.shared,
         keychainManager: KeychainManagerProtocol = KeychainManager()
     ) {
         self.catalog = catalog
         self.store = store
-        self.keychainManager = keychainManager
     }
 
     func send(_ event: Event) {
@@ -68,8 +75,14 @@ final class A2AServersViewModel {
         case .clearPreview:
             load()
         case .signIn(let agentID, let secret):
+            signOutAgentNames = []
             saveCredential(agentID: agentID, secret: secret)
+        case .signOut(let agentID):
+            let signedOutAgents = store.signOut(agentID: agentID)
+            load()
+            signOutAgentNames = signedOutAgents.map { $0.name }
         case .delete(let agentID):
+            signOutAgentNames = []
             catalog.delete(agentID: agentID)
             load()
         case .acknowledgeHostMismatch:
@@ -78,17 +91,23 @@ final class A2AServersViewModel {
     }
 
     private func load() {
-        state = .loaded(catalog.agents())
+        let agents = catalog.agents()
+        state = .loaded(agents)
+        signedInAgentIDs = Set(agents.filter { catalog.hasValidCredential(for: $0.record) }.map { $0.id })
+        previewSignInAgentNames = []
+        signOutAgentNames = []
     }
 
     private func fetchPreview() {
         state = .loading
         hostMismatchAcknowledged = false
+        previewSignInAgentNames = []
         let url = enteredURL
         Task { [weak self] in
             guard let self else { return }
             do {
                 let draft = try await self.catalog.prepareAgent(urlString: url)
+                self.previewSignInAgentNames = self.catalog.existingSignIn(for: draft).map { $0.name }
                 self.state = .preview(draft)
             } catch let error as A2AAgentCatalogError {
                 switch error {
@@ -115,12 +134,7 @@ final class A2AServersViewModel {
         case .apiKey, .bearerToken:
             let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
-            let origin = A2AAgentOrigin.originString(
-                from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")
-            )
-            _ = keychainManager.setA2AAgentCredential(
-                A2AAgentCredential(token: trimmed, origin: origin), agentID: agent.id
-            )
+            _ = store.setCredential(for: agent, token: trimmed)
             load()
         case .openIDConnect:
             signInWithOIDC(agent: agent)
@@ -136,8 +150,11 @@ final class A2AServersViewModel {
             do {
                 try await self.store.oidcManager(for: agent).signIn()
                 self.signInFailures[agent.id] = nil
+                self.load()
             } catch {
-                self.signInFailures[agent.id] = error.localizedDescription
+                if !(error is CancellationError || (error as? URLError)?.code == .cancelled) {
+                    self.signInFailures[agent.id] = error.localizedDescription
+                }
             }
             self.signingInAgentIDs.remove(agent.id)
         }

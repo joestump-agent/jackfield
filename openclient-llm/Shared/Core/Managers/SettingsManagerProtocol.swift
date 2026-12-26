@@ -8,6 +8,14 @@
 
 import Foundation
 
+/// The outcome of reading a settings value without turning an absent or invalid value into a default.
+enum SettingsRead<Value>: Sendable where Value: Sendable {
+    case found(Value)
+    case notFound
+    case corrupt
+    case failed
+}
+
 protocol SettingsManagerProtocol: Sendable {
     func getIsOnboardingCompleted() -> Bool
     func setIsOnboardingCompleted(_ value: Bool)
@@ -85,6 +93,16 @@ protocol SettingsManagerProtocol: Sendable {
     func setA2AAgents(_ agents: [A2AAgentRecord])
     func getA2AAgentOAuthMetadata(agentID: String) -> A2AAgentOAuthMetadata?
     func setA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String)
+    func getA2ACredentialProvenanceState() -> A2ACredentialProvenanceState
+    func setA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState)
+    func readA2AAgents() -> SettingsRead<[A2AAgentRecord]>
+    @discardableResult func writeA2AAgents(_ agents: [A2AAgentRecord]) -> Bool
+    func readA2AAgentOAuthMetadata(agentID: String) -> SettingsRead<A2AAgentOAuthMetadata>
+    @discardableResult func writeA2AAgentOAuthMetadata(
+        _ metadata: A2AAgentOAuthMetadata?, agentID: String
+    ) -> Bool
+    func readA2ACredentialProvenanceState() -> SettingsRead<A2ACredentialProvenanceState>
+    @discardableResult func writeA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState) -> Bool
     func getMCPToolPermissionRawValue(for key: String) -> String?
     func setMCPToolPermissionRawValue(_ value: String, for key: String)
     func setMCPToolPermissionRawValues(_ value: String, for keys: [String])
@@ -106,9 +124,42 @@ protocol SettingsManagerProtocol: Sendable {
     func getEnabledSkillIds() -> [String]
     func setEnabledSkillIds(_ ids: [String])
     func deleteAll()
+    /// Checked reset performs asynchronous revocation before removing local state.
+    @discardableResult func deleteAllChecked() async -> Bool
 }
 
 extension SettingsManagerProtocol {
+    // Fail-closed defaults keep existing conformers source-compatible without reporting a
+    // successful checked operation when they cannot provide one.
+    func readA2AAgents() -> SettingsRead<[A2AAgentRecord]> { .failed }
+
+    @discardableResult
+    func writeA2AAgents(_ agents: [A2AAgentRecord]) -> Bool { false }
+
+    func readA2AAgentOAuthMetadata(agentID: String) -> SettingsRead<A2AAgentOAuthMetadata> { .failed }
+
+    @discardableResult
+    func writeA2AAgentOAuthMetadata(_ metadata: A2AAgentOAuthMetadata?, agentID: String) -> Bool { false }
+
+    func readA2ACredentialProvenanceState() -> SettingsRead<A2ACredentialProvenanceState> { .failed }
+
+    @discardableResult
+    func writeA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState) -> Bool { false }
+
+    @discardableResult
+    func deleteAllChecked() async -> Bool { false }
+
+    func getA2ACredentialProvenanceState() -> A2ACredentialProvenanceState {
+        guard case .found(let state) = readA2ACredentialProvenanceState() else {
+            return A2ACredentialProvenanceState()
+        }
+        return state
+    }
+
+    func setA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState) {
+        _ = writeA2ACredentialProvenanceState(state)
+    }
+
     @discardableResult
     func setServerConfiguration(serverBaseURL: String, apiKey: String, customHeaders: [ServerHTTPHeader]) -> Bool {
         setServerConfiguration(

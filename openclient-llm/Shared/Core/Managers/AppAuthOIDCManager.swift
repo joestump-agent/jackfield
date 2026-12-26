@@ -48,15 +48,38 @@ protocol AppAuthOIDCPresentationProviding: Sendable {
     ) throws -> any OIDExternalUserAgentSession
 }
 
+// MARK: - AppAuthOIDCFlowOwner
+
+nonisolated struct AppAuthOIDCFlowOwner: Equatable, Sendable {
+    let credentialKey: String
+    let generation: UUID
+}
+
 // MARK: - AppAuthOIDCManager
 
 @MainActor
 final class AppAuthOIDCManager {
+    typealias FlowOwner = AppAuthOIDCFlowOwner
+
     let pendingFlows: LockedBox<[String: PendingFlow]>
 
-    struct PendingFlow {
-        let session: any OIDExternalUserAgentSession
+    nonisolated struct PendingFlow {
+        var session: (any OIDExternalUserAgentSession)?
         let continuation: CheckedContinuation<AppAuthOIDCTokenSet, Error>
+        let owner: FlowOwner?
+        let id: UUID
+
+        init(
+            session: (any OIDExternalUserAgentSession)? = nil,
+            continuation: CheckedContinuation<AppAuthOIDCTokenSet, Error>,
+            owner: FlowOwner? = nil,
+            id: UUID = UUID()
+        ) {
+            self.session = session
+            self.continuation = continuation
+            self.owner = owner
+            self.id = id
+        }
     }
 
     private let redirectURL: URL
@@ -75,32 +98,91 @@ final class AppAuthOIDCManager {
         self.pendingFlows = pendingFlows
     }
 
-    func authorize(_ request: AppAuthOIDCAuthorizationRequest) async throws -> AppAuthOIDCTokenSet {
-        let authorizationRequest = OIDAuthorizationRequest(
-            configuration: OIDServiceConfiguration(
-                authorizationEndpoint: request.authorizationEndpoint,
-                tokenEndpoint: request.tokenEndpoint,
-                issuer: request.issuer
-            ),
-            clientId: request.clientID,
-            clientSecret: nil,
-            scopes: request.scopes,
-            redirectURL: request.redirectURL,
-            responseType: OIDResponseTypeCode,
-            additionalParameters: nil
+    func authorize(
+        _ request: AppAuthOIDCAuthorizationRequest,
+        owner: FlowOwner? = nil
+    ) async throws -> AppAuthOIDCTokenSet {
+        let (authorizationRequest, flowState) = makeAuthorizationRequest(from: request)
+        let flowID = UUID()
+        let flows = pendingFlows
+        let cancellationFlow = LockedBox<PendingFlow?>(nil)
+        let cancellation = NSError(
+            domain: OIDGeneralErrorDomain,
+            code: OIDErrorCode.userCanceledAuthorizationFlow.rawValue
         )
-        let flowState = authorizationRequest.state ?? UUID().uuidString
-        return try await withCheckedThrowingContinuation { continuation in
-            let callback = makeAuthorizationCallback(flowState: flowState)
-            do {
-                let session = try presentationProvider.presentAuthorizationRequest(
-                    authorizationRequest, callback: callback
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                flows.withValue { dictionary in
+                    dictionary[flowState] = PendingFlow(
+                        session: nil,
+                        continuation: continuation,
+                        owner: owner,
+                        id: flowID
+                    )
+                }
+                guard !Task.isCancelled else {
+                    if let flow = AppAuthOIDCManager.claimFlow(
+                        flows: flows,
+                        flowState: flowState,
+                        flowID: flowID
+                    ) {
+                        AppAuthOIDCManager.resume(flow, result: .failure(CancellationError()))
+                    }
+                    return
+                }
+                let callback = makeAuthorizationCallback(flowState: flowState, flowID: flowID)
+                do {
+                    let session = try presentationProvider.presentAuthorizationRequest(
+                        authorizationRequest, callback: callback
+                    )
+                    let attached = flows.withValue { dictionary -> Bool in
+                        guard var flow = dictionary[flowState], flow.id == flowID else { return false }
+                        flow.session = session
+                        dictionary[flowState] = flow
+                        return true
+                    }
+                    if !attached {
+                        let failureScheduled = cancellationFlow.withValue { $0 != nil }
+                        if !failureScheduled {
+                            session.failExternalUserAgentFlowWithError(cancellation)
+                        }
+                    }
+                } catch {
+                let failure = AppAuthOIDCManager.isCancellationError(error) ? CancellationError() : error
+                AppAuthOIDCManager.finishIfNeeded(
+                    flows: flows,
+                    flowState: flowState,
+                    flowID: flowID,
+                    result: .failure(failure)
                 )
-                pendingFlows.withValue { $0[flowState] = PendingFlow(session: session, continuation: continuation) }
-            } catch {
-                continuation.resume(throwing: error)
+                }
             }
+        } onCancel: {
+            guard let flow = AppAuthOIDCManager.claimFlow(
+                flows: flows,
+                flowState: flowState,
+                flowID: flowID
+            ) else { return }
+            if flow.session != nil {
+                cancellationFlow.withValue { $0 = flow }
+                Task { @MainActor in
+                    let session = cancellationFlow.withValue { $0?.session }
+                    session?.failExternalUserAgentFlowWithError(cancellation)
+                }
+            }
+            flow.continuation.resume(throwing: CancellationError())
         }
+    }
+
+    func authorize(
+        _ request: AppAuthOIDCAuthorizationRequest,
+        credentialKey: String,
+        generation: UUID
+    ) async throws -> AppAuthOIDCTokenSet {
+        try await authorize(
+            request,
+            owner: FlowOwner(credentialKey: credentialKey, generation: generation)
+        )
     }
 
     func handleCallbackURL(_ url: URL) -> Bool {
@@ -108,23 +190,63 @@ final class AppAuthOIDCManager {
               url.host?.caseInsensitiveCompare(redirectURL.host ?? "") == .orderedSame,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let state = components.queryItems?.first(where: { $0.name == "state" })?.value,
-              let flow = pendingFlows.withValue({ $0[state] }) else { return false }
+              let flow = pendingFlows.withValue({ $0[state] }),
+              let session = flow.session else { return false }
         do {
-            try flow.session.resumeExternalUserAgentFlow(url)
+            try session.resumeExternalUserAgentFlow(url)
         } catch {
-            flow.session.failExternalUserAgentFlowWithError(error)
-            finishIfNeeded(flowState: state, result: .failure(errorMapper.authorizationError(from: error)))
+            guard let claimedFlow = AppAuthOIDCManager.claimFlow(
+                flows: pendingFlows,
+                flowState: state,
+                flowID: flow.id
+            ) else { return true }
+            session.failExternalUserAgentFlowWithError(error)
+            let failure: Error
+            if AppAuthOIDCManager.isCancellationError(error) {
+                failure = CancellationError()
+            } else {
+                failure = errorMapper.authorizationError(from: error)
+            }
+            AppAuthOIDCManager.resume(claimedFlow, result: .failure(failure))
         }
         return true
     }
 
-    func cancelPendingFlows(failingWith code: OIDErrorCode = .userCanceledAuthorizationFlow) {
-        let flows = pendingFlows.swap(with: [:])
+    func cancelPendingFlows(
+        failingWith code: OIDErrorCode = .userCanceledAuthorizationFlow,
+        owner: FlowOwner? = nil
+    ) {
+        let flows = pendingFlows.withValue { dictionary -> [String: PendingFlow] in
+            guard let owner else {
+                let allFlows = dictionary
+                dictionary.removeAll()
+                return allFlows
+            }
+            let states = dictionary.filter { $0.value.owner == owner }.map { $0.key }
+            var claimed: [String: PendingFlow] = [:]
+            for state in states {
+                if let flow = dictionary.removeValue(forKey: state) {
+                    claimed[state] = flow
+                }
+            }
+            return claimed
+        }
         let cancellation = NSError(domain: OIDGeneralErrorDomain, code: code.rawValue)
         for flow in flows.values {
-            flow.session.failExternalUserAgentFlowWithError(cancellation)
-            flow.continuation.resume(throwing: errorMapper.authorizationError(from: cancellation))
+            flow.session?.failExternalUserAgentFlowWithError(cancellation)
+            flow.continuation.resume(throwing: CancellationError())
         }
+    }
+
+    func cancelPendingFlows(
+        failingWith code: OIDErrorCode = .userCanceledAuthorizationFlow,
+        credentialKey: String,
+        generation: UUID
+    ) {
+        cancelPendingFlows(
+            failingWith: code,
+            owner: FlowOwner(credentialKey: credentialKey, generation: generation)
+        )
     }
 
     nonisolated func refresh(
@@ -150,20 +272,38 @@ final class AppAuthOIDCManager {
             codeVerifier: nil,
             additionalParameters: nil
         )
-        return try await withCheckedThrowingContinuation { continuation in
-            OIDAuthorizationService.perform(tokenRequest) { response, error in
-                if let response, let accessToken = response.accessToken {
-                    continuation.resume(returning: AppAuthOIDCTokenSet(
-                        accessToken: accessToken,
-                        refreshToken: response.refreshToken,
-                        expirationDate: response.accessTokenExpirationDate
-                    ))
-                } else {
-                    Task { @MainActor in
-                        continuation.resume(throwing: self.errorMapper.refreshError(from: error))
+        let continuationBox = LockedBox<CheckedContinuation<AppAuthOIDCTokenSet, Error>?>(nil)
+        let errorMapper = self.errorMapper
+
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                _ = continuationBox.swap(with: continuation)
+                guard !Task.isCancelled else {
+                    continuationBox.swap(with: nil)?.resume(throwing: CancellationError())
+                    return
+                }
+                OIDAuthorizationService.perform(tokenRequest) { response, error in
+                    if let response, let accessToken = response.accessToken {
+                        guard let continuation = continuationBox.swap(with: nil) else { return }
+                        continuation.resume(returning: AppAuthOIDCTokenSet(
+                            accessToken: accessToken,
+                            refreshToken: response.refreshToken,
+                            expirationDate: response.accessTokenExpirationDate
+                        ))
+                    } else {
+                        Task { @MainActor in
+                            guard let continuation = continuationBox.swap(with: nil) else { return }
+                            if AppAuthOIDCManager.isCancellationError(error) {
+                                continuation.resume(throwing: CancellationError())
+                            } else {
+                                continuation.resume(throwing: errorMapper.refreshError(from: error))
+                            }
+                        }
                     }
                 }
             }
+        } onCancel: {
+            continuationBox.swap(with: nil)?.resume(throwing: CancellationError())
         }
     }
 
@@ -173,47 +313,128 @@ final class AppAuthOIDCManager {
         refreshToken: String,
         session: URLSession = .shared
     ) async {
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 10
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        var body = URLComponents()
-        body.queryItems = [
-            .init(name: "token", value: refreshToken),
-            .init(name: "token_type_hint", value: "refresh_token"),
-            .init(name: "client_id", value: clientID)
-        ]
-        // The body is read as form-encoded, where `+` means a space, so a token holding `+`
-        // carries it as %2B. Percent-encoding leaves every other `+` a literal one, so
-        // replacing them all is safe.
-        let encodedBody = body.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        request.httpBody = encodedBody?.data(using: .utf8)
-        _ = try? await session.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
+        _ = await revokeChecked(
+            endpoint: endpoint,
+            clientID: clientID,
+            token: refreshToken,
+            tokenTypeHint: "refresh_token",
+            session: session
+        )
     }
 
-    private func makeAuthorizationCallback(flowState: String) -> OIDAuthStateAuthorizationCallback {
-        { authState, error in
+    private func makeAuthorizationRequest(
+        from request: AppAuthOIDCAuthorizationRequest
+    ) -> (authorizationRequest: OIDAuthorizationRequest, flowState: String) {
+        let baseAuthorizationRequest = OIDAuthorizationRequest(
+            configuration: OIDServiceConfiguration(
+                authorizationEndpoint: request.authorizationEndpoint,
+                tokenEndpoint: request.tokenEndpoint,
+                issuer: request.issuer
+            ),
+            clientId: request.clientID,
+            clientSecret: nil,
+            scopes: request.scopes,
+            redirectURL: request.redirectURL,
+            responseType: OIDResponseTypeCode,
+            additionalParameters: nil
+        )
+        let flowState = baseAuthorizationRequest.state ?? UUID().uuidString
+        let authorizationRequest: OIDAuthorizationRequest
+        if baseAuthorizationRequest.state == nil {
+            authorizationRequest = OIDAuthorizationRequest(
+                configuration: baseAuthorizationRequest.configuration,
+                clientId: baseAuthorizationRequest.clientID,
+                clientSecret: baseAuthorizationRequest.clientSecret,
+                scope: baseAuthorizationRequest.scope,
+                redirectURL: baseAuthorizationRequest.redirectURL,
+                responseType: baseAuthorizationRequest.responseType,
+                state: flowState,
+                nonce: baseAuthorizationRequest.nonce,
+                codeVerifier: baseAuthorizationRequest.codeVerifier,
+                codeChallenge: baseAuthorizationRequest.codeChallenge,
+                codeChallengeMethod: baseAuthorizationRequest.codeChallengeMethod,
+                additionalParameters: baseAuthorizationRequest.additionalParameters
+            )
+        } else {
+            authorizationRequest = baseAuthorizationRequest
+        }
+        return (authorizationRequest, flowState)
+    }
+
+    private func makeAuthorizationCallback(
+        flowState: String,
+        flowID: UUID
+    ) -> OIDAuthStateAuthorizationCallback {
+        let flows = pendingFlows
+        let errorMapper = self.errorMapper
+        return { authState, error in
             Task { @MainActor in
-                if let authState, let tokens = Self.tokenSet(from: authState) {
-                    self.finishIfNeeded(flowState: flowState, result: .success(tokens))
-                } else {
-                    self.finishIfNeeded(
+                if let authState, let tokens = AppAuthOIDCManager.tokenSet(from: authState) {
+                    AppAuthOIDCManager.finishIfNeeded(
+                        flows: flows,
                         flowState: flowState,
-                        result: .failure(self.errorMapper.authorizationError(from: error))
+                        flowID: flowID,
+                        result: .success(tokens)
                     )
+                } else {
+                    guard let flow = AppAuthOIDCManager.claimFlow(
+                        flows: flows,
+                        flowState: flowState,
+                        flowID: flowID
+                    ) else { return }
+                    let failure: Error
+                    if AppAuthOIDCManager.isCancellationError(error) {
+                        failure = CancellationError()
+                    } else {
+                        failure = errorMapper.authorizationError(from: error)
+                    }
+                    AppAuthOIDCManager.resume(flow, result: .failure(failure))
                 }
             }
         }
     }
 
-    private func finishIfNeeded(flowState: String, result: Result<AppAuthOIDCTokenSet, Error>) {
-        guard let flow = pendingFlows.withValue({ $0.removeValue(forKey: flowState) }) else { return }
+    private nonisolated static func claimFlow(
+        flows: LockedBox<[String: PendingFlow]>,
+        flowState: String,
+        flowID: UUID
+    ) -> PendingFlow? {
+        flows.withValue { dictionary in
+            guard let flow = dictionary[flowState], flow.id == flowID else { return nil }
+            dictionary.removeValue(forKey: flowState)
+            return flow
+        }
+    }
+
+    private nonisolated static func finishIfNeeded(
+        flows: LockedBox<[String: PendingFlow]>,
+        flowState: String,
+        flowID: UUID,
+        result: Result<AppAuthOIDCTokenSet, Error>
+    ) {
+        guard let flow = claimFlow(flows: flows, flowState: flowState, flowID: flowID) else { return }
+        resume(flow, result: result)
+    }
+
+    private nonisolated static func resume(
+        _ flow: PendingFlow,
+        result: Result<AppAuthOIDCTokenSet, Error>
+    ) {
         switch result {
         case .success(let tokens):
             flow.continuation.resume(returning: tokens)
         case .failure(let error):
             flow.continuation.resume(throwing: error)
         }
+    }
+
+    private nonisolated static func isCancellationError(_ error: Error?) -> Bool {
+        guard let error else { return false }
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        let nsError = error as NSError
+        return nsError.domain == OIDGeneralErrorDomain &&
+            nsError.code == OIDErrorCode.userCanceledAuthorizationFlow.rawValue
     }
 
     private nonisolated static func tokenSet(from authState: OIDAuthState) -> AppAuthOIDCTokenSet? {
@@ -223,6 +444,60 @@ final class AppAuthOIDCManager {
             accessToken: accessToken,
             refreshToken: response.refreshToken,
             expirationDate: response.accessTokenExpirationDate
+        )
+    }
+}
+
+extension AppAuthOIDCManager {
+    /// Revokes a token and reports whether the server accepted the revocation. Only a successful
+    /// HTTP response is success; callers can therefore retain local credentials for a retry.
+    @discardableResult
+    nonisolated static func revokeChecked(
+        endpoint: URL,
+        clientID: String,
+        token: String,
+        tokenTypeHint: String = "refresh_token",
+        session: URLSession = .shared
+    ) async -> Bool {
+        guard !token.isEmpty, tokenTypeHint == "refresh_token" || tokenTypeHint == "access_token" else {
+            return false
+        }
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 10
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var body = URLComponents()
+        body.queryItems = [
+            .init(name: "token", value: token),
+            .init(name: "token_type_hint", value: tokenTypeHint),
+            .init(name: "client_id", value: clientID)
+        ]
+        // Form decoding treats `+` as a space; percent-encoding leaves every other `+` literal.
+        let encodedBody = body.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        request.httpBody = encodedBody?.data(using: .utf8)
+        do {
+            let (_, response) = try await session.data(for: request, delegate: ServerRequestRedirectDelegate.shared)
+            guard let httpResponse = response as? HTTPURLResponse else { return false }
+            return (200..<300).contains(httpResponse.statusCode)
+        } catch {
+            return false
+        }
+    }
+
+    /// Explicit access-token fallback for credentials that do not have a refresh token.
+    @discardableResult
+    nonisolated static func revokeAccessTokenChecked(
+        endpoint: URL,
+        clientID: String,
+        accessToken: String,
+        session: URLSession = .shared
+    ) async -> Bool {
+        await revokeChecked(
+            endpoint: endpoint,
+            clientID: clientID,
+            token: accessToken,
+            tokenTypeHint: "access_token",
+            session: session
         )
     }
 }
