@@ -140,7 +140,8 @@ extension A2AAgentStore {
     }
 
     /// A cleanup is a transaction: validate and revoke everything first, then delete and verify
-    /// everything. Any failure restores the snapshots and leaves every id available for retry.
+    /// everything. Any failure restores the snapshots, except a token the server already revoked,
+    /// and leaves every id available for retry.
     private func cleanupIDs(
         _ ids: [String],
         identity: A2ACredentialIdentity?,
@@ -172,6 +173,7 @@ extension A2AAgentStore {
         }
 
         // No local deletion occurs until every required revocation has completed successfully.
+        var revoked: Set<String> = []
         for snapshot in snapshots {
             if case .found(let credentials) = snapshot.oidcRead {
                 guard revokeCredentials,
@@ -179,23 +181,22 @@ extension A2AAgentStore {
                       revoke(credentials, metadata: metadata) else {
                     return failCleanup(ids, retryKey: retryKey)
                 }
+                revoked.insert(snapshot.id)
             }
         }
 
-        var deletionStarted = false
         for snapshot in snapshots {
-            deletionStarted = true
             guard deleteSnapshotCredentials(snapshot), deleteSnapshotMetadata(snapshot) else {
-                if deletionStarted { _ = restoreCleanupSnapshots(snapshots) }
+                _ = restoreCleanupSnapshots(snapshots, revoked: revoked)
                 return failCleanup(ids, retryKey: retryKey)
             }
         }
         guard snapshots.allSatisfy(credentialsAndMetadataAreMissing) else {
-            _ = restoreCleanupSnapshots(snapshots)
+            _ = restoreCleanupSnapshots(snapshots, revoked: revoked)
             return failCleanup(ids, retryKey: retryKey)
         }
         guard setRetiredCredentialIDs([], for: retryKey) else {
-            _ = restoreCleanupSnapshots(snapshots)
+            _ = restoreCleanupSnapshots(snapshots, revoked: revoked)
             return failCleanup(ids, retryKey: retryKey)
         }
         return true
@@ -350,11 +351,12 @@ extension A2AAgentStore {
             metadataIsAbsent(settingsManager.readA2AAgentOAuthMetadata(agentID: snapshot.id))
     }
 
-    private func restoreCleanupSnapshots(_ snapshots: [A2ACleanupSnapshot]) -> Bool {
+    private func restoreCleanupSnapshots(_ snapshots: [A2ACleanupSnapshot], revoked: Set<String>) -> Bool {
         var restored = true
         for snapshot in snapshots {
             if !restoreStaticCredential(snapshot.staticRead, id: snapshot.id) { restored = false }
-            if !restoreOIDCCredentials(snapshot.oidcRead, id: snapshot.id) { restored = false }
+            if !revoked.contains(snapshot.id),
+               !restoreOIDCCredentials(snapshot.oidcRead, id: snapshot.id) { restored = false }
             if !restoreMetadata(snapshot.metadataRead, id: snapshot.id) { restored = false }
         }
         return restored
@@ -446,27 +448,6 @@ extension A2AAgentStore {
         return false
     }
 
-    // MARK: - Persistent retry operations
-
-    internal func markAgentDeletionPending(agentID: String, notificationID: String) -> Bool {
-        setRetiredCredentialIDs([notificationID], for: a2aPendingDeletePrefix + agentID)
-    }
-
-    internal func markSignOutRetry(for agent: A2AAgentRecord) -> Bool {
-        let ids = mergeIDs([agent.id, agent.derivedID], agent.legacyIDs, [agent.credentialKey].compactMap { $0 })
-        if let identity = agent.credentialIdentity {
-            return setRetiredCredentialIDs(ids, for: a2aPendingSignOutPrefix + "identity:" + identity.storageKey)
-        }
-        return setRetiredCredentialIDs(ids, for: a2aPendingSignOutPrefix + "legacy:" + agent.id)
-    }
-
-    internal func clearSignOutRetry(for agent: A2AAgentRecord) -> Bool {
-        if let identity = agent.credentialIdentity {
-            return setRetiredCredentialIDs([], for: a2aPendingSignOutPrefix + "identity:" + identity.storageKey)
-        }
-        return setRetiredCredentialIDs([], for: a2aPendingSignOutPrefix + "legacy:" + agent.id)
-    }
-
     private func pendingAgentDeletions() -> [(id: String, notificationID: String)]? {
         guard let state = readCredentialProvenanceState() else { return nil }
         return state.retired.compactMap { key, values in
@@ -481,48 +462,6 @@ extension A2AAgentStore {
             guard key.hasPrefix(a2aPendingSignOutPrefix) else { return nil }
             return (key, ids)
         }.sorted { $0.key < $1.key }
-    }
-
-    internal func processPendingAgentDeletions(agents input: [A2AAgentRecord]) -> [A2AAgentRecord] {
-        guard let operations = pendingAgentDeletions() else { return input }
-        var agents = input
-        for operation in operations {
-            guard let agent = agents.record(named: operation.id) else { continue }
-            let remaining = agents.filter { $0.id != agent.id }
-            let affected = agent.credentialIdentity.map { identity in
-                agents.filter { $0.credentialIdentity == identity }
-            } ?? [agent]
-            guard persistAgents(remaining, previous: agents) else { continue }
-            if cleanupRemovedAgent(agent, remaining: remaining, affected: affected) {
-                _ = setRetiredCredentialIDs([], for: a2aPendingDeletePrefix + operation.id)
-                NotificationCenter.default.post(name: .a2aAgentDidDelete, object: operation.notificationID)
-                agents = remaining
-            } else {
-                _ = persistAgents(agents, previous: remaining)
-            }
-        }
-        return agents
-    }
-
-    internal func processPendingSignOuts(agents: [A2AAgentRecord]) {
-        guard let operations = pendingSignOutOperations() else { return }
-        for operation in operations {
-            if operation.key.hasPrefix(a2aPendingSignOutPrefix + "identity:") {
-                let credentialKey = String(operation.key.dropFirst((a2aPendingSignOutPrefix + "identity:").count))
-                guard let agent = agents.first(where: { $0.credentialKey == credentialKey }),
-                      let identity = agent.credentialIdentity else { continue }
-                let affected = agents.filter { $0.credentialIdentity == identity }
-                if discardSharedSignIn(identity: identity, legacyAgents: affected) {
-                    _ = setRetiredCredentialIDs([], for: operation.key)
-                }
-            } else if operation.key.hasPrefix(a2aPendingSignOutPrefix + "legacy:") {
-                let agentID = String(operation.key.dropFirst((a2aPendingSignOutPrefix + "legacy:").count))
-                guard let agent = agents.record(named: agentID), agent.credentialIdentity == nil else { continue }
-                if discardLegacySignIn(agent: agent) {
-                    _ = setRetiredCredentialIDs([], for: operation.key)
-                }
-            }
-        }
     }
 
     /// Ordinary retired ids are retried only when no record still owns the shared key. Pending

@@ -57,6 +57,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var a2aAgentOAuthMetadataReadOverrides: [String: SettingsRead<A2AAgentOAuthMetadata>] = [:]
     var a2aCredentialProvenanceReadOverride: SettingsRead<A2ACredentialProvenanceState>?
     var failsA2ASettingsWrites = false
+    var failsA2AProvenanceStateWrites = false
     var enabledSkillIds: [String] = []
     var enabledSkillWriteCount = 0
     var mcpToolPermissions: [String: MCPToolPermission] = [:]
@@ -423,6 +424,7 @@ extension MockSettingsManager {
 
     @discardableResult
     func writeA2ACredentialProvenanceState(_ state: A2ACredentialProvenanceState) -> Bool {
+        guard !failsA2AProvenanceStateWrites else { return false }
         guard !failsA2ASettingsWrites else { return false }
         switch readA2ACredentialProvenanceState() {
         case .corrupt, .failed:
