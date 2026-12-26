@@ -91,6 +91,7 @@ extension ScriptedA2ARepository {
     func cancelTask(id: String) async throws -> A2ATask {
         let script = lock.withLock {
             calls.append("cancelTask")
+            cancelledRuns.append(CancelledRun(sessionID: "", agentID: "", taskID: id))
             let held = cancelGate
             cancelGate = nil
             takenCancelRelease = held?.release

@@ -135,7 +135,13 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     func a2aStream(for script: TurnScript) -> A2ATurnStream {
         let repository = self
         if script.keepsStreamOpen { lock.withLock { unregisteredStreams += 1 } }
-        return A2ATurnStream(cancelStream: { repository.noteStreamCancelled() }, produce: { continuation in
+        return A2ATurnStream(
+            cancelStream: {
+                repository.noteStreamCancelled()
+                // The wire stream a cancel closes ends at once, which is what lets the turn end.
+                repository.releaseHeldStream()
+            },
+            produce: { continuation in
             for event in script.events { continuation.yield(event) }
             guard script.keepsStreamOpen else { return }
             // The stream stays open until the test drops it, as a run that is still going does.
@@ -192,6 +198,14 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
 
     func noteStreamCancelled() {
         lock.withLock { isStreamCancelled = true }
+    }
+
+    /// Ends the stream held open most recently, as the wire stream a cancel closes does.
+    func releaseHeldStream() {
+        let held = lock.withLock { heldStreams.popLast() }
+        guard let held else { return }
+        held.continuation.finish()
+        held.release.finish()
     }
 
     func record(_ call: String) {
