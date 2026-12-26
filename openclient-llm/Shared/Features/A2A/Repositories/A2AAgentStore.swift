@@ -428,11 +428,6 @@ extension A2AAgentStore {
         )
     }
 
-    private func migrateCanonicalCredentials(for agent: A2AAgentRecord, agents: [A2AAgentRecord]) {
-        guard let identity = agent.credentialIdentity else { return }
-        credentialStorage.migrate(agents: agents.filter { $0.credentialIdentity == identity })
-    }
-
     private func desiredOIDCManagers(agents: [A2AAgentRecord]) -> [OIDCManagerKey: A2AAgentRecord] {
         var groups: [OIDCManagerKey: [A2AAgentRecord]] = [:]
         for agent in agents {
@@ -542,19 +537,6 @@ extension A2AAgentStore {
         for manager in dropped { manager.cancel() }
     }
 
-    internal func dropOIDCManagers(credentialKey: String) {
-        let dropped = oidcManagers.withValue { managers -> [A2AAgentOIDCAuthManager] in
-            let keys = managers.compactMap { key, _ in
-                key.credentialKey == credentialKey ? key : nil
-            }
-            var result: [A2AAgentOIDCAuthManager] = []
-            for key in keys {
-                if let entry = managers.removeValue(forKey: key) { result.append(entry.manager) }
-            }
-            return result
-        }
-        for manager in dropped { manager.cancel() }
-    }
 }
 
 // MARK: - OIDCManagerKey

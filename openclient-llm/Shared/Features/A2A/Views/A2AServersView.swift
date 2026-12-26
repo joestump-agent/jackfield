@@ -185,7 +185,7 @@ struct A2AServersView: View {
                                 .foregroundStyle(.secondary)
                         }
                         credentialInputs(for: entry.record)
-                        if entry.record.authentication != .none {
+                        if viewModel.signedInAgentIDs.contains(entry.id) {
                             Button(String(localized: "Sign Out"), role: .destructive) {
                                 viewModel.send(.signOut(agentID: entry.id))
                             }

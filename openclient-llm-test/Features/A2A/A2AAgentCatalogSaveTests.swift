@@ -373,6 +373,42 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
 
         XCTAssertNil([first, second].record(named: "shared"))
     }
+
+    func test_existingSignIn_agentAddedAgainOnTheSameScheme_reusesTheSignIn() throws {
+        // Given: a saved agent with a credential, and a second agent with the same credential identity.
+        let settings = MockSettingsManager()
+        let store = A2AAgentStore(settingsManager: settings, keychainManager: MockKeychainManager())
+        let catalog = A2AAgentCatalog(
+            settingsManager: settings, store: store, fetchCard: { _ in fatalError() }
+        )
+        let saved = catalog.save(try draft(name: "First"))
+        XCTAssertTrue(store.setCredential(for: saved, token: "secret-1"))
+
+        // When
+        let existing = catalog.existingSignIn(for: try draft(name: "Second"))
+
+        // Then: the second agent needs no new sign-in.
+        XCTAssertEqual(existing.map(\.id), [saved.id])
+        let second = catalog.save(try draft(name: "Second"))
+        XCTAssertNotEqual(second.id, saved.id)
+        XCTAssertTrue(catalog.hasValidCredential(for: second))
+    }
+
+    private func draft(name: String) throws -> A2AAgentDraft {
+        let card = try XCTUnwrap(URL(string: "https://agent.example.com/.well-known/\(name.lowercased())-card.json"))
+        let endpoint = try XCTUnwrap(URL(string: "https://agent.example.com/\(name.lowercased())/rpc"))
+        return A2AAgentDraft(
+            cardURL: card,
+            endpoint: A2AAgentEndpoint(url: endpoint, tenant: "", supportsStreaming: true),
+            name: name,
+            description: "",
+            skills: [],
+            authentication: .bearerToken,
+            headerName: nil,
+            securitySchemeName: "bearer",
+            openIDConnectURL: nil
+        )
+    }
 }
 
 @MainActor

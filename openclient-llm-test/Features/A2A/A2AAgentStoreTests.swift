@@ -356,10 +356,158 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
     }
 
+    // MARK: - Shared sign-in lifecycle
+
+    func test_signOut_agentsSharingASignIn_signsOutEveryOneAndRemovesTheEntry() async throws {
+        // Given: two agents on the same host and issuer share one sign-in.
+        let first = makeAgent()
+        let second = makeAgent(
+            card: "https://agent.example.com/.well-known/second-card.json",
+            endpoint: "https://agent.example.com/other"
+        )
+        store.save(first)
+        store.save(second)
+        signIn(first)
+        let credentialKey = try XCTUnwrap(first.credentialKey)
+        XCTAssertEqual(second.credentialKey, credentialKey)
+        XCTAssertTrue(store.hasValidCredential(for: second))
+
+        // When: either one is signed out.
+        let affected = store.signOut(agentID: second.id)
+
+        // Then: both lose the sign-in, the entry is gone, and both records remain.
+        XCTAssertEqual(Set(affected.map(\.id)), Set([first.id, second.id]))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: credentialKey))
+        XCTAssertEqual(settings.getA2AAgents().count, 2)
+        await assertNeedsSignIn(first)
+        await assertNeedsSignIn(second)
+    }
+
+    func test_delete_lastAgentOfASignIn_removesTheEntry() throws {
+        // Given
+        let agent = makeAgent()
+        store.save(agent)
+        signIn(agent)
+        let credentialKey = try XCTUnwrap(agent.credentialKey)
+
+        // When
+        store.delete(agentID: agent.id)
+
+        // Then
+        XCTAssertTrue(settings.getA2AAgents().isEmpty)
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: credentialKey))
+    }
+
+    func test_delete_oneOfTwoAgents_keepsTheSharedEntry() async throws {
+        // Given
+        let removed = makeAgent()
+        let kept = makeAgent(
+            card: "https://agent.example.com/.well-known/second-card.json",
+            endpoint: "https://agent.example.com/other"
+        )
+        store.save(removed)
+        store.save(kept)
+        signIn(removed)
+        let credentialKey = try XCTUnwrap(removed.credentialKey)
+
+        // When
+        store.delete(agentID: removed.id)
+
+        // Then: the other agent still sends the token.
+        XCTAssertEqual(settings.getA2AAgents().map(\.id), [kept.id])
+        let header = try await store.header(for: kept)
+        XCTAssertEqual(header?.value, "Bearer access-old")
+        XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+    }
+
+    func test_signOut_failedRevocation_keepsTheSignInForRetry() throws {
+        // Given: the authorization server refuses the revocation.
+        let store = makeStoreWithRevocation(status: 400)
+        let agent = makeAgent()
+        store.save(agent)
+        signIn(agent, revocationEndpoint: "https://id.example.com/revoke")
+        let credentialKey = try XCTUnwrap(agent.credentialKey)
+
+        // When
+        let affected = store.signOut(agentID: agent.id)
+
+        // Then: nothing is signed out and the entry is still there.
+        XCTAssertTrue(affected.isEmpty)
+        XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        XCTAssertEqual(settings.getA2AAgents().map(\.id), [agent.id])
+        XCTAssertTrue(store.retiredCredentialIDs[credentialKey]?.contains(credentialKey) == true)
+        XCTAssertEqual(RevocationStubURLProtocol.statusCodes, [400])
+
+        // When: the server accepts it.
+        RevocationStubURLProtocol.statusCode = 200
+        let retried = store.signOut(agentID: agent.id)
+
+        // Then
+        XCTAssertEqual(retried.map(\.id), [agent.id])
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+    }
+
+    func test_signOut_failedWriteAfterRevocation_doesNotRestoreTheRevokedTokens() async throws {
+        // Given: the revocation succeeds but the retry bookkeeping cannot be written.
+        let store = makeStoreWithRevocation(status: 200)
+        let agent = makeAgent()
+        store.save(agent)
+        signIn(agent, revocationEndpoint: "https://id.example.com/revoke")
+        let credentialKey = try XCTUnwrap(agent.credentialKey)
+        settings.failsA2AProvenanceStateWrites = true
+
+        // When
+        let affected = store.signOut(agentID: agent.id)
+
+        // Then: sign-out is not reported, the record stays, and the dead tokens are not put back.
+        XCTAssertTrue(affected.isEmpty)
+        XCTAssertEqual(settings.getA2AAgents().map(\.id), [agent.id])
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
+        XCTAssertEqual(settings.getA2AAgentOAuthMetadata(agentID: credentialKey)?.revocationEndpoint, "https://id.example.com/revoke")
+        await assertNeedsSignIn(agent)
+    }
+
+    func test_listAgents_conflictingLegacyAndSharedSignIn_keepsTheSharedOne() throws {
+        // Given: a record under an old id with its own sign-in, while the shared entry already
+        // holds a different one.
+        let agent = makeAgent(id: "random-id")
+        let credentialKey = try XCTUnwrap(agent.credentialKey)
+        keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
+            accessToken: "legacy-access", refreshToken: nil, expirationDate: nil,
+            origin: "https://agent.example.com", issuer: "https://id.example.com"
+        ), agentID: agent.id)
+        keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
+            accessToken: "shared-access", refreshToken: nil, expirationDate: nil,
+            origin: "https://agent.example.com", issuer: "https://id.example.com"
+        ), agentID: credentialKey)
+        settings.setA2AAgents([agent])
+
+        // When
+        let listed = store.listAgents()
+
+        // Then: the record is re-keyed and reads the shared sign-in.
+        XCTAssertEqual(listed.map(\.id), [agent.derivedID])
+        XCTAssertEqual(settings.getA2AAgents().map(\.id), [agent.derivedID])
+        XCTAssertEqual(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey)?.accessToken, "shared-access")
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: agent.id))
+    }
+
     // MARK: - Helpers
+
+    private func makeStoreWithRevocation(status: Int) -> A2AAgentStore {
+        RevocationStubURLProtocol.statusCode = status
+        return A2AAgentStore(
+            settingsManager: settings,
+            keychainManager: keychain,
+            revokeSession: RevocationStubURLProtocol.session
+        )
+    }
 
     private func makeAgent(
         id: String? = nil,
+        card: String = "https://agent.example.com/.well-known/agent-card.json",
         endpoint: String = "https://agent.example.com/rpc",
         authentication: A2AAgentAuthentication = .openIDConnect,
         headerName: String? = nil,
@@ -368,7 +516,7 @@ final class A2AAgentStoreTests: XCTestCase {
     ) -> A2AAgentRecord {
         A2AAgentRecord(
             id: id,
-            cardURL: "https://agent.example.com/.well-known/agent-card.json",
+            cardURL: card,
             endpointURL: endpoint,
             tenant: "",
             name: "Agent",
@@ -381,17 +529,21 @@ final class A2AAgentStoreTests: XCTestCase {
         )
     }
 
-    private func signIn(_ agent: A2AAgentRecord, token: String = "access-old") {
+    private func signIn(
+        _ agent: A2AAgentRecord,
+        token: String = "access-old",
+        revocationEndpoint: String? = nil
+    ) {
         let origin = URL(string: agent.endpointURL).map(A2AAgentOrigin.originString(from:)) ?? ""
         // No revocation endpoint, so dropping the sign-in sends nothing over the network.
         settings.setA2AAgentOAuthMetadata(A2AAgentOAuthMetadata(
             issuer: "https://id.example.com",
             authorizationEndpoint: "https://id.example.com/authorize",
             tokenEndpoint: "https://id.example.com/token",
-            revocationEndpoint: nil
+            revocationEndpoint: revocationEndpoint
         ), agentID: agent.credentialKey ?? agent.id)
         keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
-            accessToken: token, refreshToken: nil, expirationDate: nil,
+            accessToken: token, refreshToken: "refresh-old", expirationDate: nil,
             origin: origin, issuer: "https://id.example.com"
         ), agentID: agent.credentialKey ?? agent.id)
     }
@@ -418,4 +570,35 @@ private struct ReplacingDiscovery: A2AOIDCDiscovering {
         await replace()
         return try await StubOIDCDiscoveryResolver().discoverConfiguration(discoveryURL: discoveryURL)
     }
+}
+
+// MARK: - RevocationStubURLProtocol
+
+/// Answers every revocation with one status code and records them in order.
+private final class RevocationStubURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var statusCode = 200
+    nonisolated(unsafe) static var statusCodes: [Int] = []
+
+    static var session: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Self.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.statusCodes.append(Self.statusCode)
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: Self.statusCode, httpVersion: nil, headerFields: nil) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data())
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
