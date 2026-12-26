@@ -21,7 +21,9 @@ private struct IdentityMigrationSnapshot {
 extension A2AAgentStore {
     /// Moves all identity data as one local transaction. Destination credentials and metadata are
     /// verified before any source is deleted; the record-list commit is the final step. Any failure
-    /// restores the snapshot and returns false rather than leaving a half-migrated identity.
+    /// restores the snapshot and returns false rather than leaving a half-migrated identity. When
+    /// the source and the destination both hold a sign-in, the destination's is kept, because
+    /// every record that shares the identity already reads it.
     func moveIdentityData(from oldID: String, to newID: String, commit: () -> Bool) -> Bool {
         guard oldID != newID else { return commit() }
         let snapshot = IdentityMigrationSnapshot(
@@ -32,8 +34,7 @@ extension A2AAgentStore {
             oldMetadata: settingsManager.readA2AAgentOAuthMetadata(agentID: oldID),
             newMetadata: settingsManager.readA2AAgentOAuthMetadata(agentID: newID)
         )
-        guard !hasFailedRead(snapshot), !hasConflictingCredentials(snapshot),
-              !hasConflictingMetadata(snapshot) else { return false }
+        guard !hasFailedRead(snapshot) else { return false }
 
         guard stageCredential(from: oldID, to: newID, snapshot: snapshot),
               stageOIDCCredentials(from: oldID, to: newID, snapshot: snapshot),
@@ -67,21 +68,6 @@ extension A2AAgentStore {
         return false
     }
 
-    private func hasConflictingCredentials(_ snapshot: IdentityMigrationSnapshot) -> Bool {
-        if case .found(let old) = snapshot.oldStatic,
-           case .found(let new) = snapshot.newStatic, old != new { return true }
-        if case .found(let old) = snapshot.oldOIDC,
-           case .found(let new) = snapshot.newOIDC, old != new { return true }
-        return false
-    }
-
-    private func hasConflictingMetadata(_ snapshot: IdentityMigrationSnapshot) -> Bool {
-        switch (snapshot.oldMetadata, snapshot.newMetadata) {
-        case (.found(let old), .found(let new)): return old != new
-        default: return false
-        }
-    }
-
     private func stageCredential(
         from oldID: String,
         to newID: String,
@@ -96,7 +82,9 @@ extension A2AAgentStore {
             switch snapshot.newStatic {
             case .found(let existing) where existing == credential:
                 return true
-            case .found, .failed:
+            case .found:
+                return true
+            case .failed:
                 return false
             case .notFound:
                 guard keychainManager.setA2AAgentCredential(credential, agentID: newID) else {
@@ -121,7 +109,9 @@ extension A2AAgentStore {
             switch snapshot.newOIDC {
             case .found(let existing) where existing == credentials:
                 return true
-            case .found, .failed:
+            case .found:
+                return true
+            case .failed:
                 return false
             case .notFound:
                 guard keychainManager.setA2AAgentOIDCCredentials(credentials, agentID: newID) else {
@@ -146,7 +136,9 @@ extension A2AAgentStore {
             switch snapshot.newMetadata {
             case .found(let existing) where existing == metadata:
                 return true
-            case .found, .corrupt, .failed:
+            case .found:
+                return true
+            case .corrupt, .failed:
                 return false
             case .notFound:
                 guard settingsManager.writeA2AAgentOAuthMetadata(metadata, agentID: newID) else {

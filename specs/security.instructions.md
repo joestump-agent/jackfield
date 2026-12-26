@@ -24,8 +24,8 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   an endpoint origin, OpenID Connect issuer/discovery metadata and which token to send; access, refresh and ID tokens
   remain in Keychain records bound to the agent endpoint origin.
 - Send an agent the access token unless the user chose the ID token for that host. An ID token carries more about the
-  person, so it is never sent by default, never kept for an agent that is not sent it, and never sent past the expiry it
-  states.
+  person, so it is never sent by default, never kept for a sign-in that no agent on its credential key is sent, and never
+  sent past the expiry it states.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not
   required, and enable synchronization only for an explicitly designed feature.
 - Treat values compiled from build configuration into an app bundle as recoverable client configuration, not privileged
