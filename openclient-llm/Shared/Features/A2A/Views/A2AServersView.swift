@@ -85,6 +85,11 @@ struct A2AServersView: View {
                     }
                 }
             }
+            if !viewModel.previewSignInAgentNames.isEmpty {
+                Text(viewModel.previewSignInMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Button(String(localized: "Save Agent")) {
                 viewModel.send(.savePreview)
             }
@@ -157,6 +162,11 @@ struct A2AServersView: View {
     @ViewBuilder
     private func agentsSection(_ agents: [A2AAgentCatalogEntry]) -> some View {
         Section {
+            if !viewModel.signOutAgentNames.isEmpty {
+                Text(String(localized: "Signed out: \(viewModel.signOutAgentNames.joined(separator: ", "))."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if agents.isEmpty {
                 Text(String(localized: "No A2A agents added yet."))
                     .foregroundStyle(.secondary)
@@ -169,7 +179,17 @@ struct A2AServersView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if viewModel.signedInAgentIDs.contains(entry.id) {
+                            Text(String(localized: "Signed in"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         credentialInputs(for: entry.record)
+                        if entry.record.authentication != .none {
+                            Button(String(localized: "Sign Out"), role: .destructive) {
+                                viewModel.send(.signOut(agentID: entry.id))
+                            }
+                        }
                         Button(String(localized: "Remove Agent"), role: .destructive) {
                             viewModel.send(.delete(agentID: entry.id))
                         }

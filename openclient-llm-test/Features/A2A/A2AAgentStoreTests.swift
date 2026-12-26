@@ -49,8 +49,8 @@ final class A2AAgentStoreTests: XCTestCase {
 
         // Then
         await assertNeedsSignIn(new)
-        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.id))
-        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: new.id))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.credentialKey ?? new.id))
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: new.credentialKey ?? new.id))
     }
 
     func test_header_openChatHoldingTheOldRecord_doesNotBringItsManagerBack() async throws {
@@ -98,12 +98,17 @@ final class A2AAgentStoreTests: XCTestCase {
         )
         settings.setA2AAgents([old])
 
-        // When
-        try await sut.signIn()
+        // When: replacing the identity cancels the old flow; cancellation is expected, but no
+        // tokens from that flow may be committed for the replacement record.
+        do {
+            try await sut.signIn()
+        } catch {
+            XCTAssertTrue(error is CancellationError, "Unexpected sign-in failure: \(error)")
+        }
 
         // Then
         XCTAssertEqual(settings.getA2AAgents(), [new])
-        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.id))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: new.credentialKey ?? new.id))
     }
 
     // MARK: - Scope and provider changes
@@ -153,7 +158,7 @@ final class A2AAgentStoreTests: XCTestCase {
 
         // Then
         await assertNeedsSignIn(new)
-        XCTAssertNil(keychain.getA2AAgentCredential(agentID: new.id))
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: new.credentialKey ?? new.id))
     }
 
     // MARK: - Legacy ids
@@ -175,13 +180,10 @@ final class A2AAgentStoreTests: XCTestCase {
     // MARK: - Re-key migration
 
     func test_listAgents_failedMove_keepsTheOldEntryAndRetriesOnTheNextRead() async throws {
-        // Given: an agent stored under an id from before ids came from the card, holding both
-        // kinds of Keychain credential and its sign-in metadata.
+        // Given: an OIDC agent stored under an id from before ids came from the card, holding
+        // credentials and sign-in metadata.
         let agent = makeAgent(id: "random-id")
         let derived = agent.derivedID
-        keychain.setA2AAgentCredential(
-            A2AAgentCredential(token: "bearer-old", origin: "https://agent.example.com"), agentID: "random-id"
-        )
         keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
             accessToken: "access-old", refreshToken: nil, expirationDate: nil,
             origin: "https://agent.example.com", issuer: "https://id.example.com"
@@ -201,9 +203,7 @@ final class A2AAgentStoreTests: XCTestCase {
 
         // Then: the record keeps its old id and both entries stay under it.
         XCTAssertEqual(settings.getA2AAgents().first?.id, "random-id")
-        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: "random-id")?.token, "bearer-old")
         XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: "random-id"))
-        XCTAssertNil(keychain.getA2AAgentCredential(agentID: derived))
         XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: derived))
 
         // Then: the sign-in metadata waits under the old id until every write succeeds.
@@ -215,35 +215,30 @@ final class A2AAgentStoreTests: XCTestCase {
         keychain.persistsA2AAgentCredentials = true
         keychain.persistsA2AAgentOIDCCredentials = true
         let stored = try XCTUnwrap(store.listAgents().first)
+        let sharedKey = stored.credentialKey ?? derived
 
         // Then: the record is re-keyed and both entries moved with it.
         XCTAssertEqual(stored.id, derived)
         XCTAssertEqual(stored.legacyIDs, ["random-id"])
-        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: derived)?.token, "bearer-old")
-        XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: derived))
-        XCTAssertNil(keychain.getA2AAgentCredential(agentID: "random-id"))
+        XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: sharedKey))
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: derived))
         XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: "random-id"))
 
         // Then: the metadata moved with the credentials and left the old id.
-        XCTAssertEqual(settings.getA2AAgentOAuthMetadata(agentID: derived)?.tokenEndpoint,
+        XCTAssertEqual(settings.getA2AAgentOAuthMetadata(agentID: sharedKey)?.tokenEndpoint,
                        "https://id.example.com/token")
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: "random-id"))
     }
 
     func test_listAgents_readFailure_keepsTheRecordUnderItsOldIDForTheNextRead() throws {
         // Given: an agent stored under an id from before ids came from the card, holding a
         // credential, and a Keychain whose reads fail.
-        let agent = makeAgent(id: "random-id")
+        let agent = makeAgent(id: "random-id", authentication: .bearerToken)
         let derived = agent.derivedID
         keychain.setA2AAgentCredential(
             A2AAgentCredential(token: "bearer-old", origin: "https://agent.example.com"), agentID: "random-id"
         )
-        settings.setA2AAgentOAuthMetadata(A2AAgentOAuthMetadata(
-            issuer: "https://id.example.com",
-            authorizationEndpoint: "https://id.example.com/authorize",
-            tokenEndpoint: "https://id.example.com/token",
-            revocationEndpoint: nil
-        ), agentID: "random-id")
         settings.setA2AAgents([agent])
         keychain.failsA2AAgentCredentialReads = true
 
@@ -255,22 +250,17 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertEqual(settings.getA2AAgents().first?.id, "random-id")
         XCTAssertEqual(keychain.a2aAgentCredentials["random-id"]?.token, "bearer-old")
         XCTAssertNil(keychain.a2aAgentCredentials[derived])
-        XCTAssertEqual(settings.getA2AAgentOAuthMetadata(agentID: "random-id")?.tokenEndpoint,
-                       "https://id.example.com/token")
-        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
-
         // When: the next read retries and the read succeeds.
         keychain.failsA2AAgentCredentialReads = false
         let stored = try XCTUnwrap(store.listAgents().first)
+        let sharedKey = stored.credentialKey ?? derived
 
         // Then: the record is re-keyed and the credential moved with it.
         XCTAssertEqual(stored.id, derived)
         XCTAssertEqual(stored.legacyIDs, ["random-id"])
-        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: derived)?.token, "bearer-old")
+        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: sharedKey)?.token, "bearer-old")
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: derived))
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: "random-id"))
-        XCTAssertEqual(settings.getA2AAgentOAuthMetadata(agentID: derived)?.tokenEndpoint,
-                       "https://id.example.com/token")
-        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: "random-id"))
     }
 
     func test_save_failedMove_storesTheRecordUnderItsOldIDForTheNextRead() async throws {
@@ -282,7 +272,7 @@ final class A2AAgentStoreTests: XCTestCase {
         keychain.persistsA2AAgentCredentials = false
 
         // When
-        store.save(makeAgent(id: "random-id"))
+        store.save(makeAgent(id: "random-id", authentication: .bearerToken))
 
         // Then: the record is stored under its old id, and the credential stays under it.
         let stored = try XCTUnwrap(settings.getA2AAgents().first)
@@ -293,11 +283,77 @@ final class A2AAgentStoreTests: XCTestCase {
         // When: the Keychain becomes writable and the agent list is read.
         keychain.persistsA2AAgentCredentials = true
         let rekeyed = try XCTUnwrap(store.listAgents().first)
+        let sharedKey = rekeyed.credentialKey ?? rekeyed.derivedID
 
         // Then: the failed move is retried and succeeds.
         XCTAssertEqual(rekeyed.id, rekeyed.derivedID)
-        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: rekeyed.derivedID)?.token, "bearer-old")
+        XCTAssertEqual(keychain.getA2AAgentCredential(agentID: sharedKey)?.token, "bearer-old")
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: rekeyed.derivedID))
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: "random-id"))
+    }
+
+    // MARK: - Lifecycle durability
+
+    func test_delete_failedCleanup_retainsRetryIDAndPostsOnlyAfterRetry() throws {
+        // Given: a signed-in agent whose OIDC read temporarily fails during deletion.
+        let agent = makeAgent()
+        store.save(agent)
+        let stored = try XCTUnwrap(store.listAgents().first)
+        let credentialKey = try XCTUnwrap(stored.credentialKey)
+        signIn(stored)
+        var notificationCount = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .a2aAgentDidDelete, object: nil, queue: nil
+        ) { _ in notificationCount += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        keychain.failsA2AAgentOIDCCredentialReads = true
+
+        // When: cleanup cannot read the token, deletion is not reported as successful.
+        store.delete(agentID: stored.id)
+
+        // Then: the record and token remain, the ID is retained, and no notification is posted.
+        XCTAssertEqual(settings.getA2AAgents().count, 1)
+        XCTAssertNotNil(keychain.a2aAgentOIDCCredentials[credentialKey])
+        XCTAssertTrue(store.retiredCredentialIDs[credentialKey]?.contains(credentialKey) == true)
+        XCTAssertEqual(notificationCount, 0)
+
+        // When: the next deletion retries the retained ID after the read recovers.
+        keychain.failsA2AAgentOIDCCredentialReads = false
+        store.delete(agentID: stored.id)
+
+        // Then: cleanup and the record deletion complete once, with one notification.
+        XCTAssertTrue(settings.getA2AAgents().isEmpty)
+        XCTAssertNil(keychain.a2aAgentOIDCCredentials[credentialKey])
+        XCTAssertNil(store.retiredCredentialIDs[credentialKey])
+        XCTAssertEqual(notificationCount, 1)
+    }
+
+    func test_moveIdentityData_commitFailure_restoresSourceCredentialsAndMetadata() throws {
+        // Given: an identity move whose record-list commit will fail.
+        let agent = makeAgent(id: "random-id")
+        let derived = agent.derivedID
+        let credentials = A2AAgentOIDCCredentials(
+            accessToken: "access-old", refreshToken: nil, expirationDate: nil,
+            origin: "https://agent.example.com", issuer: "https://id.example.com"
+        )
+        let metadata = A2AAgentOAuthMetadata(
+            issuer: "https://id.example.com",
+            authorizationEndpoint: "https://id.example.com/authorize",
+            tokenEndpoint: "https://id.example.com/token",
+            revocationEndpoint: nil
+        )
+        keychain.setA2AAgentOIDCCredentials(credentials, agentID: agent.id)
+        settings.setA2AAgentOAuthMetadata(metadata, agentID: agent.id)
+
+        // When: every local write succeeds but the record commit is rejected.
+        let moved = store.moveIdentityData(from: agent.id, to: derived, commit: { false })
+
+        // Then: the move is not reported successful and the source remains usable.
+        XCTAssertFalse(moved)
+        XCTAssertEqual(keychain.getA2AAgentOIDCCredentials(agentID: agent.id), credentials)
+        XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: derived))
+        XCTAssertEqual(settings.getA2AAgentOAuthMetadata(agentID: agent.id), metadata)
+        XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
     }
 
     // MARK: - Helpers
@@ -333,11 +389,11 @@ final class A2AAgentStoreTests: XCTestCase {
             authorizationEndpoint: "https://id.example.com/authorize",
             tokenEndpoint: "https://id.example.com/token",
             revocationEndpoint: nil
-        ), agentID: agent.id)
+        ), agentID: agent.credentialKey ?? agent.id)
         keychain.setA2AAgentOIDCCredentials(A2AAgentOIDCCredentials(
             accessToken: token, refreshToken: nil, expirationDate: nil,
             origin: origin, issuer: "https://id.example.com"
-        ), agentID: agent.id)
+        ), agentID: agent.credentialKey ?? agent.id)
     }
 
     private func assertNeedsSignIn(

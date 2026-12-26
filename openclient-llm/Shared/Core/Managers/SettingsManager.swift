@@ -46,6 +46,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let personalMCPServers = "personalMCPServers"
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
         static let a2aAgents = "a2aAgents"
+        static let a2aCredentialProvenance = "a2aCredentialProvenance"
         static let a2aHostSignIns = "a2aHostSignIns"
         static let legacyKagentDefaults = ["kagentServerConfiguration", "kagentOAuthMetadata"]
         static let a2aAgentOAuthPrefix = "a2aAgentOAuth."
@@ -272,6 +273,41 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         let wasCloudSyncEnabled = getIsCloudSyncEnabled()
         removeAllUserPreferenceDefaults()
         keychainManager.deleteAll()
+        finishDeleteAll(wasCloudSyncEnabled: wasCloudSyncEnabled)
+    }
+
+    /// Revokes every stored A2A OIDC sign-in before deleting either keychain entries or the
+    /// metadata needed to retry revocation. A failed revocation leaves local state in place.
+    @discardableResult
+    func deleteAllChecked() async -> Bool {
+        let wasCloudSyncEnabled = getIsCloudSyncEnabled()
+        let deleted = await keychainManager.deleteAllChecked { agentID, credentials in
+            guard case .found(let metadata) = self.readA2AAgentOAuthMetadata(agentID: agentID),
+                  let endpoint = metadata.revocationEndpoint.flatMap(URL.init(string:)) else { return false }
+            let credentialValue: String
+            let tokenTypeHint: String
+            if let refreshToken = credentials.refreshToken, !refreshToken.isEmpty {
+                credentialValue = refreshToken
+                tokenTypeHint = "refresh_token"
+            } else {
+                credentialValue = credentials.accessToken
+                tokenTypeHint = "access_token"
+            }
+            guard !credentialValue.isEmpty else { return false }
+            return await AppAuthOIDCManager.revokeChecked(
+                endpoint: endpoint,
+                clientID: A2AAgentOIDCAuthManager.clientID,
+                token: credentialValue,
+                tokenTypeHint: tokenTypeHint
+            )
+        }
+        guard deleted else { return false }
+        removeAllUserPreferenceDefaults()
+        finishDeleteAll(wasCloudSyncEnabled: wasCloudSyncEnabled)
+        return true
+    }
+
+    private func finishDeleteAll(wasCloudSyncEnabled: Bool) {
         resetGlobalChatModelConfiguration()
         resetModelCapabilityOverrides()
         NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
@@ -322,6 +358,11 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
         defaults.removeObject(forKey: Keys.personalMCPServers)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.personalMCPServerOAuthPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+        defaults.removeObject(forKey: Keys.a2aAgents)
+        defaults.removeObject(forKey: Keys.a2aCredentialProvenance)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.a2aAgentOAuthPrefix) {
             defaults.removeObject(forKey: key)
         }
         defaults.removeObject(forKey: Keys.a2aHostSignIns)

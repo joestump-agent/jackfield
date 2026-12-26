@@ -37,13 +37,13 @@ final class A2AServersViewModelTests: XCTestCase {
         viewModel.send(.signIn(agentID: agent.id, secret: "   "))
 
         // Then: nothing is stored.
-        XCTAssertNil(keychain.getA2AAgentCredential(agentID: agent.id))
+        XCTAssertNil(keychain.getA2AAgentCredential(agentID: agent.credentialKey ?? agent.id))
 
         // When: a real secret is saved.
         viewModel.send(.signIn(agentID: agent.id, secret: "key-1"))
 
         // Then: it is stored against the agent's endpoint origin.
-        let credential = try XCTUnwrap(keychain.getA2AAgentCredential(agentID: agent.id))
+        let credential = try XCTUnwrap(keychain.getA2AAgentCredential(agentID: agent.credentialKey ?? agent.id))
         XCTAssertEqual(credential.token, "key-1")
         XCTAssertEqual(credential.origin, "https://agent.example.com")
     }
@@ -245,8 +245,8 @@ final class A2AServersViewModelTests: XCTestCase {
         viewModel.send(.signIn(agentID: agent.id, secret: ""))
 
         // Then: the flow runs to completion and the tokens are stored.
-        await waitForOIDCCredentials(keychain, agentID: agent.id)
-        let credentials = try XCTUnwrap(keychain.getA2AAgentOIDCCredentials(agentID: agent.id))
+        await waitForOIDCCredentials(keychain, agentID: agent.credentialKey ?? agent.id)
+        let credentials = try XCTUnwrap(keychain.getA2AAgentOIDCCredentials(agentID: agent.credentialKey ?? agent.id))
         XCTAssertEqual(credentials.accessToken, "access-1")
         XCTAssertEqual(credentials.refreshToken, "refresh-1")
         XCTAssertEqual(credentials.origin, "https://agent.example.com")

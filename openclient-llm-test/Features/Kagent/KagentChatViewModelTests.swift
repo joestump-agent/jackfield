@@ -345,4 +345,3 @@ final class KagentChatViewModelTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
     }
 }
-
