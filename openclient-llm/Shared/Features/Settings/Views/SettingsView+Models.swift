@@ -27,7 +27,8 @@ extension SettingsView {
         }
     }
 
-    /// The Models page, or one of the Chat, Images, Speech and Customization pages it pushes.
+    /// The Models page, or one of the Chat, Images and Speech pages it pushes, plus the
+    /// Customization picker that Personalization pushes.
     @ViewBuilder
     func modelsDestinationPage(
         _ destination: SettingsDestination,
@@ -68,8 +69,8 @@ extension SettingsView {
         }
     }
 
-    /// Settings > Models > Customization: the background model that writes conversation metadata
-    /// and generates session starters.
+    /// Settings > Personalization > Customization: the background model that writes conversation
+    /// metadata and generates session starters.
     var modelsCustomizationPage: some View {
         modelsCatalogPage { loadedState in
             if let loadedState {
@@ -126,12 +127,13 @@ extension SettingsView {
         .buttonStyle(.plain)
     }
 
-    /// Loads the model catalog once per visit to a Models page, so its three pages share one
-    /// request, and clears the pages' transient state when app data is reset.
-    func modelsCatalogObservation<Content: View>(_ content: Content, isModelsPage: Bool) -> some View {
+    /// Loads the model catalog once per visit to a page that needs it — the Models pages share
+    /// one request, and Personalization loads it for its rows — and clears the pages' transient
+    /// state when app data is reset.
+    func modelsCatalogObservation<Content: View>(_ content: Content, observesCatalog: Bool) -> some View {
         content
             .task {
-                guard isModelsPage, ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else {
+                guard observesCatalog, ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else {
                     return
                 }
                 modelsViewModel.send(.viewAppeared)
@@ -152,8 +154,6 @@ extension SettingsModelsRow {
             ModelsRowStatus.images(loadedState: loadedState)
         case .speech:
             nil
-        case .customization:
-            ModelsRowStatus.customization(loadedState: loadedState)
         }
     }
 }

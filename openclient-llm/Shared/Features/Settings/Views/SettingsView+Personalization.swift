@@ -28,10 +28,24 @@ extension SettingsView {
                 settingsDestinationLabel("Memory", systemImage: "brain.head.profile")
             }
             .buttonStyle(.plain)
+
+            settingsPushedRow(
+                title: SettingsDestination.modelsCustomization.title,
+                systemImage: SettingsDestination.modelsCustomization.systemImage,
+                destination: .modelsCustomization,
+                status: customizationRowStatus
+            )
         } header: {
             Text(String(localized: "Personalization"))
         } footer: {
             Text(String(localized: "Configure your personal context and memory items to personalise model responses."))
         }
+    }
+
+    /// The current customization model on the Personalization row: the selected model's name, or
+    /// None once the model catalog has loaded. Nil while the catalog is still loading.
+    var customizationRowStatus: String? {
+        guard case .loaded(let modelsLoadedState) = modelsViewModel.state else { return nil }
+        return ModelsRowStatus.customization(loadedState: modelsLoadedState)
     }
 }

@@ -15,7 +15,12 @@ extension SettingsView {
     /// The page a destination pushes, holding that topic's sections.
     @ViewBuilder
     func destinationPage(_ destination: SettingsDestination) -> some View {
-        modelsCatalogObservation(destinationPageBody(destination), isModelsPage: destination.isModelsPage)
+        modelsCatalogObservation(
+            destinationPageBody(destination),
+            observesCatalog: destination.isModelsPage
+                || destination == .personalization
+                || destination == .modelsCustomization
+        )
     }
 
     @ViewBuilder
