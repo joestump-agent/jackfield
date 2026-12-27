@@ -17,6 +17,8 @@ final class KagentChatSessionTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
+    private var metadata: MockUpdateConversationMetadataUseCase!
+    private var starters: MockGetConversationStartersUseCase!
     private let agent = KagentAgentSummary(
         id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
     )
@@ -33,11 +35,15 @@ final class KagentChatSessionTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
+        metadata = MockUpdateConversationMetadataUseCase()
+        starters = MockGetConversationStartersUseCase()
         repository.willCreate(session: session)
     }
 
     override func tearDown() async throws {
         repository = nil
+        metadata = nil
+        starters = nil
         try await super.tearDown()
     }
 
@@ -60,13 +66,17 @@ final class KagentChatSessionTests: XCTestCase {
     private func makeSession(
         isSignedIn: @escaping @MainActor () -> Bool = { true },
         fetchModels: MockFetchModelsUseCase = MockFetchModelsUseCase(),
-        getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase()
+        getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase(),
+        conversation: Conversation? = nil
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
             agent: agent,
             session: nil,
+            conversation: conversation,
             repository: repository,
             conversationRepository: MockConversationRepository(),
+            updateConversationMetadataUseCase: metadata,
+            getConversationStartersUseCase: starters,
             isSignedIn: isSignedIn
         )
         return KagentChatSession(
@@ -330,6 +340,46 @@ final class KagentChatSessionTests: XCTestCase {
         XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
         XCTAssertNil(sut.menuExportedData)
         XCTAssertFalse(sut.showsOptionsMenuTip)
+    }
+
+    func test_regenerateCustomization_runsBothGenerationsOnce() async throws {
+        // Given
+        let conversation = Conversation(
+            title: "Old title", modelId: Conversation.agentModelID(for: agent.id)
+        )
+        let updated = Conversation(
+            id: conversation.id, title: "Generated title", modelId: conversation.modelId
+        )
+        metadata.result = updated
+        let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
+        starters.regenerateResult = replacements
+        let sut = makeSession(conversation: conversation)
+
+        // When
+        sut.regenerateCustomization()
+        await waitUntil {
+            !sut.engine.isRegeneratingCustomization
+                && metadata.executeCallCount == 1
+                && starters.regenerateCallCount == 1
+        }
+
+        // Then
+        XCTAssertEqual(metadata.executeCallCount, 1)
+        XCTAssertEqual(starters.regenerateCallCount, 1)
+        XCTAssertEqual(sut.engine.mirroredConversation?.title, "Generated title")
+        XCTAssertEqual(sut.engine.conversationStarters.map(\.text), ["New starter"])
+        XCTAssertFalse(sut.isRegeneratingCustomization)
+    }
+
+    func test_optionsMenuActions_withTranscriptAndNoMirror_offersRegenerateCustomization() {
+        // Given
+        let sut = makeSession()
+        sut.engine.blocks = [.userMessage(id: "message-1", text: "Hello", sentAt: Date())]
+        sut.engine.mirroredConversation = nil
+
+        // When / Then
+        XCTAssertFalse(sut.isEmptyChat)
+        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
     }
 
     func test_startNewChatInPlace_emptiesTheChat() async throws {

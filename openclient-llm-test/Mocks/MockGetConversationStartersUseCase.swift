@@ -9,7 +9,8 @@
 import Foundation
 @testable import openclient_llm
 
-struct MockGetConversationStartersUseCase: GetConversationStartersUseCaseProtocol, Sendable {
+// Safety: calls and results are confined to the serialized @MainActor test that owns this double.
+final class MockGetConversationStartersUseCase: GetConversationStartersUseCaseProtocol, @unchecked Sendable {
     // MARK: - Properties
 
     var starters: [ConversationStarter] = [
@@ -18,10 +19,19 @@ struct MockGetConversationStartersUseCase: GetConversationStartersUseCaseProtoco
         ConversationStarter(icon: "globe", text: "Starter 3"),
         ConversationStarter(icon: "book", text: "Starter 4"),
     ]
+    var regenerateCallCount = 0
+    var regenerateResult: [ConversationStarter]?
+    var regenerateError: Error?
 
     // MARK: - GetConversationStartersUseCaseProtocol
 
     func execute(count: Int) -> [ConversationStarter] {
         Array(starters.prefix(count))
+    }
+
+    func regenerate(context: CustomizationStarterContext) async throws -> [ConversationStarter]? {
+        regenerateCallCount += 1
+        if let regenerateError { throw regenerateError }
+        return regenerateResult
     }
 }

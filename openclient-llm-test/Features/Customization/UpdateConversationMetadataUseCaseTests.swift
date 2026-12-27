@@ -289,6 +289,47 @@ final class UpdateConversationMetadataUseCaseTests: XCTestCase {
         XCTAssertEqual(result?.title, "Tech Chat")
     }
 
+    func test_execute_manualRun_withAllFieldsUserOwned_preservesTitleTagsAndProject() async throws {
+        // Given
+        settingsManager.selectedCustomizationModelId = "gpt-5.2"
+        let userMsg = ChatMessage(role: .user, content: "Hello world")
+        let assistantMsg = ChatMessage(role: .assistant, content: "Hello!")
+        let tag = ConversationTag(name: "swift", color: TagColor.blue)
+        let conv = Conversation(
+            id: UUID(),
+            title: "User Set Title",
+            modelId: "gpt-5.2",
+            messages: [userMsg, assistantMsg],
+            tags: [tag]
+        )
+        repository.conversations = [conv]
+        repository.customizationLedgerRecords = [CustomizationLedgerRecord(
+            conversationId: conv.id,
+            isTitleUserOwned: true,
+            areTagsUserOwned: true,
+            isProjectUserOwned: true
+        )]
+
+        let proposedFolder = ConversationFolder(id: UUID(), name: "Generated Project", updatedAt: Date())
+        folderRepository.snapshot = ConversationFolderSnapshot(folders: [proposedFolder], memberships: [])
+        generator.metadataToReturn = CustomizationMetadata(
+            title: "Generated Title",
+            tags: ["python"],
+            project: "Generated Project"
+        )
+
+        // When
+        let result = try await sut.execute(conversationId: conv.id, isAutomaticRun: false)
+
+        // Then
+        XCTAssertEqual(result?.title, "User Set Title")
+        XCTAssertEqual(result?.tags.map(\.name), ["swift"])
+        XCTAssertEqual(repository.conversations.first?.title, "User Set Title")
+        XCTAssertEqual(repository.conversations.first?.tags.map(\.name), ["swift"])
+        XCTAssertTrue(folderRepository.movedIDs.isEmpty)
+        XCTAssertTrue(repository.savedConversations.isEmpty)
+    }
+
     func test_execute_existingTagReuse_reusesCaseInsensitiveNameAndColor() async throws {
         // Given
         settingsManager.selectedCustomizationModelId = "gpt-5.2"

@@ -332,7 +332,7 @@ extension ChatViewModel {
                     conversationId: conversation.id,
                     isAutomaticRun: false
                 ) {
-                    self.applyPersistedConversation(updated, submittedConversation: updated)
+                    self.applyPersistedConversation(updated, submittedConversation: conversation)
                 }
             }
             if let replacements = try? await self.getConversationStartersUseCase.regenerate(context: .model) {
