@@ -37,6 +37,8 @@ struct ConversationListView: View {
     var activeConversationId: UUID?
     let onPrivateChatSelected: () -> Void
     var onRegenerateCustomization: ((Conversation) -> Void)?
+    /// Puts a tapped row tag into the search, which then narrows the list to the chats carrying it.
+    var onTagSearch: ((ConversationTag) -> Void)?
 
     /// What the owner of the open agent chats says about a session, which recents rows use for
     /// their running marks. The server's answer is used when no open chat holds the session.

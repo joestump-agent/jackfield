@@ -17,6 +17,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Changed
 - The app has one root on iPhone, iPad and Mac: the chat. The tab bar, the Settings and Agents tabs and the Mac sidebar destinations are gone; everything else is in a drawer, a panel over the chat's leading edge on iPhone and the sidebar on iPad and Mac, holding Pinned, the Projects toggles, Recents, and a bar with Settings, search and New Chat.
 - Folders are Projects: several can be on at once and Recents shows their chats, with every chat when none is on. Search filters the list in place and carries the tag filter, replacing the separate search screen.
+- Tapping a tag on a chat puts `#tag` in the drawer's search and lists the chats that carry it; a typed `#tag` term searches the same way.
+- The iPhone drawer slides out over more of the screen, and New Chat in its bar is an accent glass button that stands out by default.
 - Agent chats are reached from the chat's target picker and from Recents; each open agent chat keeps streaming while you are elsewhere in the app.
 - OpenID Connect discovery fetches the URL the agent card's security scheme declares as it is, because that URL is already the discovery document's, and validates the document's issuer against the URL it was fetched from per OpenID Connect Discovery §4.3.
 - A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.

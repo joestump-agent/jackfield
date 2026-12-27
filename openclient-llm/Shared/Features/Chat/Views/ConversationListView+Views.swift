@@ -182,22 +182,30 @@ extension ConversationListView {
         loaded.hasLoadedFolders && loaded.projectScope.projectIDs.isEmpty
     }
 
+    /// A tag as a badge, and a button that searches for the tag.
     func tagBadge(_ tag: ConversationTag) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: "tag.fill")
-                .foregroundStyle(tag.color.displayColor)
-            Text(tag.name)
-                .foregroundStyle(.primary)
+        Button {
+            onTagSearch?(tag)
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "tag.fill")
+                    .foregroundStyle(tag.color.displayColor)
+                Text(tag.name)
+                    .foregroundStyle(.primary)
+            }
+            .font(.caption2)
+            .fontWeight(.medium)
+            .lineLimit(1)
+            .frame(maxWidth: 180, alignment: .leading)
+            .frame(minHeight: 24, alignment: .leading)
+            .padding(.horizontal, 6)
+            .background(tag.color.displayColor.opacity(0.12), in: .capsule)
+            .contentShape(Rectangle())
         }
-        .font(.caption2)
-        .fontWeight(.medium)
-        .lineLimit(1)
-        .frame(maxWidth: 180, alignment: .leading)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(tag.color.displayColor.opacity(0.12), in: .capsule)
+        .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(tag.name), \(tag.color.localizedName)"))
+        .accessibilityHint("Searches chats with this tag.")
     }
 
     @ViewBuilder

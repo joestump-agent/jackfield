@@ -30,6 +30,8 @@ struct HomeView: View {
     /// Whether the drawer shows over the chat rather than beside it.
     private var isCompact: Bool { horizontalSizeClass == .compact }
     @State private var isDrawerOpen = false
+    /// The compact drawer's width where the screen has it, before it is narrowed to the screen.
+    @ScaledMetric(relativeTo: .body) private var drawerPreferredWidth: CGFloat = 360
     #else
     private let isCompact = false
     #endif
@@ -169,7 +171,7 @@ struct HomeView: View {
     /// The chat, with the drawer over its leading edge when it is open.
     private var compactLayout: some View {
         GeometryReader { geometry in
-            let drawerWidth = max(0, min(320, geometry.size.width - 44))
+            let drawerWidth = ChatDrawerView.compactWidth(drawerPreferredWidth, in: geometry.size.width)
             ZStack(alignment: .leading) {
                 chatRoot
                     .frame(width: geometry.size.width, height: geometry.size.height)
