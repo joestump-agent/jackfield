@@ -110,6 +110,7 @@ extension SettingsView {
 
     func serverRowLabel(server: MCPServerInfo, enabled: Int, total: Int, isAvailable: Bool) -> some View {
         HStack {
+            MCPServerIconView(reference: server.iconReference)
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.displayName)
                     .font(.headline)

@@ -1,16 +1,25 @@
 ¡Hola! OpenClient ahora es Jackfield, con nuevo nombre, nueva imagen y nuevo responsable.
 
-• Inicia sesión en un servidor kagent desde Agentes en Configuración y chatea con sus agentes desde la nueva pestaña Agentes en iPhone, iPad y Mac. Las llamadas a herramientas, las preguntas y las respuestas aparecen a medida que ocurren, y un chat sigue en marcha mientras estás en otra parte de la app.
-• Al volver a un chat de kagent, se pone al día con todo lo que hizo el agente mientras no estabas.
+• Jackfield ahora se abre en una sola pantalla: el chat. En iPhone y iPad, abre el panel desde el borde izquierdo del chat para ver Recientes, la búsqueda y Proyectos; en Mac están en la barra lateral. Activa varios Proyectos a la vez y Recientes muestra sus chats.
+• Los chats con modelos y los chats con agentes comparten una misma pantalla. El selector del título del chat cambia entre los modelos de tu servidor y tus agentes, y Nuevo chat vuelve al último destino.
+• Añade agentes A2A desde Agentes en Configuración y elige un agente en el selector de destino del chat. Inicia sesión con los agentes que piden OpenID Connect desde la página de agentes o desde el selector, y abre la página de detalles de un agente para ver su sesión, su conexión y sus skills. Las llamadas a herramientas, las preguntas y las respuestas aparecen a medida que ocurren, y un chat sigue en marcha mientras estás en otra parte de la app.
+• Un chat nuevo con un agente aparece en Recientes en cuanto envías su primer mensaje.
+• Al volver a un chat de agente A2A, se pone al día con todo lo que hizo el agente mientras no estabas.
+• Elige un modelo de Personalización en Configuración > Personalización para que escriba el título, las etiquetas y el proyecto de cada chat y sugiera frases iniciales cuando un chat está vacío. Regenerar personalización en el menú de un chat lo repite para ese chat, y tus propios cambios se conservan.
+• Convierte en privado un chat nuevo con el candado de su barra de herramientas antes del primer mensaje.
+• El asistente puede llevar una lista de tareas con la nueva herramienta de seguimiento de tareas mientras avanza por varios pasos, y la actividad del chat muestra el progreso de cada punto.
+• En Recientes, desliza un chat con un agente para borrarlo, y un chat en el que el agente sigue trabajando o que te espera para una respuesta muestra una marca de actividad.
+• Un chat de agente muestra los tokens por segundo de cada respuesta, igual que cualquier chat.
 • Las llamadas a herramientas ahora aparecen como una fuente de actividad en el chat: una tarjeta por ronda con el razonamiento del modelo y una fila por herramienta, con los argumentos y los resultados al desplegar una fila.
 • Cuando una petición no está clara, el asistente puede hacerte una pregunta, con opciones o con una respuesta escrita. Si la omites, responde con su mejor interpretación.
 • El selector de modelos del chat te permite elegir un modelo para esa conversación o usarlo por defecto en los chats nuevos.
 • Los chats pueden usar las herramientas de fecha, hora y memoria, programar una petición para que se ejecute una vez o de forma repetida, y crear recordatorios.
 • El asistente puede leer tus recordatorios pendientes, buscar un contacto y usar tu ubicación actual, siempre solo después de que concedas el permiso.
 • Añade tu propio servidor de voz en Configuración para el dictado y la lectura en voz alta, con su propia clave de API, sus modelos y su voz.
+• Al elegir una voz de Texto a Voz se reproduce una vista previa breve, para oírla antes de decantarte por ella.
 • Explora Skill Hub en Configuración > Skills para encontrar una skill, leer qué hace e instalarla en tu servidor LiteLLM.
 • Los mensajes enviados ahora muestran el formato Markdown, y el código, los argumentos y los resultados de las herramientas se resaltan con un tema claro y otro oscuro.
-• Configuración se divide ahora en páginas, como Servidor, Agentes, Herramientas y Skills, para que cada ajuste sea más fácil de encontrar. La búsqueda de conversaciones se ha trasladado a Chats.
+• Configuración se divide ahora en páginas, como Servidor, Agentes, Herramientas y Skills, para que cada ajuste sea más fácil de encontrar.
 • En Mac, pega una imagen o un PDF en el campo de mensaje con Command-V y pulsa Shift-Return para un salto de línea.
 • Jackfield estrena logo, animación de inicio e icono en la barra de menús. La animación respeta el ajuste «Reducir movimiento».
 • Desde Configuración puedes elegir entre cinco iconos para la app: Predeterminado, Medianoche, Mono, Océano y Terminal.
@@ -23,6 +32,7 @@
 • Si tu servidor LiteLLM ofrece Skills, actívalas en Configuración para usarlas en tus chats.
 • Los modelos compatibles ahora buscan y cargan las herramientas MCP cuando las necesitan, lo que deja más espacio para el historial del chat.
 • Añade tus propios servidores MCP en la sección MCP personales de Configuración. Jackfield se conecta a ellos directamente, con un token Bearer o con inicio de sesión OAuth si lo necesitan.
+• Los servidores MCP muestran su icono de marca en Configuración, en la lista de servidores MCP de un chat y junto a las llamadas a sus herramientas. Un servidor personal puede elegir el conjunto de iconos, usar otro nombre de icono o desactivarlos.
 • Si tu servidor usa LiteLLM, Jackfield ahora activa automáticamente la cabecera Send Chat ID con x-litellm-session-id, para que cada conversación mantenga una identidad estable en el servidor.
 • Las direcciones de servidor que terminan en /v1 ya no repiten /v1 en las peticiones de la app.
 • También hemos corregido errores y pulido pequeños detalles para que la app sea más fiable en el día a día.

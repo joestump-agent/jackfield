@@ -23,6 +23,7 @@ final class ModelsViewModel {
         case realtimeModelTapped(LLMModel)
         case visionModelSelected(String?)
         case imageGenerationModelSelected(String?)
+        case customizationModelSelected(String?)
         case voiceSelected(String, forModelId: String)
         case modelCapabilitiesChanged(String, [LLMModel.Capability]?, serverBaseURL: String)
     }
@@ -41,6 +42,7 @@ final class ModelsViewModel {
         var selectedRealtimeModelId: String?
         var selectedVisionModelId: String?
         var selectedImageGenerationModelId: String?
+        var selectedCustomizationModelId: String?
         var selectedTTSVoices: [String: String] = [:]
         var errorMessage: String?
         var isRefreshing: Bool = false
@@ -90,21 +92,33 @@ final class ModelsViewModel {
 
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     private let settingsManager: SettingsManagerProtocol
+    private let synthesizeSpeechUseCase: any SynthesizeSpeechUseCaseProtocol
+    private let playAudioUseCase: any PlayAudioUseCaseProtocol
     private var loadingSelection: String?
     @ObservationIgnored private var serverTask: Task<Void, Never>?
+    @ObservationIgnored private var voicePreviewTask: Task<Void, Never>?
     @ObservationIgnored private var configurationChanges: AnyCancellable?
     private var hasStartedInitialLoad = false
+    private var voicePreviewGeneration = 0
+    private(set) var isPlayingVoicePreview = false
+    private(set) var voicePreviewModelId: String?
+
+    static let voicePreviewText = String(localized: "Hello! This is how I sound.")
 
     // MARK: - Init
 
     init(
         state: State = .loading,
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
-        settingsManager: SettingsManagerProtocol = SettingsManager()
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        synthesizeSpeechUseCase: any SynthesizeSpeechUseCaseProtocol = SynthesizeSpeechUseCase(),
+        playAudioUseCase: any PlayAudioUseCaseProtocol = PlayAudioUseCase()
     ) {
         self.state = state
         self.fetchModelsUseCase = fetchModelsUseCase
         self.settingsManager = settingsManager
+        self.synthesizeSpeechUseCase = synthesizeSpeechUseCase
+        self.playAudioUseCase = playAudioUseCase
         configurationChanges = NotificationCenter.default.publisher(for: .serverConfigurationDidChange)
             .merge(with: NotificationCenter.default.publisher(for: .appDataDidReset))
             .receive(on: DispatchQueue.main)
@@ -116,6 +130,7 @@ final class ModelsViewModel {
 
     isolated deinit {
         serverTask?.cancel()
+        voicePreviewTask?.cancel()
     }
 
     // MARK: - Input functions
@@ -136,6 +151,8 @@ final class ModelsViewModel {
             selectVisionModel(modelId)
         case .imageGenerationModelSelected(let modelId):
             selectImageGenerationModel(modelId)
+        case .customizationModelSelected(let modelId):
+            selectCustomizationModel(modelId)
         case .voiceSelected(let voice, let modelId):
             selectVoice(voice, forModelId: modelId)
         case .modelCapabilitiesChanged(let modelId, let capabilities, let serverBaseURL):
@@ -246,6 +263,7 @@ private extension ModelsViewModel {
         loadedState.selectedTTSVoices[modelId] = voiceId
         state = .loaded(loadedState)
         settingsManager.setSelectedTTSVoice(voiceId, forModelId: modelId)
+        playVoicePreview(voice: voiceId, forModelId: modelId)
     }
 
     func selectVisionModel(_ modelId: String?) {
@@ -266,6 +284,17 @@ private extension ModelsViewModel {
         loadedState.selectedImageGenerationModelId = modelId
         state = .loaded(loadedState)
         settingsManager.setSelectedImageGenerationModelId(modelId)
+    }
+
+    func selectCustomizationModel(_ modelId: String?) {
+        guard case .loaded(var loadedState) = state else { return }
+        if let modelId {
+            // Only chat models that answer a plain completion can run customization calls.
+            guard loadedState.models.contains(where: { $0.id == modelId && $0.isCustomizationChoice }) else { return }
+        }
+        loadedState.selectedCustomizationModelId = modelId
+        state = .loaded(loadedState)
+        settingsManager.setSelectedCustomizationModelId(modelId)
     }
 
     func performRefresh() async {
@@ -314,6 +343,7 @@ private extension ModelsViewModel {
             ),
             selectedVisionModelId: settingsManager.getSelectedVisionModelId(),
             selectedImageGenerationModelId: settingsManager.getSelectedImageGenerationModelId(),
+            selectedCustomizationModelId: settingsManager.getSelectedCustomizationModelId(),
             selectedTTSVoices: buildTTSVoices(from: models)
         )
     }
@@ -348,5 +378,44 @@ private extension ModelsViewModel {
             voices[model.id] = settingsManager.getSelectedTTSVoice(forModelId: model.id)
         }
         return voices
+    }
+
+    // Voice preview
+    //
+    // Picking a voice synthesizes a short snippet and plays it. Selecting another voice
+    // cancels the in-flight preview task, but cancellation is cooperative: a superseded
+    // task suspended inside playback can still resume after its replacement has started.
+    // A generation counter is captured per run and revalidated after every suspension,
+    // so stale completions never touch isPlayingVoicePreview or voicePreviewModelId.
+    // voicePreviewModelId remembers which model's picker the indicator belongs to.
+    //
+    // @joestump-agent 12/17/2026 - Added the generation guard and per-model tracking.
+
+    func playVoicePreview(voice: String, forModelId modelId: String) {
+        voicePreviewTask?.cancel()
+        voicePreviewGeneration += 1
+        let generation = voicePreviewGeneration
+        isPlayingVoicePreview = false
+        voicePreviewModelId = modelId
+        voicePreviewTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let audio = try await self.synthesizeSpeechUseCase.execute(
+                    text: Self.voicePreviewText, model: modelId, voice: voice
+                )
+                try Task.checkCancellation()
+                guard generation == self.voicePreviewGeneration else { return }
+                self.isPlayingVoicePreview = true
+                try await self.playAudioUseCase.play(data: audio, messageId: UUID()) {}
+                guard generation == self.voicePreviewGeneration else { return }
+                self.isPlayingVoicePreview = false
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, generation == self.voicePreviewGeneration else { return }
+                self.isPlayingVoicePreview = false
+                LogManager.error("Voice preview failed: \(error.localizedDescription)")
+            }
+        }
     }
 }

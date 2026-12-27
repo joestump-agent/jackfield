@@ -28,6 +28,18 @@ struct UpdateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol {
 
     @discardableResult
     func execute(_ conversationId: UUID, tags: [ConversationTag]) async throws -> [ConversationTag] {
-        try await repository.updateTags(conversationId, tags: tags)?.tags ?? []
+        let updatedTags = try await repository.updateTags(conversationId, tags: tags)?.tags ?? []
+        var record = (try? await repository.loadCustomizationLedgerRecord(for: conversationId))
+            ?? CustomizationLedgerRecord(conversationId: conversationId)
+        record = CustomizationLedgerRecord(
+            conversationId: record.conversationId,
+            isTitleUserOwned: record.isTitleUserOwned,
+            areTagsUserOwned: true,
+            isProjectUserOwned: record.isProjectUserOwned,
+            automaticRunCompleted: record.automaticRunCompleted,
+            updatedAt: Date()
+        )
+        try await repository.saveCustomizationLedgerRecord(record)
+        return updatedTags
     }
 }

@@ -10,40 +10,60 @@ import Combine
 import SwiftUI
 import TipKit
 
+/// The one chat screen. It renders either kind of chat through a `ChatSession`: a model chat over
+/// the chat server's `/v1/chat/completions`, or an agent chat over kagent's A2A. Its toolbar and
+/// composer read the session's capabilities instead of branching on the kind of chat.
 struct ChatView: View {
     // MARK: - Properties
 
-    @State var viewModel: ChatViewModel
-    @Environment(\.scenePhase) private var scenePhase
-    @State var renderedMessageRevision = 0
-    @State private var showSystemPromptSheet: Bool = false
+    /// The chat the shell renders: a model chat over the chat server, or an agent chat over
+    /// kagent. Both render through one generic body.
+    @State var session: AnyChatSession
+    @Environment(\.scenePhase) var scenePhase
+    @State var showSystemPromptSheet: Bool = false
     @State var showModelParametersSheet: Bool = false
-    @State private var showFavouritesSheet: Bool = false
-    @State private var showMediaGallery: Bool = false
+    @State var showFavouritesSheet: Bool = false
+    @State var showMediaGallery: Bool = false
     @State var scrollToMessageId: String?
-    @State private var showImagePicker: Bool = false
-    @State private var showDocumentPicker: Bool = false
-    @State private var showCameraPicker: Bool = false
-    @State private var showImageFilePicker: Bool = false
+    @State var showImagePicker: Bool = false
+    @State var showDocumentPicker: Bool = false
+    @State var showCameraPicker: Bool = false
+    @State var showImageFilePicker: Bool = false
     @State var showMCPSheet: Bool = false
     @State var showActions: Bool = false
     @State var pendingModelSwitch: PendingModelSwitch?
-    @State var editingMessage: ChatMessage?
-    @State var editingMessageText: String = ""
+    @FocusState var composerIsFocused: Bool
+    /// The Agents section of the target picker, read from the signed-in kagent server.
+    @State var pickerAgents = ChatTargetAgentsModel()
 
     private let conversationInput: ChatConversationInput?
-    var isPrivateChat: Bool
     var shareItem: ShareExtensionItem?
     var urlSchemeText: String?
     var onConversationUpdated: (() -> Void)?
     var onForkCreated: ((Conversation) -> Void)?
     var onShareItemProcessed: (() -> Void)?
     var onURLSchemeTextProcessed: (() -> Void)?
+    /// Opens the drawer of chats, shown as the leading toolbar button. `nil` hides the button.
+    var onOpenDrawer: (() -> Void)?
+    /// Opens Customization in the app's existing Settings presentation.
+    var onCustomizationSettingsTapped: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
+    /// The owner of the open agent chats, which keeps agent chats built here and by the target
+    /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
+    /// the presentations that own no root, such as previews.
+    var agentChatsOwner: KagentOpenChatsViewModel?
+    /// A drawer request waiting for this conversation's session to finish loading.
+    var customizationRegenerationConversationID: UUID?
+    var onCustomizationRegenerationConsumed: (() -> Void)?
+    @State private var handledRegenerationRequest = false
 
     // MARK: - Init
 
+    /// - parameter agent: The kagent agent the chat talks to. With one, the chat is an agent chat
+    ///   and `agentSession` reopens one of its earlier sessions; without, it is a model chat.
+    /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
+    ///   shell renders as it is so the same chat is the one when it is opened again.
     init(
         conversation: Conversation? = nil,
         initialFolderID: UUID? = nil,
@@ -53,18 +73,38 @@ struct ChatView: View {
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
+        agent: KagentAgentSummary? = nil,
+        agentSession: KagentSessionSummary? = nil,
+        agentChat: KagentChatSession? = nil,
         onConversationUpdated: (() -> Void)? = nil,
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
-        onURLSchemeTextProcessed: (() -> Void)? = nil
+        onURLSchemeTextProcessed: (() -> Void)? = nil,
+        onOpenDrawer: (() -> Void)? = nil,
+        onCustomizationSettingsTapped: (() -> Void)? = nil,
+        agentChatsOwner: KagentOpenChatsViewModel? = nil,
+        customizationRegenerationConversationID: UUID? = nil,
+        onCustomizationRegenerationConsumed: (() -> Void)? = nil
     ) {
-        _viewModel = State(initialValue: viewModel ?? ChatViewModel(
-            conversation: conversation,
-            initialFolderID: shareItem == nil && urlSchemeText == nil && !isMenuBarPresentation ? initialFolderID : nil,
-            isPrivateChat: isPrivateChat
-        ))
+        if let agentChat {
+            _session = State(initialValue: .agent(agentChat))
+            ChatLastTargetStore.shared.save(.agent(agentChat.agent))
+        } else if let agent {
+            let engine = A2ATurnEngine(agent: agent, session: agentSession, conversation: conversation)
+            let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
+            _session = State(initialValue: .agent(KagentChatSession(chat, engine: engine, agent: agent)))
+            ChatLastTargetStore.shared.save(.agent(agent))
+        } else {
+            let chat = viewModel ?? ChatViewModel(
+                conversation: conversation,
+                initialFolderID: shareItem == nil && urlSchemeText == nil && !isMenuBarPresentation
+                    ? initialFolderID : nil,
+                isPrivateChat: isPrivateChat
+            )
+            _session = State(initialValue: .model(ModelChatSession(chat)))
+            ChatLastTargetStore.shared.save(.model)
+        }
         conversationInput = conversation.map(ChatConversationInput.init)
-        self.isPrivateChat = isPrivateChat
         self.shareItem = shareItem
         self.urlSchemeText = urlSchemeText
         self.isMenuBarPresentation = isMenuBarPresentation
@@ -73,154 +113,176 @@ struct ChatView: View {
         self.onForkCreated = onForkCreated
         self.onShareItemProcessed = onShareItemProcessed
         self.onURLSchemeTextProcessed = onURLSchemeTextProcessed
+        self.onOpenDrawer = onOpenDrawer
+        self.onCustomizationSettingsTapped = onCustomizationSettingsTapped
+        self.agentChatsOwner = agentChatsOwner
+        self.customizationRegenerationConversationID = customizationRegenerationConversationID
+        self.onCustomizationRegenerationConsumed = onCustomizationRegenerationConsumed
     }
 
     // MARK: - View
 
     var body: some View {
+        sessionBody
+            // The session on screen is the one that says which agent chat is visible: the picker
+            // can move it off the conversation this view was opened with.
+            .onChange(of: session.agentSession.map { ObjectIdentifier($0.viewModel) }, initial: true) {
+                agentChatsOwner?.markVisible(session.agentSession)
+            }
+            .onChange(of: customizationRegenerationConversationID, initial: true) { _, _ in
+                handledRegenerationRequest = false
+                handleCustomizationRegenerationRequest()
+            }
+            .onChange(of: session.isScreenLoading) { _, _ in
+                handleCustomizationRegenerationRequest()
+            }
+            .onChange(of: session.chatTarget) { _, _ in
+                session.modelSession?.reevaluateStarters()
+            }
+    }
+
+    private func handleCustomizationRegenerationRequest() {
+        guard let conversationID = customizationRegenerationConversationID,
+              !handledRegenerationRequest,
+              conversationInput?.conversation.id == conversationID,
+              !session.isScreenLoading else { return }
+        handledRegenerationRequest = true
+        session.regenerateCustomization()
+        onCustomizationRegenerationConsumed?()
+    }
+
+    @ViewBuilder
+    private var sessionBody: some View {
+        switch session {
+        case .model(let modelSession):
+            platformBody(modelSession)
+                .mcpToolAuthorizationPresentation(
+                    viewModel: modelSession.viewModel,
+                    compact: isMenuBarPresentation,
+                    isEnabled: presentsMCPAuthorization
+                )
+                .userQuestionPresentation(
+                    viewModel: modelSession.viewModel,
+                    compact: isMenuBarPresentation,
+                    isEnabled: presentsMCPAuthorization
+                )
+        case .agent(let agentSession):
+            platformBody(agentSession)
+                .onChange(of: agentSession.engine.isSignedOut) { _, isSignedOut in
+                    if isSignedOut { agentSession.engine.send(.signedOut) }
+                }
+                .sheet(isPresented: agentQuestionBinding(agentSession)) {
+                    if let question = agentSession.presentedQuestion {
+                        agentQuestionView(question, session: agentSession)
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    func platformBody<S: ChatSession>(_ session: S) -> some View {
 #if os(macOS)
-        macOSBody.mcpToolAuthorizationPresentation(
-            viewModel: viewModel,
-            compact: isMenuBarPresentation,
-            isEnabled: presentsMCPAuthorization
-        )
-        .userQuestionPresentation(
-            viewModel: viewModel,
-            compact: isMenuBarPresentation,
-            isEnabled: presentsMCPAuthorization
-        )
+        macOSBody(session)
 #else
-        iOSBody.mcpToolAuthorizationPresentation(
-            viewModel: viewModel,
-            compact: false,
-            isEnabled: presentsMCPAuthorization
-        )
-        .userQuestionPresentation(
-            viewModel: viewModel,
-            compact: false,
-            isEnabled: presentsMCPAuthorization
-        )
+        iOSBody(session)
 #endif
     }
+
+    func shouldRenderMessage(_ message: ChatMessage, isStreaming: Bool) -> Bool {
+        ChatMessageListState.shouldRender(message, isStreaming: isStreaming)
+    }
 }
-// MARK: - Private
+
+// MARK: - Platform bodies
 
 private extension ChatView {
 #if os(macOS)
-    var macOSBody: some View {
+    func macOSBody<S: ChatSession>(_ session: S) -> some View {
         Group {
-            switch viewModel.state {
-            case .loading:
+            if session.isScreenLoading {
                 ProgressView()
                     .accessibilityLabel(String(localized: "Loading chat..."))
                     .tint(.secondary)
-            case .loaded(let loadedState):
-                loadedView(loadedState)
+            } else {
+                sessionLoadedView(session)
             }
         }
-        .navigationTitle(conversationInput?.conversation.title ?? "")
+        .navigationTitle(session.navigationTitle)
+        .navigationSubtitle(session.navigationSubtitle ?? "")
         .tint(Color.appAccent)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                modelSelector(using: viewModel)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    if case .loaded(let loadedSt) = viewModel.state {
-                        let actions = menuActions(for: loadedSt)
-                        menuContent(
-                            actions: actions,
-                            exportedData: loadedSt.isStreaming ? nil : loadedSt.exportedData
-                        )
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .accessibilityLabel(String(localized: "More Options"))
-                .popoverTip(chatOptionsTip)
-            }
-        }
+        .toolbar { chatToolbar(session) }
         .sheet(isPresented: $showSystemPromptSheet) {
-            ChatSystemPromptView(
-                viewModel: viewModel,
-                isPresented: $showSystemPromptSheet
-            )
+            if let modelViewModel = session.modelViewModel {
+                ChatSystemPromptView(
+                    viewModel: modelViewModel,
+                    isPresented: $showSystemPromptSheet
+                )
+            }
         }
         .sheet(isPresented: $showModelParametersSheet) {
             modelParametersSheet
         }
         .sheet(isPresented: $showFavouritesSheet) {
-            if case .loaded(let loadedSt) = viewModel.state {
+            if let modelViewModel = session.modelViewModel, case .loaded(let loadedSt) = modelViewModel.state {
                 ChatFavouritesView(
                     messages: loadedSt.messages,
                     onMessageSelected: { id in scrollToMessageId = id.uuidString }
                 )
-#if os(macOS)
                 .frame(width: 500, height: 460)
-#endif
             }
         }
         .sheet(isPresented: $showMediaGallery) {
-            if case .loaded(let loadedSt) = viewModel.state {
+            if let modelViewModel = session.modelViewModel, case .loaded(let loadedSt) = modelViewModel.state {
                 MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0.uuidString }
-#if os(macOS)
                     .frame(width: 500, height: 460)
-#endif
             }
         }
         .sheet(isPresented: $showMCPSheet, content: mcpToolsSheet)
-        .sheet(item: $editingMessage) { message in
+        .sheet(item: editingMessageBinding(session)) { message in
             editMessageSheet(
                 message,
-                viewModel: viewModel,
-                editingMessage: $editingMessage,
-                editingMessageText: $editingMessageText
+                session: session,
+                editingMessage: editingMessageBinding(session),
+                editingMessageText: Binding(
+                    get: { session.editingMessageText },
+                    set: { session.editingMessageText = $0 }
+                )
             )
         }
         .imagePicker(isPresented: $showImagePicker) { images in
-            viewModel.send(.imagesSelected(images))
+            session.modelViewModel?.send(.imagesSelected(images))
         }
         .documentPicker(isPresented: $showDocumentPicker) { data, fileName, type in
-            viewModel.send(.attachmentAdded(data: data, fileName: fileName, type: type))
+            session.modelViewModel?.send(.attachmentAdded(data: data, fileName: fileName, type: type))
         }
         .imageFilePicker(isPresented: $showImageFilePicker) { data, fileName, type in
-            viewModel.send(.attachmentAdded(data: data, fileName: fileName, type: type))
+            session.modelViewModel?.send(.attachmentAdded(data: data, fileName: fileName, type: type))
         }
-        .task {
-            viewModel.onConversationUpdated = onConversationUpdated
-            viewModel.onForkCreated = onForkCreated
-            viewModel.send(.viewAppeared)
-            await processShareItemIfNeeded(
-                viewModel: viewModel,
-                shareItem: shareItem,
-                onShareItemProcessed: onShareItemProcessed
-            )
-            await processURLSchemeTextIfNeeded(
-                viewModel: viewModel,
-                urlSchemeText: urlSchemeText,
-                onURLSchemeTextProcessed: onURLSchemeTextProcessed
-            )
-        }
+        .task { await chatTask(session) }
         .onChange(of: conversationInput?.revision) {
             if let conversation = conversationInput?.conversation {
-                viewModel.send(.conversationLoaded(conversation))
+                session.modelViewModel?.send(.conversationLoaded(conversation))
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .a2aAgentDidDelete)) { _ in
+            // The picker's Agents section follows the agent list: deleting an agent moves the
+            // section without waiting for the next appearance.
+            pickerAgents.load(force: true)
         }
         .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
     }
 #endif
 
-    var iOSBody: some View {
+    func iOSBody<S: ChatSession>(_ session: S) -> some View {
         NavigationStack {
             Group {
-                switch viewModel.state {
-                case .loading:
+                if session.isScreenLoading {
                     ProgressView()
                         .accessibilityLabel(String(localized: "Loading chat..."))
                         .tint(.secondary)
-                case .loaded(let loadedState):
-                    loadedView(loadedState)
+                } else {
+                    sessionLoadedView(session)
                 }
             }
             .navigationTitle("")
@@ -228,37 +290,20 @@ private extension ChatView {
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
 #endif
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    modelSelector(using: viewModel)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        if case .loaded(let loadedSt) = viewModel.state {
-                            let actions = menuActions(for: loadedSt)
-                            menuContent(
-                                actions: actions,
-                                exportedData: loadedSt.isStreaming ? nil : loadedSt.exportedData
-                            )
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .accessibilityLabel(String(localized: "More Options"))
-                    .popoverTip(chatOptionsTip)
-                }
-            }
+            .toolbar { chatToolbar(session) }
             .sheet(isPresented: $showSystemPromptSheet) {
-                ChatSystemPromptView(
-                    viewModel: viewModel,
-                    isPresented: $showSystemPromptSheet
-                )
+                if let modelViewModel = session.modelViewModel {
+                    ChatSystemPromptView(
+                        viewModel: modelViewModel,
+                        isPresented: $showSystemPromptSheet
+                    )
+                }
             }
             .sheet(isPresented: $showModelParametersSheet) {
                 modelParametersSheet
             }
             .sheet(isPresented: $showFavouritesSheet) {
-                if case .loaded(let loadedSt) = viewModel.state {
+                if let modelViewModel = session.modelViewModel, case .loaded(let loadedSt) = modelViewModel.state {
                     ChatFavouritesView(
                         messages: loadedSt.messages,
                         onMessageSelected: { id in scrollToMessageId = id.uuidString }
@@ -266,124 +311,104 @@ private extension ChatView {
                 }
             }
             .sheet(isPresented: $showMediaGallery) {
-                if case .loaded(let loadedSt) = viewModel.state {
+                if let modelViewModel = session.modelViewModel, case .loaded(let loadedSt) = modelViewModel.state {
                     MediaFilesGalleryView(messages: loadedSt.messages) { scrollToMessageId = $0.uuidString }
                 }
             }
             .sheet(isPresented: $showMCPSheet, content: mcpToolsSheet)
-            .sheet(item: $editingMessage) { message in
+            .sheet(item: editingMessageBinding(session)) { message in
                 editMessageSheet(
                     message,
-                    viewModel: viewModel,
-                    editingMessage: $editingMessage,
-                    editingMessageText: $editingMessageText
+                    session: session,
+                    editingMessage: editingMessageBinding(session),
+                    editingMessageText: Binding(
+                        get: { session.editingMessageText },
+                        set: { session.editingMessageText = $0 }
+                    )
                 )
             }
         }
-        .task {
-            viewModel.onConversationUpdated = onConversationUpdated
-            viewModel.onForkCreated = onForkCreated
-            viewModel.send(.viewAppeared)
-            await processShareItemIfNeeded(
-                viewModel: viewModel,
-                shareItem: shareItem,
-                onShareItemProcessed: onShareItemProcessed
-            )
-            await processURLSchemeTextIfNeeded(
-                viewModel: viewModel,
-                urlSchemeText: urlSchemeText,
-                onURLSchemeTextProcessed: onURLSchemeTextProcessed
-            )
-        }
+        .task { await chatTask(session) }
         .onChange(of: conversationInput?.revision) {
             if let conversation = conversationInput?.conversation {
-                viewModel.send(.conversationLoaded(conversation))
+                session.modelViewModel?.send(.conversationLoaded(conversation))
             }
         }
         .onAppear(perform: markConversationVisible)
         .onDisappear(perform: handleViewDisappeared)
         .imagePicker(isPresented: $showImagePicker) { images in
-            viewModel.send(.imagesSelected(images))
+            session.modelViewModel?.send(.imagesSelected(images))
         }
         .documentPicker(isPresented: $showDocumentPicker) { data, fileName, type in
-            viewModel.send(.attachmentAdded(data: data, fileName: fileName, type: type))
+            session.modelViewModel?.send(.attachmentAdded(data: data, fileName: fileName, type: type))
         }
 #if os(iOS)
         .cameraPicker(isPresented: $showCameraPicker) { data, fileName, type in
-            viewModel.send(.attachmentAdded(data: data, fileName: fileName, type: type))
+            session.modelViewModel?.send(.attachmentAdded(data: data, fileName: fileName, type: type))
         }
 #endif
     }
 
-    func loadedView(
-        _ loadedState: ChatViewModel.LoadedState
-    ) -> some View {
-        let listState = ChatMessageListState(loadedState: loadedState, activeID: viewModel.activeAssistantMessageId)
-        return messagesScrollView(listState)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                composer(loadedState)
-            }
-            .modifier(ChatDropModifier(
-                onItems: {
-                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
-                    viewModel.send(.itemsDropped($0))
-                }
-            ))
-            .alert(
-                String(localized: "Allow remote processing?"),
-                isPresented: Binding(get: { pendingModelSwitch != nil }, set: { if !$0 { pendingModelSwitch = nil } }),
-                presenting: pendingModelSwitch
-            ) { pending in
-                Button(String(localized: "Continue")) { confirmModelSwitch(pending) }
-                Button(String(localized: "Cancel"), role: .cancel) {}
-            } message: { _ in
-                Text("Future messages may send earlier messages and attachments to the server.")
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { viewModel.flushDraft() }
-            }
-            .onReceive(
-                NotificationCenter.default.publisher(for: .chatDraftsDidChange).receive(on: DispatchQueue.main)
-            ) { notification in
-                viewModel.refreshDraft(for: notification.object as? UUID)
-            }
+    /// The binding the edit sheet opens and closes on, over the session's own editing state.
+    func editingMessageBinding<S: ChatSession>(_ session: S) -> Binding<ChatMessage?> {
+        Binding(
+            get: { session.editingMessage },
+            set: { session.editingMessage = $0 }
+        )
     }
 
-    func composer(_ loadedState: ChatViewModel.LoadedState) -> some View {
-        VStack(spacing: 0) {
-            if isMenuBarPresentation { modelSelector(using: viewModel) }
-            errorBanner(loadedState.errorMessage)
-            attachmentPreview(loadedState.pendingAttachments, send: { viewModel.send($0) })
-            ChatInputBarView(
-                showImagePicker: $showImagePicker,
-                showDocumentPicker: $showDocumentPicker,
-                showCameraPicker: $showCameraPicker,
-                state: ChatInputBarState(loadedState: loadedState),
-                inputText: Binding(
-                    get: { viewModel.composerText },
-                    set: { [chatID = loadedState.chatID] in viewModel.editComposerText($0, for: chatID) }
-                ),
-                onSend: handleSend,
-                onStopStreaming: { viewModel.send(.stopStreamingTapped) },
-                onStartRecording: { viewModel.send(.startRecordingTapped) },
-                onStopRecording: { viewModel.send(.stopRecordingTapped) },
-                onCancelRecording: { viewModel.send(.cancelRecordingTapped) },
-                onWebSearchToggled: { viewModel.send(.webSearchToggled) },
-                onMCPButtonTapped: {
-                    showMCPSheet = true
-                    viewModel.send(.mcpButtonTapped)
-                    showActions = false
-                },
-                onItemsPasted: {
-                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
-                    viewModel.send(.itemsPasted($0))
-                },
-                showActions: $showActions,
-                showImageFilePicker: $showImageFilePicker
+    /// The binding the agent chat's question sheet opens and closes on. It stays up until the
+    /// question is answered, skipped, or stopped, as the regular chat's question sheet does.
+    func agentQuestionBinding<S: ChatSession>(_ session: S) -> Binding<Bool> {
+        Binding(
+            get: { session.presentedQuestion != nil },
+            set: { _ in }
+        )
+    }
+
+    /// The agent chat's question sheet: the regular chat's question view, titled with the
+    /// question's place among those of its request.
+    @ViewBuilder
+    func agentQuestionView<S: ChatSession>(_ question: UserQuestion, session: S) -> some View {
+        UserQuestionView(
+            question: question,
+            title: session.presentedQuestionTitle,
+            onSubmit: { session.answerPresentedQuestion([$0]) },
+            onSubmitSelection: { session.answerPresentedQuestion($0) },
+            onDismiss: { session.skipPresentedQuestion() },
+            onStop: { session.stopPresentedQuestionTurn() }
+        )
+        // Each question of a request starts with an empty answer.
+        .id(question.id)
+        .interactiveDismissDisabled()
+#if os(macOS)
+        .frame(minWidth: 480, maxWidth: 480, minHeight: 360, maxHeight: 520)
+#else
+        .presentationDetents([.medium, .large])
+#endif
+    }
+
+    // MARK: Task and lifecycle
+
+    func chatTask<S: ChatSession>(_ session: S) async {
+        if let modelViewModel = session.modelViewModel {
+            modelViewModel.onConversationUpdated = onConversationUpdated
+            modelViewModel.onForkCreated = onForkCreated
+        }
+        pickerAgents.load()
+        session.screenAppeared()
+        if let modelViewModel = session.modelViewModel {
+            await processShareItemIfNeeded(
+                viewModel: modelViewModel,
+                shareItem: shareItem,
+                onShareItemProcessed: onShareItemProcessed
+            )
+            await processURLSchemeTextIfNeeded(
+                viewModel: modelViewModel,
+                urlSchemeText: urlSchemeText,
+                onURLSchemeTextProcessed: onURLSchemeTextProcessed
             )
         }
-        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
-        .frame(maxWidth: .infinity)
     }
 
     func markConversationVisible() {
@@ -395,58 +420,7 @@ private extension ChatView {
         if let conversationID = conversationInput?.conversation.id {
             ConversationVisibilityTracker.shared.markHidden(conversationID)
         }
-        viewModel.send(.viewDisappeared)
-    }
-
-    // MARK: - Menu Content
-
-    @ViewBuilder
-    func menuContent(actions: [MenuAction], exportedData: Data?) -> some View {
-        ForEach(actions) { action in
-            switch action {
-            case .export:
-                if let exportedData, let exportedText = String(data: exportedData, encoding: .utf8) {
-                    ShareLink(item: exportedText) {
-                        Label(action.title, systemImage: action.systemImage)
-                    }
-                } else {
-                    Button {
-                        AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                        viewModel.send(.exportConversation)
-                    } label: {
-                        Label(action.title, systemImage: action.systemImage)
-                    }
-                }
-            case .favourites:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showFavouritesSheet = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .mediaFiles:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showMediaGallery = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .modelParameters:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showModelParametersSheet = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            case .systemPrompt:
-                Button {
-                    AppTips.chatOptions.invalidate(reason: .actionPerformed)
-                    showSystemPromptSheet = true
-                } label: {
-                    Label(action.title, systemImage: action.systemImage)
-                }
-            }
-        }
+        session.screenDisappeared()
     }
 }
 

@@ -295,6 +295,21 @@ final class LLMModelTests: XCTestCase {
         XCTAssertEqual(LLMModel.appleSpeechRecognition.mode, .audioTranscription)
     }
 
+    // MARK: - Tests — Customization choice
+
+    func test_isCustomizationChoice_chatCompletionAndUnknownModes_areChoices() {
+        for mode in [LLMModel.Mode.chat, .completion, .unknown] {
+            XCTAssertTrue(LLMModel(id: "m", mode: mode).isCustomizationChoice, "\(mode) should be a choice")
+        }
+    }
+
+    func test_isCustomizationChoice_imageAndNonChatModes_areRefused() {
+        let refused: [LLMModel.Mode] = [.imageGeneration, .embedding, .audioTranscription, .audioSpeech, .realtime]
+        for mode in refused {
+            XCTAssertFalse(LLMModel(id: "m", mode: mode).isCustomizationChoice, "\(mode) should be refused")
+        }
+    }
+
     // MARK: - Tests — Capability
 
     func test_capability_allCases_hasExpectedCount() {

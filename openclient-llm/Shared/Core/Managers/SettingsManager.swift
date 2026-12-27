@@ -27,6 +27,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let selectedRealtimeModelId = "selectedRealtimeModelId"
         static let selectedVisionModelId = "selectedVisionModelId"
         static let selectedImageGenerationModelId = "selectedImageGenerationModelId"
+        static let selectedCustomizationModelId = "selectedCustomizationModelId"
         static let webSearchToolName = "webSearchToolName"
         static let webSearchMaxResults = "webSearchMaxResults"
         static let availableSearchTools = "availableSearchTools"
@@ -44,8 +45,11 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         static let mcpDiscoveryFailed = "mcpDiscoveryFailed"
         static let personalMCPServers = "personalMCPServers"
         static let personalMCPServerOAuthPrefix = "personalMCPServerOAuth."
-        static let kagentServerConfiguration = "kagentServerConfiguration"
-        static let kagentOAuthMetadata = "kagentOAuthMetadata"
+        static let a2aAgents = "a2aAgents"
+        static let a2aCredentialProvenance = "a2aCredentialProvenance"
+        static let a2aHostSignIns = "a2aHostSignIns"
+        static let legacyKagentDefaults = ["kagentServerConfiguration", "kagentOAuthMetadata"]
+        static let a2aAgentOAuthPrefix = "a2aAgentOAuth."
         static let speechServerBaseURL = "speechServerBaseURL"
         static let speechServerTranscriptionModelId = "speechServerTranscriptionModelId"
         static let speechServerSpeechModelId = "speechServerSpeechModelId"
@@ -53,6 +57,10 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
         static func ttsVoiceKey(forModelId modelId: String) -> String {
             ttsVoicePrefix + LLMModel.serverWireID(for: modelId)
+        }
+
+        static func a2aAgentOAuthKey(agentID: String) -> String {
+            a2aAgentOAuthPrefix + agentID
         }
     }
 
@@ -204,6 +212,17 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
     }
 
+    func getSelectedCustomizationModelId() -> String? {
+        serverSelection(forKey: Keys.selectedCustomizationModelId)
+    }
+
+    func setSelectedCustomizationModelId(_ value: String?) {
+        let wireValue = value.map(LLMModel.serverWireID)
+        guard defaults.string(forKey: Keys.selectedCustomizationModelId) != wireValue else { return }
+        defaults.set(wireValue, forKey: Keys.selectedCustomizationModelId)
+        NotificationCenter.default.post(name: .customizationModelDidChange, object: nil)
+    }
+
     func getWebSearchToolName() -> String {
         defaults.string(forKey: Keys.webSearchToolName) ?? ""
     }
@@ -257,6 +276,41 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         let wasCloudSyncEnabled = getIsCloudSyncEnabled()
         removeAllUserPreferenceDefaults()
         keychainManager.deleteAll()
+        finishDeleteAll(wasCloudSyncEnabled: wasCloudSyncEnabled)
+    }
+
+    /// Revokes every stored A2A OIDC sign-in before deleting either keychain entries or the
+    /// metadata needed to retry revocation. A failed revocation leaves local state in place.
+    @discardableResult
+    func deleteAllChecked() async -> Bool {
+        let wasCloudSyncEnabled = getIsCloudSyncEnabled()
+        let deleted = await keychainManager.deleteAllChecked { agentID, credentials in
+            guard case .found(let metadata) = self.readA2AAgentOAuthMetadata(agentID: agentID),
+                  let endpoint = metadata.revocationEndpoint.flatMap(URL.init(string:)) else { return false }
+            let credentialValue: String
+            let tokenTypeHint: String
+            if let refreshToken = credentials.refreshToken, !refreshToken.isEmpty {
+                credentialValue = refreshToken
+                tokenTypeHint = "refresh_token"
+            } else {
+                credentialValue = credentials.accessToken
+                tokenTypeHint = "access_token"
+            }
+            guard !credentialValue.isEmpty else { return false }
+            return await AppAuthOIDCManager.revokeChecked(
+                endpoint: endpoint,
+                clientID: A2AAgentOIDCAuthManager.clientID,
+                token: credentialValue,
+                tokenTypeHint: tokenTypeHint
+            )
+        }
+        guard deleted else { return false }
+        removeAllUserPreferenceDefaults()
+        finishDeleteAll(wasCloudSyncEnabled: wasCloudSyncEnabled)
+        return true
+    }
+
+    private func finishDeleteAll(wasCloudSyncEnabled: Bool) {
         resetGlobalChatModelConfiguration()
         resetModelCapabilityOverrides()
         NotificationCenter.default.post(name: .builtInToolSettingsDidChange, object: nil)
@@ -268,6 +322,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
 
     private func removeAllUserPreferenceDefaults() {
         defaults.removeObject(forKey: Keys.isOnboardingCompleted)
+        Keys.legacyKagentDefaults.forEach(defaults.removeObject(forKey:))
         resetSelectedModel()
         defaults.removeObject(forKey: Keys.isCloudSyncEnabled)
         defaults.removeObject(forKey: Keys.lastSuccessfulCloudSyncDate)
@@ -283,6 +338,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.selectedRealtimeModelId)
         defaults.removeObject(forKey: Keys.selectedVisionModelId)
         defaults.removeObject(forKey: Keys.selectedImageGenerationModelId)
+        defaults.removeObject(forKey: Keys.selectedCustomizationModelId)
         defaults.removeObject(forKey: Keys.webSearchToolName)
         defaults.removeObject(forKey: Keys.webSearchMaxResults)
         defaults.removeObject(forKey: Keys.availableSearchTools)
@@ -304,11 +360,15 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         defaults.removeObject(forKey: Keys.failedMCPServerIds)
         defaults.removeObject(forKey: Keys.mcpDiscoveryFailed)
         defaults.removeObject(forKey: Keys.personalMCPServers)
-        defaults.removeObject(forKey: Keys.kagentServerConfiguration)
-        defaults.removeObject(forKey: Keys.kagentOAuthMetadata)
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.personalMCPServerOAuthPrefix) {
             defaults.removeObject(forKey: key)
         }
+        defaults.removeObject(forKey: Keys.a2aAgents)
+        defaults.removeObject(forKey: Keys.a2aCredentialProvenance)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.a2aAgentOAuthPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+        defaults.removeObject(forKey: Keys.a2aHostSignIns)
         defaults.removeObject(forKey: Keys.speechServerBaseURL)
         defaults.removeObject(forKey: Keys.speechServerTranscriptionModelId)
         defaults.removeObject(forKey: Keys.speechServerSpeechModelId)

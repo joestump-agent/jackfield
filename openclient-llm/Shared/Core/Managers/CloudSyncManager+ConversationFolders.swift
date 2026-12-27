@@ -75,6 +75,25 @@ extension CloudSyncManager {
             id: \.conversationId, checkSession: checkSession
         )
     }
+
+    func loadConversationAgentBindings(in documentsURL: URL) throws -> [ConversationAgentBinding] {
+        try readConversationRecords(
+            in: documentsURL, directory: ConversationAgentBinding.recordsDirectory, id: \.conversationId
+        )
+    }
+
+    func writeConversationAgentBindings(
+        _ bindings: [ConversationAgentBinding],
+        replacing previous: [ConversationAgentBinding],
+        in documentsURL: URL,
+        checkSession: () throws -> Void
+    ) throws {
+        try writeConversationRecords(
+            bindings, replacing: previous,
+            directory: documentsURL.appendingPathComponent(ConversationAgentBinding.recordsDirectory),
+            id: \.conversationId, checkSession: checkSession
+        )
+    }
 }
 
 extension CloudSyncManager {

@@ -337,6 +337,12 @@ extension ConversationStorage {
                 conversations: merged.map(\.conversation.id),
                 conversationTombstones: tombstones,
                 barrier: marker?.deletedAt
+            ),
+            agentBindings: try reconcileAgentBindings(
+                cloud: snapshot,
+                conversations: merged.map(\.conversation.id),
+                conversationTombstones: tombstones,
+                barrier: marker?.deletedAt
             )
         )
         try preserveRemovedCloudAttachments(

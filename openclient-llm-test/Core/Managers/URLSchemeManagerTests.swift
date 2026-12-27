@@ -17,7 +17,7 @@ final class URLSchemeManagerTests: XCTestCase {
         // Given
         let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=xyz"))
         let received = CallbackRecorder()
-        let sut = URLSchemeManager(kagentCallbackHandler: { received.urls.append($0) })
+        let sut = URLSchemeManager(a2aCallbackHandler: { received.urls.append($0) })
 
         // When
         sut.receive(callback)
@@ -31,7 +31,7 @@ final class URLSchemeManagerTests: XCTestCase {
         // Given
         let callback = try XCTUnwrap(URL(string: "jackfield://kagent-oauth-callback?code=abc&state=xyz"))
         let received = CallbackRecorder()
-        let sut = URLSchemeManager(kagentCallbackHandler: { received.urls.append($0) })
+        let sut = URLSchemeManager(a2aCallbackHandler: { received.urls.append($0) })
         sut.pendingAction = .newChat
 
         // When
@@ -46,7 +46,7 @@ final class URLSchemeManagerTests: XCTestCase {
         // Given
         let url = try XCTUnwrap(URL(string: "jackfield://chat?text=hello"))
         let received = CallbackRecorder()
-        let sut = URLSchemeManager(kagentCallbackHandler: { received.urls.append($0) })
+        let sut = URLSchemeManager(a2aCallbackHandler: { received.urls.append($0) })
 
         // When
         sut.receive(url)
@@ -60,7 +60,7 @@ final class URLSchemeManagerTests: XCTestCase {
         // Given
         let callback = try XCTUnwrap(URL(string: "jackfield://oauth-callback?code=abc&state=xyz"))
         let received = CallbackRecorder()
-        let sut = URLSchemeManager(kagentCallbackHandler: { received.urls.append($0) })
+        let sut = URLSchemeManager(a2aCallbackHandler: { received.urls.append($0) })
 
         // When
         sut.receive(callback)
@@ -74,7 +74,7 @@ final class URLSchemeManagerTests: XCTestCase {
         // Given
         let url = try XCTUnwrap(URL(string: "jackfield://unknown"))
         let received = CallbackRecorder()
-        let sut = URLSchemeManager(kagentCallbackHandler: { received.urls.append($0) })
+        let sut = URLSchemeManager(a2aCallbackHandler: { received.urls.append($0) })
 
         // When
         sut.receive(url)

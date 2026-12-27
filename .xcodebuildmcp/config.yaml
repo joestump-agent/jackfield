@@ -10,7 +10,7 @@ enabledWorkflows:
 sessionDefaults:
   projectPath: "./openclient-llm.xcodeproj"
   scheme: "openclient-llm"
-  simulatorName: "iPhone 18 Pro Max"
+  simulatorName: "iPhone 17 Pro Max"
   useLatestOS: true
   suppressWarnings: true
   bundleId: "wtf.stump.jackfield"

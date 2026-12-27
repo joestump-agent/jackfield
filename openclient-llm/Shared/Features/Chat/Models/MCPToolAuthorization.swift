@@ -15,6 +15,8 @@ nonisolated enum ToolAuthorizationSource: Equatable, Sendable {
 
 protocol AuthorizableToolProtocol: ChatToolProtocol {
     var authorizationMetadata: MCPToolAuthorizationMetadata { get }
+    /// The brand icon of the MCP server the tool belongs to, shown when the tool is called.
+    var serverIconReference: MCPServerIconReference? { get }
     func validateForAuthorization(arguments: String) throws
     func validateBeforeExecution(arguments: String, approvedByUser: Bool) throws
     func executeAuthorized(arguments: String, approvedByUser: Bool) async throws -> ToolExecutionResult
@@ -22,6 +24,10 @@ protocol AuthorizableToolProtocol: ChatToolProtocol {
 
 protocol MCPAuthorizableToolProtocol: AuthorizableToolProtocol {
     var isAvailableForAdvertisement: Bool { get }
+}
+
+extension AuthorizableToolProtocol {
+    var serverIconReference: MCPServerIconReference? { nil }
 }
 
 nonisolated struct MCPToolAuthorizationMetadata: Equatable, Sendable {
@@ -70,6 +76,8 @@ nonisolated struct MCPToolAuthorizationRequest: Equatable, Identifiable, Sendabl
     let toolName: String
     let arguments: String
     let metadata: MCPToolAuthorizationMetadata
+    /// The brand icon of the server a call goes to, or `nil` when the server has none.
+    var serverIconReference: MCPServerIconReference? = nil
 
     var formattedArguments: String {
         guard let data = arguments.data(using: .utf8),

@@ -4,11 +4,41 @@ description: "Use when changing automatic agent routing, tool registration, tool
 
 # Agent Tool Calling
 
+## Chat Turn Engine
+
+- The chat view model drives turns through the `ChatTurnEngine` protocol: it starts a turn with a `ChatTurnRequest`,
+  stops it, and answers the questions a turn asks, folding the engine's `AgentEvent` stream into the
+  transcript. The turn path holds no chat-completions code in the view model: it prepares no request contexts and
+  routes no transports there. The view model still builds API clients and chat repositories through
+  `ChatRepositoryFactory` for its other work — image tools, MCP, web search, speech playback and transcription.
+- `ChatTurnRequest` carries the turn's conversation and model inputs, the tool registry the chat view model assembled
+  from its discovery and settings state, and a compaction-applying closure that persists preflight compaction under the
+  view model's rollback rules. Which flow a turn takes — a dedicated `.imageGeneration` model, an agent loop, or
+  regular streaming — is the engine's decision, not a request field. The view model still reads the model's mode
+  and capabilities itself to checkpoint the transcript as an agent-loop turn grows and to pick the streaming
+  background phase.
+- `ChatCompletionsTurnEngine` is the chat-completions engine: it routes a dedicated `.imageGeneration` model to the
+  dedicated image flow, a model with `.functionCalling` to the `AgentStreamUseCase` loop with MCP, web search, and
+  built-in tools, and every other model to regular chat streaming without tools. It composes the agent system prompt
+  for the advertised tools, builds request context with preflight compaction, caps parameters to the model's output
+  limit, and constructs its repositories through `ChatRepositoryFactory`, which the chat view model also uses for its
+  own API clients.
+- Stopping the engine cancels the pending MCP authorization and user question; the view model still cancels the task
+  consuming the stream, which ends the turn's model requests, tool work, approvals, and questions with it. A
+  chat-completions turn has no server-side run to re-attach to, so `resumeTurn` does nothing — the view model never
+  calls it — and an interrupted turn is retried through response regeneration, which starts a fresh turn.
+- The user question coordinator is shared with the chat view model: the engine asks through it, the view model presents
+  its pending question, and submitted answers travel through `answer(questionID:text:)`; a skipped question is declined
+  on the coordinator directly.
+- `ChatTurnEngine` is the seam a chat backend's turn runs through, and `ChatCompletionsTurnEngine` is the only
+  conformer. The kagent chat runs its turns through `KagentChatViewModel`'s own start, stop and resume path instead of
+  through the protocol; `specs/a2a.instructions.md` holds that contract.
+
 ## Routing
 
 - A dedicated `.imageGeneration` model uses the dedicated image flow.
-- Every other model with `.functionCalling` uses `AgentStreamUseCase` automatically. There is no separate agent-mode
-  setting; web search only changes registry contents.
+- Every other model with `.functionCalling` uses the agent loop of the chat-completions turn engine automatically. There
+  is no separate agent-mode setting; web search only changes registry contents.
 - Models without `.functionCalling` use regular chat streaming and receive no tools.
 - Text and vision agent rounds use streaming chat completions, including rounds with no tools or forced-final retries.
   Forward reasoning and presentable text as deltas arrive; do not replay them after the completion is assembled.
@@ -75,7 +105,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -101,9 +131,17 @@ description: "Use when changing automatic agent routing, tool registration, tool
   returns a declined result so the model answers with its best guess. Only one question is presented per response; further calls
   receive an already-asked result, and a run without a question presenter receives an unavailable result. Cancellation abandons
   a pending question like a pending approval.
-- `UserQuestionView` is shared with the kagent chat, which asks an agent's questions with it; see `kagent.instructions.md`.
+- `UserQuestionView` is shared with the kagent chat, which asks an agent's questions with it; see `specs/a2a.instructions.md`.
   `UserQuestionContent.allowsMultipleChoices` is false for the `ask_user` tool, which takes one answer. When it is true
   the view toggles choices and sends the picked ones, followed by any typed text, through `onSubmitSelection`.
+- `todos` keeps a task checklist for multi-step work and is registered for every chat, including Private Chat. It is
+  enabled by default and defaults to `alwaysAllow`. Each call replaces the whole checklist with its `todos` array of
+  `{content, status}` items, where status is `pending`, `in_progress`, or `completed`. Content is trimmed and must be
+  nonblank and at most 200 characters, at most 20 items are listed, and at most one item is `in_progress`; arguments
+  that break a rule come back to the model as a failed tool message, and a call the tool refused shows its arguments
+  and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
+  it states the completion count and lists each item in order with its status, so the persisted transcript carries the
+  current checklist.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only

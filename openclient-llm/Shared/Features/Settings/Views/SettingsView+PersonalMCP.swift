@@ -63,6 +63,7 @@ extension SettingsView {
                 && loadedState.enabledMCPToolIds.contains($0.id)
         }.count
         return HStack {
+            MCPServerIconView(reference: server.iconReference)
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.displayName)
                     .font(.headline)
@@ -110,6 +111,7 @@ extension SettingsView {
         NavigationStack {
             Form {
                 personalMCPServerServerSection(draft: draft)
+                personalMCPServerIconSection(draft: draft)
                 personalMCPServerConnectionSection(draft: draft)
                 personalMCPServerActionsSection(draft: draft, loadedState: loadedState)
             }
@@ -163,6 +165,44 @@ extension SettingsView {
             }
         } header: {
             Text(String(localized: "Server"))
+        }
+    }
+
+    func personalMCPServerIconSection(draft: PersonalMCPServerDraft) -> some View {
+        Section {
+            Picker("Icon Source", selection: Binding(
+                get: { draft.iconSource },
+                set: { viewModel.send(.personalMCPServerIconSourceChanged($0)) }
+            )) {
+                ForEach(MCPServerIconSource.allCases, id: \.self) { source in
+                    Text(source.title).tag(source)
+                }
+            }
+            if draft.iconSource != .off {
+                LabeledContent("Icon Name") {
+                    TextField(
+                        String(localized: "Icon Name"),
+                        text: Binding(
+                            get: { draft.iconName },
+                            set: { viewModel.send(.personalMCPServerIconNameChanged($0)) }
+                        ),
+                        prompt: Text(String(localized: "Same as the server name"))
+                    )
+                    .labelsHidden()
+                    .accessibilityLabel(String(localized: "Icon Name"))
+                    .autocorrectionDisabled()
+#if os(iOS)
+                    .textInputAutocapitalization(.never)
+#endif
+                }
+            }
+        } header: {
+            Text(String(localized: "Icon"))
+        } footer: {
+            Text(String(localized: """
+                Icons are matched by server name on Simple Icons or selfh.st Icons, \
+                and downloaded from their public CDNs.
+                """))
         }
     }
 

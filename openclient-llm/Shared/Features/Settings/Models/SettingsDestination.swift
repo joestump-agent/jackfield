@@ -4,6 +4,7 @@
 //
 //  Created by Joe Stump on 15/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -12,6 +13,11 @@ import Foundation
 nonisolated enum SettingsDestination: Hashable, CaseIterable {
     case server
     case cloudSync
+    case models
+    case modelsChat
+    case modelsImages
+    case modelsSpeech
+    case modelsCustomization
     case agents
     case personalization
     case tools
@@ -20,6 +26,9 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
     case skills
     case general
     case supportAbout
+#if DEBUG
+    case a2uiSamples
+#endif
 
     // MARK: - Properties
 
@@ -27,6 +36,11 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         switch self {
         case .server: String(localized: "Server")
         case .cloudSync: String(localized: "iCloud Sync")
+        case .models: String(localized: "Models")
+        case .modelsChat: SettingsModelsRow.chat.title
+        case .modelsImages: SettingsModelsRow.images.title
+        case .modelsSpeech: SettingsModelsRow.speech.title
+        case .modelsCustomization: String(localized: "Customization")
         case .agents: String(localized: "Agents")
         case .personalization: String(localized: "Personalization")
         case .tools: String(localized: "Tools")
@@ -35,6 +49,9 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .skills: String(localized: "Skills")
         case .general: String(localized: "General")
         case .supportAbout: String(localized: "Support & About")
+#if DEBUG
+        case .a2uiSamples: String(localized: "A2UI Samples")
+#endif
         }
     }
 
@@ -42,7 +59,12 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         switch self {
         case .server: "server.rack"
         case .cloudSync: "icloud"
-        case .agents: "person.2"
+        case .models: "brain.head.profile"
+        case .modelsChat: SettingsModelsRow.chat.systemImage
+        case .modelsImages: SettingsModelsRow.images.systemImage
+        case .modelsSpeech: SettingsModelsRow.speech.systemImage
+        case .modelsCustomization: "wand.and.stars"
+        case .agents: "cpu"
         case .personalization: "wand.and.stars"
         case .tools: "wrench.and.screwdriver"
         case .webSearch: "magnifyingglass"
@@ -50,17 +72,71 @@ nonisolated enum SettingsDestination: Hashable, CaseIterable {
         case .skills: "sparkles"
         case .general: "switch.2"
         case .supportAbout: "questionmark.circle"
+#if DEBUG
+        case .a2uiSamples: "sparkles.rectangle.stack"
+#endif
         }
     }
 
     /// The rows of the root list, one array per group and in display order. The App Icon section
     /// is not a destination; it comes first, on iOS and iPadOS only.
     static var rootGroups: [[SettingsDestination]] {
+#if DEBUG
         [
             [.server, .cloudSync],
-            [.agents, .personalization, .tools, .skills],
+            [.models, .agents, .personalization, .tools, .skills],
+            [.general, .supportAbout, .a2uiSamples]
+        ]
+#else
+        [
+            [.server, .cloudSync],
+            [.models, .agents, .personalization, .tools, .skills],
             [.general, .supportAbout]
         ]
+#endif
+    }
+
+    /// Whether the destination is the Models page or one of the pages it pushes, which share
+    /// one model catalog. The Customization picker is pushed by Personalization instead, so it
+    /// is not listed here.
+    var isModelsPage: Bool {
+        switch self {
+        case .models, .modelsChat, .modelsImages, .modelsSpeech: true
+        default: false
+        }
+    }
+}
+
+/// The rows of the Models page. Each pushes a page and shows the current choice.
+nonisolated enum SettingsModelsRow: CaseIterable {
+    case chat
+    case images
+    case speech
+
+    // MARK: - Properties
+
+    var title: String {
+        switch self {
+        case .chat: String(localized: "Chat")
+        case .images: String(localized: "Images")
+        case .speech: String(localized: "Speech")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .chat: "text.bubble"
+        case .images: "photo.on.rectangle"
+        case .speech: "waveform"
+        }
+    }
+
+    var destination: SettingsDestination {
+        switch self {
+        case .chat: .modelsChat
+        case .images: .modelsImages
+        case .speech: .modelsSpeech
+        }
     }
 }
 

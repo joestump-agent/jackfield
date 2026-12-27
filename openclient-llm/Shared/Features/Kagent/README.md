@@ -1,93 +1,71 @@
-# kagent generated API
+# kagent agent chats
 
-`Generated/` holds the SwiftProtobuf messages and Connect clients produced from the kagent protocol buffer
-definitions. Nothing in that folder is hand-written: regenerate it with the procedure below whenever the pinned protos
-change, and commit the output as produced.
+The kagent feature is the agent-chat layer of the app: the transcript rows, turn events, and view
+models a chat with an agent runs on. The legacy kagent server API is gone. Agents are A2A agents the
+user adds by their card, every agent turn travels through `A2ARepository` (JSON-RPC over HTTPS with
+server-sent events, under `Shared/Features/A2A/`), and this feature is the plugin layer that rides
+those turns. The contract is the kagent plugin layer section of `specs/a2a.instructions.md`.
 
-The contract for how the feature uses these types is `specs/kagent.instructions.md`.
+The feature is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets only.
 
-## Pins
+## Folders
 
-| What | Value |
+| Folder | Holds |
 |---|---|
-| kagent protos | `kagent-dev/kagent` at `f718be28e078327d30153460bdda8457232daa05` (tag `v1.0.2`) |
-| `googleapis/googleapis` (import path only) | `44ad918362bdde7f074bad6f530febda91ae6150` |
-| `bufbuild/protovalidate` (import path only) | `e2ee03ed5d6c691984e0518eb4cbe711341e7a2d` |
-| `protoc` | 37.0 (`protobuf` Homebrew formula) |
-| `protoc-gen-swift` | 1.43.0, from `apple/swift-protobuf` 1.43.0, the same version the app links |
-| `protoc-gen-connect-swift` | 1.2.3, from `connectrpc/connect-swift` 1.2.3, the same version the app links |
+| `Models/` | The feature's value types: `KagentAgentSummary`, `KagentSessionSummary` and its lifecycle states, `KagentChatBlock` rows, `KagentTurnEvent` and `KagentTurnState`, `KagentTranscript`, `KagentError`, questions, A2UI batches, and the chat checkpoint row. |
+| `Repositories/` | `KagentRepository`, the compatibility seam, `UnavailableKagentRepository`, its default, and `KagentTurnEventMapper`, which names the wire shapes of the kagent extensions. |
+| `Services/` | `KagentConnectivityManager`, which reports the system wakes and network-path changes the scene phase stays silent on. |
+| `ViewModels/` | `KagentChatViewModel` and `KagentOpenChatsViewModel`, each split into `Type+Concern.swift` parts. |
+| `Views/Chat/` | The chat's pieces: the session adapter, feed, block and checkpoint views, composer, A2UI surface view, and previews. |
 
-The two generator versions must match the `Connect` and `SwiftProtobuf` package versions in
-`openclient-llm.xcodeproj/project.pbxproj`. Bump them together.
+## The repository seam
 
-## Protos included
+`KagentRepository` is the narrow compatibility seam for the agent-chat code that issue #192 has not
+renamed yet. It covers one turn in progress (`KagentTurnStream`), the session's transcript, its
+sessions, and stopping and subscribing to a run. The live path builds an `A2ARepository` per saved
+agent card; `KagentChatViewModel` takes one as `a2aRepository` and reads its session's turns through
+it.
 
-| Proto | Why |
-|---|---|
-| `kagent/api/v1/common.proto` | Shared messages (`ResourceReference`, `PageRequest`, ...) |
-| `kagent/api/v1/system.proto` | `SystemService` |
-| `kagent/api/v1/agents.proto` | `AgentService` |
-| `kagent/api/v1/agent_templates.proto` | `AgentTemplateService` |
-| `kagent/api/v1/harnesses.proto` | `HarnessService` |
-| `kagent/api/v1/sessions.proto` | `SessionService` |
-| `kagent/api/v1/models.proto` | `ModelService` |
-| `kagent/api/v1/runtime.proto` | Imported by `sessions.proto` |
-| `api/ateapi/v1/ateapi.proto` | Messages imported by `system.proto`; its own services are out of scope |
-| `a2a.proto` | `A2AService`, including the `SendStreamingMessage` server stream |
+`UnavailableKagentRepository` is the default for both view models, used when no live repository is
+configured. Its reads answer empty, so a chat without a repository shows an empty transcript instead
+of failing, and the launch reconciliation of the open chats is a silent no-op. Its operations throw
+`KagentError.unavailable`, which is the honest answer when nothing stands behind them.
 
-`buf/validate/validate.proto` and `google/api/*.proto` are needed on the import path to compile the kagent files, but
-they only contribute options that the generators do not turn into Swift types, so their output is not generated. The
-other kagent services (tools, sandboxes, checkpoints, scheduled runs, ...) are outside the MVP. Add one by appending its
-`.proto` to the command below.
+## Turn events and the bridge
 
-## Regenerate
+- `KagentTurnEvent` is the event shape the chat's view models consume: `taskStarted`,
+  `stateChanged`, `textAppended`, `textReplaced`, `thoughtAppended`, `thoughtReplaced`, `toolCall`,
+  `toolResult`, `a2ui`, `questionAsked`, `usageReported`, `statusTimestamp`, `finished`, and
+  `failed`.
+- `kagentTurnStream(from:)` bridges an `A2ATurnStream` to a `KagentTurnStream`, and
+  `kagentEvents(from:)` maps each `A2ATurnEvent` to the `KagentTurnEvent`s it carries.
+- `KagentTurnEventMapper` maps the A2A feature models to turn events and transcript entries. It is
+  the one place that names the wire shapes of the kagent extensions: the `kagent.dev/a2a/*`
+  metadata keys and the `https://kagent.dev/extensions/*` namespaces. Every agent-authored string is
+  carried as data.
 
-One-time setup:
+The plugins riding the turns are human-in-the-loop questions (`ask_user`), token usage, tool calls
+and their results, thinking, and A2UI surfaces. The spec's plugin section names each wire format.
 
-```sh
-brew install protobuf swift-protobuf connect
-```
+## The view models
 
-Then, from a scratch directory that ends up with `kagent/`, `googleapis/` and `protovalidate/` side by side,
-with `REPO` pointing at this checkout:
+- `KagentChatViewModel` is one agent chat. It sends a turn, follows its stream, folds the events
+  into `KagentChatBlock` rows, mirrors a finished turn into the local `Conversation`, answers
+  parked questions, and catches up with a run whose stream closed. Its parts cover send, resume,
+  transcript, mirror, A2A, binding, history, stream, questions, sessions, and lifecycle.
+- `KagentOpenChatsViewModel` owns the agent chats that are open across the app: one chat per
+  conversation and per A2A context, the cap of three streaming chats, the activity a chat-list row
+  reads, and the reconciliation that gives every session the server holds a local conversation. Its
+  `+History` part covers that reconciliation.
+- A chat left in the background, or caught by a wake or a network handoff the scene never reported,
+  re-attaches to the run still going on the server; the subscription's first frame, a snapshot of
+  the task, rebuilds the reply. A stream that goes quiet while its turn streams in the foreground is
+  watched by a silence beat that asks the server about the task and re-attaches when the run moved
+  on.
 
-```sh
-git clone --depth 1 --branch v1.0.2 https://github.com/kagent-dev/kagent.git
-git clone https://github.com/googleapis/googleapis.git
-git clone https://github.com/bufbuild/protovalidate.git
-git -C googleapis checkout 44ad918362bdde7f074bad6f530febda91ae6150
-git -C protovalidate checkout e2ee03ed5d6c691984e0518eb4cbe711341e7a2d
+## The views
 
-OUT="$REPO/openclient-llm/Shared/Features/Kagent/Generated"
-rm -rf "$OUT"
-mkdir -p "$OUT"
-
-cd kagent/proto
-P="-I . -I ../../googleapis -I ../../protovalidate/proto/protovalidate"
-FILES="kagent/api/v1/common.proto kagent/api/v1/runtime.proto kagent/api/v1/system.proto \
-  kagent/api/v1/agents.proto kagent/api/v1/agent_templates.proto kagent/api/v1/harnesses.proto \
-  kagent/api/v1/sessions.proto kagent/api/v1/models.proto a2a.proto"
-
-# Messages. ateapi.proto is compiled for its messages only, because system.proto uses them.
-protoc $P --swift_out="$OUT" --swift_opt=Visibility=Public $FILES api/ateapi/v1/ateapi.proto
-
-# Connect clients, for the kagent and A2A services only.
-protoc $P --connect-swift_out="$OUT" \
-  --connect-swift_opt=GenerateAsyncMethods=true,GenerateCallbackMethods=false,Visibility=Public \
-  $FILES
-```
-
-The result is 17 files: a `.pb.swift` per proto and a `.connect.swift` per service proto except `common`, `runtime`, and
-`ateapi`. After regenerating, update the pins above and the commit hash in
-`openclient-llm/Shared/Resources/KAGENT-LICENSE.txt`, then build both apps.
-
-## Using the generated types
-
-- Import `Generated/` types only from `KagentRepository`, `KagentAPIClient`, and their tests, as the spec requires.
-- kagent speaks gRPC-Web. Build the client with `ProtocolClientConfig(host:networkProtocol: .grpcWeb, codec: ProtoCodec())`;
-  the `Connect` product carries gRPC-Web, so `ConnectNIO` is not needed. The host is `<base>/api`, because Connect appends
-  each RPC path directly to it. `Auth/KagentConnectClientFactory` builds this client with `KagentHTTPClient` and the
-  bearer-token interceptor; new code uses the factory instead of `URLSessionHTTPClient` directly.
-- `A2AService.SendStreamingMessage` and `SubscribeToTask` are server-streaming RPCs. The generator covers them with
-  `ServerOnlyAsyncStreamInterface`, so no hand-written streaming client is required.
-  gRPC-Web does not carry client or bidirectional streaming, and the A2A service declares none.
+`ChatView` renders agent chats through `KagentChatSession`, the adapter that gives an agent chat the
+same shape as a model chat: transcript, composer, questions, and share. The composer is the kagent
+chat's own text entry with Send and Stop. The feed folds consecutive tool rows into groups, and a
+batch of A2UI messages shows as one surface row built from the chat's surface store.

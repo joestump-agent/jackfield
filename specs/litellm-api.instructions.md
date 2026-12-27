@@ -98,7 +98,7 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 
 ## Chat Model Configuration
 
-- Settings > General stores an optional global block of temperature, max tokens, top P, and context window in local
+- Settings > Models > Chat stores an optional global block of temperature, max tokens, top P, and context window in local
   `UserDefaults`. These defaults are installation-wide and are not part of conversation backups or iCloud
   synchronization.
 - A conversation with any custom model parameter or context window uses its entire own block. Otherwise it uses the global
@@ -143,7 +143,7 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   entry means automatic detection; an empty array means a manual selection with no optional capabilities.
 - Overrides survive catalog refreshes and server switches. Restoring automatic detection removes that model's override;
   deleting all app data removes every override. They are not conversation data, backups, or iCloud-synchronized settings.
-- Saving updates only the Models screen's in-memory catalog and specialist selectors. Open chats keep their loaded models;
+- Saving updates only the Settings > Models pages' in-memory catalog and specialist selectors. Open chats keep their loaded models;
   subsequent catalog loads apply the saved override. Do not broadcast changes or refresh open chats.
 - Manual capabilities do not change model mode, provider, limits, prices, or transports. Vision, function calling, and image
   generation reuse their existing capability-dependent behavior. Other capability flags retain their informational role.

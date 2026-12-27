@@ -54,8 +54,9 @@ struct KagentChatBlockView: View {
                 isStreaming: isStreaming,
                 showTokenUsage: showsTokenUsage
             )
-        case .thought, .tool, .notice:
-            // `KagentChatFeed.transcriptItems` makes these thinking, round cards, and notices.
+        case .thought, .tool, .a2ui, .notice:
+            // `KagentChatFeed.transcriptItems` makes these thinking, round cards, and notices;
+            // `KagentChatSession` draws an A2UI row's surfaces itself.
             EmptyView()
         }
     }
@@ -136,6 +137,8 @@ extension KagentChatNotice {
             String(localized: "The agent asked a question here that was not answered.")
         case .failure(_, let message):
             message
+        case .surfaceUnreadable:
+            String(localized: "The agent sent an interface that could not be shown.")
         }
     }
 
@@ -145,7 +148,7 @@ extension KagentChatNotice {
         case .turnEnded(_, .interrupted): "exclamationmark.circle"
         case .turnEnded: "hand.raised"
         case .questionUnanswered: "questionmark.bubble"
-        case .failure: "exclamationmark.triangle"
+        case .failure, .surfaceUnreadable: "exclamationmark.triangle"
         }
     }
 }

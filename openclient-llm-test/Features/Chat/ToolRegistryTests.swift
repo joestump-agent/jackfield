@@ -335,6 +335,35 @@ final class ToolRegistryTests: XCTestCase {
         XCTAssertEqual(metadata.permissionKey, BuiltInTool.deleteMemory.permissionStorageKey)
     }
 
+    func test_resolveAuthorization_mcpToolWithAsk_presentsServerIconReference() async throws {
+        // Given
+        let state = RegistryMCPState()
+        state.permission = .ask
+        let authorizer = AuthorizationRequestSpy()
+        let icon = MCPServerIconReference(source: .simpleIcons, name: "github")
+        let tool = MCPTool(
+            serverId: "github",
+            toolName: "GitHub-create_issue",
+            rawName: "create_issue",
+            description: "Create an issue",
+            parameters: ToolParameters(type: "object", properties: [:], required: []),
+            repository: MockRegistryMCPRepository(),
+            serverIconReference: icon,
+            permissionProvider: { state.permission }
+        )
+        let sut = ToolRegistry(tools: [tool], mcpAuthorizer: authorizer)
+        let call = ToolCall(
+            id: "call", type: "function", function: ToolCallFunction(name: "GitHub-create_issue", arguments: "{}")
+        )
+
+        // When
+        _ = try await sut.resolveAuthorization(sut.makeAuthorizationPlan(for: [call], advertised: [tool.definition]))
+
+        // Then
+        XCTAssertEqual(authorizer.requests.count, 1)
+        XCTAssertEqual(authorizer.requests.first?.serverIconReference, icon)
+    }
+
     func test_execute_builtInSetToAskAfterAuthorization_doesNotExecute() async throws {
         // Given
         let settings = MockSettingsManager()

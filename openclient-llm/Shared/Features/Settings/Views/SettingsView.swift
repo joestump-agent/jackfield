@@ -9,6 +9,17 @@
 import SwiftUI
 import TipKit
 
+/// The requested Settings page shared by the chat and its existing presentation.
+@Observable
+@MainActor
+final class SettingsDestinationRequest {
+    static let shared = SettingsDestinationRequest()
+
+    var requestedDestination: SettingsDestination?
+
+    private init() {}
+}
+
 /// The Settings hub: a root list of destinations, each pushing a page that holds that topic's
 /// sections. Sheets, alerts and lifecycle observers hang off the navigation stack, so they apply
 /// from every page and run once per visit to Settings.
@@ -16,6 +27,9 @@ struct SettingsView: View {
     // MARK: - Properties
 
     @State var viewModel = SettingsViewModel()
+    /// Serves the Models pages and their row statuses with one catalog.
+    @State var modelsViewModel = ModelsViewModel()
+    @State var modelsPresentation = ModelsPagePresentation()
     @State var serverURL: String = ""
     @State var apiKey: String = ""
     @State var isAPIKeyVisible = false
@@ -39,8 +53,6 @@ struct SettingsView: View {
     @State private var shouldRequestReviewAfterSync = false
     /// The pushed pages, root excluded. The root list and pages append to it.
     @State var path: [SettingsDestination] = []
-    /// Read for the Agents row status, which needs no request.
-    @State var kagentAuthManager = KagentAuthManager.shared
     @Binding private var requestedDestination: SettingsDestination?
     @FocusState var focusedField: Field?
     @Environment(\.scenePhase) private var scenePhase
@@ -60,10 +72,16 @@ struct SettingsView: View {
 
     // MARK: - Init
 
-    /// The caller sets `requestedDestination` to open a page, as the Agents tab does for
-    /// Settings > Agents. It is cleared once the page is requested.
-    init(requestedDestination: Binding<SettingsDestination?> = .constant(nil)) {
+    /// The caller sets `requestedDestination` to open a page. It is cleared once the page is
+    /// requested.
+    init(
+        requestedDestination: Binding<SettingsDestination?> = .constant(nil),
+        modelsViewModel: ModelsViewModel? = nil
+    ) {
         _requestedDestination = requestedDestination
+        if let modelsViewModel {
+            _modelsViewModel = State(initialValue: modelsViewModel)
+        }
     }
 
     // MARK: - View

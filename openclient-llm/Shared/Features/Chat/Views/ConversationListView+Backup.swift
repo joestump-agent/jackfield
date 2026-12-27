@@ -32,7 +32,7 @@ extension ConversationListView {
         let restoredAttachmentCount = importResult.restoredAttachmentCount
         let skippedAttachmentCount = importResult.skippedAttachmentCount
         let folderSummary = importResult.importedFolderCount > 0
-            ? "\n" + String(localized: "Folders imported: \(importResult.importedFolderCount)") : ""
+            ? "\n" + String(localized: "Projects imported: \(importResult.importedFolderCount)") : ""
         guard skippedAttachmentCount > 0 else {
             let format = String(
                 localized: "Imported %lld conversations and restored %lld attachments."

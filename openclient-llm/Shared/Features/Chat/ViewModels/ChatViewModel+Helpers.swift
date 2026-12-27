@@ -8,31 +8,6 @@
 
 import Foundation
 
-enum ChatContextError: LocalizedError {
-    case latestTurnExceedsContextWindow
-    case automaticCompactionFailed
-
-    var errorDescription: String? {
-        switch self {
-        case .latestTurnExceedsContextWindow:
-            String(localized: """
-            The latest message and its attachments exceed this context window. \
-            Increase the context window or shorten the message.
-            """)
-        case .automaticCompactionFailed:
-            String(localized: "The earlier conversation context could not be preserved. Please try again.")
-        }
-    }
-}
-
-struct RequestContextConfiguration {
-    let selectedModel: LLMModel?
-    let contextWindowTokens: Int?
-    let summary: String?
-    let summaryCursorMessageId: UUID?
-    let tools: [ToolDefinition]
-}
-
 // MARK: - Internal helpers
 
 extension ChatViewModel {
@@ -76,35 +51,11 @@ extension ChatViewModel {
         memoryContext: String,
         conversationSystemPrompt: String
     ) -> String {
-        let profile = profileContext.trimmingCharacters(in: .whitespacesAndNewlines)
-        let memory = memoryContext.trimmingCharacters(in: .whitespacesAndNewlines)
-        let conversation = conversationSystemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        var parts: [String] = []
-
-        if !profile.isEmpty {
-            parts.append("""
-            The following is background information about the user. \
-            Use it only to personalize your responses when relevant — \
-            do not mention it proactively or make it the topic of conversation.
-            \(profile)
-            """)
-        }
-
-        if !memory.isEmpty {
-            parts.append("""
-            The following are facts you know about the user from previous conversations. \
-            Use them only when directly relevant to what the user is asking — \
-            never bring them up unprompted.
-            \(memory)
-            """)
-        }
-
-        if !conversation.isEmpty {
-            parts.append(conversation)
-        }
-
-        return parts.joined(separator: "\n\n")
+        ChatRequestPreparation.effectiveSystemPrompt(
+            profileContext: profileContext,
+            memoryContext: memoryContext,
+            conversationSystemPrompt: conversationSystemPrompt
+        )
     }
 
     func refreshContextUsage(in loadedState: inout LoadedState, calibratedPromptTokens: Int? = nil) {
@@ -117,12 +68,12 @@ extension ChatViewModel {
             modelCapabilities: loadedState.selectedModel?.capabilities ?? [],
             advertisedTools: tools
         )
-        let systemPrompt = buildEffectiveSystemPrompt(
+        let systemPrompt = ChatRequestPreparation.effectiveSystemPrompt(
             profileContext: profileContext,
             memoryContext: memoryContext,
             conversationSystemPrompt: requestPrompt
         )
-        let partition = contextPartition(
+        let partition = ChatRequestPreparation.partition(
             messages: loadedState.messages,
             summary: loadedState.conversation?.contextSummary,
             cursorMessageId: loadedState.conversation?.contextSummaryCursorMessageId
@@ -135,9 +86,9 @@ extension ChatViewModel {
             messages: messages,
             systemPrompt: systemPrompt,
             summary: loadedState.conversation?.contextSummary,
-            model: modelWithContextWindow(
-                loadedState.selectedModel,
-                override: configuration.contextWindowTokens
+            model: ChatRequestPreparation.applyingContextWindow(
+                configuration.contextWindowTokens,
+                to: loadedState.selectedModel
             ),
             tools: tools,
             compactedMessageCount: partition.compactedCount,
@@ -157,52 +108,6 @@ extension ChatViewModel {
         } ?? [assistant]
         let responseTokens = ContextWindowBuilder().estimatedInputTokens(messages: messages, systemPrompt: "")
         return promptTokens + responseTokens
-    }
-
-    func buildRequestContext(
-        messages: [ChatMessage],
-        systemPrompt: String,
-        configuration: RequestContextConfiguration
-    ) throws -> ContextWindowBuilder.Context {
-        let profileContext = isPrivateChat ? "" : getUserProfileContextUseCase?.execute() ?? ""
-        let memoryContext = isPrivateChat ? "" : getMemoryContextUseCase?.execute() ?? ""
-        let effectiveSystemPrompt = buildEffectiveSystemPrompt(
-            profileContext: profileContext,
-            memoryContext: memoryContext,
-            conversationSystemPrompt: systemPrompt
-        )
-        let partition = contextPartition(
-            messages: messages,
-            summary: configuration.summary,
-            cursorMessageId: configuration.summaryCursorMessageId
-        )
-        let projectedMessages = configuration.selectedModel.map {
-            ImageAttachmentContext.messagesForModel(partition.messages, model: $0)
-        } ?? partition.messages
-        let context = ContextWindowBuilder().build(
-            messages: projectedMessages,
-            systemPrompt: effectiveSystemPrompt,
-            summary: configuration.summary,
-            model: modelWithContextWindow(
-                configuration.selectedModel,
-                override: configuration.contextWindowTokens
-            ),
-            tools: configuration.tools,
-            compactedMessageCount: partition.compactedCount
-        )
-        guard !context.isLatestTurnOverBudget else { throw ChatContextError.latestTurnExceedsContextWindow }
-        return context
-    }
-
-    func parametersCappedToModelOutput(_ parameters: ModelParameters, model: LLMModel?) -> ModelParameters {
-        guard let maxOutputTokens = model?.maxOutputTokens, let requested = parameters.maxTokens else {
-            return parameters
-        }
-        return ModelParameters(
-            temperature: parameters.temperature,
-            maxTokens: min(requested, maxOutputTokens),
-            topP: parameters.topP
-        )
     }
 
     @discardableResult
@@ -417,27 +322,6 @@ extension ChatViewModel {
         )
         rebased.updatedAt = max(incoming.updatedAt, current.updatedAt)
         return rebased
-    }
-
-    func modelWithContextWindow(_ model: LLMModel?, override contextWindowTokens: Int?) -> LLMModel? {
-        guard var model else { return nil }
-        if let contextWindowTokens, contextWindowTokens > 0 {
-            model.maxInputTokens = contextWindowTokens
-        }
-        return model
-    }
-
-    func contextPartition(
-        messages: [ChatMessage],
-        summary: String?,
-        cursorMessageId: UUID?
-    ) -> (messages: [ChatMessage], compactedCount: Int) {
-        guard summary?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
-              let cursorMessageId,
-              let cursorIndex = messages.firstIndex(where: { $0.id == cursorMessageId }) else {
-            return (messages, 0)
-        }
-        return (Array(messages.dropFirst(cursorIndex + 1)), cursorIndex + 1)
     }
 
     func contextTools(for loadedState: LoadedState) -> [ToolDefinition] {

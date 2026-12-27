@@ -63,6 +63,8 @@ final class SettingsViewModel {
         case personalMCPServerTransportChanged(MCPServerTransport)
         case personalMCPServerAuthTypeChanged(MCPServerAuthType)
         case personalMCPServerBearerTokenChanged(String)
+        case personalMCPServerIconSourceChanged(MCPServerIconSource)
+        case personalMCPServerIconNameChanged(String)
         case personalMCPServerSaved
         case personalMCPServerDeleted
         case personalMCPServerTestConnectionTapped

@@ -23,6 +23,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case searchConversations = "search_conversations"
     case getConversation = "get_conversation"
     case askUser = "ask_user"
+    case todos = "todos"
     case setReminder = "set_reminder"
     case getReminders = "get_reminders"
     case cronCreate = "cron_create"
@@ -35,7 +36,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime, .location, .lookupContact, .saveMemory, .deleteMemory, .webSearch, .analyzeImages,
              .listImageAttachments, .generateImage, .editImage, .listConversations, .searchConversations,
-             .getConversation, .askUser, .setReminder, .getReminders, .cronList:
+             .getConversation, .askUser, .todos, .setReminder, .getReminders, .cronList:
             .alwaysAllow
         case .cronCreate, .cronDelete:
             .ask
@@ -62,6 +63,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .searchConversations: String(localized: "Search Conversations")
         case .getConversation: String(localized: "Read a Conversation")
         case .askUser: String(localized: "Ask User")
+        case .todos: String(localized: "Track Tasks")
         case .setReminder: String(localized: "Set a Reminder")
         case .getReminders: String(localized: "Read Reminders")
         case .cronCreate: String(localized: "Schedule a Task")
@@ -123,6 +125,10 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             String(localized: """
                 Lets the assistant ask you a clarifying question in the chat when a request is ambiguous.
                 """)
+        case .todos:
+            String(localized: """
+                Keeps a checklist of the steps for multi-step work and shows progress in the chat.
+                """)
         case .setReminder:
             String(localized: """
                 Schedules a local notification on this device after a delay or at a time you name. \
@@ -159,6 +165,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .analyzeImages, .listImageAttachments, .generateImage, .editImage: "photo"
         case .listConversations, .searchConversations, .getConversation: "bubble.left.and.bubble.right"
         case .askUser: "questionmark.bubble"
+        case .todos: "checklist"
         case .setReminder: "bell.badge"
         case .getReminders: "checklist"
         case .cronCreate, .cronList, .cronDelete: "calendar.badge.clock"
@@ -199,6 +206,8 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
             String(localized: "Reading a conversation...")
         case .askUser:
             String(localized: "Waiting for your answer...")
+        case .todos:
+            String(localized: "Updating the task list...")
         case .setReminder:
             String(localized: "Setting a reminder...")
         case .getReminders:
@@ -309,6 +318,13 @@ extension BuiltInTool {
             - `ask_user`: Use it when the request is ambiguous or a missing detail would materially change the \
             answer. Ask one short question, with choices when they fit. Do not ask for what you can reasonably \
             assume, never more than once per response, and never when the user asked you to decide.\n
+            """
+        case .todos:
+            """
+            - `todos`: Use it for multi-step work: plan the steps up front, then call it again with the full \
+            updated list as you make progress, keeping at most one task `in_progress` at a time and marking \
+            tasks `completed` as they finish. The checklist is shown to the user, so keep each item short and \
+            in the user's language. Skip it for trivial single-step requests.\n
             """
         case .setReminder:
             """

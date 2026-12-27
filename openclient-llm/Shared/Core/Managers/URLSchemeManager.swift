@@ -23,33 +23,32 @@ final class URLSchemeManager {
     var pendingAction: URLSchemeAction?
     var pendingResolvedConversation: Conversation?
 
+    /// Hands an A2A agent OpenID Connect callback to the manager that started the sign-in. The
+    /// sign-in it completes exists only in this process's memory, so the callback is handed over at
+    /// once instead of waiting for a view that could replace it or be absent.
     @ObservationIgnored
-    private let kagentCallbackHandler: @MainActor (URL) -> Void
+    private let a2aCallbackHandler: @MainActor (URL) -> Void
 
     // MARK: - Init
 
     init(
-        kagentCallbackHandler: @escaping @MainActor (URL) -> Void = {
-            KagentAuthManager.shared.handleCallbackURL($0)
+        a2aCallbackHandler: @escaping @MainActor (URL) -> Void = { url in
+            A2AAgentStore.shared.handleOAuthCallback(url)
         }
     ) {
-        self.kagentCallbackHandler = kagentCallbackHandler
+        self.a2aCallbackHandler = a2aCallbackHandler
     }
 
     // MARK: - Public
 
     /// Takes a URL the app received through its URL scheme.
     ///
-    /// Most actions wait in `pendingAction` until `HomeViewModel` is on screen. The kagent sign-in
-    /// callback is handed over at once instead: the sign-in it completes exists only in this
-    /// process's memory, so a callback that waited for a view could be replaced by another pending
-    /// action or arrive while no view is there to process it.
     func receive(_ url: URL) {
         guard let action = URLSchemeParser.parse(url) else { return }
         switch action {
-        case .kagentOAuthCallback(let urlString):
+        case .a2aOAuthCallback(let urlString):
             guard let callbackURL = URL(string: urlString) else { return }
-            kagentCallbackHandler(callbackURL)
+            a2aCallbackHandler(callbackURL)
         default:
             pendingAction = action
         }

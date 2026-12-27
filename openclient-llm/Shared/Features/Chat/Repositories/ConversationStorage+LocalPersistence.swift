@@ -73,6 +73,7 @@ extension ConversationStorage {
 
     func persistLocal(output: ConversationCloudSyncOutput) throws {
         try writeFolderState(output.folderState)
+        try writeAgentBindings(output.agentBindings)
         for conversation in output.conversations {
             guard let data = output.conversationData[conversation.id] else {
                 throw CloudSyncError.invalidConversationData
@@ -437,6 +438,7 @@ extension ConversationStorage {
         knownAttachmentKeys: Set<CloudAttachmentKey>
     ) throws -> Bool {
         guard try readFolderState() == output.folderState,
+              try readAgentBindings() == output.agentBindings,
               try loadLocalConversationFiles().data == output.conversationData,
               try loadTombstones() == output.tombstones,
               try loadDeleteAllMarker() == output.deleteAllMarker else {
@@ -455,6 +457,7 @@ extension ConversationStorage {
     ) -> Bool {
         guard snapshot.manifestData != nil,
               snapshot.folderState == output.folderState,
+              snapshot.agentBindings == output.agentBindings,
               snapshot.drafts == output.drafts,
               snapshot.conversationData == output.conversationData,
               snapshot.attachmentData == output.attachments,

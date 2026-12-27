@@ -14,6 +14,7 @@ struct MCPTool: MCPAuthorizableToolProtocol {
     let serverId: String
     let toolName: String
     let rawName: String
+    let serverIconReference: MCPServerIconReference?
     let description: String
     private let repository: MCPRepositoryProtocol
     private let isConfigurationCurrent: @MainActor @Sendable () -> Bool
@@ -78,6 +79,7 @@ struct MCPTool: MCPAuthorizableToolProtocol {
         repository: MCPRepositoryProtocol = MCPRepository(),
         inputSchema: MCPJSONSchema? = nil,
         serverName: String? = nil,
+        serverIconReference: MCPServerIconReference? = nil,
         permissionKey: String? = nil,
         permission: MCPToolPermission = .ask,
         permissionProvider: (@MainActor @Sendable () -> MCPToolPermission)? = nil,
@@ -87,6 +89,7 @@ struct MCPTool: MCPAuthorizableToolProtocol {
         self.serverId = serverId
         self.toolName = toolName
         self.rawName = rawName
+        self.serverIconReference = serverIconReference
         self.description = description
         self.parameters = parameters
         self.repository = repository

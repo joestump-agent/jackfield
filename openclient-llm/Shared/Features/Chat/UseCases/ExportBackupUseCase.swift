@@ -31,7 +31,7 @@ struct ExportBackupUseCase: ExportBackupUseCaseProtocol {
     // MARK: - Execute
 
     func execute() async throws -> Data {
-        let (conversations, snapshot) = try await loadConversationsUseCase.executeForBackup()
+        let (conversations, snapshot, bindings) = try await loadConversationsUseCase.executeForBackup()
         let conversationIds = Set(conversations.map(\.id))
         let folderIds = Set(snapshot.folders.map(\.id))
         let memberships = snapshot.memberships.compactMap { membership -> ConversationFolderMembership? in
@@ -42,9 +42,11 @@ struct ExportBackupUseCase: ExportBackupUseCaseProtocol {
                 updatedAt: membership.updatedAt
             )
         }
+        let agentBindings = bindings.filter { conversationIds.contains($0.conversationId) }
         return try exportConversationsUseCase.execute(
             conversations,
-            organization: ConversationFolderSnapshot(folders: snapshot.folders, memberships: memberships)
+            organization: ConversationFolderSnapshot(folders: snapshot.folders, memberships: memberships),
+            agentBindings: agentBindings
         )
     }
 }

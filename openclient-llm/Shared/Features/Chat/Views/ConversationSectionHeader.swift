@@ -11,17 +11,30 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The header of a day section in a chat list: the Chats history and an agent's chats.
+/// The header of a section in the chat list: the drawer's Pinned and Recents groups, their day
+/// groups, and an agent's chats.
 struct ConversationSectionHeader: View {
-    let period: ConversationSection.Period
+    let title: Text
+    let symbol: String?
+
+    init(period: ConversationSection.Period) {
+        title = Text(period.localizedTitle)
+        symbol = period == .pinned ? "pin.fill" : nil
+    }
+
+    /// A header with a title of its own, such as the drawer's Recents group.
+    init(_ title: LocalizedStringKey) {
+        self.title = Text(title)
+        symbol = nil
+    }
 
     var body: some View {
         HStack(spacing: 4) {
-            if period == .pinned {
-                Image(systemName: "pin.fill")
+            if let symbol {
+                Image(systemName: symbol)
                     .font(.caption2)
             }
-            Text(period.localizedTitle)
+            title
                 .font(.poppins(.semiBold, size: 11, relativeTo: .caption2))
         }
         .foregroundStyle(.secondary)
@@ -30,6 +43,7 @@ struct ConversationSectionHeader: View {
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .listRowInsets(EdgeInsets())
+        .accessibilityAddTraits(.isHeader)
         #if os(iOS)
         .background(
             UIDevice.current.userInterfaceIdiom == .pad ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.bar)

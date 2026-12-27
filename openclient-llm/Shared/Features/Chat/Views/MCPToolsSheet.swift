@@ -122,8 +122,11 @@ private extension MCPToolsSheet {
             isServerAvailable && $0.isInputSchemaSupported && loadedState.enabledMCPToolIds.contains($0.id)
         }.count
         return HStack {
-            Image(systemName: isServerAvailable ? "server.rack" : "exclamationmark.triangle")
-                .foregroundStyle(isServerAvailable ? (enabled > 0 ? Color.appAccent : .secondary) : .red)
+            MCPServerIconView(
+                reference: isServerAvailable ? server.iconReference : nil,
+                fallbackSystemImage: isServerAvailable ? "server.rack" : "exclamationmark.triangle"
+            )
+            .foregroundStyle(isServerAvailable ? (enabled > 0 ? Color.appAccent : .secondary) : .red)
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.displayName)
                     .font(.headline)

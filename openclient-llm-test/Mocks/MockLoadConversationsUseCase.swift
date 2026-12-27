@@ -14,6 +14,7 @@ final class MockLoadConversationsUseCase: LoadConversationsUseCaseProtocol, @unc
     // MARK: - Properties
 
     var result: Result<[Conversation], Error> = .success([])
+    var agentBindings: [ConversationAgentBinding] = []
     var executeCallCount = 0
     var executeLocallyCallCount = 0
 
@@ -30,6 +31,6 @@ final class MockLoadConversationsUseCase: LoadConversationsUseCaseProtocol, @unc
     }
 
     func executeForBackup() async throws -> ConversationBackupSnapshot {
-        (try result.get(), ConversationFolderSnapshot(folders: [], memberships: []))
+        (try result.get(), ConversationFolderSnapshot(folders: [], memberships: []), agentBindings)
     }
 }

@@ -30,7 +30,7 @@ final class ExportConversationsUseCaseTests: XCTestCase {
 
         // Then
         XCTAssertEqual(document.format, ConversationExportDocument.formatIdentifier)
-        XCTAssertEqual(document.version, ConversationExportDocument.currentVersion)
+        XCTAssertEqual(document.version, 1)
         XCTAssertEqual(document.conversations.map(\.conversation), conversations)
     }
 

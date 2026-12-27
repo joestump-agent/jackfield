@@ -63,7 +63,7 @@ extension ChatViewModelTests {
         XCTAssertNil(assistantMessage?.reasoningContent)
     }
 
-    func test_applyStreamChunk_reasoning_accumulatesText() {
+    func test_applyAgentEvent_reasoning_accumulatesText() {
         // Given
         let messageId = UUID()
         let message = ChatMessage(id: messageId, role: .assistant, content: "")
@@ -71,15 +71,15 @@ extension ChatViewModelTests {
         state.messages = [message]
 
         // When
-        sut.applyStreamChunk(.reasoning("First part"), to: &state, assistantMessageId: messageId)
-        sut.applyStreamChunk(.reasoning(" second part"), to: &state, assistantMessageId: messageId)
+        sut.applyAgentEvent(.reasoning("First part"), to: &state, assistantMessageId: messageId)
+        sut.applyAgentEvent(.reasoning(" second part"), to: &state, assistantMessageId: messageId)
 
         // Then
         XCTAssertEqual(state.messages[0].reasoningContent, "First part second part")
         XCTAssertEqual(state.messages[0].content, "")
     }
 
-    func test_applyStreamChunk_reasoning_doesNotModifyContent() {
+    func test_applyAgentEvent_reasoning_doesNotModifyContent() {
         // Given
         let messageId = UUID()
         let message = ChatMessage(id: messageId, role: .assistant, content: "Existing content")
@@ -87,7 +87,7 @@ extension ChatViewModelTests {
         state.messages = [message]
 
         // When
-        sut.applyStreamChunk(.reasoning("Some reasoning"), to: &state, assistantMessageId: messageId)
+        sut.applyAgentEvent(.reasoning("Some reasoning"), to: &state, assistantMessageId: messageId)
 
         // Then
         XCTAssertEqual(state.messages[0].content, "Existing content")

@@ -48,7 +48,8 @@ final class ExportConversationUseCaseTests: XCTestCase {
         let json = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any]
         XCTAssertNotNil(json)
         XCTAssertEqual(json?["format"] as? String, ConversationExportDocument.formatIdentifier)
-        XCTAssertEqual(json?["version"] as? Int, ConversationExportDocument.currentVersion)
+        // A document with no agent bindings stays version 1, which older builds still read.
+        XCTAssertEqual(json?["version"] as? Int, 1)
         XCTAssertNil(json?["folders"])
         XCTAssertNil(json?["memberships"])
     }

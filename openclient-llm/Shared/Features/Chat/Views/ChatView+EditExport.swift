@@ -32,9 +32,9 @@ extension ChatView {
         }
     }
 
-    func editMessageSheet(
+    func editMessageSheet<S: ChatSession>(
         _ message: ChatMessage,
-        viewModel: ChatViewModel,
+        session: S,
         editingMessage: Binding<ChatMessage?>,
         editingMessageText: Binding<String>
     ) -> some View {
@@ -48,7 +48,7 @@ extension ChatView {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .navigationTitle(String(localized: "Edit Message"))
                 .safeAreaInset(edge: .bottom) {
-                    if case .loaded(let current) = viewModel.state {
+                    if let modelViewModel = session.modelViewModel, case .loaded(let current) = modelViewModel.state {
                         errorBanner(current.errorMessage)
                     }
                 }
@@ -65,9 +65,9 @@ extension ChatView {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(String(localized: "Resend")) {
                             let content = editingMessageText.wrappedValue
-                            guard viewModel.activeAssistantMessageId == nil else { return }
-                            viewModel.send(.editMessage(id: message.id, newContent: content))
-                            guard viewModel.activeAssistantMessageId != nil else { return }
+                            guard session.modelViewModel?.activeAssistantMessageId == nil else { return }
+                            session.modelViewModel?.send(.editMessage(id: message.id, newContent: content))
+                            guard session.modelViewModel?.activeAssistantMessageId != nil else { return }
                             editingMessage.wrappedValue = nil
                             editingMessageText.wrappedValue = ""
                         }

@@ -36,6 +36,7 @@ struct AgentToolCallRowView: View {
                     symbolName: call.symbolName,
                     title: call.title,
                     titleFont: call.showsMonospacedTitle ? .system(.caption, design: .monospaced) : .caption,
+                    serverIconReference: call.serverIconReference,
                     isActive: call.outcome == .running,
                     isExpanded: isExpanded
                 ) {
@@ -95,9 +96,16 @@ struct AgentToolCallRowView: View {
 
     // MARK: - Private
 
-    /// The tool's name, followed for a shell call by what it ran, which the row shows instead.
+    /// The tool's name, followed for a shell call by what it ran, which the row shows instead. A todos
+    /// call's title already names the tool and its progress.
     var accessibilityName: String {
-        call.shellCommand == nil ? call.displayName : "\(call.displayName), \(call.title)"
+        if call.shellCommand != nil {
+            return "\(call.displayName), \(call.title)"
+        }
+        if call.todosChecklist != nil {
+            return call.title
+        }
+        return call.displayName
     }
 
     @ViewBuilder
@@ -119,7 +127,11 @@ struct AgentToolCallRowView: View {
             }
             shellOutputDetails
         } else {
-            AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
+            if let checklist = call.todosChecklist {
+                AgentTodosChecklistView(items: checklist)
+            } else {
+                AgentToolPayloadView(title: String(localized: "Arguments"), text: call.formattedArguments)
+            }
             if let result = call.formattedResult {
                 AgentToolPayloadView(title: String(localized: "Result"), text: result)
             } else {

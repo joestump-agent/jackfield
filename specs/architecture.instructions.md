@@ -40,6 +40,9 @@ View -> ViewModel -> UseCase -> Repository -> APIClient / local storage
   Specialized repositories may use focused `URLSession` clients for pre-configuration checks, provider enrichment, or
   external resources. Feature-specific mapping stays near the repository or feature that owns the contract.
 - Prefer protocol-backed dependencies and initializer injection at useful test seams.
+- A chat turn runs through a `ChatTurnEngine`: the ViewModel assembles the turn's inputs and folds the engine's events
+  into its state, while the engine owns the backend loop and its API wiring (see
+  `agent-tool-calling.instructions.md`). Engines are `@MainActor` protocol witnesses so the ViewModel can drive them.
 - Keep asynchronous ownership and state mutation in the ViewModel rather than starting unowned work from Views.
 
 ## Feature Structure

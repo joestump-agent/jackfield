@@ -61,26 +61,21 @@ extension ChatViewModel {
         let assistantMessageId = appendReplacementResponse(in: &loadedState, attachments: retainedImages)
         let currentMessages = loadedState.messages.filter { $0.id != assistantMessageId }
         LogManager.info("regenerateLastResponse model=\(model.id) messages=\(currentMessages.count)")
-        streamTask?.cancel()
-        activeAssistantMessageId = assistantMessageId
-        beginStreamingBackground(for: assistantMessageId)
-        streamTask = Task {
-            await streamWithWebSearch(SendMessageContext(
-                chatID: loadedState.chatID, text: "",
-                messages: currentMessages,
-                modelId: model.id,
-                assistantId: assistantMessageId,
-                systemPrompt: loadedState.systemPrompt,
-                parameters: configuration.parameters,
-                webSearchEnabled: loadedState.isWebSearchEnabled,
-                modelCapabilities: model.capabilities,
-                selectedModel: model,
-                contextWindowTokens: configuration.contextWindowTokens,
-                contextSummary: loadedState.conversation?.contextSummary,
-                contextSummaryCursorMessageId: loadedState.conversation?.contextSummaryCursorMessageId,
-                conversationConfiguration: loadedState.modelConfiguration
-            ))
-        }
+        startTurn(SendMessageContext(
+            chatID: loadedState.chatID, text: "",
+            messages: currentMessages,
+            modelId: model.id,
+            assistantId: assistantMessageId,
+            systemPrompt: loadedState.systemPrompt,
+            parameters: configuration.parameters,
+            webSearchEnabled: loadedState.isWebSearchEnabled,
+            modelCapabilities: model.capabilities,
+            selectedModel: model,
+            contextWindowTokens: configuration.contextWindowTokens,
+            contextSummary: loadedState.conversation?.contextSummary,
+            contextSummaryCursorMessageId: loadedState.conversation?.contextSummaryCursorMessageId,
+            conversationConfiguration: loadedState.modelConfiguration
+        ))
     }
 
     func editAndResend(id: UUID, newContent: String) {
@@ -115,26 +110,21 @@ extension ChatViewModel {
         let modelCapabilities = model.capabilities
 
         LogManager.info("editAndResend id=\(id) model=\(model.id)")
-        streamTask?.cancel()
-        activeAssistantMessageId = assistantMessageId
-        beginStreamingBackground(for: assistantMessageId)
-        streamTask = Task {
-            await streamWithWebSearch(SendMessageContext(
-                chatID: loadedState.chatID, text: trimmed,
-                messages: currentMessages,
-                modelId: model.id,
-                assistantId: assistantMessageId,
-                systemPrompt: loadedState.systemPrompt,
-                parameters: configuration.parameters,
-                webSearchEnabled: webSearchEnabled,
-                modelCapabilities: modelCapabilities,
-                selectedModel: model,
-                contextWindowTokens: configuration.contextWindowTokens,
-                contextSummary: loadedState.conversation?.contextSummary,
-                contextSummaryCursorMessageId: loadedState.conversation?.contextSummaryCursorMessageId,
-                conversationConfiguration: loadedState.modelConfiguration
-            ))
-        }
+        startTurn(SendMessageContext(
+            chatID: loadedState.chatID, text: trimmed,
+            messages: currentMessages,
+            modelId: model.id,
+            assistantId: assistantMessageId,
+            systemPrompt: loadedState.systemPrompt,
+            parameters: configuration.parameters,
+            webSearchEnabled: webSearchEnabled,
+            modelCapabilities: modelCapabilities,
+            selectedModel: model,
+            contextWindowTokens: configuration.contextWindowTokens,
+            contextSummary: loadedState.conversation?.contextSummary,
+            contextSummaryCursorMessageId: loadedState.conversation?.contextSummaryCursorMessageId,
+            conversationConfiguration: loadedState.modelConfiguration
+        ))
     }
 
     func forkConversation(fromMessage messageId: UUID) {

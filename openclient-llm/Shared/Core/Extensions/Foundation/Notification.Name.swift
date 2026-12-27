@@ -39,4 +39,8 @@ extension Notification.Name {
     nonisolated static let chatModelConfigurationDidChange = Notification.Name(
         "openclient.chatModelConfigurationDidChange"
     )
+    nonisolated static let customizationModelDidChange = Notification.Name(
+        "openclient.customizationModelDidChange"
+    )
+    nonisolated static let a2aAgentDidDelete = Notification.Name("openclient.a2aAgentDidDelete")
 }

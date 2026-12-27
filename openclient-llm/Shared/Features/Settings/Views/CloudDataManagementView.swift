@@ -213,7 +213,7 @@ private extension CloudDataManagementView {
                     .accessibilityValue(inventoryFailureText(failure))
             } else {
                 if section.folderCount > 0 {
-                    LabeledContent("Chat Folders") { Text(section.folderCount, format: .number) }
+                    LabeledContent("Chat Projects") { Text(section.folderCount, format: .number) }
                 }
                 ForEach(visibleItems(in: section)) { item in
                     itemRow(item)

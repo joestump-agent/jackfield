@@ -33,6 +33,8 @@ struct AgentToolCallState: Equatable, Identifiable {
     let result: String?
     /// The command a call to a shell tool ran, or `nil` for any other call.
     let shellCommand: AgentShellCommand?
+    /// The brand icon of the MCP server the tool belongs to, or `nil` for built-ins and unknown tools.
+    let serverIconReference: MCPServerIconReference?
 
     init(
         id: String,
@@ -41,13 +43,15 @@ struct AgentToolCallState: Equatable, Identifiable {
         arguments: String,
         result: String?,
         showsMonospacedName: Bool = false,
-        displayDescription: String? = nil
+        displayDescription: String? = nil,
+        serverIconReference: MCPServerIconReference? = nil
     ) {
         self.id = id
         self.name = name
         self.displayName = displayName
         self.showsMonospacedName = showsMonospacedName
         self.displayDescription = displayDescription
+        self.serverIconReference = serverIconReference
         self.arguments = arguments
         self.result = result
         shellCommand = AgentShellCommand(toolName: name, arguments: arguments)
@@ -57,9 +61,25 @@ struct AgentToolCallState: Equatable, Identifiable {
         Self.outcome(forResult: result)
     }
 
-    /// The collapsed row's title: what a shell call ran, otherwise the tool's display name.
+    /// The collapsed row's title: what a shell call ran, the todos progress, otherwise the tool's display name.
     var title: String {
-        shellCommand?.title ?? displayName
+        if let shellCommand { return shellCommand.title }
+        if let todos = todosChecklist {
+            let completed = todos.filter { $0.status == .completed }.count
+            return String(localized: "\(displayName) · \(completed)/\(todos.count)")
+        }
+        return displayName
+    }
+
+    /// The checklist a `todos` call carries, or `nil` for any other call, an empty list, or
+    /// arguments the tool refuses. A refused call shows its arguments and error result like any
+    /// other failed call, so the row never shows a checklist the tool did not accept.
+    var todosChecklist: [TodoChecklistItem]? {
+        guard BuiltInTool(rawValue: name) == .todos,
+              let todos = try? TodosTool.items(from: arguments), !todos.isEmpty else {
+            return nil
+        }
+        return todos
     }
 
     /// Whether `title` is a raw identifier or a command line, which is shown in a monospaced font.

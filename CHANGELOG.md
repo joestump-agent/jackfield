@@ -7,6 +7,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [1.10.0-build-155] - 2026-12-26
+
+### Changed
+- The app has one root on iPhone, iPad and Mac: the chat. The tab bar, the Settings and Agents tabs and the Mac sidebar destinations are gone; everything else is in a drawer, a panel over the chat's leading edge on iPhone and the sidebar on iPad and Mac, holding Pinned, the Projects toggles, Recents, and a bar with Settings, search and New Chat.
+- Folders are Projects: several can be on at once and Recents shows their chats, with every chat when none is on. Search filters the list in place and carries the tag filter, replacing the separate search screen.
+- Agent chats are reached from the chat's target picker and from Recents; each open agent chat keeps streaming while you are elsewhere in the app.
+- OpenID Connect discovery fetches the URL the agent card's security scheme declares as it is, because that URL is already the discovery document's, and validates the document's issuer against the URL it was fetched from per OpenID Connect Discovery §4.3.
+- A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.
+- An API key travels where the card's scheme places it: as the declared header field, as a query item, or as a Cookie header.
+- The add-agent preview names the endpoint host the credentials will travel to; a save to a host different from the card's waits for confirmation, and secrets are typed into a secure field.
+- The add-agent preview of an OpenID Connect agent also names the sign-in provider's host, because a card can name any provider.
+
+### Added
+- Each agent on the Agents page opens a details page with who it is signed in as, its sign-in settings, the connection and skills saved from its card, the card as its server serves it now, and Sign In, Sign Out and Remove Agent.
+- When you set up sign-in for an agent's host, you can choose to send it the ID token instead of the access token, for gateways that check your groups. The access token stays the default.
+- Model chats now run their turns through a chat turn engine: the chat screen starts, stops, and answers turns through one engine seam, and the chat-completions work — the agent loop with MCP tools, web search and built-in tools, regular streaming, and dedicated image generation — runs behind it.
+- Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.
+- A new Track Tasks built-in tool lets the assistant keep a checklist while it works through several steps; the chat's activity feed shows the checklist as rows, with the collapsed row naming how many items are done.
+- A model chat can be turned private from a lock toggle in its toolbar before the first message is sent; the toggle locks once that first message decides whether the chat is saved.
+- Kagent agent chats now land in the app's chat history: every finished turn and every reopened session writes its transcript into a local conversation that feeds recents, search, and offline reading, and a session started in the kagent UI or on another device gets one after sign-in.
+- Agent chats travel like model chats: iCloud sync carries each chat's link to its kagent session, and a full backup includes it, so another device lists the chat and opens its session from the server after kagent sign-in.
+- Agent chats, started from the Agents section of the chat's target picker and listed in the drawer's Recents, now keep one chat per session, plus one unsaved new chat per agent, so switching sessions or starting a new chat leaves the previous chat as it was; when more than three chats stream at once, the oldest stream closes without stopping its run, and that chat catches up when you return to it.
+- Chats history rows now name their target: every row shows the title, then the model or agent name and the date, and agent rows carry the running, waiting and lifecycle marks that agent chats in the drawer's Recents show. Deleting an agent chat from history also deletes its session on the kagent server.
+- Debug builds add an A2UI Samples page to Settings: the bundled A2UI v1.0 sample streams run through the official Swift SDK, and the resulting surface renders natively, selectable between Jackfield's catalog and the Basic Catalog fallback.
+- A new A2UI surface store gives the A2A and model chat paths one place to fold A2UI message batches into surface state, look up surfaces by id, build renderer-to-agent action envelopes, and advertise renderer capabilities for protocol version 1.0, reporting per-message errors instead of failing a whole batch.
+- A new Jackfield Liquid Glass A2UI catalog registers alongside the Basic Catalog for every supported protocol version — glass buttons and text fields, plain card surfaces, glass tab pills — and a new showcase sample streams a form, a card list and a confirm dialog through it.
+- An A2A agent whose card asks for OpenID Connect can be signed in to from the Agents page and from the chat's target picker: a Sign In control starts the shared authorization-code flow with PKCE, and the scopes the card's security requirement named are requested with `openid` ensured.
+- Settings > Personalization gains a Customization row: choose the chat-capable model that writes conversation titles, tags and project placement and proposes session starters, or None to keep customization off.
+- Model chats and kagent agent chats automatically generate titles, tags and project placement with the selected customization model after the first assistant reply, while preserving user-edited fields in a local customization ledger, and one Regenerate Customization action in the chat's options menu and in the drawer's context menu reruns the eligible fields and the session starters for that chat.
+- Empty-chat session starters are generated from the selected customization model and cached in a local per-context pool: opening an empty chat picks four random candidates without waiting on a model call, and the pool regenerates every 7 days, when the chat's target or the customization model changes, and when requested.
+- An empty chat with no customization model shows a short notice in place of session starters, with a button that opens Settings > Personalization.
+
+### Fixed
+- An agent chat's Send button enables as soon as a message is typed: the A2A turn engine is observable again, so the composer sees the draft.
+- The chat target picker marks one choice across Models and Agents: the chat's current target, including an agent.
+- The chat target picker and the Agents page offer Sign In only to an agent that is not signed in, and an agent chat whose agent is signed out says so in place of the composer.
+- Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
+- Kagent sign-in accepts a sign-in provider URL whose scheme or host differs only in case from the issuer the provider publishes, treats an explicit default port (`:443` for https, `:80` for http) as the same issuer, and no longer treats repeated trailing slashes as one.
+- The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.
+- Reset App Data during a kagent sign-in now ends that sign-in as cancelled, so the kagent Settings section returns to signed-out with no error instead of staying stuck on a spinner that Cancel cannot clear.
+- Hundreds of strings added since the last string-catalog batch — the kagent sign-in and error messages, session-state labels, the chat drawer's Projects controls, tool-call and user-question UI, speech-server settings and the memory cloud statuses — now carry their translations in all ten catalog languages instead of falling back to English.
+- Deleting an A2A agent revokes its OpenID Connect tokens at the authorization server before removing them from the device, and a refresh the token endpoint rejects outright drops the expired credentials so the agent reads as needing sign-in.
+- An address that is not a usable URL is reported to the user as its own reason instead of a generic network failure.
+- A new agent chat's first turn now learns the agent's context from its first stream frame: the chat's binding names it even when the follow-up task read fails, the next turn opens the same server context instead of a new one, and a stream that closes mid-reply is caught up on the session instead of reading as interrupted.
+- The recents reconcile reads the device's bindings again after it reads the agents' tasks, so a context an in-flight first turn binds no longer gets a second conversation.
+- Deleted agent chats no longer come back on the next reload: the chat's binding stays behind as the tombstone of its agent context, so recents skips that context while the agent still lists it.
+- Reopening an agent chat now keeps tool calls, thinking, and reply text apart in the local copy, and a reopen with nothing new on the server no longer bumps the conversation's revision.
+- A task snapshot that carries the user's message in its history no longer renders that message as an agent row beside the user's own row.
+- An agent chat reached by switching agents in the target picker, or by starting a new chat in place, is no longer let go while it is on screen when the app's root renders again, and an agent chat with unsent text keeps it while another chat is open.
+- Re-keying an A2A agent to the id its card derives no longer loses its credentials when the Keychain write fails: the old entry is deleted only after the new one is stored, and a failed move is retried on the next read. A failed Keychain read no longer passes for a missing entry, and the agent's sign-in metadata stays under its old id until every credential write succeeds.
+
+### Security
+- Adding an A2A agent again after its endpoint, sign-in provider or authentication method changed no longer sends the old sign-in to the new endpoint: the stored credentials are removed and OpenID Connect tokens revoked, while the agent's earlier chats stay linked to it.
+- The kagent access and refresh tokens and kagent server settings left behind when kagent sign-in was removed are now deleted at launch and by Reset App Data.
+- An A2A agent that sends a credential over plain http is refused before saving, because the credential would travel in clear text.
+- An A2A API key travels intact: `+` is carried as `%2B` in the query item and in the OpenID Connect revocation body, where servers read it as a space otherwise, and a Cookie value holding `;` is percent-encoded so it cannot end the cookie early.
+- OpenID Connect discovery requires https for the discovery URL and for every endpoint it returns — issuer, authorization, token and revocation — with plain http allowed only on a loopback host, so sign-in tokens no longer travel unencrypted to a remote server.
+- A new model chat asks the customization model for its session starters as soon as it finishes loading, and only one request runs at a time for a chat, instead of keeping the canned prompts until they were regenerated by hand.
+
+## [1.9.0-build-154] - 2026-12-18
+
+### Added
+- Selecting a voice in Text to Speech now auditions it: a short localized snippet is synthesized with that voice and played right away, and a speaker indicator appears next to the Voice label while the preview plays.
+- MCP servers now show their icon when the server's name matches one on Simple Icons or selfh.st Icons, in Settings and in the chat's MCP server list.
+- Personal MCP servers can choose the icon set, set a different icon name, or turn the icon off.
+- MCP tool calls now show the server's icon in the chat activity feed and in the approval sheet, in place of the generic tool symbol.
+- An agent's chat list now deletes a chat when you swipe its row and confirm, which also ends any turn still running in it, and offers Stop on a chat the agent is still working in or waiting for an answer from.
+- The `KagentRepository` protocol gains `deleteSession(id:)`, with a default that fails as unimplemented, and `KagentActiveSession` carries the ids of the unfinished tasks its session holds.
+- An agent chat shows a reply's tokens per second, like any chat: the time is the span from when the kagent server created the turn to when it reported the turn's tokens.
+
+### Fixed
+- A kagent chat no longer waits out a dropped reply stream in silence: when a reply streaming while the app is in the foreground stops delivering events, the chat asks the server about the run within about a minute and, when the run moved on without the stream saying so, attaches to it again and shows the rest of the reply.
+- A kagent chat now catches up with its run when the Mac wakes from sleep or the network path changes (Wi-Fi to cellular, a VPN going up or down), not only when the app returns from the background.
+- A kagent message sent while its session is still settling, or not ready, is retried for a bounded time under the same message id; when the server still refuses, the text returns to the composer and the transcript drops the row instead of showing an unsent message as sent.
+
 ## [1.9.0-build-153] - 2026-12-17
 
 ### Added
@@ -23,7 +98,14 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - A kagent chat whose stream closed while the agent kept working, such as when the app went to the background, reloads the session once it is back in front and follows the run with A2A `SubscribeToTask` if it is still going; reopening a session from the agent's chat list follows its running turn the same way.
 - On iPhone and iPad a kagent reply keeps streaming for a while after the app leaves the foreground, as a LiteLLM reply does.
 - The `KagentRepository` protocol gains `subscribeToTurn(sessionID:agentID:taskID:)`, with a default that fails as unimplemented, and a loaded transcript ends with `turnRunning(taskID:)` when the session's last task is still running.
+- The `KagentRepository` protocol gains `activeSessions(agentID:)`, with a default that fails as unimplemented, which asks kagent's `ListTasks` across every session the signed-in user holds with an agent rather than one session at a time.
+- The Agents tab now knows which kagent chats have a run going or are waiting for an answer, including turns started on another device, the Mac, or the kagent UI: it reads that when the tab appears, when the app comes back, and about every 15 seconds while the tab is on screen, keeping what it last read when a read fails.
+- An agent with a running chat now shows a spinner in the Agents tab, with a count when more than one runs, and one waiting for an answer shows a waiting mark instead.
+- The Mac sidebar's Agents row now badges how many chats are running or waiting across every agent.
+- On macOS the app now reads which chats are running every 15 seconds while it is open and signed in, so the sidebar's count stays fresh however long the Agents tab is left.
 - A first message to a kagent agent no longer fails when its 60th character is a space: the session title is trimmed after it is cut.
+- A kagent chat list now badges a session whose lifecycle keeps it from working, naming the operation in progress when the server reports one and showing a failed session's reason as one bounded line of plain text; a chat opened on a session that failed, is being deleted, or is gone says so in place of its composer instead of offering a message the server would refuse.
+- An agent's chat list now marks the chats the agent is still working in with a spinner, or Waiting for you when it stopped for an answer, read with the list when it appears and when it is refreshed; a chat that failed or is going away keeps its lifecycle badge instead, and under Reduce Motion the spinner is the word Running.
 - Onboarding and Settings now say when a server address ends in `/v1`, with a LiteLLM address and an Ollama address as examples.
 - A separate speech server in Settings sends dictation and read-aloud to your own OpenAI-compatible speech server, with its own API key, speech-to-text model, text-to-speech model and voice.
 - Agent runs now show an activity feed in the chat: a card per round with its thinking and one collapsible row per tool call, where active rows pulse and finished rows fade, with arguments and results on expand.
@@ -59,6 +141,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The token count under each assistant response now also shows the generation speed measured by the app, such as `110 tok/s`, when the server reports token usage.
 
 ### Changed
+- Settings gains a Models page with Chat, Images and Speech pages, replacing the Models tab: Chat lists the local and cloud chat models and Model Parameters, which leaves General; Images holds the image generation and vision delegates; Speech holds the speech models and the speech server, which leaves Server.
+- Each Models row shows the current choice once the model catalog has loaded: the selected chat model, and the selected generation and vision models.
 - Shell tool calls such as `Bash`, `shell` or `run_shell_command` now show what they ran in the activity feed: a terminal symbol, the call's description or its command as the row title, and on expand the command highlighted as Bash and the output as plain text instead of JSON.
 - The kagent chat folds consecutive tool calls into one collapsible row, such as "12 commands", with the group's status, so a long run of tool calls no longer fills the transcript.
 - Leaving a kagent chat no longer abandons it: going back to the agent list, opening another agent or another page of the app keeps the chat and its streaming reply, and returning to the agent shows the same chat.
@@ -82,6 +166,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Message footer controls, including Read Aloud, Regenerate, the timestamp, and the actions menu, now sit closer together.
 
 ### Removed
+- The Models tab is gone from the iPhone and iPad tab bar and the Mac sidebar; its models are in Settings > Models.
 - The Tip Jar, RevenueCat, Votice feedback, and confetti are gone, along with their network requests.
 - Remote Config is gone, including remote banners, What’s New cards, forced updates, and update prompts.
 - The Rate the App row and links to the original author’s App Store listing, website, and social accounts are gone.

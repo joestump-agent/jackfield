@@ -6,9 +6,7 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import Connect
 import Foundation
-import SwiftProtobuf
 @testable import openclient_llm
 
 /// `KagentRepository` double that records calls and answers from a script. Streams are built
@@ -56,11 +54,26 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var answeredQuestions: [AnsweredQuestion] = []
     private var listedAgentIDs: [String?] = []
     private var isStreamCancelled = false
-    private var heldContinuations: [AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation] = []
+    private var heldContinuations: [(continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
     private var sessionToCreate: KagentSessionSummary?
     private var createGate: AsyncStream<Void>?
+    /// Armed by a test, and taken by the next `listSessions` call, which `heldListSessionsGate`
+    /// then releases.
+    private var listSessionsGate: ListSessionsGate?
+    private var heldListSessionsGate: ListSessionsGate?
+    private var cancelledListSessions = 0
     private var sessions: [KagentSessionSummary] = []
+    private var getSessionError: KagentError?
     private var listSessionsError: KagentError?
+    private var deletedSessionIDs: [String] = []
+    private var deleteError: KagentError?
+    private var listedAgents: [KagentAgentSummary] = []
+    private var activeSessionsScript: [String: [KagentActiveSession]] = [:]
+    private var activeSessionsErrors: [String: KagentError] = [:]
+    private var activeSessionAgentIDs: [String] = []
+    private var inFlightActiveSessions = 0
+    private var peakConcurrentActiveSessions = 0
+    private var activeSessionsGate: ActiveSessionsGate?
     private var transcripts: [String: [KagentTranscriptEntry]] = [:]
     private var transcriptActivity: [String: Date?] = [:]
     private var transcriptError: KagentError?
@@ -69,7 +82,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
     private var cancelError: KagentError?
     private var cancelState = KagentTurnState.cancelled
     private var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
+    /// The release of a held cancel a call already took, which `releaseCancel()` ends.
+    private var takenCancelRelease: AsyncStream<Void>.Continuation?
     private var nextTurn = TurnScript()
+    private var turnScripts: [TurnScript] = []
     private var subscriptions: [TurnScript] = []
     private var subscribedTaskIDs: [String] = []
 
@@ -91,6 +107,11 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     var recordedCancelledRuns: [CancelledRun] {
         lock.withLock { cancelledRuns }
+    }
+
+    /// The sessions `deleteSession` was asked to delete, in call order.
+    var recordedDeletedSessionIDs: [String] {
+        lock.withLock { deletedSessionIDs }
     }
 
     var recordedListedAgentIDs: [String?] {
@@ -123,6 +144,28 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { createGate = AsyncStream { _ in } }
     }
 
+    /// Keeps the next `listSessions` in flight until `releaseListSessions()` or its caller's
+    /// cancellation, as a slow server is. One that ends by cancellation is counted in
+    /// `recordedCancelledListSessions`.
+    func willHoldListSessions() {
+        lock.withLock { listSessionsGate = ListSessionsGate() }
+    }
+
+    func releaseListSessions() {
+        let gate = lock.withLock {
+            let held = listSessionsGate ?? heldListSessionsGate
+            listSessionsGate = nil
+            heldListSessionsGate = nil
+            return held
+        }
+        Task { await gate?.release() }
+    }
+
+    /// How many held `listSessions` calls ended by their caller's cancellation.
+    var recordedCancelledListSessions: Int {
+        lock.withLock { cancelledListSessions }
+    }
+
     func willList(sessions: [KagentSessionSummary]) {
         lock.withLock {
             self.sessions = sessions
@@ -132,6 +175,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     func willFailListSessions(with error: KagentError) {
         lock.withLock { listSessionsError = error }
+    }
+
+    func willFailDeleteSession(with error: KagentError) {
+        lock.withLock { deleteError = error }
     }
 
     func willLoad(
@@ -171,19 +218,33 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         lock.withLock { cancelState = state }
     }
 
-    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does.
+    /// Keeps the next `cancelTurn` unanswered until `releaseCancel()`, as a slow server does. Only
+    /// that call waits: a later one is answered at once.
     func willHoldCancel() {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
         lock.withLock { cancelGate = (stream, continuation) }
     }
 
     func releaseCancel() {
-        lock.withLock { cancelGate?.release.finish() }
+        lock.withLock {
+            (takenCancelRelease ?? cancelGate?.release)?.finish()
+            takenCancelRelease = nil
+            cancelGate = nil
+        }
     }
 
     /// The events the next `streamTurn` delivers, and whether its stream then stays open.
     func willStream(events: [KagentTurnEvent], keepingStreamOpen: Bool = false) {
-        lock.withLock { nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen) }
+        lock.withLock {
+            nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen)
+            turnScripts = []
+        }
+    }
+
+    /// The events of the next sends, one script per `streamTurn` call; the last one answers every
+    /// later call. A refused send is tried again, and each attempt reads the next script.
+    func willStreamTurns(events: [[KagentTurnEvent]]) {
+        lock.withLock { turnScripts = events.map { TurnScript(events: $0) } }
     }
 
     /// The events of the next `subscribeToTurn`, and whether its stream then stays open. Each call
@@ -194,13 +255,14 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     /// Fails every stream still open, as a network that drops does.
     func dropOpenStreams(failingWith error: KagentError) {
-        let continuations = lock.withLock {
+        let held = lock.withLock {
             defer { heldContinuations = [] }
             return heldContinuations
         }
-        for continuation in continuations {
-            if let result = KagentTurnFixtures.result(for: .failed(error)) { continuation.yield(result) }
-            continuation.finish()
+        for heldStream in held {
+            if let result = KagentTurnFixtures.result(for: .failed(error)) { heldStream.continuation.yield(result) }
+            heldStream.continuation.finish()
+            heldStream.release.finish()
         }
     }
 
@@ -211,7 +273,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         return KagentUser(id: "user-1", label: "joe")
     }
 
-    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] { [] }
+    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] {
+        lock.withLock { calls.append("listAgents") }
+        return lock.withLock { listedAgents }
+    }
 
     func getAgent(id: String) async throws -> KagentAgentDetail {
         throw KagentError.notFound
@@ -221,14 +286,41 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let script = lock.withLock {
             calls.append("listSessions")
             listedAgentIDs.append(agentID)
-            return (error: listSessionsError, sessions: sessions)
+            let gate = listSessionsGate
+            listSessionsGate = nil
+            heldListSessionsGate = gate
+            return (error: listSessionsError, sessions: sessions, gate: gate)
+        }
+        if let gate = script.gate {
+            // The wait ends when the caller is cancelled or the test releases the gate.
+            await withTaskCancellationHandler {
+                await gate.wait()
+            } onCancel: {
+                Task { await gate.release() }
+            }
+            if Task.isCancelled {
+                lock.withLock { cancelledListSessions += 1 }
+                throw KagentError.cancelled
+            }
         }
         if let error = script.error { throw error }
         return script.sessions
     }
 
+    /// What `getSession` throws for any id; `nil` answers `notFound`, as a server that holds
+    /// no session does.
+    func willFailGetSession(with error: KagentError?) {
+        lock.withLock { getSessionError = error }
+    }
+
     func getSession(id: String) async throws -> KagentSessionSummary {
-        throw KagentError.notFound
+        throw lock.withLock { getSessionError ?? .notFound }
+    }
+
+    func deleteSession(id: String) async throws {
+        record("deleteSession")
+        lock.withLock { deletedSessionIDs.append(id) }
+        if let error = lock.withLock({ deleteError }) { throw error }
     }
 
     func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
@@ -255,7 +347,8 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
             streamedTurns.append(
                 SentTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
             )
-            return nextTurn
+            if turnScripts.count > 1 { return turnScripts.removeFirst() }
+            return turnScripts.first ?? nextTurn
         }
         return stream(for: script)
     }
@@ -286,7 +379,10 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
         let script = lock.withLock {
             calls.append("cancelTurn")
             cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
-            return (error: cancelError, state: cancelState, gate: cancelGate?.stream)
+            let held = cancelGate
+            cancelGate = nil
+            takenCancelRelease = held?.release
+            return (error: cancelError, state: cancelState, gate: held?.stream)
         }
         if let gate = script.gate {
             for await _ in gate {}
@@ -319,30 +415,140 @@ final class ScriptedKagentRepository: KagentRepository, @unchecked Sendable {
 
     private func stream(for script: TurnScript) -> KagentTurnStream {
         let repository = self
-        return KagentTurnStream(
-            responses: AsyncStream { continuation in
-                for event in script.events {
-                    if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
-                }
-                if script.keepsStreamOpen {
-                    repository.holdOpen(continuation)
-                } else {
-                    continuation.finish()
-                }
-            },
-            cancel: { repository.noteStreamCancelled() }
-        )
+        return KagentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
+            for event in script.events {
+                if let result = KagentTurnFixtures.result(for: event) { continuation.yield(result) }
+            }
+            guard script.keepsStreamOpen else { return }
+            // The stream stays open until the test drops it, as a run that is still going does.
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            repository.holdOpen(continuation: continuation, release: release)
+            for await _ in gate {}
+        }
     }
 
     private func record(_ call: String) {
         lock.withLock { calls.append(call) }
     }
 
-    private func holdOpen(_ continuation: AsyncStream<StreamResult<Lf_A2a_V1_StreamResponse>>.Continuation) {
-        lock.withLock { heldContinuations.append(continuation) }
+    private func holdOpen(
+        continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
+    ) {
+        lock.withLock { heldContinuations.append((continuation: continuation, release: release)) }
     }
 
     private func noteStreamCancelled() {
         lock.withLock { isStreamCancelled = true }
+    }
+}
+
+// MARK: - Active sessions
+
+/// Which sessions are running or waiting, kept apart from the turn script the rest of the double
+/// carries.
+extension ScriptedKagentRepository {
+    /// The agent key `willFailActiveSessions` uses to fail a read of any agent.
+    static let everyAgent = "*"
+
+    /// The agents `activeSessions` asked about, in call order.
+    var recordedActiveSessionAgentIDs: [String] {
+        lock.withLock { activeSessionAgentIDs }
+    }
+
+    /// The most `activeSessions` reads that ran at the same time, which is what the tab's bound on
+    /// asking about agents shows up as.
+    var recordedPeakConcurrentActiveSessions: Int {
+        lock.withLock { peakConcurrentActiveSessions }
+    }
+
+    /// The agents `listAgents` answers with. Unscripted, it answers none, as it always did.
+    func willList(agents: [KagentAgentSummary]) {
+        lock.withLock { listedAgents = agents }
+    }
+
+    /// What `activeSessions` answers for one agent. Unscripted, it answers none.
+    func willReport(activeSessions: [KagentActiveSession], for agentID: String) {
+        lock.withLock {
+            activeSessionsScript[agentID] = activeSessions
+            activeSessionsErrors[agentID] = nil
+        }
+    }
+
+    /// Fails `activeSessions` for one agent, or for every agent when none is named.
+    func willFailActiveSessions(agentID: String? = nil, with error: KagentError) {
+        let key = agentID ?? Self.everyAgent
+        lock.withLock { activeSessionsErrors[key] = error }
+    }
+
+    /// Holds every `activeSessions` read until `releaseActiveSessions()`, as a slow server does, so
+    /// a test can count how many agents are asked at once. A test that holds reads releases them.
+    func willHoldActiveSessions() {
+        lock.withLock { activeSessionsGate = ActiveSessionsGate() }
+    }
+
+    /// Ends the holding after the reads already in flight, which stay held: a read that begins
+    /// later is answered at once.
+    func willHoldOnlyActiveSessionsInFlight() {
+        lock.withLock { activeSessionsGate = nil }
+    }
+
+    func releaseActiveSessions() async {
+        let gate = lock.withLock { activeSessionsGate }
+        await gate?.release()
+    }
+
+    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
+        let script = lock.withLock {
+            calls.append("activeSessions")
+            activeSessionAgentIDs.append(agentID)
+            inFlightActiveSessions += 1
+            peakConcurrentActiveSessions = max(peakConcurrentActiveSessions, inFlightActiveSessions)
+            let gate = activeSessionsGate
+            let error = activeSessionsErrors[agentID] ?? activeSessionsErrors[Self.everyAgent]
+            return (gate: gate, error: error, sessions: activeSessionsScript[agentID])
+        }
+        if let gate = script.gate { await gate.wait() }
+        lock.withLock { inFlightActiveSessions -= 1 }
+        if let error = script.error { throw error }
+        return script.sessions ?? []
+    }
+}
+
+/// Lets a test hold every `activeSessions` read it likes until it releases them, which is how it
+/// counts how many agents the tab asks at once. Each wait takes its own signal, so a read held
+/// before the release and one started after it both end.
+actor ActiveSessionsGate {
+    private var signals: [AsyncStream<Void>.Continuation] = []
+    private var isReleased = false
+
+    func wait() async {
+        guard !isReleased else { return }
+        let (stream, signal) = AsyncStream<Void>.makeStream()
+        signals.append(signal)
+        for await _ in stream {}
+    }
+
+    func release() {
+        isReleased = true
+        signals.forEach { $0.finish() }
+        signals = []
+    }
+}
+
+/// Lets a test hold a `listSessions` call until it is released or its caller is cancelled.
+actor ListSessionsGate {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isReleased = false
+
+    func wait() async {
+        guard !isReleased else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        guard !isReleased else { return }
+        isReleased = true
+        waiters.forEach { $0.resume() }
+        waiters = []
     }
 }

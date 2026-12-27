@@ -5,51 +5,24 @@ supported behavior and invariants, not pending improvements.
 
 ## Networking
 
-- Give kagent stream requests the same cross-origin redirect refusal that `KagentHTTPClient` applies to unary calls;
-  `URLSessionHTTPClient.stream` exposes no redirect delegate. An A2A turn's stream (agent chat) is therefore the one
-  kagent request that may follow a redirect while it carries the bearer token.
-
-- Refresh the kagent access token and retry a stream answered as unauthenticated, as `KagentAuthInterceptor` does for
-  unary calls; today an expired token ends an agent chat turn with a sign-in notice.
+- Refuse cross-origin redirects on A2A streaming SSE requests when carrying a bearer token or API key credential.
 
 ## Chat Providers
-
-- Put the LiteLLM chat and kagent behind one chat-provider interface: one chat screen and ViewModel whose backend is
-  an adapter (LiteLLM chat completions, kagent A2A), with the toolbar and the composer offering what the provider
-  supports. Today the providers share the transcript, its scrolling, and the composer field, but each keeps its own
-  screen, ViewModel, and waiting row.
-
-- Merge agent sessions into the chat history, so a row names the agent where a chat names its model. This needs the
-  local-history model for kagent sessions that `kagent.instructions.md` leaves to a later decision: storage, sync,
-  backups, and widgets.
 
 - Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
   `KagentChatBlock` with its id hashed into a UUID.
 
-## Kagent
+- Give the kagent chat a turn engine behind `ChatTurnEngine`, as issue #191 planned, so a kagent turn starts, stops and
+  resumes through the same protocol seam a model chat uses instead of `KagentChatViewModel`'s own path.
 
-- Confirm against the reference deployment that its Pocket ID client accepts `jackfield://kagent-oauth-callback` and
-  which host serves the issuer when the issuer field is left empty.
-
-- Confirm against the reference deployment whether the gRPC A2A handler requires the `a2a-version: 1.0` header the
-  client sends and whether it accepts a gzip-compressed request body; the client sends the header and never compresses.
-
-- Confirm whether the reference deployment accepts the bearer token on every service, including the resource-writing
-  ones, so that the app can warn rather than fail opaquely.
-
-- Check that the kagent server answers before opening the sign-in window, so a mistyped server URL is reported before
-  the user signs in at the provider rather than after.
-
-- Resolve the principal again when sign-in kept a session without one: nothing asks `GetCurrentUser` after sign-in, so
-  Settings shows "Unknown user" until the next sign-in.
+## A2A Agents
 
 - Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream.
 
 - Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
   chat's automatic catch-ups instead of stopping after `KagentChatViewModel.maximumAutomaticResumes`.
 
-- Delete and rename a kagent chat from the agent's chat list with `SessionService` `DeleteSession` and an update of
-  the session's name, as the Chats history deletes and renames a conversation.
+
 
 - Show the parts of a turn the chat drops today: files (`raw` and URL parts) and the structured output of an agent
   with an output schema.
@@ -63,7 +36,37 @@ supported behavior and invariants, not pending improvements.
 - Answer an agent that parks `input-required` or `auth-required` (questions and tool approvals) instead of telling the
   user to start a new chat.
 
+- File a new agent chat into the folder that was on screen when New Chat was tapped, the way a model chat inherits
+  its placement: the mirrored conversation's first save carries no creation placement, so an agent chat started
+  inside a folder lands unfiled.
+
+- Leave a failed or going-away kagent session out of what Recents counts as running. The history reads only
+  `activeSessions(agentID:)`, which knows tasks and not session lifecycle, so an agent chat whose only unfinished task
+  sits in a `failed` or `deleting` session shows a spinner in Recents where the chat itself shows the session's
+  lifecycle badge and no mark.
+
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
+
+- Coalesce the Chats history's reloads of `.conversationDidUpdate`: a burst of agent chat writes in one run loop each
+  reload the list and ask the server again. The open chats' reconcile already posts once for many bindings.
+
+- Write the widget snapshot once per burst of conversation saves instead of after each one. An agent chat now saves
+  its conversation when its session is created, at each turn's end, and after each transcript reload.
+
+- Merge the messages of two conversations bound to one session before removing the shorter one, instead of keeping
+  the longer one as it is.
+
+- Resolve a Chats history row's bound session before its chat is built, so the history and the open agent chats
+  can never hold two chats for one session in the moment before the binding is read.
+
+- Keep a tool call's block id across a round trip through the local copy, so a chat that opens offline and sends
+  before the server's transcript arrives does not write its seeded tool rows under new message ids.
+
+
+
+- Drop a chat the Chats history opened once its view is gone and no open chat holds its session. The
+  open-chats owner keeps one view model per history conversation until the sign-in changes, so they add up over a long
+  session.
 
 ## Testing
 

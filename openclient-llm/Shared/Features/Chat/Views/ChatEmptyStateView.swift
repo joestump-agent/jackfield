@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 31/03/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -11,10 +12,27 @@ import SwiftUI
 struct ChatEmptyStateView: View {
     // MARK: - Properties
 
-    let selectedModel: LLMModel?
+    var selectedModel: LLMModel?
     let conversationStarters: [ConversationStarter]
     var isPrivateChat: Bool = false
+    var isAgentChat: Bool = false
+    var isCustomizationModelSet: Bool = true
     var onSuggestionTapped: (String) -> Void
+    var onRefreshStarters: (() -> Void)?
+    var onCustomizationSettingsTapped: (() -> Void)?
+
+    var showsCustomizationNotice: Bool {
+        !isPrivateChat && !isCustomizationModelSet
+    }
+
+    var showsStarterGrid: Bool {
+        (selectedModel != nil || isAgentChat) && !isPrivateChat &&
+            isCustomizationModelSet && !conversationStarters.isEmpty
+    }
+
+    var showsRefreshStarters: Bool {
+        showsStarterGrid && onRefreshStarters != nil
+    }
 
     // MARK: - View
 
@@ -36,7 +54,7 @@ struct ChatEmptyStateView: View {
                     Text(String(localized: "This chat is not saved or added to memory."))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else if selectedModel == nil {
+                } else if selectedModel == nil && !isAgentChat {
                     Text(
                         String(
                             localized:
@@ -48,8 +66,23 @@ struct ChatEmptyStateView: View {
                 }
             }
 
-            if selectedModel != nil, !isPrivateChat {
+            if showsCustomizationNotice {
+                customizationNotice
+            }
+
+            if showsStarterGrid {
                 suggestionChipsGrid
+                if showsRefreshStarters, let onRefreshStarters {
+                    Button {
+                        onRefreshStarters()
+                    } label: {
+                        Label(String(localized: "Refresh"), systemImage: "arrow.clockwise")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Refresh starters"))
+                }
             }
 
             Spacer()
@@ -63,6 +96,28 @@ struct ChatEmptyStateView: View {
 // MARK: - Private
 
 private extension ChatEmptyStateView {
+    var customizationNotice: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(String(localized: "Customization is off"), systemImage: "info.circle")
+                .font(.subheadline.weight(.semibold))
+            Text(
+                String(
+                    localized:
+                        "A customization model writes titles, tags and projects and suggests starters."
+                )
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Button(String(localized: "Open Customization Settings")) {
+                onCustomizationSettingsTapped?()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding()
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+
     var suggestionChipsGrid: some View {
         LazyVGrid(
             columns: [
@@ -98,10 +153,24 @@ private extension ChatEmptyStateView {
     }
 }
 
-#Preview {
+#Preview("No customization model") {
     ChatEmptyStateView(
         selectedModel: nil,
         conversationStarters: [],
+        isCustomizationModelSet: false,
         onSuggestionTapped: { _ in }
+    )
+}
+
+#Preview("Customization model") {
+    ChatEmptyStateView(
+        selectedModel: LLMModel(id: "chat-model"),
+        conversationStarters: [
+            ConversationStarter(icon: "lightbulb", text: "Explain a complex topic simply"),
+            ConversationStarter(icon: "pencil.and.outline", text: "Write a creative story"),
+        ],
+        isCustomizationModelSet: true,
+        onSuggestionTapped: { _ in },
+        onRefreshStarters: {}
     )
 }

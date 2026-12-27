@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 31/03/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -31,6 +32,8 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable, Codable {
     let id: UUID
     var title: String
     var modelId: String
+    /// The chat server's local identity; nil keeps the primary-server behavior of existing chats.
+    var serverId: String?
     var systemPrompt: String
     var contextWindowTokens: Int?
     var contextSummary: String?
@@ -50,6 +53,7 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable, Codable {
         id: UUID = UUID(),
         title: String = "",
         modelId: String,
+        serverId: String? = nil,
         systemPrompt: String = "",
         contextWindowTokens: Int? = nil,
         contextSummary: String? = nil,
@@ -66,6 +70,7 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable, Codable {
         self.id = id
         self.title = title
         self.modelId = modelId
+        self.serverId = serverId
         self.systemPrompt = systemPrompt
         self.contextWindowTokens = contextWindowTokens
         self.contextSummary = contextSummary
@@ -85,13 +90,17 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable, Codable {
         id = try container.decode(UUID.self, forKey: .id)
         title = try container.decode(String.self, forKey: .title)
         let storedID = try container.decode(String.self, forKey: .modelId)
+        let storedServer = Self.decodeServerWireModelId(storedID)
+        let storedModelID = storedServer?.modelId ?? storedID
         // Older sync clients preserve modelId but drop unknown fields when renaming or pinning a chat.
         let suffix = "#\(id.uuidString)"
-        if storedID.hasSuffix(suffix) {
-            modelId = LLMModel.isDeviceID(storedID) ? String(storedID.dropLast(suffix.count)) : storedID
+        if storedModelID.hasSuffix(suffix) {
+            modelId = LLMModel.isDeviceID(storedModelID) ? String(storedModelID.dropLast(suffix.count)) : storedModelID
         } else {
-            modelId = LLMModel.serverCatalogID(for: storedID)
+            modelId = LLMModel.serverCatalogID(for: storedModelID)
         }
+        let decodedServerId = try container.decodeIfPresent(String.self, forKey: .serverId)
+        serverId = storedServer?.serverId ?? decodedServerId
         systemPrompt = try container.decodeIfPresent(String.self, forKey: .systemPrompt) ?? ""
         contextWindowTokens = try container.decodeIfPresent(Int.self, forKey: .contextWindowTokens)
         contextSummary = try container.decodeIfPresent(String.self, forKey: .contextSummary)
@@ -113,13 +122,21 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable, Codable {
         try container.encode(id, forKey: .id)
         try container.encode(title, forKey: .title)
         let suffix = "#\(id.uuidString)"
-        if LLMModel.isDeviceID(modelId) {
-            try container.encode(modelId + suffix, forKey: .modelId)
+        let storedID: String
+        if isAgentChat {
+            storedID = modelId
+        } else if LLMModel.isDeviceID(modelId) {
+            storedID = modelId + suffix
         } else {
             // Preserve the catalog escape if a server deliberately uses this chat's local identifier.
-            let storedID = modelId.hasSuffix(suffix) ? modelId : LLMModel.serverWireID(for: modelId)
+            storedID = modelId.hasSuffix(suffix) ? modelId : LLMModel.serverWireID(for: modelId)
+        }
+        if let serverId, !isAgentChat {
+            try container.encode(Self.serverWireModelId(modelId: storedID, serverId: serverId), forKey: .modelId)
+        } else {
             try container.encode(storedID, forKey: .modelId)
         }
+        try container.encodeIfPresent(serverId, forKey: .serverId)
         try container.encode(systemPrompt, forKey: .systemPrompt)
         try container.encodeIfPresent(contextWindowTokens, forKey: .contextWindowTokens)
         try container.encodeIfPresent(contextSummary, forKey: .contextSummary)
@@ -179,6 +196,7 @@ private extension Conversation {
         case id
         case title
         case modelId
+        case serverId
         case systemPrompt
         case contextWindowTokens
         case contextSummary

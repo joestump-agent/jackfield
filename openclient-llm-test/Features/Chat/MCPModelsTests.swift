@@ -166,6 +166,28 @@ final class MCPModelsTests: XCTestCase {
         XCTAssertTrue(associatedTool.prefixedName.hasPrefix("mcp_"))
     }
 
+    func test_tool_withServer_carriesServerIconReference() {
+        // Given
+        let tool = MCPToolInfo(name: "search", description: "Search", serverId: "", serverName: "", inputSchema: nil)
+        let configured = MCPServerInfo(
+            serverId: "srv-1", serverName: "My Files", description: nil, allowedTools: nil,
+            iconSource: .selfhSt, iconName: "files"
+        )
+
+        // When / Then
+        XCTAssertNil(tool.serverIconReference)
+        XCTAssertEqual(
+            tool.withServer(configured).serverIconReference,
+            MCPServerIconReference(source: .selfhSt, name: "files")
+        )
+        XCTAssertEqual(
+            tool.withServer(MCPServerInfo(
+                serverId: "srv-1", serverName: "GitHub", description: nil, allowedTools: nil
+            )).serverIconReference,
+            MCPServerIconReference(source: .automatic, name: "github")
+        )
+    }
+
     func test_permissionKey_sameToolAndConfiguration_isStable() {
         // Given
         let first = makePermissionTool(serverName: "GitHub")

@@ -14,14 +14,25 @@ final class ChatViewModel {
     // MARK: - Properties
 
     var state: State
+    /// Whether the manual starter-pool and metadata regeneration is under way.
+    var isRegeneratingCustomization = false
 
     var onConversationUpdated: (() -> Void)?
     var onForkCreated: ((Conversation) -> Void)?
-    let isPrivateChat: Bool
+    /// Fires when the chat's state becomes `.loaded` — after the catalog build publishes the
+    /// initial state, or a conversation load lands — so the shell can react to a freshly loaded
+    /// chat, such as asking the customization model for a starter pool while it is still empty.
+    var onChatLoaded: (() -> Void)?
+    /// Whether the chat saves nothing. It can change until the first message is sent; after that
+    /// the first message decides whether the chat was saved or withheld.
+    private(set) var isPrivateChat: Bool
     let draftStore: ChatDraftStore
     var editingText: String?
     @ObservationIgnored var pendingDrafts: [UUID: PendingDraft] = [:]
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
+    /// The folder the chat would have been filed into before it was turned private, so turning
+    /// the private state back off restores it.
+    @ObservationIgnored private var folderIDBeforePrivateChat: UUID?
 
     let fetchModelsUseCase: FetchModelsUseCaseProtocol
     let prepareImageAttachmentUseCase: PrepareImageAttachmentUseCaseProtocol
@@ -44,6 +55,17 @@ final class ChatViewModel {
     let settingsManager: SettingsManagerProtocol
     let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
     let userQuestionCoordinator = UserQuestionCoordinator()
+    /// Builds the chat API clients and repositories this chat's flows run through. It is a
+    /// stateless factory rebuilt per access.
+    var repositoryFactory: ChatRepositoryFactory {
+        ChatRepositoryFactory(settingsManager: settingsManager, attachmentRepository: attachmentRepository)
+    }
+    /// The engine driving this chat's turns: the chat-completions engine built from the chat's
+    /// collaborators, or the engine injected for an agent chat. It is held as stored state, so a
+    /// stateful engine — one that keeps the task of the turn under way, its generation, and its
+    /// stream watch — is the same instance every turn call reaches.
+    @ObservationIgnored
+    let turnEngine: any ChatTurnEngine
     let resolveAudioModelIdsUseCase: ResolveAudioModelIdsUseCaseProtocol
     let getUserProfileContextUseCase: GetUserProfileContextUseCaseProtocol?
     let getMemoryContextUseCase: GetMemoryContextUseCaseProtocol?
@@ -55,6 +77,7 @@ final class ChatViewModel {
     let triggerHapticFeedbackUseCase: TriggerHapticFeedbackUseCaseProtocol
     let streamingBackgroundUseCase: StreamingBackgroundUseCaseProtocol
     let notifyStreamingCompletedUseCase: NotifyStreamingCompletedUseCaseProtocol
+    let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
     let compactConversationUseCase: CompactConversationUseCaseProtocol?
     let reminderScheduler: any ReminderScheduling
     var streamTask: Task<Void, Never>?
@@ -129,18 +152,19 @@ final class ChatViewModel {
         triggerHapticFeedbackUseCase: TriggerHapticFeedbackUseCaseProtocol = TriggerHapticFeedbackUseCase(),
         streamingBackgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         notifyStreamingCompletedUseCase: NotifyStreamingCompletedUseCaseProtocol = NotifyStreamingCompletedUseCase(),
+        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
+            UpdateConversationMetadataUseCase(),
         compactConversationUseCase: CompactConversationUseCaseProtocol? = nil,
         imageToolChatRepository: ChatRepositoryProtocol? = nil,
         imageToolGenerationUseCase: GenerateImageUseCaseProtocol? = nil,
-        reminderScheduler: any ReminderScheduling = AppleReminderScheduler()
+        reminderScheduler: any ReminderScheduling = AppleReminderScheduler(),
+        turnEngine: (any ChatTurnEngine)? = nil
     ) {
         self.state = state
         self.pendingConversation = conversation
         self.initialFolderID = isPrivateChat ? nil : initialFolderID
         self.persistenceBase = conversation
-        if case .loaded(let loaded) = state, let existing = loaded.conversation {
-            self.persistenceBase = existing
-        }
+        if case .loaded(let loaded) = state, let existing = loaded.conversation { self.persistenceBase = existing }
         self.isPrivateChat = isPrivateChat
         self.draftStore = draftStore
         self.fetchModelsUseCase = fetchModelsUseCase
@@ -162,16 +186,15 @@ final class ChatViewModel {
         self.setWebSearchEnabledUseCase = setWebSearchEnabledUseCase
         self.fetchMCPToolsUseCase = fetchMCPToolsUseCase
         self.settingsManager = settingsManager
-        self.mcpAuthorizationCoordinator = mcpAuthorizationCoordinator
+        let authorization = mcpAuthorizationCoordinator
             ?? MCPToolAuthorizationCoordinator(settingsManager: settingsManager)
+        self.mcpAuthorizationCoordinator = authorization
         self.resolveAudioModelIdsUseCase = resolveAudioModelIdsUseCase
-        self.getUserProfileContextUseCase = getUserProfileContextUseCase ?? (
-            isPrivateChat ? nil : GetUserProfileContextUseCase()
-        )
+        let profileContext = getUserProfileContextUseCase ?? (isPrivateChat ? nil : GetUserProfileContextUseCase())
+        self.getUserProfileContextUseCase = profileContext
         self.conversationHistoryUseCase = conversationHistoryUseCase
-        self.getMemoryContextUseCase = getMemoryContextUseCase ?? (
-            isPrivateChat ? nil : GetMemoryContextUseCase()
-        )
+        let memoryContext = getMemoryContextUseCase ?? (isPrivateChat ? nil : GetMemoryContextUseCase())
+        self.getMemoryContextUseCase = memoryContext
         self.memoryManager = memoryManager ?? (isPrivateChat ? nil : MemoryManager())
         self.getConversationStartersUseCase = getConversationStartersUseCase
         self.playAudioUseCase = playAudioUseCase
@@ -179,8 +202,16 @@ final class ChatViewModel {
         self.triggerHapticFeedbackUseCase = triggerHapticFeedbackUseCase
         self.streamingBackgroundUseCase = streamingBackgroundUseCase
         self.notifyStreamingCompletedUseCase = notifyStreamingCompletedUseCase
+        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.compactConversationUseCase = compactConversationUseCase
         self.reminderScheduler = reminderScheduler
+        self.turnEngine = turnEngine ?? ChatCompletionsTurnEngine(agentStreamUseCase: agentStreamUseCase,
+            streamMessageUseCase: streamMessageUseCase, generateImageUseCase: generateImageUseCase,
+            compactConversationUseCase: compactConversationUseCase, settingsManager: settingsManager,
+            attachmentRepository: attachmentRepository, getUserProfileContextUseCase: profileContext,
+            getMemoryContextUseCase: memoryContext,
+            mcpAuthorizationCoordinator: authorization, userQuestionCoordinator: userQuestionCoordinator
+        )
         startObservingChanges()
     }
 
@@ -284,9 +315,36 @@ extension ChatViewModel {
             handleMCPEvent(event)
         case .userQuestionSubmitted, .userQuestionDismissed:
             handleUserQuestionEvent(event)
+        case .regenerateCustomizationTapped:
+            regenerateCustomization()
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
              .imagesSelected, .itemsDropped, .itemsPasted, .imageReattached:
             return
+        }
+    }
+
+    private func regenerateCustomization() {
+        guard !isRegeneratingCustomization else { return }
+        isRegeneratingCustomization = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isRegeneratingCustomization = false }
+            if case .loaded(let loadedState) = self.state,
+               let conversation = loadedState.conversation,
+               !self.isPrivateChat {
+                if let updated = try? await self.updateConversationMetadataUseCase.execute(
+                    conversationId: conversation.id,
+                    isAutomaticRun: false
+                ) {
+                    self.applyPersistedConversation(updated, submittedConversation: conversation)
+                }
+            }
+            if let replacements = try? await self.getConversationStartersUseCase.regenerate(context: .model) {
+                if case .loaded(var loadedState) = self.state, loadedState.messages.isEmpty {
+                    loadedState.conversationStarters = replacements
+                    self.state = .loaded(loadedState)
+                }
+            }
         }
     }
 
@@ -303,6 +361,28 @@ extension ChatViewModel {
         initialFolderID = nil
         pendingConversation = nil
         loadInitialData()
+    }
+
+    /// Whether the private state can still change: the chat holds no message yet, so the first
+    /// message has not been saved or withheld by it.
+    var canTogglePrivateChat: Bool {
+        guard case .loaded(let loadedState) = state else { return false }
+        return loadedState.messages.isEmpty
+    }
+
+    /// Toggles the private state before the first message is sent. Turning it on forgets the
+    /// folder the chat would have been filed into, as a chat started private does, and turning it
+    /// back off restores that folder.
+    func setPrivateChat(_ isPrivate: Bool) {
+        guard canTogglePrivateChat, isPrivate != isPrivateChat else { return }
+        isPrivateChat = isPrivate
+        if isPrivate {
+            folderIDBeforePrivateChat = initialFolderID
+            initialFolderID = nil
+        } else {
+            initialFolderID = folderIDBeforePrivateChat
+            folderIDBeforePrivateChat = nil
+        }
     }
 }
 
@@ -372,6 +452,7 @@ extension ChatViewModel {
             scheduleConversationPersistence()
         }
         if wasAwaitingSelection { refreshToolsAfterModelChange(in: loadedState) }
+        onChatLoaded?()
     }
 
     func updateSystemPrompt(_ prompt: String) {

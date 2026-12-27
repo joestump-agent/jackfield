@@ -65,6 +65,55 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(AppGroupStore.loadPinnedConversations().map(\.id), [conversations[0].id])
     }
 
+    func test_loadAll_agentChat_namesTheAgent_andPreviewsTheLastMessageThatSaysSomething() async throws {
+        // Given: an agent chat whose mirrored transcript ends on a tool's result.
+        let agentChat = Conversation(
+            title: "Drafting",
+            modelId: "kagent:kagent/coder",
+            messages: [
+                ChatMessage(role: .user, content: "Look something up"),
+                ChatMessage(role: .assistant, content: "Here is what I found"),
+                ChatMessage(
+                    role: .tool, content: "{\"result\": 1}", timestamp: .now, toolCallId: "c1", toolName: "search"
+                )
+            ]
+        )
+        _ = try await sut.loadAll() // The store's first read completes the migration pass.
+        try saveLocally(agentChat)
+
+        // When
+        let loaded = try await sut.loadAll()
+
+        // Then: the read that first holds the chat migrates it to its A2A form, the widget names
+        // it by the generic agent label a current id gets, and shows the reply rather than the
+        // tool's output.
+        let migrated = try XCTUnwrap(loaded.first { $0.id == agentChat.id })
+        XCTAssertEqual(migrated.modelId, Conversation.agentModelID(for: "kagent/coder"))
+        let snapshot = try XCTUnwrap(AppGroupStore.loadConversations().first { $0.id == agentChat.id })
+        XCTAssertEqual(snapshot.modelId, String(localized: "Agent"))
+        XCTAssertEqual(snapshot.lastMessagePreview, "Here is what I found")
+    }
+
+    func test_loadAll_a2aAgentChat_staysInSnapshotWithoutToolOnlyPreview() async throws {
+        // Given
+        let agentChat = Conversation(
+            modelId: Conversation.agentModelID(for: UUID().uuidString),
+            messages: [
+                ChatMessage(role: .user, content: "Question"),
+                ChatMessage(role: .tool, content: "Private tool output")
+            ]
+        )
+        try saveLocally(agentChat)
+
+        // When
+        _ = try await sut.loadAll()
+
+        // Then
+        let snapshot = try XCTUnwrap(AppGroupStore.loadConversations().first { $0.id == agentChat.id })
+        XCTAssertEqual(snapshot.modelId, String(localized: "Agent"))
+        XCTAssertEqual(snapshot.lastMessagePreview, "Question")
+    }
+
     func test_saveConversations_unchangedSnapshot_doesNotWriteAgain() {
         // Given
         let conversation = WidgetConversation(

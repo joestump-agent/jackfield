@@ -31,6 +31,7 @@ final class ConversationCloudObserverTests: XCTestCase {
             "/ConversationFolders",
             "/ConversationDrafts",
             "/ConversationFolderMemberships",
+            "/ConversationAgentBindings",
             "/ConversationFolderTombstones",
             "/ConversationTombstones",
             "ConversationTombstones.json",

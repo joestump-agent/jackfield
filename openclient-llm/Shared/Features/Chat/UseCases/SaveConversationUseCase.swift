@@ -17,7 +17,8 @@ protocol SaveConversationUseCaseProtocol: Sendable {
     ) async throws -> Conversation
     func executeImportBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot
+        organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding]
     ) async throws -> [Conversation]
 }
 
@@ -58,9 +59,12 @@ struct SaveConversationUseCase: SaveConversationUseCaseProtocol {
 
     func executeImportBatch(
         _ conversations: [Conversation],
-        organization: ConversationFolderSnapshot
+        organization: ConversationFolderSnapshot,
+        agentBindings: [ConversationAgentBinding] = []
     ) async throws -> [Conversation] {
-        let saved = try await repository.importBatch(conversations, organization: organization)
+        let saved = try await repository.importBatch(
+            conversations, organization: organization, agentBindings: agentBindings
+        )
         saved.forEach(SpotlightManager.index)
         return saved
     }

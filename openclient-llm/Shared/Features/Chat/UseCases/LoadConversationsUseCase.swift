@@ -39,7 +39,7 @@ struct LoadConversationsUseCase: LoadConversationsUseCaseProtocol {
 
     func executeForBackup() async throws -> ConversationBackupSnapshot {
         let snapshot = try await repository.loadBackupSnapshot()
-        return (normalizeTags(in: snapshot.conversations), snapshot.organization)
+        return (normalizeTags(in: snapshot.conversations), snapshot.organization, snapshot.agentBindings)
     }
 }
 

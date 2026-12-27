@@ -13,13 +13,13 @@
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0-blue?style=flat-square" alt="License" />
   <img src="https://img.shields.io/badge/Platform-iOS%2026.5+%20|%20iPadOS%2026.5+%20|%20macOS%2026.6+-blue?style=flat-square" alt="iOS 26.5+, iPadOS 26.5+, macOS 26.6+" />
   <img src="https://img.shields.io/badge/Swift-6+-orange?style=flat-square&logo=swift" alt="Swift" />
-  <img src="https://img.shields.io/badge/Version-1.9.0-brightgreen?style=flat-square" alt="Version 1.9.0" />
+  <img src="https://img.shields.io/badge/Version-1.10.0-brightgreen?style=flat-square" alt="Version 1.10.0" />
 </p>
 
 Jackfield is a chat app for iPhone, iPad and Mac that connects to the AI stack you host. Point it at
 [LiteLLM](https://github.com/BerriAI/litellm), [Ollama](https://ollama.com), [vLLM](https://docs.vllm.ai),
 [llama.cpp](https://github.com/ggml-org/llama.cpp), [LM Studio](https://lmstudio.ai/) or another server with an
-OpenAI-compatible API. It can also sign in to a [kagent](https://kagent.dev) server and chat with the agents that run there.
+OpenAI-compatible API. It can also connect to agents using the [A2A protocol](https://a2a-protocol.org).
 
 A jackfield is a panel of sockets for connecting one telephone line to another. The app does that job for chat, and it
 stays out of the conversation: there is no Jackfield server, no account and no analytics.
@@ -33,13 +33,10 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 
 ## What it looks like
 
-<p align="center">
-  <img src="assets/iPhone/1.png" width="150" alt="The Chats list with six chats from today, each showing its model" />
-  <img src="assets/iPhone/2.png" width="150" alt="A chat in which a local Qwen model answers with highlighted Swift code" />
-  <img src="assets/iPhone/3.png" width="150" alt="A tool run: the model searches saved chats, reads the time and sets a reminder, with the reminder's arguments open" />
-  <img src="assets/iPhone/4.png" width="150" alt="The Models tab listing four Ollama models with their Vision, Thinking and Tools tags" />
-  <img src="assets/iPhone/5.png" width="150" alt="The Settings list: App Icon, Server, iCloud Sync, Agents, Personalization, Tools, Skills, General, and Support and About" />
-</p>
+The app opens on a chat. Everything else is in the drawer beside or over it: pinned chats, a filter by project, the
+recent chats and a search field, with **Settings** and **New Chat** at the bottom. On iPhone the drawer slides over the
+chat when you tap the button at the top left of a chat or swipe from the left edge. On iPad at regular width and on
+Mac it is the sidebar.
 
 ## What it connects to
 
@@ -51,7 +48,7 @@ There is no App Store, TestFlight or `.dmg` download yet. To use Jackfield today
 | **Tools** | MCP servers over HTTP | Directly, or through LiteLLM. |
 | **Skills** | The Skills stored on your LiteLLM server | Through LiteLLM. |
 | **Speech** | Speech models with an OpenAI-compatible API, such as Speaches | Directly, or through LiteLLM. |
-| **Agents** | kagent 1.0, with an OpenID Connect sign-in such as Pocket ID | Directly, separate from your chat server. |
+| **Agents** | A2A 1.0 agents, added by Agent Card URL (with API key, Bearer token, or OpenID Connect) | Directly, separate from your chat server. |
 
 You need only one server to start. Basic chat takes `GET /models` and `POST /chat/completions`, and you can add the rest when
 you want it.
@@ -76,6 +73,9 @@ you pick.
 
 - **Personal MCP servers:** connect to them straight from the app, with no sign-in, a bearer token or OAuth.
 - **LiteLLM tools:** use the MCP servers that are set up on your LiteLLM server.
+- **Server icons:** an MCP server shows its icon from [Simple Icons](https://simpleicons.org) or
+  [selfh.st Icons](https://selfh.st/icons) when its name matches one. On a personal MCP server you can choose the icon set,
+  give a different icon name, or turn the icon off.
 - **Web search:** search through LiteLLM with your own SearXNG, or with a search API.
 - **Permissions:** for each MCP tool and built-in tool, pick Ask Every Time, Always Allow or Deny.
 - **Tool search:** models look up the MCP tools they need, so a long list does not crowd out your chat.
@@ -88,21 +88,27 @@ you pick.
 - **Activity feed:** each round of a tool run shows the model's thinking, then a row per tool call that opens to show its
   arguments and result. A shell call shows the command it ran.
 
-### Chat with kagent agents
+### Chat with A2A agents
 
-- Sign in to a kagent 1.0 server in **Settings → Agents**. Jackfield uses OpenID Connect with a public client that you
-  register once with your sign-in provider.
-- Once you are signed in, the **Agents** tab lists the server's agents. Pick one to chat: its reply streams in with the
-  same activity feed as any other chat, and it can ask you questions in the same question sheet.
-- **Stop** also cancels the run on the server. Leave a chat without stopping it and the agent keeps working: come back
-  and the chat follows the run. **History** reopens an earlier session.
-- Sessions stay on the kagent server. Jackfield does not save them on the device or sync them through iCloud.
+- Add A2A agents in **Settings → Agents** by entering an Agent Card URL or server address. Jackfield fetches the card,
+  shows its capabilities, and sets up authentication (API key, Bearer token, or OpenID Connect with PKCE).
+- Once added, agents appear in the **Agents** section of the chat's target picker. Pick one to chat: replies stream
+  over A2A (JSON-RPC over HTTPS with Server-Sent Events) with the same activity feed as any other chat, and an agent
+  can ask you questions in the same question sheet.
+- **Stop** cancels the task on the server. Leave a chat without stopping it and the agent keeps working: reopening the
+  chat from **Recents** attaches back to the task or reloads the context.
+- An agent chat is saved on your device as a local conversation (`ConversationTarget.agent`), synced via iCloud with
+  an agent binding, and included in backups (backup version 3). Opening a bound chat reloads its tasks from the server
+  while keeping a local transcript copy for offline reading. Deleting an agent chat is local-only, leaving the agent's
+  copy on the server.
 
-The [kagent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers the sign-in setup.
+The [A2A agent guide](https://joestump-agent.github.io/jackfield/docs/kagent) covers agent setup.
 
 ### Find your way back
 
-- Sort chats into folders, add tags, pin the important ones and search all of them.
+- Open the drawer for **Pinned**, **Projects** and **Recents**. Turn on one or more projects to narrow Recents to
+  their chats, and type in the drawer's search field to find a chat by title or message text.
+- Sort chats into projects, add tags and pin the important ones.
 - Mark single messages as favorites, and see every image and file in one gallery.
 - Save facts in memory so that you do not repeat yourself. A model can add to it too, and you can edit or delete entries.
 - With LiteLLM, keep memory on your server with Memory Cloud, under a namespace that your other devices share.
@@ -161,8 +167,8 @@ use cases, repositories and managers. [ARCHITECTURE.md](ARCHITECTURE.md) has the
 | Part | Built with |
 |---|---|
 | Server chat | URLSession with server-sent events |
-| OAuth for personal MCP servers, OpenID Connect for kagent | AppAuth |
-| kagent agents | Connect-Swift and SwiftProtobuf, over gRPC-Web |
+| OAuth for personal MCP servers, OpenID Connect for A2A agents | AppAuth |
+| A2A agents | JSON-RPC 2.0 over HTTPS with Server-Sent Events (SSE) |
 | Code and JSON syntax highlighting | Highlightr |
 | Keys and tokens | Keychain |
 | Widgets, controls, Siri and Shortcuts | WidgetKit and AppIntents |

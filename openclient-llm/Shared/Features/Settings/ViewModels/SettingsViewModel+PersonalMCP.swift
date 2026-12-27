@@ -17,6 +17,8 @@ nonisolated struct PersonalMCPServerDraft: Equatable, Identifiable {
     var transport: MCPServerTransport
     var authType: MCPServerAuthType
     var bearerToken: String
+    var iconSource: MCPServerIconSource
+    var iconName: String
     var isOAuthSignedIn: Bool
     /// The URL the stored OAuth credentials were issued for.
     var signedInURL: String?
@@ -29,7 +31,9 @@ nonisolated struct PersonalMCPServerDraft: Equatable, Identifiable {
             url: url,
             transport: transport,
             authType: authType,
-            updatedAt: .now
+            updatedAt: .now,
+            iconSource: iconSource,
+            iconName: MCPServerIconReference.normalizedName(iconName)
         )
     }
 }
@@ -71,6 +75,10 @@ extension SettingsViewModel {
             mutatePersonalMCPServerDraft { $0.authType = authType }
         case .personalMCPServerBearerTokenChanged(let bearerToken):
             mutatePersonalMCPServerDraft { $0.bearerToken = bearerToken }
+        case .personalMCPServerIconSourceChanged(let iconSource):
+            mutatePersonalMCPServerDraft { $0.iconSource = iconSource }
+        case .personalMCPServerIconNameChanged(let iconName):
+            mutatePersonalMCPServerDraft { $0.iconName = iconName }
         default:
             handlePersonalMCPServerConnectionEvent(event)
         }
@@ -106,6 +114,8 @@ extension SettingsViewModel {
                 bearerToken: keychainManager.getMCPServerBearerToken(
                     serverId: configuration.id.uuidString
                 ) ?? "",
+                iconSource: configuration.iconSource,
+                iconName: configuration.iconName ?? "",
                 isOAuthSignedIn: keychainManager.getMCPServerOAuthCredentials(
                     serverId: configuration.id.uuidString
                 ) != nil,
@@ -120,6 +130,8 @@ extension SettingsViewModel {
                 transport: .auto,
                 authType: .none,
                 bearerToken: "",
+                iconSource: .automatic,
+                iconName: "",
                 isOAuthSignedIn: false,
                 isNew: true
             )
@@ -163,6 +175,15 @@ extension SettingsViewModel {
             state = .loaded(loadedState)
             return
         }
+        let trimmedIconName = draft.iconName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let iconName = MCPServerIconReference.normalizedName(trimmedIconName)
+        guard trimmedIconName.isEmpty || iconName != nil else {
+            loadedState.personalMCPServerError = String(localized: """
+                The icon name may only contain letters, numbers, spaces, and hyphens.
+                """)
+            state = .loaded(loadedState)
+            return
+        }
         var servers = loadedState.personalMCPServers
         let configuration = MCPServerConfiguration(
             id: draft.id,
@@ -170,7 +191,9 @@ extension SettingsViewModel {
             url: trimmedURL,
             transport: draft.transport,
             authType: draft.authType,
-            updatedAt: .now
+            updatedAt: .now,
+            iconSource: draft.iconSource,
+            iconName: draft.iconSource == .off || trimmedIconName.isEmpty ? nil : iconName
         )
         if let index = servers.firstIndex(where: { $0.id == draft.id }) {
             servers[index] = configuration

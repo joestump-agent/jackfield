@@ -256,7 +256,7 @@ struct ToolRegistry: Sendable {
         scheduledTaskStore: ScheduledTaskStore = .shared
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
-            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool,
+            GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool, TodosTool(),
             CronCreateTool(store: scheduledTaskStore),
             CronListTool(store: scheduledTaskStore),
             CronDeleteTool(store: scheduledTaskStore)
@@ -312,7 +312,8 @@ fileprivate extension ToolRegistry {
                 toolCallId: toolCall.id,
                 toolName: toolCall.function.name,
                 arguments: toolCall.function.arguments,
-                metadata: metadata
+                metadata: metadata,
+                serverIconReference: mcpTool.serverIconReference
             )
             return .ask(toolCall, tool, request)
         case .deny:

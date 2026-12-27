@@ -17,6 +17,8 @@ final class ModelsViewModelTTSTests: XCTestCase {
     private var sut: ModelsViewModel!
     private var mockFetchModels: MockFetchModelsUseCase!
     private var mockSettingsManager: MockSettingsManager!
+    private var mockSynthesizeSpeech: MockSynthesizeSpeechUseCase!
+    private var mockPlayAudio: MockPlayAudioUseCase!
 
     // MARK: - Setup
 
@@ -25,9 +27,13 @@ final class ModelsViewModelTTSTests: XCTestCase {
 
         mockFetchModels = MockFetchModelsUseCase()
         mockSettingsManager = MockSettingsManager()
+        mockSynthesizeSpeech = MockSynthesizeSpeechUseCase()
+        mockPlayAudio = MockPlayAudioUseCase()
         sut = ModelsViewModel(
             fetchModelsUseCase: mockFetchModels,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager,
+            synthesizeSpeechUseCase: mockSynthesizeSpeech,
+            playAudioUseCase: mockPlayAudio
         )
     }
 
@@ -35,6 +41,8 @@ final class ModelsViewModelTTSTests: XCTestCase {
         sut = nil
         mockFetchModels = nil
         mockSettingsManager = nil
+        mockSynthesizeSpeech = nil
+        mockPlayAudio = nil
 
         try await super.tearDown()
     }
@@ -146,7 +154,9 @@ final class ModelsViewModelTTSTests: XCTestCase {
         sut = ModelsViewModel(
             state: .loaded(.init()),
             fetchModelsUseCase: mockFetchModels,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager,
+            synthesizeSpeechUseCase: mockSynthesizeSpeech,
+            playAudioUseCase: mockPlayAudio
         )
 
         // When
@@ -216,7 +226,9 @@ final class ModelsViewModelTTSTests: XCTestCase {
         sut = ModelsViewModel(
             state: .loaded(.init()),
             fetchModelsUseCase: mockFetchModels,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager,
+            synthesizeSpeechUseCase: mockSynthesizeSpeech,
+            playAudioUseCase: mockPlayAudio
         )
 
         // When
@@ -241,7 +253,9 @@ final class ModelsViewModelTTSTests: XCTestCase {
         sut = ModelsViewModel(
             state: .loaded(.init()),
             fetchModelsUseCase: mockFetchModels,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager,
+            synthesizeSpeechUseCase: mockSynthesizeSpeech,
+            playAudioUseCase: mockPlayAudio
         )
 
         // When
@@ -263,7 +277,9 @@ final class ModelsViewModelTTSTests: XCTestCase {
         sut = ModelsViewModel(
             state: .loaded(.init()),
             fetchModelsUseCase: mockFetchModels,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager,
+            synthesizeSpeechUseCase: mockSynthesizeSpeech,
+            playAudioUseCase: mockPlayAudio
         )
 
         // When
@@ -284,7 +300,9 @@ final class ModelsViewModelTTSTests: XCTestCase {
         sut = ModelsViewModel(
             state: .loaded(.init()),
             fetchModelsUseCase: mockFetchModels,
-            settingsManager: mockSettingsManager
+            settingsManager: mockSettingsManager,
+            synthesizeSpeechUseCase: mockSynthesizeSpeech,
+            playAudioUseCase: mockPlayAudio
         )
 
         // When
@@ -331,5 +349,128 @@ final class ModelsViewModelTTSTests: XCTestCase {
             return
         }
         XCTAssertEqual(loadedState.selectedTTSVoices["tts-1"], "shimmer")
+    }
+
+    // MARK: - Tests — voice preview
+
+    func test_send_voiceSelected_synthesizesAndPlaysPreview() async throws {
+        // Given
+        let ttsModel = LLMModel(id: "tts-1", mode: .audioSpeech)
+        mockFetchModels.result = .success([ttsModel])
+        mockSynthesizeSpeech.executeHandler = { _ in Data([1, 2, 3]) }
+        let previewPlayed = expectation(description: "Preview played")
+        mockPlayAudio.playHandler = { _, onStarted in
+            onStarted()
+            previewPlayed.fulfill()
+        }
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        await fulfillment(of: [previewPlayed], timeout: 1)
+
+        // Then
+        XCTAssertEqual(mockSynthesizeSpeech.texts, [ModelsViewModel.voicePreviewText])
+        XCTAssertEqual(mockSynthesizeSpeech.lastVoice, "nova")
+        XCTAssertEqual(mockSynthesizeSpeech.lastModel, "tts-1")
+        XCTAssertEqual(mockPlayAudio.playedData, [Data([1, 2, 3])])
+    }
+
+    func test_send_voiceSelectedTwice_playsPreviewForLatestVoice() async throws {
+        // Given
+        mockFetchModels.result = .success([LLMModel(id: "tts-1", mode: .audioSpeech)])
+        let firstPlayed = expectation(description: "First preview played")
+        mockPlayAudio.playHandler = { _, onStarted in
+            onStarted()
+            firstPlayed.fulfill()
+        }
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        await fulfillment(of: [firstPlayed], timeout: 1)
+        let secondPlayed = expectation(description: "Second preview played")
+        mockPlayAudio.playHandler = { _, onStarted in
+            onStarted()
+            secondPlayed.fulfill()
+        }
+        sut.send(.voiceSelected("shimmer", forModelId: "tts-1"))
+        await fulfillment(of: [secondPlayed], timeout: 1)
+
+        // Then
+        XCTAssertEqual(mockPlayAudio.playedData.count, 2)
+        XCTAssertEqual(mockSynthesizeSpeech.lastVoice, "shimmer")
+    }
+
+    func test_send_voiceSelected_tracksPreviewPlaybackState() async throws {
+        // Given
+        mockFetchModels.result = .success([LLMModel(id: "tts-1", mode: .audioSpeech)])
+        let playbackGate = TestAsyncGate()
+        mockPlayAudio.playHandler = { _, onStarted in
+            onStarted()
+            await playbackGate.wait()
+        }
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertTrue(sut.isPlayingVoicePreview)
+        await playbackGate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(sut.isPlayingVoicePreview)
+    }
+
+    func test_send_voiceSelectedTwice_replacedPreviewKeepsIndicatorForLatestVoice() async throws {
+        // Given
+        mockFetchModels.result = .success([LLMModel(id: "tts-1", mode: .audioSpeech)])
+        let firstGate = TestAsyncGate()
+        let secondGate = TestAsyncGate()
+        mockPlayAudio.playHandler = { _, onStarted in
+            onStarted()
+            if self.mockPlayAudio.playedData.count == 1 {
+                await firstGate.wait()
+            } else {
+                await secondGate.wait()
+            }
+        }
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+        sut.send(.voiceSelected("shimmer", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+        await firstGate.open()
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertTrue(sut.isPlayingVoicePreview)
+        await secondGate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(sut.isPlayingVoicePreview)
+    }
+
+    func test_send_voiceSelected_tracksPreviewModel() async throws {
+        // Given
+        mockFetchModels.result = .success([
+            LLMModel(id: "tts-1", mode: .audioSpeech),
+            LLMModel(id: "tts-2", mode: .audioSpeech),
+        ])
+        sut.send(.viewAppeared)
+        try await Task.sleep(for: .milliseconds(100))
+
+        // When
+        sut.send(.voiceSelected("nova", forModelId: "tts-1"))
+        try await Task.sleep(for: .milliseconds(100))
+
+        // Then
+        XCTAssertEqual(sut.voicePreviewModelId, "tts-1")
     }
 }

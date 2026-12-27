@@ -14,11 +14,11 @@ extension ConversationListView {
 
     @ViewBuilder
     func filteredEmptyState(_ loaded: ConversationListViewModel.LoadedState) -> some View {
-        if !loaded.hasLoadedFolders, loaded.folderScope != .all {
+        if !loaded.hasLoadedFolders, !loaded.projectScope.projectIDs.isEmpty {
             if viewModel.folderIssue == .loading {
-                ContentUnavailableView("Folders Unavailable", systemImage: "folder.badge.questionmark")
+                ContentUnavailableView("Projects Unavailable", systemImage: "folder.badge.questionmark")
             } else {
-                ProgressView("Loading folders...")
+                ProgressView("Loading projects...")
             }
         } else if !loaded.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             ContentUnavailableView.search(text: loaded.searchQuery)
@@ -28,19 +28,18 @@ extension ConversationListView {
             } actions: {
                 Button("Clear Tag Filter") { viewModel.send(.tagFilterChanged(nil)) }
             }
-        } else if loaded.folderScope == .all {
+        } else if loaded.projectScope.projectIDs.isEmpty {
             emptyState
         } else {
             ContentUnavailableView {
-                Label(loaded.folderScope == .unfiled ? String(localized: "No Unfiled Chats") :
-                        String(localized: "Empty Folder"), systemImage: "folder")
+                Label("Empty Project", systemImage: "folder")
             } description: {
                 Text("Start a new chat here or choose existing chats to move here.")
             } actions: {
                 Button("New Chat", systemImage: "square.and.pencil") { viewModel.send(.newConversationTapped) }
                     .buttonStyle(.glassProminent)
                 MoveChatsHereButton(loaded: loaded, viewModel: viewModel, conversationTitle: conversationTitle)
-                    .id(loaded.folderScope)
+                    .id(loaded.projectScope)
             }
         }
     }
@@ -100,9 +99,9 @@ private struct MoveChatsHereButton: View {
             }
     }
 
+    /// A single project on takes the chats; with several on there is no one destination.
     private var destinationID: UUID? {
-        if case .folder(let id) = loaded.folderScope { return id }
-        return nil
+        loaded.projectScope.projectIDs.count == 1 ? loaded.projectScope.projectIDs.first : nil
     }
 }
 
@@ -158,11 +157,11 @@ private struct MoveChatsHereSheet: View {
     }
 }
 
-#Preview("Move chats into a folder") {
+#Preview("Move chats into a project") {
     let folder = ConversationFolder(id: UUID(), name: "Reading", updatedAt: .now)
     let loaded = ConversationListViewModel.LoadedState(
         conversations: [Conversation(title: "Notes", modelId: "Preview")],
-        folderScope: .folder(folder.id), folders: [folder], hasLoadedFolders: true
+        projectScope: .init(projectIDs: [folder.id]), folders: [folder], hasLoadedFolders: true
     )
     MoveChatsHereSheet(loaded: loaded, destinationID: folder.id, conversationTitle: { $0.title }, onMove: { _ in })
 }

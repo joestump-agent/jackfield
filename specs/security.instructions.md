@@ -13,8 +13,19 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
   `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
   build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
+- When credentials move between Keychain entries — from legacy agent ids to a shared credential key, for example — the
+  destination credential and its sign-in metadata are stored before a selected source entry is deleted. A failed write is
+  retried on the next read rather than losing the credential. A failed read is told apart from a genuinely absent entry;
+  a valid readable legacy credential remains usable as fallback, but is not promoted or cleaned up ambiguously. Source
+  cleanup removes only entries proven to belong to the same credential identity and never discards a different valid
+  credential or the only usable metadata.
 - Store app-facing non-sensitive user preferences through `SettingsManager`. App Group snapshots, cross-process signals,
-  migration markers, caches, and other specialized state may use dedicated stores.
+  migration markers, caches, and other specialized state may use dedicated stores. A2A host sign-in settings contain only
+  an endpoint origin, OpenID Connect issuer/discovery metadata and which token to send; access, refresh and ID tokens
+  remain in Keychain records bound to the agent endpoint origin.
+- Send an agent the access token unless the user chose the ID token for that host. An ID token carries more about the
+  person, so it is never sent by default, never kept for a sign-in that no agent on its credential key is sent, and never
+  sent past the expiry it states.
 - Choose Keychain accessibility from the actual access requirement. Prefer device-only accessibility when migration is not
   required, and enable synchronization only for an explicitly designed feature.
 - Treat values compiled from build configuration into an app bundle as recoverable client configuration, not privileged
@@ -81,7 +92,11 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   include them in conversation backups or iCloud data. Store the optional automatic chat-ID header name in that same record;
   its value comes only from explicitly captured chat context. Requests carrying static or automatic server headers refuse
   cross-origin redirects; requests without them retain the session's existing redirect behavior. External downloads and provider-enrichment
-  requests do not inherit these headers.
+  requests do not inherit these headers. MCP server icons use the same rule: only the lowercased server or icon name
+  travels to `cdn.simpleicons.org` or the selfh.st icons CDN on jsDelivr, over HTTPS, through a cookieless ephemeral
+  session with finite timeouts and a size cap. Simple Icons SVG is reduced to path outlines by `SVGPathParser`; it is
+  never handed to a web view or interpreted as markup. Icon slugs are restricted to letters, digits, and hyphens before
+  they become part of a URL.
 
 ## Authorization And External Actions
 

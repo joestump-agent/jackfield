@@ -112,6 +112,13 @@ extension LLMModel {
     nonisolated var isChatChoice: Bool {
         [.chat, .completion, .unknown, .imageGeneration].contains(mode)
     }
+
+    /// Whether the model can run customization calls: a chat choice that answers a plain
+    /// chat completion. Image-generation models are chat choices for the chat picker, but the
+    /// customization contract refuses them.
+    nonisolated var isCustomizationChoice: Bool {
+        isChatChoice && mode != .imageGeneration
+    }
 }
 
 // MARK: - Image and vision support

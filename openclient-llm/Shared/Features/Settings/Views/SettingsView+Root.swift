@@ -49,10 +49,7 @@ extension SettingsView {
         case .cloudSync:
             SettingsRowStatus.cloudSync(isEnabled: loadedState.isCloudSyncEnabled)
         case .agents:
-            SettingsRowStatus.agents(
-                isSignedIn: kagentAuthManager.isSignedIn,
-                principalLabel: kagentAuthManager.principal?.label ?? ""
-            )
+            nil
         default:
             nil
         }
@@ -62,39 +59,31 @@ extension SettingsView {
         Button {
             path.append(destination)
         } label: {
-            HStack {
-                Label(destination.title, systemImage: destination.systemImage)
-                Spacer()
-                if let status {
-                    // Read once, as the row's accessibility value, not again as part of its label.
-                    Text(status)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .accessibilityHidden(true)
-                }
-                settingsChevron
-            }
-            .contentShape(.rect)
+            settingsDestinationLabel(
+                LocalizedStringKey(destination.title),
+                systemImage: destination.systemImage,
+                status: status
+            )
         }
         .buttonStyle(.plain)
         .accessibilityValue(status ?? "")
         .popoverTip(destination == .personalization && canShowMemoryTip ? AppTips.memory : nil)
     }
 
-    /// A row that pushes a page, for the rows of a page such as Tools.
-    func settingsPushedRow(title: String, systemImage: String, destination: SettingsDestination) -> some View {
+    /// A row that pushes a page, for the rows of a page such as Tools, with its one-line current
+    /// value when it has one.
+    func settingsPushedRow(
+        title: String,
+        systemImage: String,
+        destination: SettingsDestination,
+        status: String? = nil
+    ) -> some View {
         Button {
             path.append(destination)
         } label: {
-            settingsDestinationLabel(LocalizedStringKey(title), systemImage: systemImage)
+            settingsDestinationLabel(LocalizedStringKey(title), systemImage: systemImage, status: status)
         }
         .buttonStyle(.plain)
-    }
-
-    var settingsChevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.tertiary)
-            .accessibilityHidden(true)
+        .accessibilityValue(status ?? "")
     }
 }

@@ -154,7 +154,8 @@ struct AgentRoundCardState: Equatable {
             arguments: arguments,
             result: result,
             showsMonospacedName: mcpTool?.hasDisplayTitle != true,
-            displayDescription: mcpTool?.displayDescription
+            displayDescription: mcpTool?.displayDescription,
+            serverIconReference: mcpTool?.serverIconReference
         )
     }
 }

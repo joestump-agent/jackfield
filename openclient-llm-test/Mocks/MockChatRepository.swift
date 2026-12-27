@@ -14,6 +14,11 @@ final class MockChatRepository: ChatRepositoryProtocol, @unchecked Sendable {
     // MARK: - Properties
 
     var sendMessageResult: Result<(String, TokenUsage?), Error> = .success(("Mock response", nil))
+    var sendMessageCallCount = 0
+    var lastSendMessageMessages: [ChatMessage] = []
+    var lastSendMessageModel: String?
+    var lastSendMessageParameters: ModelParameters?
+    var sendMessageDelay: Duration?
     var streamChunks: [StreamChunk] = []
     var streamError: Error?
     var agentCompletionDelay: Duration?
@@ -42,7 +47,14 @@ final class MockChatRepository: ChatRepositoryProtocol, @unchecked Sendable {
         model: String,
         parameters: ModelParameters
     ) async throws -> (String, TokenUsage?) {
-        try sendMessageResult.get()
+        sendMessageCallCount += 1
+        lastSendMessageMessages = messages
+        lastSendMessageModel = model
+        lastSendMessageParameters = parameters
+        if let sendMessageDelay {
+            try await Task.sleep(for: sendMessageDelay)
+        }
+        return try sendMessageResult.get()
     }
 
     func streamMessage(

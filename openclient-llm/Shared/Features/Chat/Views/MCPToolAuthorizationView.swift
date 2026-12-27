@@ -131,9 +131,16 @@ private extension MCPToolAuthorizationView {
             Text(request.displayToolName)
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(.secondary)
-            Label(request.metadata.serverName, systemImage: request.metadata.source == .builtIn ? "internaldrive" : "server.rack")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                MCPServerIconView(
+                    reference: request.serverIconReference,
+                    fallbackSystemImage: request.metadata.source == .builtIn ? "internaldrive" : "server.rack",
+                    size: 14
+                )
+                Text(request.metadata.serverName)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
             if let description = request.metadata.toolDescription {
                 Text(descriptionLabel(description, source: request.metadata.source))
                     .font(.caption)

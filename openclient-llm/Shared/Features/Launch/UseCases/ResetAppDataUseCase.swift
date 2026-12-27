@@ -10,6 +10,14 @@ import Foundation
 
 protocol ResetAppDataUseCaseProtocol: Sendable {
     func execute() async throws
+    @discardableResult func executeChecked() async throws -> Bool
+}
+
+extension ResetAppDataUseCaseProtocol {
+    // Existing conformers remain source-compatible, but cannot claim a checked reset without
+    // implementing revocation-aware cleanup themselves.
+    @discardableResult
+    func executeChecked() async throws -> Bool { false }
 }
 
 struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
@@ -63,6 +71,31 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
                 try await self.promptTemplateRepository.deleteAllLocal()
                 await self.settingsManager.deleteAll()
                 try? await self.scheduledTaskStore.deleteAll()
+            }
+        }
+    }
+
+    /// Checked reset performs revocation before removing any local data and returns false when
+    /// settings/keychain cleanup cannot complete.
+    @discardableResult
+    func executeChecked() async throws -> Bool {
+        try await mutationGate.perform {
+            try await self.categoryOperationGate.fence {
+                try await self.conversationRepository.validateLocalReset()
+                try await self.userProfileManager.validateLocalReset()
+                try await self.memoryManager.validateLocalReset()
+                try await self.promptTemplateRepository.validateLocalReset()
+
+                let settingsDeleted = await self.settingsManager.deleteAllChecked()
+                guard settingsDeleted else { return false }
+
+                Self.removeLegacyDeviceModelStorage()
+                try await self.conversationRepository.cancelSynchronizationAndDeleteAll()
+                try await self.userProfileManager.deleteLocalProfile()
+                try await self.memoryManager.deleteLocalData()
+                try await self.promptTemplateRepository.deleteAllLocal()
+                try? await self.scheduledTaskStore.deleteAll()
+                return true
             }
         }
     }

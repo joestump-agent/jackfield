@@ -172,6 +172,36 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertEqual(state.displayDescription, "Lists the files in a directory.")
     }
 
+    func test_liveRound_mcpTool_carriesServerIconReference() throws {
+        // Given
+        let mcpCall = ToolCall(
+            id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_a", arguments: "{}")
+        )
+        let builtInCall = ToolCall(
+            id: "call-2", type: "function", function: ToolCallFunction(name: "web_search", arguments: "{}")
+        )
+        let tool = MCPToolInfo(
+            name: "list_files", description: nil, title: nil,
+            serverId: "server", serverName: "Files", inputSchema: nil,
+            serverIconReference: MCPServerIconReference(source: .selfhSt, name: "files")
+        )
+
+        // When
+        let round = try XCTUnwrap(AgentRoundCardState.live(
+            from: [AgentLiveToolCall(toolCall: mcpCall), AgentLiveToolCall(toolCall: builtInCall)],
+            roundIndex: 1,
+            usage: nil,
+            mcpTools: ["mcp_a": tool],
+            showsDebugDetails: false
+        ))
+
+        // Then
+        XCTAssertEqual(
+            round.toolCalls.map(\.serverIconReference),
+            [MCPServerIconReference(source: .selfhSt, name: "files"), nil]
+        )
+    }
+
     func test_liveRound_untitledMCPTool_showsSanitizedNameInMonospace() throws {
         // Given
         let call = ToolCall(id: "call-1", type: "function", function: ToolCallFunction(name: "mcp_a", arguments: "{}"))
@@ -230,6 +260,62 @@ final class AgentToolCallStateTests: XCTestCase {
     func test_symbolName_unknownTool_fallsBackToHammer() {
         // Given / When / Then
         XCTAssertEqual(makeCall(result: nil, name: "mcp_custom_tool").symbolName, "hammer")
+    }
+
+    func test_todosChecklist_todosCallWithList_parsesChecklist() throws {
+        // Given
+        let call = makeCall(
+            result: nil,
+            arguments: #"{"todos":["#
+                + #"{"content":"Draft","status":"completed"},"#
+                + #"{"content":"Write","status":"in_progress"}]}"#,
+            name: "todos"
+        )
+
+        // When / Then
+        let checklist = try XCTUnwrap(call.todosChecklist)
+        XCTAssertEqual(checklist.map(\.content), ["Draft", "Write"])
+        XCTAssertEqual(checklist.map(\.status), [TodoStatus.completed, .inProgress])
+    }
+
+    func test_todosChecklist_otherToolOrEmptyList_isNil() throws {
+        // Given / When / Then
+        XCTAssertNil(makeCall(result: nil, arguments: #"{"todos":[]}"#, name: "web_search").todosChecklist)
+        XCTAssertNil(makeCall(result: nil, arguments: #"{"todos":[]}"#, name: "todos").todosChecklist)
+        XCTAssertNil(makeCall(result: nil, arguments: "{not json", name: "todos").todosChecklist)
+    }
+
+    func test_todosChecklist_argumentsTheToolRefuses_isNil() {
+        // Given / When / Then: two items in progress, an item over the length limit, and blank content
+        let twoRunning = #"{"todos":["#
+            + #"{"content":"Draft","status":"in_progress"},"#
+            + #"{"content":"Write","status":"in_progress"}]}"#
+        XCTAssertNil(makeCall(result: nil, arguments: twoRunning, name: "todos").todosChecklist)
+        let tooLong = #"{"todos":[{"content":"\(String(repeating: "a", count: 201))","status":"pending"}]}"#
+        XCTAssertNil(makeCall(result: nil, arguments: tooLong, name: "todos").todosChecklist)
+        let blank = #"{"todos":[{"content":"  ","status":"pending"}]}"#
+        XCTAssertNil(makeCall(result: nil, arguments: blank, name: "todos").todosChecklist)
+    }
+
+    func test_todosChecklist_contentIsTrimmed() throws {
+        // Given
+        let arguments = #"{"todos":[{"content":"  Draft  ","status":"pending"}]}"#
+        let call = makeCall(result: nil, arguments: arguments, name: "todos")
+
+        // When / Then
+        XCTAssertEqual(try XCTUnwrap(call.todosChecklist).map(\.content), ["Draft"])
+    }
+
+    func test_title_todosCallWithList_showsCompletionProgress() throws {
+        // Given
+        let call = makeCall(
+            result: nil,
+            arguments: #"{"todos":[{"content":"Draft","status":"completed"},{"content":"Write","status":"pending"}]}"#,
+            name: "todos"
+        )
+
+        // When / Then
+        XCTAssertEqual(call.title, "\(call.displayName) · 1/2")
     }
 
     // MARK: - Private

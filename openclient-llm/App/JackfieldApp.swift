@@ -25,6 +25,7 @@ struct JackfieldApp: App {
 
     init() {
         AppTips.configure()
+        SettingsManager().removeLegacyKagentData()
     }
 
     // MARK: - View

@@ -1,0 +1,366 @@
+{
+  "name": "Jackfield Catalog Showcase",
+  "description": "A form, a card list and a confirm dialog streamed through one surface.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "jackfield-catalog-showcase",
+        "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+        "sendDataModel": true
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "jackfield-catalog-showcase",
+        "components": [
+          {
+            "id": "root",
+            "component": "Column",
+            "children": [
+              "heading",
+              "intro",
+              "form_card",
+              "section_divider",
+              "list_heading",
+              "card_list",
+              "tabs_component",
+              "modal_component"
+            ]
+          },
+          {
+            "id": "heading",
+            "component": "Text",
+            "text": "## Order a flat white"
+          },
+          {
+            "id": "intro",
+            "component": "Text",
+            "text": "The Jackfield catalog renders basic-catalog payloads with Liquid Glass controls on plain surfaces."
+          },
+          {
+            "id": "form_card",
+            "component": "Card",
+            "child": "form_column"
+          },
+          {
+            "id": "form_column",
+            "component": "Column",
+            "children": [
+              "form_heading",
+              "name_field",
+              "plan_picker",
+              "submit_row"
+            ]
+          },
+          {
+            "id": "form_heading",
+            "component": "Text",
+            "text": "### Your details"
+          },
+          {
+            "id": "name_field",
+            "component": "TextField",
+            "label": "Full name",
+            "placeholder": "Ada Lovelace",
+            "value": {
+              "@path": "/form/name"
+            }
+          },
+          {
+            "id": "plan_picker",
+            "component": "ChoicePicker",
+            "label": "Plan",
+            "options": [
+              { "label": "Standard", "value": "standard" },
+              { "label": "Large", "value": "large" },
+              { "label": "Double", "value": "double" }
+            ],
+            "value": {
+              "@path": "/form/plan"
+            },
+            "variant": "mutuallyExclusive",
+            "displayStyle": "chips"
+          },
+          {
+            "id": "submit_row",
+            "component": "Row",
+            "children": [
+              "submit_button"
+            ],
+            "justify": "end"
+          },
+          {
+            "id": "submit_button_text",
+            "component": "Text",
+            "text": "Place order"
+          },
+          {
+            "id": "submit_button",
+            "component": "Button",
+            "child": "submit_button_text",
+            "action": {
+              "event": {
+                "name": "submitOrder",
+                "context": {
+                  "name": { "@path": "/form/name" },
+                  "plan": { "@path": "/form/plan" }
+                }
+              }
+            }
+          },
+          {
+            "id": "section_divider",
+            "component": "Divider"
+          },
+          {
+            "id": "list_heading",
+            "component": "Text",
+            "text": "### Recent orders"
+          },
+          {
+            "id": "card_list",
+            "component": "Column",
+            "children": [
+              "order_card_one",
+              "order_card_two",
+              "order_card_three"
+            ]
+          },
+          {
+            "id": "order_card_one",
+            "component": "Card",
+            "child": "order_card_one_row"
+          },
+          {
+            "id": "order_card_one_row",
+            "component": "Row",
+            "children": [
+              "order_card_one_text",
+              "order_card_one_total"
+            ],
+            "justify": "spaceBetween",
+            "align": "center"
+          },
+          {
+            "id": "order_card_one_text",
+            "component": "Column",
+            "children": [
+              "order_card_one_title",
+              "order_card_one_meta"
+            ]
+          },
+          {
+            "id": "order_card_one_title",
+            "component": "Text",
+            "text": "**Oat latte**"
+          },
+          {
+            "id": "order_card_one_meta",
+            "component": "Text",
+            "text": "Dec 18, 8:12 AM",
+            "variant": "caption"
+          },
+          {
+            "id": "order_card_one_total",
+            "component": "Text",
+            "text": "$4.80"
+          },
+          {
+            "id": "order_card_two",
+            "component": "Card",
+            "child": "order_card_two_row"
+          },
+          {
+            "id": "order_card_two_row",
+            "component": "Row",
+            "children": [
+              "order_card_two_text",
+              "order_card_two_total"
+            ],
+            "justify": "spaceBetween",
+            "align": "center"
+          },
+          {
+            "id": "order_card_two_text",
+            "component": "Column",
+            "children": [
+              "order_card_two_title",
+              "order_card_two_meta"
+            ]
+          },
+          {
+            "id": "order_card_two_title",
+            "component": "Text",
+            "text": "**Cortado**"
+          },
+          {
+            "id": "order_card_two_meta",
+            "component": "Text",
+            "text": "Dec 17, 7:45 AM",
+            "variant": "caption"
+          },
+          {
+            "id": "order_card_two_total",
+            "component": "Text",
+            "text": "$4.20"
+          },
+          {
+            "id": "order_card_three",
+            "component": "Card",
+            "child": "order_card_three_row"
+          },
+          {
+            "id": "order_card_three_row",
+            "component": "Row",
+            "children": [
+              "order_card_three_text",
+              "order_card_three_total"
+            ],
+            "justify": "spaceBetween",
+            "align": "center"
+          },
+          {
+            "id": "order_card_three_text",
+            "component": "Column",
+            "children": [
+              "order_card_three_title",
+              "order_card_three_meta"
+            ]
+          },
+          {
+            "id": "order_card_three_title",
+            "component": "Text",
+            "text": "**Cold brew**"
+          },
+          {
+            "id": "order_card_three_meta",
+            "component": "Text",
+            "text": "Dec 16, 3:30 PM",
+            "variant": "caption"
+          },
+          {
+            "id": "order_card_three_total",
+            "component": "Text",
+            "text": "$5.00"
+          },
+          {
+            "id": "tabs_component",
+            "component": "Tabs",
+            "tabs": [
+              { "title": "Today", "child": "tab_today" },
+              { "title": "This week", "child": "tab_week" }
+            ]
+          },
+          {
+            "id": "tab_today",
+            "component": "Text",
+            "text": "3 orders, $13.90"
+          },
+          {
+            "id": "tab_week",
+            "component": "Text",
+            "text": "18 orders, $76.40"
+          },
+          {
+            "id": "modal_component",
+            "component": "Modal",
+            "trigger": "remove_trigger",
+            "content": "modal_content"
+          },
+          {
+            "id": "remove_trigger_text",
+            "component": "Text",
+            "text": "Remove last order"
+          },
+          {
+            "id": "remove_trigger",
+            "component": "Button",
+            "child": "remove_trigger_text",
+            "action": {
+              "event": {
+                "name": "openRemoveDialog",
+                "context": {}
+              }
+            }
+          },
+          {
+            "id": "modal_content",
+            "component": "Column",
+            "children": [
+              "modal_heading",
+              "modal_body",
+              "modal_actions"
+            ]
+          },
+          {
+            "id": "modal_heading",
+            "component": "Text",
+            "text": "### Remove this order?"
+          },
+          {
+            "id": "modal_body",
+            "component": "Text",
+            "text": "The last order leaves the list and cannot be undone."
+          },
+          {
+            "id": "modal_actions",
+            "component": "Row",
+            "children": [
+              "keep_button",
+              "remove_button"
+            ],
+            "justify": "spaceBetween"
+          },
+          {
+            "id": "keep_button_text",
+            "component": "Text",
+            "text": "Keep"
+          },
+          {
+            "id": "keep_button",
+            "component": "Button",
+            "child": "keep_button_text",
+            "variant": "borderless",
+            "action": {
+              "event": {
+                "name": "keepOrder",
+                "context": {}
+              }
+            }
+          },
+          {
+            "id": "remove_button_text",
+            "component": "Text",
+            "text": "Remove"
+          },
+          {
+            "id": "remove_button",
+            "component": "Button",
+            "child": "remove_button_text",
+            "variant": "primary",
+            "action": {
+              "event": {
+                "name": "removeOrder",
+                "context": {}
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": {
+        "surfaceId": "jackfield-catalog-showcase",
+        "value": {
+          "form": {
+            "name": "",
+            "plan": "standard"
+          }
+        }
+      }
+    }
+  ]
+}

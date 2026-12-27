@@ -53,5 +53,18 @@ struct ConversationFolderRepository: ConversationFolderRepositoryProtocol {
 
     func move(_ conversationIDs: [UUID], to folderID: UUID?) async throws {
         _ = try await repository.changeFolders(.move(Set(conversationIDs), folderID))
+        for id in conversationIDs {
+            var record = (try? await repository.loadCustomizationLedgerRecord(for: id))
+                ?? CustomizationLedgerRecord(conversationId: id)
+            record = CustomizationLedgerRecord(
+                conversationId: record.conversationId,
+                isTitleUserOwned: record.isTitleUserOwned,
+                areTagsUserOwned: record.areTagsUserOwned,
+                isProjectUserOwned: true,
+                automaticRunCompleted: record.automaticRunCompleted,
+                updatedAt: Date()
+            )
+            try await repository.saveCustomizationLedgerRecord(record)
+        }
     }
 }

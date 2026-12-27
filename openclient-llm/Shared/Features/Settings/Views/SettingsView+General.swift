@@ -13,13 +13,6 @@ import SwiftUI
 extension SettingsView {
     func chatSection(_ loadedState: SettingsViewModel.LoadedState) -> some View {
         Section {
-            Button {
-                isShowingModelParameters = true
-            } label: {
-                settingsDestinationLabel("Model Parameters", systemImage: "slider.horizontal.3")
-            }
-            .buttonStyle(.plain)
-
             Toggle(isOn: Binding(
                 get: { loadedState.showTokenUsage },
                 set: { viewModel.send(.showTokenUsageToggled($0)) }
