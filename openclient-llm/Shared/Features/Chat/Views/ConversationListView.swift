@@ -190,13 +190,6 @@ private extension ConversationListView {
 
         Button {
             AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
-            viewModel.send(.updateMetadata(conversation.id))
-        } label: {
-            Label(String(localized: "Update Metadata"), systemImage: "sparkles")
-        }
-
-        Button {
-            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
             regenerateCustomization(conversation)
         } label: {
             Label(regenerateAction.title, systemImage: regenerateAction.systemImage)

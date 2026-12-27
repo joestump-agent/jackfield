@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [Unreleased]
+
+### Removed
+- The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
+
 ## [1.10.0-build-155] - 2026-12-26
 
 ### Changed
