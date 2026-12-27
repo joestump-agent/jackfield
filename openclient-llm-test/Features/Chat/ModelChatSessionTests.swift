@@ -344,33 +344,6 @@ final class ModelChatSessionTests: XCTestCase {
         XCTAssertFalse(sut.isRegeneratingCustomization)
     }
 
-    func test_regenerateCustomization_whenBothGenerationsFail_keepsExistingValues() async throws {
-        // Given
-        let conversation = Conversation(title: "Old title", modelId: "gpt-4")
-        var loadedState = ChatViewModel.LoadedState()
-        loadedState.conversation = conversation
-        loadedState.conversationStarters = [ConversationStarter(icon: "book", text: "Old starter")]
-        mockUpdateMetadata.error = URLError(.notConnectedToInternet)
-        mockGetConversationStarters.regenerateError = URLError(.notConnectedToInternet)
-        let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
-
-        // When
-        sut.regenerateCustomization()
-        await waitUntil {
-            !sut.viewModel.isRegeneratingCustomization
-                && mockUpdateMetadata.executeCallCount == 1
-                && mockGetConversationStarters.regenerateCallCount == 1
-        }
-
-        // Then
-        guard case .loaded(let state) = sut.viewModel.state else {
-            return XCTFail("Expected loaded state")
-        }
-        XCTAssertEqual(state.conversation?.title, "Old title")
-        XCTAssertEqual(state.conversationStarters.map(\.text), ["Old starter"])
-        XCTAssertFalse(sut.isRegeneratingCustomization)
-    }
-
     func test_optionsMenuActions_whileStreaming_isEmpty() throws {
         // Given
         let conversation = Conversation(modelId: "gpt-4")
@@ -462,5 +435,36 @@ final class ModelChatSessionTests: XCTestCase {
             return
         }
         XCTAssertEqual(loadedState.availableModels.count, 1)
+    }
+}
+
+// MARK: - Regenerate Customization
+
+extension ModelChatSessionTests {
+    func test_regenerateCustomization_whenBothGenerationsFail_keepsExistingValues() async throws {
+        // Given
+        let conversation = Conversation(title: "Old title", modelId: "gpt-4")
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.conversation = conversation
+        loadedState.conversationStarters = [ConversationStarter(icon: "book", text: "Old starter")]
+        mockUpdateMetadata.error = URLError(.notConnectedToInternet)
+        mockGetConversationStarters.regenerateError = URLError(.notConnectedToInternet)
+        let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
+
+        // When
+        sut.regenerateCustomization()
+        await waitUntil {
+            !sut.viewModel.isRegeneratingCustomization
+                && mockUpdateMetadata.executeCallCount == 1
+                && mockGetConversationStarters.regenerateCallCount == 1
+        }
+
+        // Then
+        guard case .loaded(let state) = sut.viewModel.state else {
+            return XCTFail("Expected loaded state")
+        }
+        XCTAssertEqual(state.conversation?.title, "Old title")
+        XCTAssertEqual(state.conversationStarters.map(\.text), ["Old starter"])
+        XCTAssertFalse(sut.isRegeneratingCustomization)
     }
 }

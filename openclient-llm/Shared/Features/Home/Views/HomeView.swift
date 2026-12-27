@@ -363,6 +363,11 @@ struct HomeView: View {
         #endif
     }
 
+}
+
+// MARK: - Actions
+
+extension HomeView {
     func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
         if let agentID = conversation.a2aAgentID,
            let record = A2AAgentStore.shared.listAgents().record(named: agentID) {
@@ -370,11 +375,7 @@ struct HomeView: View {
         }
         return conversation.kagentChatTarget
     }
-}
 
-// MARK: - Actions
-
-extension HomeView {
     func requestCustomizationRegeneration(for conversation: Conversation) {
         customizationRegenerationConversationID = conversation.id
         openDrawerConversation(conversation)

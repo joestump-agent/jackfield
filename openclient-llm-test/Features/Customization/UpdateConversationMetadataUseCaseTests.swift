@@ -296,31 +296,20 @@ final class UpdateConversationMetadataUseCaseTests: XCTestCase {
         let assistantMsg = ChatMessage(role: .assistant, content: "Hello!")
         let tag = ConversationTag(name: "swift", color: TagColor.blue)
         let conv = Conversation(
-            id: UUID(),
-            title: "User Set Title",
-            modelId: "gpt-5.2",
-            messages: [userMsg, assistantMsg],
+            id: UUID(), title: "User Set Title", modelId: "gpt-5.2", messages: [userMsg, assistantMsg],
             tags: [tag]
         )
         repository.conversations = [conv]
         repository.customizationLedgerRecords = [CustomizationLedgerRecord(
-            conversationId: conv.id,
-            isTitleUserOwned: true,
-            areTagsUserOwned: true,
-            isProjectUserOwned: true
+            conversationId: conv.id, isTitleUserOwned: true, areTagsUserOwned: true, isProjectUserOwned: true
         )]
-
         let proposedFolder = ConversationFolder(id: UUID(), name: "Generated Project", updatedAt: Date())
         folderRepository.snapshot = ConversationFolderSnapshot(folders: [proposedFolder], memberships: [])
         generator.metadataToReturn = CustomizationMetadata(
-            title: "Generated Title",
-            tags: ["python"],
-            project: "Generated Project"
+            title: "Generated Title", tags: ["python"], project: "Generated Project"
         )
-
         // When
         let result = try await sut.execute(conversationId: conv.id, isAutomaticRun: false)
-
         // Then
         XCTAssertEqual(result?.title, "User Set Title")
         XCTAssertEqual(result?.tags.map(\.name), ["swift"])
