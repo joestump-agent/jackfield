@@ -38,6 +38,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Empty-chat session starters are generated from the selected customization model and cached in a local per-context pool: opening an empty chat picks four random candidates without waiting on a model call, and the pool regenerates every 7 days or when requested.
 
 ### Fixed
+- An agent chat's Send button enables as soon as a message is typed: the A2A turn engine is observable again, so the composer sees the draft.
+- The chat target picker marks one choice across Models and Agents: the chat's current target, including an agent.
+- The chat target picker and the Agents page offer Sign In only to an agent that is not signed in, and an agent chat whose agent is signed out says so in place of the composer.
 - Kagent sign-in now checks the sign-in provider's OpenID configuration: when the document's issuer differs from the issuer the app requested, sign-in fails with a message saying so instead of adopting the document's endpoints.
 - Kagent sign-in accepts a sign-in provider URL whose scheme or host differs only in case from the issuer the provider publishes, treats an explicit default port (`:443` for https, `:80` for http) as the same issuer, and no longer treats repeated trailing slashes as one.
 - The kagent Settings section shows a Cancel control while a sign-in is working; cancelling ends an abandoned sign-in and returns the section to signed-out, which on macOS is the way back after closing the sign-in browser window.

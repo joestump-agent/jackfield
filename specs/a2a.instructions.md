@@ -93,6 +93,8 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 - OAuth 2.0 metadata schemes, mTLS, unknown HTTP auth schemes, and any unknown security scheme are refused before the agent is saved, with a localized reason that does not expose server text.
 - The authenticated transport validates the request origin before adding a header. If the request URL does not match the saved agent endpoint origin exactly by scheme, host, and port, the request is refused instead of sending another agent's credential.
 - The chat target picker includes the saved A2A agents alongside the existing kagent agents while the kagent feature still exists.
+- The picker's Models and Agents sections are one single-choice list: exactly one row, the chat's current target, carries the checkmark and the `.isSelected` accessibility trait, whether it is a model or an agent. A model the chat left for an agent is not marked.
+- The picker and the Agents page offer **Sign In** for an OpenID Connect agent only while it has no credential the send path can use, read through `A2AAgentStoreProtocol.hasValidCredential(for:)` under the agent's credential key; a signed-in agent on the Agents page offers **Sign Out** instead. An agent chat whose agent needs a credential it does not hold says so in place of the composer, naming the agent and where to sign in, rather than leaving Send silently disabled.
 
 ## Wire contract
 

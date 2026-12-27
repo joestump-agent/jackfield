@@ -14,7 +14,8 @@ import TipKit
 /// The menu in the chat's title area: one picker with a Models section and an Agents section.
 /// Model to model switches in place, with the `PendingModelSwitch` confirmation; choosing an
 /// agent always starts a new chat, and choosing a model from an agent chat also starts a new
-/// chat. In an empty chat, either choice just sets the target.
+/// chat. In an empty chat, either choice just sets the target. Models and agents are one
+/// single-choice list: the one checkmark is on the chat's target, whichever kind it is.
 extension ChatView {
     @ViewBuilder
     func targetPicker() -> some View {
@@ -66,12 +67,12 @@ extension ChatView {
                 } label: {
                     HStack {
                         Text(model.displayName)
-                        if model == session.selectedModel {
+                        if session.chatTarget?.isSelected(model) == true {
                             Image(systemName: "checkmark").accessibilityHidden(true)
                         }
                     }
                 }
-                .accessibilityAddTraits(model == session.selectedModel ? .isSelected : [])
+                .accessibilityAddTraits(session.chatTarget?.isSelected(model) == true ? .isSelected : [])
             }
         }
     }
@@ -96,9 +97,13 @@ extension ChatView {
                 } label: {
                     HStack {
                         Text(agent.displayName)
+                        if session.chatTarget?.isSelected(agent) == true {
+                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        }
                     }
                 }
-                if case .a2a(let record) = agent, record.authentication == .openIDConnect {
+                .accessibilityAddTraits(session.chatTarget?.isSelected(agent) == true ? .isSelected : [])
+                if case .a2a(let record) = agent, pickerAgents.needsSignIn(agent) {
                     Button {
                         pickerAgents.signInTapped(for: agent)
                     } label: {
@@ -196,8 +201,12 @@ enum ChatTargetSwitch {
         switch agent {
         case .a2a(let a2aAgent):
             let agentSummary = KagentAgentSummary(a2a: a2aAgent)
-            let repository = A2AAgentStore.shared.repository(for: a2aAgent)
-            let engine = A2ATurnEngine(agent: agentSummary, a2aRepository: repository)
+            let store = A2AAgentStore.shared
+            let engine = A2ATurnEngine(
+                agent: agentSummary,
+                a2aRepository: store.repository(for: a2aAgent),
+                isSignedIn: { store.isSignedIn(a2aAgent) }
+            )
             let session = KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
             owner?.adopt(session)
             owner?.markVisible(session)

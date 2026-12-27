@@ -22,6 +22,19 @@ enum ChatTarget: Equatable {
         case .agent(let agent): agent.name
         }
     }
+
+    /// Whether this target is the model: the picker's single checkmark goes on the chat's target,
+    /// so a model the chat has left for an agent is not marked.
+    func isSelected(_ model: LLMModel) -> Bool {
+        if case .model(let selected) = self { return selected.id == model.id }
+        return false
+    }
+
+    /// Whether this target is the agent the picker lists.
+    func isSelected(_ agent: ChatTargetAgent) -> Bool {
+        if case .agent(let selected) = self { return selected.id == agent.id }
+        return false
+    }
 }
 
 // MARK: - ChatCapabilities
