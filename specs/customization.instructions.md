@@ -21,8 +21,8 @@ context, or a remote session.
   the other selected model IDs. An image, vision, speech or other non-chat model cannot be selected. With no model
   selected, customization is off: no metadata runs, no starters are returned, and the empty chat shows the
   customization notice instead of the starter grid.
-- Settings has a Customization page under Models, beside Chat, Images and Speech, with the model picker and its
-  current choice shown on the Models row. It reuses the existing Models page presentation.
+- Settings > Personalization has a Customization row showing the current choice or None, which pushes the existing
+  customization model picker. Settings > Models has only Chat, Images and Speech.
 - Every customization call is one non-streaming chat completion sent to the server that serves the selected model,
   through the app's ordinary chat-completion boundary with no tools, no streaming and no conversation transcript. It
   creates no conversation or message, is not shown in history, is not added to memory and posts no notification.

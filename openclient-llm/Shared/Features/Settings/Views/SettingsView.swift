@@ -74,8 +74,14 @@ struct SettingsView: View {
 
     /// The caller sets `requestedDestination` to open a page. It is cleared once the page is
     /// requested.
-    init(requestedDestination: Binding<SettingsDestination?> = .constant(nil)) {
+    init(
+        requestedDestination: Binding<SettingsDestination?> = .constant(nil),
+        modelsViewModel: ModelsViewModel? = nil
+    ) {
         _requestedDestination = requestedDestination
+        if let modelsViewModel {
+            _modelsViewModel = State(initialValue: modelsViewModel)
+        }
     }
 
     // MARK: - View

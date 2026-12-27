@@ -103,4 +103,40 @@ final class ModelsRowStatusTests: XCTestCase {
         // Then
         XCTAssertEqual(ModelsRowStatus.customization(loadedState: loadedState), "gpt-5.2")
     }
+
+    func test_personalizationRow_selectedCustomizationModel_showsItsDisplayName() {
+        // Given
+        let view = SettingsView(
+            modelsViewModel: ModelsViewModel(
+                state: .loaded(.init(models: [LLMModel(id: "gpt-5.2")], selectedCustomizationModelId: "gpt-5.2")),
+                fetchModelsUseCase: MockFetchModelsUseCase(),
+                settingsManager: MockSettingsManager()
+            )
+        )
+
+        // Then
+        XCTAssertEqual(view.customizationRowStatus, "gpt-5.2")
+    }
+
+    func test_personalizationRow_noCustomizationModel_saysNone() {
+        // Given
+        let view = SettingsView(
+            modelsViewModel: ModelsViewModel(
+                state: .loaded(.init()),
+                fetchModelsUseCase: MockFetchModelsUseCase(),
+                settingsManager: MockSettingsManager()
+            )
+        )
+
+        // Then
+        XCTAssertEqual(view.customizationRowStatus, String(localized: "None"))
+    }
+
+    func test_personalizationRow_catalogStillLoading_showsNoValue() {
+        // Given
+        let view = SettingsView()
+
+        // Then
+        XCTAssertNil(view.customizationRowStatus)
+    }
 }

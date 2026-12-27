@@ -39,25 +39,36 @@ final class SettingsDestinationTests: XCTestCase {
             case .builtIn: nil
             }
         } + SettingsModelsRow.allCases.map(\.destination)
+        // Personalization pushes the Customization picker.
+        let personalizationPushedRows: [SettingsDestination] = [.modelsCustomization]
 
         // Then
         XCTAssertEqual(Set(rootRows).count, rootRows.count)
-        XCTAssertEqual(Set(rootRows).union(pushedRows), Set(SettingsDestination.allCases))
+        XCTAssertEqual(
+            Set(rootRows).union(pushedRows).union(personalizationPushedRows),
+            Set(SettingsDestination.allCases)
+        )
     }
 
-    func test_isModelsPage_isTrueForModelsAndItsFourPages() {
+    func test_isModelsPage_isTrueForModelsAndItsThreePages() {
         // Then
         XCTAssertEqual(
             SettingsDestination.allCases.filter(\.isModelsPage),
-            [.models, .modelsChat, .modelsImages, .modelsSpeech, .modelsCustomization]
+            [.models, .modelsChat, .modelsImages, .modelsSpeech]
         )
     }
 
-    func test_modelsRows_pushChatImagesSpeechAndCustomizationInOrder() {
+    func test_modelsRows_pushChatImagesSpeechInOrder() {
         // Then
         XCTAssertEqual(
             SettingsModelsRow.allCases.map(\.destination),
-            [.modelsChat, .modelsImages, .modelsSpeech, .modelsCustomization]
+            [.modelsChat, .modelsImages, .modelsSpeech]
         )
+    }
+
+    func test_modelsCustomization_keepsTheRowLabelPersonalizationShows() {
+        // Then
+        XCTAssertEqual(SettingsDestination.modelsCustomization.title, String(localized: "Customization"))
+        XCTAssertEqual(SettingsDestination.modelsCustomization.systemImage, "wand.and.stars")
     }
 }

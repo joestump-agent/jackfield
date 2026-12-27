@@ -86,16 +86,17 @@ description: "Use when changing Jackfield SwiftUI visuals, interaction feedback,
 - The root, in order: App Icon (iOS and iPadOS only, a section and not a destination); Server and iCloud Sync; Models,
   Agents, Personalization, Tools and Skills; General and Support & About.
 - The pages: Server (the server section), iCloud Sync, Models (three rows: Chat, Images, Speech), Agents (the kagent
-  server and sign-in), Personalization (Personal Context, Memory and Memory Cloud), Tools (three rows: Built-In, Web
-  Search, MCP Servers), Skills, General (Show Token Usage, Show Agent Debug Details, Hide Content in App Switcher and
-  Notifications) and Support & About (Help, About, App Data). Tools > Built-In opens the built-in tools sheet; Tools >
-  Web Search and Tools > MCP Servers push their own page. Models > Chat, Models > Images and Models > Speech push their
-  own page.
+  server and sign-in), Personalization (Personal Context, Memory, Customization and Memory Cloud), Tools (three rows:
+  Built-In, Web Search, MCP Servers), Skills, General (Show Token Usage, Show Agent Debug Details, Hide Content in App
+  Switcher and Notifications) and Support & About (Help, About, App Data). Tools > Built-In opens the built-in tools
+  sheet; Tools > Web Search and Tools > MCP Servers push their own page. Models > Chat, Models > Images and Models >
+  Speech push their own page, and Personalization > Customization pushes the customization picker.
 - A root row shows a one-line current value only from state that is already loaded, and never starts a request to get
   it: the Server row shows the server host or Not Configured, the iCloud Sync row shows On or Off, and the Agents row
   shows the signed-in user or Not Signed In.
 - The Models page shows the same for its rows once the model catalog has loaded: Chat shows the selected chat model's
-  name, and Images shows the selected generation and vision models or None. While the catalog loads, the rows show
+  name, and Images shows the selected generation and vision models or None. The Personalization page loads the catalog
+  too, so its Customization row shows the selected customization model or None. While the catalog loads, the rows show
   without a value.
 - There is no Settings tab and no Models row in a Mac sidebar. The app has one root, the chat, and the drawer's
   Settings gear opens Settings: as a sheet on iPhone and iPad, and as the Settings window on macOS (an ordinary window

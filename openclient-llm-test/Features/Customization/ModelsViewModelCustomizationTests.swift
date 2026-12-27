@@ -112,6 +112,20 @@ final class ModelsViewModelCustomizationTests: XCTestCase {
         XCTAssertEqual(loadedState?.selectedCustomizationModelId, chatModel.id)
     }
 
+    func test_send_viewAppeared_loadsCatalogAndSeedsSavedCustomizationSelection() async {
+        // Given
+        mockSettings.selectedCustomizationModelId = chatModel.id
+        sut = ModelsViewModel(fetchModelsUseCase: mockFetchModels, settingsManager: mockSettings)
+
+        // When
+        sut.send(.viewAppeared)
+        await sut.refreshAsync()
+
+        // Then
+        XCTAssertTrue(loadedState?.models.contains(chatModel) == true)
+        XCTAssertEqual(loadedState?.selectedCustomizationModelId, chatModel.id)
+    }
+
     func test_refreshAsync_unsavedCustomizationSelection_keepsCustomizationOff() async {
         // Given
         sut = ModelsViewModel(fetchModelsUseCase: mockFetchModels, settingsManager: mockSettings)
