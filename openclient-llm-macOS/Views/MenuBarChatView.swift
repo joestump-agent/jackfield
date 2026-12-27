@@ -16,6 +16,7 @@ struct MenuBarChatView: View {
     var onOpenInApp: (Conversation?) -> Void
     var onAuthorizationStateChanged: (Bool) -> Void = { _ in }
 
+    @Environment(\.openWindow) private var openWindow
     @State private var chatId = UUID()
     @State private var viewModel = ChatViewModel()
     @State private var isOpeningInApp = false
@@ -29,7 +30,11 @@ struct MenuBarChatView: View {
             ChatView(
                 isMenuBarPresentation: true,
                 presentsMCPAuthorization: false,
-                viewModel: viewModel
+                viewModel: viewModel,
+                onCustomizationSettingsTapped: {
+                    SettingsDestinationRequest.shared.requestedDestination = .modelsCustomization
+                    openWindow(id: SettingsWindow.id)
+                }
             )
                 .id(chatId)
                 .allowsHitTesting(!isOpeningInApp)

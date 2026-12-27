@@ -13,6 +13,7 @@ struct JackfieldApp: App {
     // MARK: - Properties
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @State private var settingsDestinationRequest = SettingsDestinationRequest.shared
 
     // MARK: - Init
 
@@ -35,7 +36,7 @@ struct JackfieldApp: App {
         // items as preference tabs, and the hub, a NavigationStack of Lists, has no ideal size
         // of its own, so it needs the frame.
         Window(String(localized: "Settings"), id: SettingsWindow.id) {
-            SettingsView()
+            SettingsView(requestedDestination: $settingsDestinationRequest.requestedDestination)
                 .frame(minWidth: 600, idealWidth: 720, minHeight: 500, idealHeight: 640)
         }
         .defaultSize(width: 720, height: 640)

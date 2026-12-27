@@ -9,6 +9,17 @@
 import SwiftUI
 import TipKit
 
+/// The requested Settings page shared by the chat and its existing presentation.
+@Observable
+@MainActor
+final class SettingsDestinationRequest {
+    static let shared = SettingsDestinationRequest()
+
+    var requestedDestination: SettingsDestination?
+
+    private init() {}
+}
+
 /// The Settings hub: a root list of destinations, each pushing a page that holds that topic's
 /// sections. Sheets, alerts and lifecycle observers hang off the navigation stack, so they apply
 /// from every page and run once per visit to Settings.

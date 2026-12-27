@@ -15,6 +15,7 @@ final class GetConversationStartersUseCaseTests: XCTestCase {
 
     private var sut: GetConversationStartersUseCase!
     private var mockManager: MockConversationStartersManager!
+    private var settingsManager: MockSettingsManager!
 
     // MARK: - Setup
 
@@ -22,12 +23,18 @@ final class GetConversationStartersUseCaseTests: XCTestCase {
         try await super.setUp()
 
         mockManager = MockConversationStartersManager()
-        sut = GetConversationStartersUseCase(manager: mockManager)
+        settingsManager = MockSettingsManager()
+        settingsManager.selectedCustomizationModelId = "test-customization-model"
+        sut = GetConversationStartersUseCase(
+            manager: mockManager,
+            settingsManager: settingsManager
+        )
     }
 
     override func tearDown() async throws {
         sut = nil
         mockManager = nil
+        settingsManager = nil
 
         try await super.tearDown()
     }
@@ -65,5 +72,20 @@ final class GetConversationStartersUseCaseTests: XCTestCase {
         // Then
         let ids = Set(starters.map(\.id))
         XCTAssertEqual(ids.count, starters.count)
+    }
+
+    func test_execute_noCustomizationModel_returnsEmptyStarters() {
+        // Given
+        settingsManager.selectedCustomizationModelId = nil
+        let sutWithoutModel = GetConversationStartersUseCase(
+            manager: mockManager,
+            settingsManager: settingsManager
+        )
+
+        // When
+        let starters = sutWithoutModel.execute(count: 4, context: .model)
+
+        // Then
+        XCTAssertTrue(starters.isEmpty)
     }
 }

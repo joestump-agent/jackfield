@@ -19,7 +19,8 @@ context, or a remote session.
 - One model serves both capabilities. It is a chat model picked from the configured chat catalog, stored in
   `SettingsManager` as a non-sensitive preference (`selectedCustomizationModelId`), and cleared by Reset App Data like
   the other selected model IDs. An image, vision, speech or other non-chat model cannot be selected. With no model
-  selected, customization is off: no metadata runs and the static starters remain.
+  selected, customization is off: no metadata runs, no starters are returned, and the empty chat shows the
+  customization notice instead of the starter grid.
 - Settings has a Customization page under Models, beside Chat, Images and Speech, with the model picker and its
   current choice shown on the Models row. It reuses the existing Models page presentation.
 - Every customization call is one non-streaming chat completion sent to the server that serves the selected model,
@@ -94,9 +95,10 @@ context, or a remote session.
   back to the static starters.
 - Tapping a tile sends its text exactly as typing and sending would: an agent chat creates its session on that first
   send, and a model chat sends with the current model. A tap never sends to a target other than the pool's context.
-- With no customization model selected, or while a context's first pool is still being generated, the grid keeps the
-  static `ConversationStartersManager` starters. `GetConversationStartersUseCase` remains the seam through which a
-  chat view model obtains starters.
+- With no customization model selected, the empty chat hides the grid and Refresh and shows an info box whose button
+  opens the existing Customization settings destination. While a context's first pool is still being generated, the
+  static `ConversationStartersManager` starters remain visible, including Refresh; this fallback does not trigger a
+  model call. `GetConversationStartersUseCase` remains the seam through which a chat view model obtains starters.
 
 ## Layout and bounds
 
@@ -113,7 +115,7 @@ context, or a remote session.
 - Unit tests with doubles cover model-selection gating and non-chat model rejection; metadata JSON parsing and
   sanitizing; user-owned fields preserved; tag reuse; existing projects only; private and deleted conversations
   skipped; agent card context and the bounded pool for starters; four-of-the-pool selection and reshuffle without a
-  call; regeneration on a missing, stale or exhausted pool only; a failed run keeping the cached pool; fallback to
-  the static starters with no model and before the first pool; target switch; cancellation; and the ledger's and the
-  pool cache's persistence.
+  call; regeneration on a missing, stale or exhausted pool only; a failed run keeping the cached pool; empty starters
+  with no model, static starters before the first pool, and empty-state notice/grid coverage with and without a
+  customization model; target switch; cancellation; and the ledger's and the pool cache's persistence.
 - A scripted chat-completion double stands in for the server; no test contacts a real server or agent.
