@@ -12,7 +12,8 @@ import Foundation
 //
 // Manages the cached per-context starter pool: synchronous four-starter random selection,
 // staleness and exhaustion checks against the 7-day interval, background regeneration with
-// bounded agent-card and transcript context, and fallback to static starters.
+// bounded agent-card and transcript context, static starters before the first pool, and no
+// starters when customization is off.
 //
 // @joestump 12/22/2026 - Added for issue #260 session starters caching.
 
@@ -83,7 +84,7 @@ struct CustomizationStarterPoolService: CustomizationStarterPoolServiceProtocol 
 
     func starters(count: Int, for context: CustomizationStarterContext) -> [ConversationStarter] {
         guard settingsManager.getSelectedCustomizationModelId() != nil else {
-            return staticManager.randomStarters(count: count)
+            return []
         }
 
         guard let pool = poolStore.pool(for: context), pool.starters.count >= 4 else {

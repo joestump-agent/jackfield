@@ -38,6 +38,7 @@ struct HomeView: View {
     #if os(iOS)
     @State private var showsSettings = false
     #endif
+    @State private var settingsDestinationRequest = SettingsDestinationRequest.shared
     @State var selectedConversation: Conversation?
     @State private var newChatPlacement: (conversationID: UUID, folderID: UUID)?
     @State var isPrivateChatActive: Bool = false
@@ -126,7 +127,7 @@ struct HomeView: View {
                 viewModel.send(.shareItemReceived)
             }
             .sheet(isPresented: $showsSettings) {
-                SettingsView()
+                SettingsView(requestedDestination: $settingsDestinationRequest.requestedDestination)
             }
             #endif
             .onChange(of: viewModel.pendingURLSchemeAction, initial: true) {
@@ -293,6 +294,7 @@ struct HomeView: View {
                 onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
                 onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
                 onOpenDrawer: openDrawerButton,
+                onCustomizationSettingsTapped: { openSettings(destination: .modelsCustomization) },
                 agentChatsOwner: agentChats
             )
         }
@@ -344,7 +346,10 @@ struct HomeView: View {
         #endif
     }
 
-    func openSettings() {
+    func openSettings(destination: SettingsDestination? = nil) {
+        if let destination {
+            settingsDestinationRequest.requestedDestination = destination
+        }
         #if os(macOS)
         openWindow(id: SettingsWindow.id)
         #else

@@ -96,7 +96,7 @@ final class CustomizationStarterPoolServiceTests: XCTestCase {
 
     // MARK: - Fallback & Selection Tests
 
-    func test_starters_noCustomizationModel_returnsStaticFallback() {
+    func test_starters_noCustomizationModel_returnsEmpty() {
         // Given
         settingsManager.selectedCustomizationModelId = nil
 
@@ -104,8 +104,7 @@ final class CustomizationStarterPoolServiceTests: XCTestCase {
         let starters = sut.starters(count: 4, for: .model)
 
         // Then
-        XCTAssertEqual(starters.count, 4)
-        XCTAssertEqual(starters, staticManager.randomStarters(count: 4))
+        XCTAssertTrue(starters.isEmpty)
         XCTAssertEqual(generator.generateCallCount, 0)
     }
 

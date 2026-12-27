@@ -106,21 +106,28 @@ final class KagentChatSession: @MainActor ChatSession {
     var scrollSnapshot: ChatScrollState.Snapshot { engine.scrollSnapshot }
 
     @ViewBuilder
-    func transcriptContent(_ items: [ChatTranscriptItem<KagentChatMessage>]) -> some View {
+    func transcriptContent(
+        _ items: [ChatTranscriptItem<KagentChatMessage>],
+        onCustomizationSettingsTapped: (() -> Void)?
+    ) -> some View {
         if isEmptyChat, engine.transcript != .loading, !isTranscriptFailed {
-            emptyStateView
+            emptyStateView(onCustomizationSettingsTapped: onCustomizationSettingsTapped)
         } else {
             populatedTranscriptView(items)
         }
     }
 
     @ViewBuilder
-    private var emptyStateView: some View {
+    private func emptyStateView(
+        onCustomizationSettingsTapped: (() -> Void)?
+    ) -> some View {
         ChatEmptyStateView(
             selectedModel: selectedModel,
             conversationStarters: engine.conversationStarters,
             isPrivateChat: false,
             isAgentChat: true,
+            isCustomizationModelSet: engine.settingsManager.getSelectedCustomizationModelId() != nil,
+            onCustomizationSettingsTapped: onCustomizationSettingsTapped,
             onSuggestionTapped: { [weak self] suggestion in
                 guard let self else { return }
                 self.engine.send(.draftChanged(suggestion))

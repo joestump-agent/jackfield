@@ -45,6 +45,8 @@ struct ChatView: View {
     var onURLSchemeTextProcessed: (() -> Void)?
     /// Opens the drawer of chats, shown as the leading toolbar button. `nil` hides the button.
     var onOpenDrawer: (() -> Void)?
+    /// Opens Customization in the app's existing Settings presentation.
+    var onCustomizationSettingsTapped: (() -> Void)?
     var isMenuBarPresentation: Bool
     var presentsMCPAuthorization: Bool
     /// The owner of the open agent chats, which keeps agent chats built here and by the target
@@ -75,6 +77,7 @@ struct ChatView: View {
         onShareItemProcessed: (() -> Void)? = nil,
         onURLSchemeTextProcessed: (() -> Void)? = nil,
         onOpenDrawer: (() -> Void)? = nil,
+        onCustomizationSettingsTapped: (() -> Void)? = nil,
         agentChatsOwner: KagentOpenChatsViewModel? = nil
     ) {
         if let agentChat {
@@ -105,6 +108,7 @@ struct ChatView: View {
         self.onShareItemProcessed = onShareItemProcessed
         self.onURLSchemeTextProcessed = onURLSchemeTextProcessed
         self.onOpenDrawer = onOpenDrawer
+        self.onCustomizationSettingsTapped = onCustomizationSettingsTapped
         self.agentChatsOwner = agentChatsOwner
     }
 

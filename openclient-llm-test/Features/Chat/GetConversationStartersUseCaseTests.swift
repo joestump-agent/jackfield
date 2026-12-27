@@ -22,7 +22,12 @@ final class GetConversationStartersUseCaseTests: XCTestCase {
         try await super.setUp()
 
         mockManager = MockConversationStartersManager()
-        sut = GetConversationStartersUseCase(manager: mockManager)
+        let settingsManager = MockSettingsManager()
+        settingsManager.selectedCustomizationModelId = "test-customization-model"
+        sut = GetConversationStartersUseCase(
+            manager: mockManager,
+            settingsManager: settingsManager
+        )
     }
 
     override func tearDown() async throws {

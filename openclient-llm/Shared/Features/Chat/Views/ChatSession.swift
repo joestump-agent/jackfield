@@ -91,7 +91,10 @@ protocol ChatSession: AnyObject {
     /// What the shared transcript scroll follows.
     var scrollSnapshot: ChatScrollState.Snapshot { get }
     /// The transcript's content: its rows and whatever surrounds them.
-    @ViewBuilder func transcriptContent(_ value: TranscriptValue) -> TranscriptContent
+    @ViewBuilder func transcriptContent(
+        _ value: TranscriptValue,
+        onCustomizationSettingsTapped: (() -> Void)?
+    ) -> TranscriptContent
     /// The date of the first dated message among the items in view.
     func visibleDate(in value: TranscriptValue, visibleIDs: [String]) -> Date?
     /// Carries what may change while a reader scrolls through a frozen transcript.

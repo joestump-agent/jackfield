@@ -79,12 +79,17 @@ final class ModelChatSession: @MainActor ChatSession {
     }
 
     @ViewBuilder
-    func transcriptContent(_ value: ChatMessageListState) -> some View {
+    func transcriptContent(
+        _ value: ChatMessageListState,
+        onCustomizationSettingsTapped: (() -> Void)?
+    ) -> some View {
         if value.messages.isEmpty {
             ChatEmptyStateView(
                 selectedModel: value.selectedModel,
                 conversationStarters: value.conversationStarters,
                 isPrivateChat: viewModel.isPrivateChat,
+                isCustomizationModelSet: viewModel.settingsManager.getSelectedCustomizationModelId() != nil,
+                onCustomizationSettingsTapped: onCustomizationSettingsTapped,
                 onSuggestionTapped: { self.viewModel.send(.suggestionTapped($0)) },
                 onRefreshStarters: { [weak self] in
                     guard let self else { return }
