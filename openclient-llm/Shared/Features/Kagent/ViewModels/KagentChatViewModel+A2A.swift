@@ -12,8 +12,9 @@ import Foundation
 // MARK: - A2A transcript copy
 
 extension A2ATurnEngine {
-    /// After a first A2A turn completes, read the task snapshot once so the chat learns the
-    /// server-assigned context before writing the local conversation binding.
+    /// After a first A2A turn ends without having named its context, read the task snapshot once
+    /// so the chat learns the server-assigned context before writing the local conversation
+    /// binding.
     func scheduleA2ATaskMirrorPersistence(taskID: String) {
         mirrorTask?.cancel()
         guard let a2aRepository else {
@@ -24,20 +25,7 @@ extension A2ATurnEngine {
             do {
                 let task = try await a2aRepository.getTask(id: taskID, historyLength: nil)
                 guard let self, !Task.isCancelled else { return }
-                if !task.contextID.isEmpty {
-                    self.agentContextID = task.contextID
-                    if self.session == nil {
-                        self.session = KagentSessionSummary(
-                            id: task.contextID,
-                            agentID: self.agentID,
-                            name: self.derivedMirrorTitle(),
-                            state: .ready,
-                            updatedAt: task.status.timestamp,
-                            failureMessage: nil
-                        )
-                        self.onTargetChanged?()
-                    }
-                }
+                self.adoptServerContext(task.contextID, updatedAt: task.status.timestamp)
                 self.settledTaskID = task.id.isEmpty ? taskID : task.id
                 await self.persistMirror()
             } catch {
