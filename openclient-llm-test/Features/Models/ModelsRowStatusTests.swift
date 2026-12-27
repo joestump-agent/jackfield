@@ -106,11 +106,12 @@ final class ModelsRowStatusTests: XCTestCase {
 
     func test_personalizationRow_selectedCustomizationModel_showsItsDisplayName() {
         // Given
-        var view = SettingsView()
-        view.modelsViewModel = ModelsViewModel(
-            state: .loaded(.init(models: [LLMModel(id: "gpt-5.2")], selectedCustomizationModelId: "gpt-5.2")),
-            fetchModelsUseCase: MockFetchModelsUseCase(),
-            settingsManager: MockSettingsManager()
+        let view = SettingsView(
+            modelsViewModel: ModelsViewModel(
+                state: .loaded(.init(models: [LLMModel(id: "gpt-5.2")], selectedCustomizationModelId: "gpt-5.2")),
+                fetchModelsUseCase: MockFetchModelsUseCase(),
+                settingsManager: MockSettingsManager()
+            )
         )
 
         // Then
@@ -119,11 +120,12 @@ final class ModelsRowStatusTests: XCTestCase {
 
     func test_personalizationRow_noCustomizationModel_saysNone() {
         // Given
-        var view = SettingsView()
-        view.modelsViewModel = ModelsViewModel(
-            state: .loaded(.init()),
-            fetchModelsUseCase: MockFetchModelsUseCase(),
-            settingsManager: MockSettingsManager()
+        let view = SettingsView(
+            modelsViewModel: ModelsViewModel(
+                state: .loaded(.init()),
+                fetchModelsUseCase: MockFetchModelsUseCase(),
+                settingsManager: MockSettingsManager()
+            )
         )
 
         // Then
