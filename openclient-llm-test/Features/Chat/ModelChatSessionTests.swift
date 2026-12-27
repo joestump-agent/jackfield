@@ -25,6 +25,7 @@ final class ModelChatSessionTests: XCTestCase {
     private var mockBranchConversation: MockBranchConversationUseCase!
     private var mockGetChatPreferences: MockGetChatPreferencesUseCase!
     private var mockGetConversationStarters: MockGetConversationStartersUseCase!
+    private var mockUpdateMetadata: MockUpdateConversationMetadataUseCase!
     private var mockAttachmentRepository: MockAttachmentRepository!
     private var mockStreamingBackground: MockStreamingBackgroundUseCase!
     private var mockNotifyStreamingCompleted: MockNotifyStreamingCompletedUseCase!
@@ -41,6 +42,7 @@ final class ModelChatSessionTests: XCTestCase {
         mockBranchConversation = MockBranchConversationUseCase()
         mockGetChatPreferences = MockGetChatPreferencesUseCase()
         mockGetConversationStarters = MockGetConversationStartersUseCase()
+        mockUpdateMetadata = MockUpdateConversationMetadataUseCase()
         mockAttachmentRepository = MockAttachmentRepository()
         mockStreamingBackground = MockStreamingBackgroundUseCase()
         mockNotifyStreamingCompleted = MockNotifyStreamingCompletedUseCase()
@@ -56,6 +58,7 @@ final class ModelChatSessionTests: XCTestCase {
         mockBranchConversation = nil
         mockGetChatPreferences = nil
         mockGetConversationStarters = nil
+        mockUpdateMetadata = nil
         mockAttachmentRepository = nil
         mockStreamingBackground = nil
         mockNotifyStreamingCompleted = nil
@@ -100,7 +103,8 @@ final class ModelChatSessionTests: XCTestCase {
             getChatPreferencesUseCase: mockGetChatPreferences,
             getConversationStartersUseCase: mockGetConversationStarters,
             streamingBackgroundUseCase: mockStreamingBackground,
-            notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted
+            notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted,
+            updateConversationMetadataUseCase: mockUpdateMetadata
         )
         return ModelChatSession(viewModel)
     }
@@ -287,7 +291,7 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then: sorted by title, with no media row while no message carries an attachment.
-        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .systemPrompt, .updateMetadata]
+        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .regenerateCustomization, .systemPrompt]
         XCTAssertEqual(actions.map(\.id), expected.map(\.id))
         XCTAssertTrue(sut.showsOptionsMenuTip)
     }
@@ -303,7 +307,41 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then
-        XCTAssertEqual(actions.map(\.id), [ChatView.MenuAction.modelParameters, .regenerateStarters, .systemPrompt].map(\.id))
+        XCTAssertEqual(
+            actions.map(\.id),
+            [ChatView.MenuAction.modelParameters, .regenerateCustomization, .systemPrompt].map(\.id)
+        )
+    }
+
+    func test_regenerateCustomization_runsBothGenerationsOnceAndUpdatesOpenChat() async throws {
+        // Given
+        let conversation = Conversation(title: "Old title", modelId: "gpt-4")
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.conversation = conversation
+        loadedState.conversationStarters = [ConversationStarter(icon: "book", text: "Old starter")]
+        let updated = Conversation(id: conversation.id, title: "Generated title", modelId: "gpt-4")
+        mockUpdateMetadata.result = updated
+        let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
+        mockGetConversationStarters.regenerateResult = replacements
+        let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
+
+        // When
+        sut.regenerateCustomization()
+        await waitUntil {
+            !sut.viewModel.isRegeneratingCustomization
+                && mockUpdateMetadata.executeCallCount == 1
+                && mockGetConversationStarters.regenerateCallCount == 1
+        }
+
+        // Then
+        XCTAssertEqual(mockUpdateMetadata.executeCallCount, 1)
+        XCTAssertEqual(mockGetConversationStarters.regenerateCallCount, 1)
+        guard case .loaded(let state) = sut.viewModel.state else {
+            return XCTFail("Expected loaded state")
+        }
+        XCTAssertEqual(state.conversation?.title, "Generated title")
+        XCTAssertEqual(state.conversationStarters.map(\.text), ["New starter"])
+        XCTAssertFalse(sut.isRegeneratingCustomization)
     }
 
     func test_optionsMenuActions_whileStreaming_isEmpty() throws {
@@ -397,5 +435,36 @@ final class ModelChatSessionTests: XCTestCase {
             return
         }
         XCTAssertEqual(loadedState.availableModels.count, 1)
+    }
+}
+
+// MARK: - Regenerate Customization
+
+extension ModelChatSessionTests {
+    func test_regenerateCustomization_whenBothGenerationsFail_keepsExistingValues() async throws {
+        // Given
+        let conversation = Conversation(title: "Old title", modelId: "gpt-4")
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.conversation = conversation
+        loadedState.conversationStarters = [ConversationStarter(icon: "book", text: "Old starter")]
+        mockUpdateMetadata.error = URLError(.notConnectedToInternet)
+        mockGetConversationStarters.regenerateError = URLError(.notConnectedToInternet)
+        let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
+
+        // When
+        sut.regenerateCustomization()
+        await waitUntil {
+            !sut.viewModel.isRegeneratingCustomization
+                && mockUpdateMetadata.executeCallCount == 1
+                && mockGetConversationStarters.regenerateCallCount == 1
+        }
+
+        // Then
+        guard case .loaded(let state) = sut.viewModel.state else {
+            return XCTFail("Expected loaded state")
+        }
+        XCTAssertEqual(state.conversation?.title, "Old title")
+        XCTAssertEqual(state.conversationStarters.map(\.text), ["Old starter"])
+        XCTAssertFalse(sut.isRegeneratingCustomization)
     }
 }

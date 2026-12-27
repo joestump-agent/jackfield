@@ -21,6 +21,7 @@ struct ChatDrawerView: View {
     /// are wired by `HomeView`, which owns the history: New Chat, a row and the private chat all go
     /// through them, wherever in the drawer they are tapped.
     let onPrivateChatSelected: () -> Void
+    var onRegenerateCustomization: ((Conversation) -> Void)?
     let onOpenSettings: () -> Void
     let onClose: () -> Void
     let kagentActivity: ((String, String) -> KagentActiveSession?)?
@@ -51,6 +52,7 @@ struct ChatDrawerView: View {
                 isShowingBackupImporter: $isShowingBackupImporter,
                 activeConversationId: activeConversationId,
                 onPrivateChatSelected: onPrivateChatSelected,
+                onRegenerateCustomization: onRegenerateCustomization,
                 kagentActivity: kagentActivity
             )
             bottomBar

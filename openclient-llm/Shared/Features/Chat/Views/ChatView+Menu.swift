@@ -20,8 +20,7 @@ extension ChatView {
         case modelParameters
         case systemPrompt
         case newChat
-        case regenerateStarters
-        case updateMetadata
+        case regenerateCustomization
 
         var id: String { title }
 
@@ -33,8 +32,7 @@ extension ChatView {
             case .modelParameters:     return String(localized: "Model Parameters")
             case .systemPrompt:        return String(localized: "System Prompt")
             case .newChat:             return String(localized: "New Chat")
-            case .regenerateStarters:  return String(localized: "Regenerate Starters")
-            case .updateMetadata:      return String(localized: "Update Metadata")
+            case .regenerateCustomization: return String(localized: "Regenerate Customization")
             }
         }
 
@@ -46,8 +44,7 @@ extension ChatView {
             case .modelParameters:     return "slider.horizontal.3"
             case .systemPrompt:        return "text.bubble"
             case .newChat:             return "square.and.pencil"
-            case .regenerateStarters:  return "arrow.clockwise"
-            case .updateMetadata:      return "sparkles"
+            case .regenerateCustomization: return "arrow.clockwise"
             }
         }
     }
@@ -140,7 +137,7 @@ extension ChatView {
         switch action {
         case .export:
             exportMenuItem(session, action: action, exportedData: exportedData)
-        case .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .regenerateStarters, .updateMetadata:
+        case .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .regenerateCustomization:
             standardMenuItem(session, action: action)
         }
     }
@@ -170,11 +167,22 @@ extension ChatView {
         _ session: S,
         action: ChatView.MenuAction
     ) -> some View {
-        Button {
+        let isRegeneratingCustomization: Bool
+        switch action {
+        case .regenerateCustomization:
+            isRegeneratingCustomization = session.isRegeneratingCustomization
+        default:
+            isRegeneratingCustomization = false
+        }
+        return Button {
             handleMenuAction(session, action: action)
         } label: {
-            Label(action.title, systemImage: action.systemImage)
+            HStack {
+                Label(action.title, systemImage: action.systemImage)
+                if isRegeneratingCustomization { ProgressView() }
+            }
         }
+        .disabled(isRegeneratingCustomization)
     }
 
     private func handleMenuAction<S: ChatSession>(_ session: S, action: ChatView.MenuAction) {
@@ -193,11 +201,9 @@ extension ChatView {
             showSystemPromptSheet = true
         case .newChat:
             session.startNewChatInPlace()
-        case .regenerateStarters:
-            session.regenerateStarters()
-        case .updateMetadata:
+        case .regenerateCustomization:
             AppTips.chatOptions.invalidate(reason: .actionPerformed)
-            session.updateMetadata()
+            session.regenerateCustomization()
         case .export:
             break
         }

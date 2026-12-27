@@ -329,12 +329,7 @@ final class KagentChatSession: @MainActor ChatSession {
 
     func optionsMenuActions() -> [ChatView.MenuAction] {
         var actions: [ChatView.MenuAction] = [.newChat]
-        if engine.mirroredConversation != nil {
-            actions.append(.updateMetadata)
-        }
-        if engine.isEmpty {
-            actions.append(.regenerateStarters)
-        }
+        actions.append(.regenerateCustomization)
         return actions.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
@@ -346,21 +341,10 @@ final class KagentChatSession: @MainActor ChatSession {
         engine.send(.newChatTapped)
     }
 
-    func regenerateStarters() {
-        Task { [weak self] in
-            guard let self else { return }
-            if let replacements = try? await self.engine.getConversationStartersUseCase.regenerate(
-                context: .agent(id: self.engine.agent.id)
-            ) {
-                if self.engine.isEmpty {
-                    self.engine.conversationStarters = replacements
-                }
-            }
-        }
-    }
+    var isRegeneratingCustomization: Bool { engine.isRegeneratingCustomization }
 
-    func updateMetadata() {
-        engine.send(.updateMetadataTapped)
+    func regenerateCustomization() {
+        engine.send(.regenerateCustomizationTapped)
     }
 
     // MARK: Screen plumbing

@@ -404,6 +404,24 @@ final class ConversationListAgentChatTests: XCTestCase {
         XCTAssertTrue(sut.rowTargetLine(modelChat).hasPrefix("gpt-5 · "))
     }
 
+    func test_contextMenu_regenerateCustomization_requestsTheChatOnce() {
+        // Given
+        var requestedIDs: [UUID] = []
+        let sut = ConversationListView(
+            viewModel: ConversationListViewModel(),
+            isShowingBackupImporter: .constant(false),
+            onPrivateChatSelected: {},
+            onRegenerateCustomization: { requestedIDs.append($0.id) }
+        )
+        let conversation = Conversation(title: "Review", modelId: "provider/gpt-5")
+
+        // When
+        sut.regenerateCustomization(conversation)
+
+        // Then
+        XCTAssertEqual(requestedIDs, [conversation.id])
+    }
+
     func test_a2aAgentRow_hasNoLifecycleBadge() {
         // Given
         let sut = ConversationListView(

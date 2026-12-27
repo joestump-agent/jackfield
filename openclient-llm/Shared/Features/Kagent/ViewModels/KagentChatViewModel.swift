@@ -44,8 +44,8 @@ extension A2ATurnEngine {
             startNewChat()
         case .signedOut:
             sessionInvalidated()
-        case .updateMetadataTapped:
-            updateMetadata()
+        case .regenerateCustomizationTapped:
+            regenerateCustomization()
         case .sceneBecameActive, .sceneEnteredBackground, .connectionMayHaveDropped:
             sceneChanged(event)
         }

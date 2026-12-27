@@ -14,6 +14,8 @@ final class ChatViewModel {
     // MARK: - Properties
 
     var state: State
+    /// Whether the manual starter-pool and metadata regeneration is under way.
+    var isRegeneratingCustomization = false
 
     var onConversationUpdated: (() -> Void)?
     var onForkCreated: ((Conversation) -> Void)?
@@ -309,24 +311,35 @@ extension ChatViewModel {
             handleMCPEvent(event)
         case .userQuestionSubmitted, .userQuestionDismissed:
             handleUserQuestionEvent(event)
-        case .updateMetadataTapped:
-            updateMetadata()
+        case .regenerateCustomizationTapped:
+            regenerateCustomization()
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
              .imagesSelected, .itemsDropped, .itemsPasted, .imageReattached:
             return
         }
     }
 
-    private func updateMetadata() {
-        guard case .loaded(let loadedState) = state,
-              let conversation = loadedState.conversation,
-              !isPrivateChat else { return }
-        Task {
-            if let updated = try? await updateConversationMetadataUseCase.execute(
-                conversationId: conversation.id,
-                isAutomaticRun: false
-            ) {
-                applyPersistedConversation(updated, submittedConversation: updated)
+    private func regenerateCustomization() {
+        guard !isRegeneratingCustomization else { return }
+        isRegeneratingCustomization = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isRegeneratingCustomization = false }
+            if case .loaded(let loadedState) = self.state,
+               let conversation = loadedState.conversation,
+               !self.isPrivateChat {
+                if let updated = try? await self.updateConversationMetadataUseCase.execute(
+                    conversationId: conversation.id,
+                    isAutomaticRun: false
+                ) {
+                    self.applyPersistedConversation(updated, submittedConversation: conversation)
+                }
+            }
+            if let replacements = try? await self.getConversationStartersUseCase.regenerate(context: .model) {
+                if case .loaded(var loadedState) = self.state, loadedState.messages.isEmpty {
+                    loadedState.conversationStarters = replacements
+                    self.state = .loaded(loadedState)
+                }
             }
         }
     }
