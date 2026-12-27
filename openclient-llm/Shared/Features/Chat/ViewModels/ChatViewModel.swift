@@ -19,6 +19,10 @@ final class ChatViewModel {
 
     var onConversationUpdated: (() -> Void)?
     var onForkCreated: ((Conversation) -> Void)?
+    /// Fires when the chat's state becomes `.loaded` — after the catalog build publishes the
+    /// initial state, or a conversation load lands — so the shell can react to a freshly loaded
+    /// chat, such as asking the customization model for a starter pool while it is still empty.
+    var onChatLoaded: (() -> Void)?
     /// Whether the chat saves nothing. It can change until the first message is sent; after that
     /// the first message decides whether the chat was saved or withheld.
     private(set) var isPrivateChat: Bool
@@ -448,6 +452,7 @@ extension ChatViewModel {
             scheduleConversationPersistence()
         }
         if wasAwaitingSelection { refreshToolsAfterModelChange(in: loadedState) }
+        onChatLoaded?()
     }
 
     func updateSystemPrompt(_ prompt: String) {

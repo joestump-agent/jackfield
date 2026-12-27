@@ -48,6 +48,7 @@ extension ChatViewModel {
         if case .loaded(var current) = state {
             mergeServerCatalog(models, scope: scope, error: error, into: &current)
             state = .loaded(current)
+            onChatLoaded?()
         } else {
             publishInitialState(models: models, error: error)
         }
@@ -70,6 +71,7 @@ extension ChatViewModel {
         restoreDraft(in: &current)
         state = .loaded(current)
         if error != nil { scheduleErrorDismiss() }
+        onChatLoaded?()
     }
 
     func refreshToolsAfterModelChange(in current: LoadedState) {

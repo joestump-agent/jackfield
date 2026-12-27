@@ -76,6 +76,20 @@ final class ChatViewTargetPickerTests: XCTestCase {
 
     // MARK: - Helpers
 
+    /// Yields until `condition` holds, or fails after a wall-clock bound.
+    private func waitUntil(
+        _ condition: @MainActor () -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if condition() { return }
+            await Task.yield()
+        }
+        XCTFail("Condition was not satisfied", file: file, line: line)
+    }
+
     private func makeChatViewModel(
         conversation: Conversation? = nil,
         isPrivateChat: Bool = false,
@@ -149,6 +163,29 @@ final class ChatViewTargetPickerTests: XCTestCase {
         XCTAssertEqual(loadedState.selectedModel, model)
         XCTAssertTrue(loadedState.messages.isEmpty)
         XCTAssertNil(selection.pending)
+    }
+
+    func test_selectModel_emptyChat_regeneratesStartersForNewTarget() async throws {
+        // Given
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.selectedModel = model
+        mockGetConversationStarters.regeneratedStarters = [
+            ConversationStarter(icon: "lightbulb", text: "New starter")
+        ]
+        let viewModel = try makeChatViewModel(state: .loaded(loadedState))
+        let session = AnyChatSession.model(ModelChatSession(viewModel))
+
+        // When
+        let selection = ChatTargetSwitch.selectModel(from: session, otherModel)
+
+        // Then
+        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
+        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
+        guard case .model(let switchedSession) = selection.session else {
+            XCTFail("Expected a model session")
+            return
+        }
+        XCTAssertEqual(switchedSession.selectedModel, otherModel)
     }
 
     func test_selectModel_awaitingSelection_setsThePendingSwitch_thenConfirms() throws {

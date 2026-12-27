@@ -27,11 +27,29 @@ final class ModelChatSession: @MainActor ChatSession {
     /// Bumped when a row's rendered layout changed after it arrived, so a followed bottom stays
     /// in view.
     var renderedMessageRevision = 0
+    /// Model sessions share this set so switching targets cannot start a second model-pool run.
+    private static var startersRegenerationsInFlight: Set<CustomizationStarterContext> = []
+    @ObservationIgnored private var customizationModelObservationTask: Task<Void, Never>?
 
     // MARK: - Init
 
     init(_ viewModel: ChatViewModel) {
         self.viewModel = viewModel
+        viewModel.onChatLoaded = { [weak self] in
+            self?.regenerateStartersIfNeeded()
+        }
+        customizationModelObservationTask = Task { [weak self] in
+            let notifications = NotificationCenter.default
+                .notifications(named: .customizationModelDidChange)
+            for await _ in notifications {
+                guard let self else { return }
+                self.regenerateStartersIfNeeded()
+            }
+        }
+    }
+
+    isolated deinit {
+        customizationModelObservationTask?.cancel()
     }
 
     // MARK: Target and identity
@@ -314,12 +332,23 @@ final class ModelChatSession: @MainActor ChatSession {
         regenerateStartersIfNeeded()
     }
 
+    func reevaluateStarters() {
+        regenerateStartersIfNeeded()
+    }
+
     private func regenerateStartersIfNeeded() {
-        guard case .loaded(let loadedState) = viewModel.state, loadedState.messages.isEmpty else { return }
+        guard case .loaded(let loadedState) = viewModel.state,
+              loadedState.messages.isEmpty,
+              !viewModel.isPrivateChat else { return }
+        let context = CustomizationStarterContext.model
+        guard viewModel.getConversationStartersUseCase.isStaleOrMissing(context: context),
+              !Self.startersRegenerationsInFlight.contains(context) else { return }
+        Self.startersRegenerationsInFlight.insert(context)
         Task { [weak self] in
+            defer { Self.startersRegenerationsInFlight.remove(context) }
             guard let self else { return }
             if let replacements = try? await self.viewModel.getConversationStartersUseCase.regenerateIfNeeded(
-                context: .model
+                context: context
             ) {
                 if case .loaded(var loadedState) = self.viewModel.state, loadedState.messages.isEmpty {
                     loadedState.conversationStarters = replacements

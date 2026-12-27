@@ -22,6 +22,13 @@ final class MockGetConversationStartersUseCase: GetConversationStartersUseCasePr
     var regenerateCallCount = 0
     var regenerateResult: [ConversationStarter]?
     var regenerateError: Error?
+    /// What an automatic regeneration hands back, `nil` for no replacements.
+    var regeneratedStarters: [ConversationStarter]?
+    /// A deterministic gate for tests that trigger twice while generation is under way.
+    var regenerationGate: TestAsyncGate?
+    private(set) var regenerateIfNeededCallCount = 0
+    private(set) var lastRegenerationContext: CustomizationStarterContext?
+    var staleOrMissing = true
 
     // MARK: - GetConversationStartersUseCaseProtocol
 
@@ -29,9 +36,23 @@ final class MockGetConversationStartersUseCase: GetConversationStartersUseCasePr
         Array(starters.prefix(count))
     }
 
+    func isStaleOrMissing(context: CustomizationStarterContext) -> Bool {
+        staleOrMissing
+    }
+
     func regenerate(context: CustomizationStarterContext) async throws -> [ConversationStarter]? {
         regenerateCallCount += 1
+        lastRegenerationContext = context
         if let regenerateError { throw regenerateError }
+        await regenerationGate?.wait()
         return regenerateResult
+    }
+
+    func regenerateIfNeeded(context: CustomizationStarterContext) async throws -> [ConversationStarter]? {
+        regenerateIfNeededCallCount += 1
+        lastRegenerationContext = context
+        if let regenerateError { throw regenerateError }
+        await regenerationGate?.wait()
+        return regeneratedStarters
     }
 }

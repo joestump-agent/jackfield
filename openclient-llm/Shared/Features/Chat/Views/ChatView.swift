@@ -136,6 +136,9 @@ struct ChatView: View {
             .onChange(of: session.isScreenLoading) { _, _ in
                 handleCustomizationRegenerationRequest()
             }
+            .onChange(of: session.chatTarget) { _, _ in
+                session.modelSession?.reevaluateStarters()
+            }
     }
 
     private func handleCustomizationRegenerationRequest() {
