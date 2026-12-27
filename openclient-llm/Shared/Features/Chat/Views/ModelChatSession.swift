@@ -89,7 +89,6 @@ final class ModelChatSession: @MainActor ChatSession {
                 conversationStarters: value.conversationStarters,
                 isPrivateChat: viewModel.isPrivateChat,
                 isCustomizationModelSet: viewModel.settingsManager.getSelectedCustomizationModelId() != nil,
-                onCustomizationSettingsTapped: onCustomizationSettingsTapped,
                 onSuggestionTapped: { self.viewModel.send(.suggestionTapped($0)) },
                 onRefreshStarters: { [weak self] in
                     guard let self else { return }
@@ -100,7 +99,8 @@ final class ModelChatSession: @MainActor ChatSession {
                         )
                         self.viewModel.state = .loaded(loadedState)
                     }
-                }
+                },
+                onCustomizationSettingsTapped: onCustomizationSettingsTapped
             )
         } else {
             messagesList(value)

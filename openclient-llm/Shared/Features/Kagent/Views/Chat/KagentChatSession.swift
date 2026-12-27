@@ -127,7 +127,6 @@ final class KagentChatSession: @MainActor ChatSession {
             isPrivateChat: false,
             isAgentChat: true,
             isCustomizationModelSet: engine.settingsManager.getSelectedCustomizationModelId() != nil,
-            onCustomizationSettingsTapped: onCustomizationSettingsTapped,
             onSuggestionTapped: { [weak self] suggestion in
                 guard let self else { return }
                 self.engine.send(.draftChanged(suggestion))
@@ -139,7 +138,8 @@ final class KagentChatSession: @MainActor ChatSession {
                     count: 4,
                     context: .agent(id: self.engine.agent.id)
                 )
-            }
+            },
+            onCustomizationSettingsTapped: onCustomizationSettingsTapped
         )
     }
 
