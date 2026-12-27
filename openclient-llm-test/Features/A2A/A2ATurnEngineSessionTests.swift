@@ -356,6 +356,13 @@ final class KagentChatSessionTests: XCTestCase {
         let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
         starters.regenerateResult = replacements
         let sut = makeSession(conversation: conversation)
+        let notificationReceived = expectation(description: "Conversation update notification")
+        let observer = NotificationCenter.default.addObserver(
+            forName: .conversationDidUpdate,
+            object: nil,
+            queue: nil
+        ) { _ in notificationReceived.fulfill() }
+        defer { NotificationCenter.default.removeObserver(observer) }
 
         // When
         sut.regenerateCustomization()
@@ -366,6 +373,7 @@ final class KagentChatSessionTests: XCTestCase {
         }
 
         // Then
+        await fulfillment(of: [notificationReceived], timeout: 2)
         XCTAssertEqual(metadata.executeCallCount, 1)
         XCTAssertEqual(starters.regenerateCallCount, 1)
         XCTAssertEqual(sut.engine.mirroredConversation?.title, "Generated title")

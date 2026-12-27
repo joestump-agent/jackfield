@@ -126,10 +126,11 @@ private extension ConversationListView {
             }
             ForEach(sections) { section in
                 Section {
-                    ForEach(section.conversations) { conversation in
+                    ForEach(Array(section.conversations.enumerated()), id: \.element.id) { index, conversation in
                         conversationRow(conversation, loadedState: loadedState)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2))
+                            .listRowSeparator(index == section.conversations.count - 1 ? .hidden : .automatic)
                             .contextMenu {
                                 moveMenu(ids: [conversation.id], loaded: loadedState)
                                 conversationContextMenu(conversation)

@@ -72,6 +72,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   no header over the groups as a whole: a header that is not aligned with the ones below it reads as a section of its own,
   and the chats under it look filed elsewhere. While a search or a tag filter narrows the list, a Results header stands over
   its groups. Pull to refresh on iPhone and iPad reads the history again.
+- The last conversation row in each section omits its bottom separator, which would otherwise double the line the
+  next section header draws.
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
 - Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the
