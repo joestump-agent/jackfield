@@ -68,9 +68,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   one or several on, it shows their union. Pinned is never filtered. The plus button creates a project, and a chip's
   context menu offers Rename Project and Delete Project. On macOS the chips are drop targets for dragged chats, beside
   an Unfiled chip that files a dropped chat nowhere.
-- The list shows a Pinned section, then a Recents header over the Today, Yesterday, This Week and Earlier groups. While
-  a search or a tag filter narrows the list, the header reads Results. Pull to refresh on iPhone and iPad reads the
-  history again.
+- The list shows a Pinned section, then the Today, Yesterday, This Week and Earlier groups, each under its own header and with
+  no header over the groups as a whole: a header that is not aligned with the ones below it reads as a section of its own,
+  and the chats under it look filed elsewhere. While a search or a tag filter narrows the list, a Results header stands over
+  its groups. Pull to refresh on iPhone and iPad reads the history again.
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
 - Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the

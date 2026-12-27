@@ -109,20 +109,18 @@ private extension ConversationListView {
             }
     }
 
-    /// Pinned, then one Recents header over the groups by day. A search or a tag filter narrows
-    /// the same list, and reads its header as Results.
+    /// Pinned, then the groups by day. A search or a tag filter narrows the same list, which
+    /// then carries a Results header over its groups.
     func conversationList(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
         let isFiltering = !loadedState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || loadedState.activeTagFilter != nil
         let sections = loadedState.groupedConversations
-        let hasRecents = sections.contains { $0.period != .pinned }
         return List {
-            // One header over the day groups, not one before each of them.
-            if hasRecents {
+            if isFiltering, sections.contains(where: { $0.period != .pinned }) {
                 Section {
                     EmptyView()
                 } header: {
-                    ConversationSectionHeader(isFiltering ? "Results" : "Recents")
+                    ConversationSectionHeader("Results")
                 }
                 .listRowBackground(Color.clear)
             }
