@@ -30,11 +30,10 @@ final class ChatEmptyStateViewTests: XCTestCase {
         XCTAssertFalse(view.showsRefreshStarters)
     }
 
-    func test_emptyState_customizationModelSet_showsAgentStarterGridAndRefresh() {
+    func test_emptyState_customizationModelSet_showsStarterGridAndRefresh() {
         let view = ChatEmptyStateView(
-            selectedModel: nil,
+            selectedModel: LLMModel(id: "chat-model"),
             conversationStarters: starters,
-            isAgentChat: true,
             isCustomizationModelSet: true,
             onSuggestionTapped: { _ in },
             onRefreshStarters: {}

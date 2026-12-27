@@ -19,7 +19,7 @@ struct ChatEmptyStateView: View {
     var isCustomizationModelSet: Bool = true
     var onSuggestionTapped: (String) -> Void
     var onRefreshStarters: (() -> Void)?
-    var onCustomizationSettingsTapped: (() -> Void)? = nil
+    var onCustomizationSettingsTapped: (() -> Void)?
 
     var showsCustomizationNotice: Bool {
         !isPrivateChat && !isCustomizationModelSet
