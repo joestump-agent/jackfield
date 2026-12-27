@@ -23,7 +23,12 @@ extension ChatView {
             renderedRevision: session.renderedMessageRevision,
             visibleDate: { value, visibleIDs in session.visibleDate(in: value, visibleIDs: visibleIDs) },
             refreshFrozen: { frozen, live in session.refreshFrozenTranscript(frozen: frozen, live: live) },
-            content: { value in session.transcriptContent(value) }
+            content: { value in
+                session.transcriptContent(
+                    value,
+                    onCustomizationSettingsTapped: onCustomizationSettingsTapped
+                )
+            }
         )
         .safeAreaInset(edge: .bottom, spacing: 0) {
             sessionComposer(session)

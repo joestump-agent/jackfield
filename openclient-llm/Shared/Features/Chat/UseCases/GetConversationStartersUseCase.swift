@@ -45,8 +45,14 @@ struct GetConversationStartersUseCase: GetConversationStartersUseCaseProtocol {
         self.service = service
     }
 
-    init(manager: ConversationStartersManagerProtocol) {
-        self.service = CustomizationStarterPoolService(staticManager: manager)
+    init(
+        manager: ConversationStartersManagerProtocol,
+        settingsManager: SettingsManagerProtocol = SettingsManager()
+    ) {
+        self.service = CustomizationStarterPoolService(
+            staticManager: manager,
+            settingsManager: settingsManager
+        )
     }
 
     // MARK: - Execute
