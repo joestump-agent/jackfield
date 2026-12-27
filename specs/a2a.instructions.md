@@ -360,7 +360,9 @@ resume, transcript, mirror, input, lifecycle, watchdog, and history.
   only path the app builds. `repository:` injects the `KagentRepository` compatibility seam for tests alone; nothing
   resolves a repository at run time.
 - **Send.** A turn is one stream from `startTurn(_:)`. The first message of a new chat is sent with an empty context
-  id and the server names the context; no call creates one. The message id is the chat's own, so a send the server
+  id and the server names the context; no call creates one. The chat takes that context as soon as the task-start event
+  names it and writes its local conversation and binding then, so recents lists the chat from its first message, before
+  the reply lands, and the recents reconcile already finds the context bound. The message id is the chat's own, so a send the server
   refuses is retried under the same id until its retry window is spent, and the draft then returns to the composer.
 - **Follow.** The stream is bridged by `kagentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
   Thinking is its own row, under `<artifact id>/thought`, beside the reply.

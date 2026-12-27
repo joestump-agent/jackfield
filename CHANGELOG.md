@@ -45,6 +45,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - An empty chat with no customization model shows a short notice in place of session starters, with a button that opens Settings > Personalization.
 
 ### Fixed
+- A new agent chat is in the drawer as soon as the server takes its first message, while the reply is still streaming, instead of only once the turn ends.
 - The drawer's chat list no longer shows a Recents header over the day groups: it sat out of line with the Pinned and day headers, so a new chat under it read as filed under Pinned. The list shows Results instead only while a search or a tag filter is on.
 - An agent chat's Send button enables as soon as a message is typed: the A2A turn engine is observable again, so the composer sees the draft.
 - The chat target picker marks one choice across Models and Agents: the chat's current target, including an agent.

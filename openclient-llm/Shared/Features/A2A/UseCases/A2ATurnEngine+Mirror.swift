@@ -21,6 +21,25 @@ extension A2ATurnEngine {
         }
     }
 
+    /// A new chat's first task names the context the server put its message in. The chat takes
+    /// that context as soon as the task starts, and writes its conversation and binding then, so
+    /// recents lists the chat from the moment the server took the message and the list's reconcile
+    /// already finds the context bound. A chat on a context, or one with a session, keeps its own.
+    func adoptServerContext(_ contextID: String, updatedAt: Date? = nil) {
+        guard a2aRepository != nil, agentContextID == nil, session == nil, !contextID.isEmpty else { return }
+        agentContextID = contextID
+        session = KagentSessionSummary(
+            id: contextID,
+            agentID: agentID,
+            name: derivedMirrorTitle(),
+            state: .ready,
+            updatedAt: updatedAt,
+            failureMessage: nil
+        )
+        onTargetChanged?()
+        scheduleMirrorPersistence()
+    }
+
     /// Takes over another conversation of the same session, which the history reconcile keeps in
     /// place of the one this chat wrote. The next write puts the whole transcript into it.
     func adoptMirroredConversation(_ conversation: Conversation) {
