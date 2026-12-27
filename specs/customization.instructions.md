@@ -57,9 +57,8 @@ context, or a remote session.
   generation for fields that are not user-owned when a saved local conversation exists, then regenerates the starter pool
   for the same context; starter regeneration can run without a saved or mirrored conversation. The menu shows progress
   until both paths finish, and each path applies only successful results and leaves current values in place on failure.
-- The drawer's Update Metadata action shows a progress indicator and Working... label while its metadata run is in
-  flight, then reloads conversation and project state so the drawer reflects the generated title, tags, and project
-  without pull-to-refresh.
+- When the action writes a new title or tags for a saved conversation, the chat says so on its conversation-updated
+  callback and posts `conversationDidUpdate`, so other open surfaces, such as the drawer's list, reload it.
 - Generation receives the bounded transcript excerpt, the target's context (the model's name, or the agent's name,
   description and skills from its stored record), the existing tag names and the existing project names. It proposes:
   - a single-line title of at most 60 characters in the conversation's language;
@@ -87,10 +86,13 @@ context, or a remote session.
   the backup and sync contracts, and it is never sent to an agent. Candidates are deduplicated and anything that
   fails validation is dropped when the pool is stored, so a stored pool always holds at least four usable starters.
 - A pool regenerates when it is missing, when it is older than the regeneration interval (7 days), when it holds fewer
-  than four usable candidates, or when "Regenerate Customization" is chosen. Opening chats, switching targets and the
-  Refresh button under the grid do not regenerate: Refresh keeps shuffling four from the cached pool and leaves it
-  unchanged, a target change shows four from the new target's pool, and the manual action regenerates both the pool and
-  metadata for the chat's context. A pool regeneration is one generation run for the context it is asked for.
+  than four usable candidates, or when "Regenerate Customization" is chosen. For an empty, non-private model chat,
+  loading, switching its model target, and changing the selected customization model re-evaluate that pool: only a
+  missing, stale, or exhausted pool triggers generation, a fresh pool makes no call, and automatic re-evaluation keeps
+  at most one generation in flight per context; concurrent triggers for that context coalesce into that run. Refresh
+  keeps shuffling four from the cached pool and leaves it unchanged, a
+  target change shows four from the new target's pool, and the manual action regenerates both the pool and metadata for
+  the chat's context. A pool regeneration is one generation run for the context it is asked for.
 - A generation prompt includes the added agent's stored card context (`A2AAgentRecord`: name, description and skills)
   and recent conversations bound to that agent for an agent pool; recent model-chat conversations for the model pool.
   Both use titles and short excerpts within the bounded input budget.

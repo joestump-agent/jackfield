@@ -67,13 +67,15 @@ final class KagentChatSessionTests: XCTestCase {
         isSignedIn: @escaping @MainActor () -> Bool = { true },
         fetchModels: MockFetchModelsUseCase = MockFetchModelsUseCase(),
         getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase(),
-        conversation: Conversation? = nil
+        conversation: Conversation? = nil,
+        settingsManager: SettingsManagerProtocol = SettingsManager()
     ) -> KagentChatSession {
         let engine = A2ATurnEngine(
             agent: agent,
             session: nil,
             conversation: conversation,
             repository: repository,
+            settingsManager: settingsManager,
             conversationRepository: MockConversationRepository(),
             updateConversationMetadataUseCase: metadata,
             getConversationStartersUseCase: starters,
@@ -419,6 +421,28 @@ final class KagentChatSessionTests: XCTestCase {
     }
 
     // MARK: - Tests — Screen plumbing
+
+    func test_screenAppeared_emptyLoadedChat_regeneratesAgentStarters() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.selectedCustomizationModelId = "customization-model"
+        starters.regeneratedStarters = [
+            ConversationStarter(icon: "lightbulb", text: "New starter")
+        ]
+        let sut = makeSession(settingsManager: settings)
+        sut.engine.session = session
+        sut.engine.transcript = .loaded
+
+        // When
+        sut.screenAppeared()
+
+        // Then
+        await waitUntil {
+            starters.regenerateIfNeededCallCount == 1
+                && sut.engine.conversationStarters.map(\.text) == ["New starter"]
+        }
+        XCTAssertEqual(starters.lastRegenerationContext, .agent(id: agent.id))
+    }
 
     func test_screenBecameActive_andEnteredBackground_reachTheViewModel() {
         // Given

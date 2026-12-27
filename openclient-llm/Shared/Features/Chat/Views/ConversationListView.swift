@@ -162,24 +162,6 @@ private extension ConversationListView {
     }
 
     @ViewBuilder
-    func updateMetadataMenuAction(_ conversation: Conversation) -> some View {
-        let isUpdatingMetadata = viewModel.metadataUpdateConversationID == conversation.id
-        Button {
-            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
-            viewModel.send(.updateMetadata(conversation.id))
-        } label: {
-            HStack {
-                Label(
-                    isUpdatingMetadata ? String(localized: "Working...") : String(localized: "Update Metadata"),
-                    systemImage: "sparkles"
-                )
-                if isUpdatingMetadata { ProgressView() }
-            }
-        }
-        .disabled(isUpdatingMetadata)
-    }
-
-    @ViewBuilder
     func conversationContextMenu(_ conversation: Conversation) -> some View {
         let regenerateAction = ChatView.MenuAction.regenerateCustomization
         Button {
@@ -206,8 +188,6 @@ private extension ConversationListView {
         } label: {
             Label(String(localized: "Edit Tags"), systemImage: "tag")
         }
-
-        updateMetadataMenuAction(conversation)
 
         Button {
             AppTips.conversationOrganization.invalidate(reason: .actionPerformed)

@@ -17,14 +17,14 @@ final class ModelChatSessionTests: XCTestCase {
     // MARK: - Properties
 
     private var sut: ModelChatSession!
-    private var mockFetchModels: MockFetchModelsUseCase!
+    var mockFetchModels: MockFetchModelsUseCase!
     private var mockPrepareImageAttachment: MockPrepareImageAttachmentUseCase!
     private var mockStreamMessage: MockStreamMessageUseCase!
     private var mockSaveConversation: MockSaveConversationUseCase!
     private var mockExportConversation: MockExportConversationUseCase!
     private var mockBranchConversation: MockBranchConversationUseCase!
     private var mockGetChatPreferences: MockGetChatPreferencesUseCase!
-    private var mockGetConversationStarters: MockGetConversationStartersUseCase!
+    var mockGetConversationStarters: MockGetConversationStartersUseCase!
     private var mockUpdateMetadata: MockUpdateConversationMetadataUseCase!
     private var mockAttachmentRepository: MockAttachmentRepository!
     private var mockStreamingBackground: MockStreamingBackgroundUseCase!
@@ -68,7 +68,7 @@ final class ModelChatSessionTests: XCTestCase {
     // MARK: - Helpers
 
     /// Yields until `condition` holds, or fails after a wall-clock bound.
-    private func waitUntil(
+    func waitUntil(
         _ condition: @MainActor () -> Bool,
         file: StaticString = #filePath,
         line: UInt = #line
@@ -81,11 +81,13 @@ final class ModelChatSessionTests: XCTestCase {
         XCTFail("Condition was not satisfied", file: file, line: line)
     }
 
-    private func makeSession(
+    func makeSession(
         conversation: Conversation? = nil,
         isPrivateChat: Bool = false,
         initialFolderID: UUID? = nil,
-        state: ChatViewModel.State = .loading
+        state: ChatViewModel.State = .loading,
+        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol? = nil,
+        settingsManager: SettingsManagerProtocol? = nil
     ) throws -> ModelChatSession {
         let viewModel = ChatViewModel(
             conversation: conversation,
@@ -101,7 +103,8 @@ final class ModelChatSessionTests: XCTestCase {
             exportConversationUseCase: mockExportConversation,
             branchConversationUseCase: mockBranchConversation,
             getChatPreferencesUseCase: mockGetChatPreferences,
-            getConversationStartersUseCase: mockGetConversationStarters,
+            settingsManager: settingsManager ?? SettingsManager(),
+            getConversationStartersUseCase: getConversationStartersUseCase ?? mockGetConversationStarters,
             streamingBackgroundUseCase: mockStreamingBackground,
             notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted,
             updateConversationMetadataUseCase: mockUpdateMetadata

@@ -93,11 +93,6 @@ extension ConversationListView {
     func conversationMetadata(_ conversation: Conversation,
                               loaded: ConversationListViewModel.LoadedState) -> some View {
         FlowLayout(spacing: 4) {
-            if viewModel.metadataUpdateConversationID == conversation.id {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(String(localized: "Updating conversation metadata..."))
-            }
             if showsFolderName(in: loaded),
                let folder = loaded.folderName(for: conversation.id) {
                 ConversationFolderCaption(name: folder)

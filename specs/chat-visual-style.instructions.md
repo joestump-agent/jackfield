@@ -71,9 +71,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - The list shows a Pinned section, then a Recents header over the Today, Yesterday, This Week and Earlier groups. While
   a search or a tag filter narrows the list, the header reads Results. Pull to refresh on iPhone and iPad reads the
   history again.
-- The drawer's Update Metadata action shows progress in the row and context menu, then reloads conversation and project
-  metadata automatically. The last conversation row in each section omits its bottom separator to avoid doubling the
-  next section header's line.
+- The last conversation row in each section omits its bottom separator, which would otherwise double the line the
+  next section header draws.
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
 - Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the

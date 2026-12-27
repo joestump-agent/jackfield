@@ -1,7 +1,13 @@
 Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
-• Add A2A agents under Agents in Settings, then pick an agent from the chat's target picker on iPhone, iPad and Mac. Agent chats live in the drawer's Recents beside your model chats. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
+• Jackfield now opens on one screen: the chat. On iPhone and iPad, open the drawer from the chat's left edge to reach Recents, search and Projects; on Mac they sit in the sidebar. Turn on several Projects at once and Recents shows their chats.
+• Model chats and agent chats share one chat screen. The picker in the chat's title switches between your server's models and your agents, and New Chat reopens the last target.
+• Add A2A agents under Agents in Settings, then pick an agent from the chat's target picker. Sign in to agents that ask for OpenID Connect from the Agents page or from the picker, and open an agent's details page to see its sign-in, connection and skills. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
+• A new agent chat shows up in Recents as soon as you send its first message.
 • When you come back to an A2A agent chat, it catches up on everything the agent did while you were away.
+• Choose a Customization model under Settings > Personalization to write each chat's title, tags and project and to suggest starters when a chat is empty. Regenerate Customization in a chat's menu runs it again for that chat, and your own edits are kept.
+• Turn a new model chat private with the lock in its toolbar before the first message.
+• The assistant can keep a checklist with the new Track Tasks tool while it works through several steps, and the chat's activity shows the progress of each item.
 • In Recents, swipe an agent chat to delete it, and a chat the agent is still working in or waiting for an answer from shows a Running or Waiting for you mark.
 • An agent chat shows a reply's tokens per second, like any chat.
 • Tool calls now appear as an activity feed in the chat: a card for each round with the model's thinking and one row for each tool, with arguments and results when you expand a row.
@@ -13,7 +19,7 @@ Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new ma
 • Choosing a Text to Speech voice now plays a short preview, so you can hear it before you settle on it.
 • Browse the Skill Hub in Settings > Skills to find a skill, read what it does, and install it to your LiteLLM server.
 • Sent messages now show Markdown formatting, and code, tool arguments and results are highlighted in a light and dark theme.
-• Settings is now split into pages, such as Server, Agents, Tools and Skills, so each setting is easier to find. Conversation search has moved into Chats.
+• Settings is now split into pages, such as Server, Agents, Tools and Skills, so each setting is easier to find.
 • On Mac, paste an image or PDF into the message field with Command-V, and press Shift-Return for a line break.
 • Jackfield has a new logo, launch animation, and menu bar icon. The logo stays still when Reduce Motion is on.
 • Choose from five app icons in Settings: Default, Midnight, Mono, Ocean, and Terminal.

@@ -151,5 +151,6 @@ extension ChatViewModel {
         refreshContextUsage(in: &loadedState)
         state = .loaded(loadedState)
         if wasAwaitingSelection || loadedState.awaitingModelSelection { refreshToolsAfterModelChange(in: loadedState) }
+        onChatLoaded?()
     }
 }
