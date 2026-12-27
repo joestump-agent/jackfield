@@ -48,7 +48,7 @@ extension KagentChatViewModel {
             guard turnGeneration == generation else { break }
             if agentContextID == nil { agentContextID = session?.id }
             if agentContextID == nil, case .taskStarted(_, let contextID) = event, !contextID.isEmpty {
-                adoptContext(contextID)
+                adoptServerContext(contextID)
             }
             rebuildReplyIfFirst(event)
             apply(event)
@@ -57,25 +57,6 @@ extension KagentChatViewModel {
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
         }
         turnDidEnd(for: generation)
-    }
-
-    /// Keys the chat by a context a frame named, as soon as it arrives: a new chat has no context
-    /// until its first turn's frames name the server-assigned one, and the chat is keyed by it
-    /// from there, so the turn's binding names it, the next turn opens the same context, and a
-    /// stream that closes mid-reply is caught up on it instead of reading as interrupted.
-    private func adoptContext(_ contextID: String) {
-        agentContextID = contextID
-        if session == nil {
-            session = KagentSessionSummary(
-                id: contextID,
-                agentID: agent.id,
-                name: derivedMirrorTitle(),
-                state: .ready,
-                updatedAt: nil,
-                failureMessage: nil
-            )
-        }
-        onTargetChanged?()
     }
 
     /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on

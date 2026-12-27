@@ -15,8 +15,9 @@ extension A2ATurnEngine {
     /// Adds what one event of the current turn brought to the transcript.
     func apply(_ event: KagentTurnEvent) {
         switch event {
-        case .taskStarted(let id, _):
+        case .taskStarted(let id, let contextID):
             taskID = id
+            adoptServerContext(contextID)
         case .stateChanged:
             break
         case .statusTimestamp(let date):
