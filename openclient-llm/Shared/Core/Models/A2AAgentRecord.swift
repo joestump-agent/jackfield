@@ -397,6 +397,9 @@ nonisolated struct A2AAgentOIDCCredentials: Codable, Equatable, Hashable, Sendab
     /// Kept only for an agent that is sent the ID token, with the expiry the token itself states.
     var idToken: String?
     var idTokenExpirationDate: Date?
+    /// Who the sign-in is for, read from the ID token's claims when the sign-in or a refresh
+    /// returned one. Shown on the Agents page; never sent anywhere.
+    var principal: String?
 }
 
 // MARK: - A2AAgentOAuthMetadata

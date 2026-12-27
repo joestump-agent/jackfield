@@ -20,8 +20,16 @@ final class A2AServersViewModel {
         case failed(String)
     }
 
+    /// The agent's card as its server serves it now, which its details page fetches.
+    enum CardState: Equatable {
+        case loading
+        case loaded(A2AAgentCard)
+        case failed(String)
+    }
+
     enum Event {
         case viewAppeared
+        case detailAppeared(agentID: String)
         case addURLChanged(String)
         case fetchPreview
         case savePreview
@@ -47,6 +55,16 @@ final class A2AServersViewModel {
     private(set) var previewSignInAgentNames: [String] = []
     private(set) var signOutAgentNames: [String] = []
     private(set) var signedInAgentIDs: Set<String> = []
+    /// Who each signed-in OpenID Connect agent is signed in as, when the sign-in names it.
+    private(set) var principals: [String: String] = [:]
+    /// The current card of each agent whose details page asked for it, by agent id.
+    private(set) var cards: [String: CardState] = [:]
+
+    /// Whether the agent's row offers Sign In: an OpenID Connect agent with no usable sign-in.
+    /// A signed-in agent offers Sign Out instead.
+    func offersSignIn(for record: A2AAgentRecord) -> Bool {
+        record.authentication == .openIDConnect && !signedInAgentIDs.contains(record.id)
+    }
 
     var previewSignInMessage: String {
         let names = previewSignInAgentNames.joined(separator: ", ")
@@ -73,8 +91,8 @@ final class A2AServersViewModel {
 
     func send(_ event: Event) {
         switch event {
-        case .viewAppeared:
-            load()
+        case .viewAppeared, .detailAppeared:
+            appeared(event)
         case .addURLChanged(let url):
             enteredURL = url
         case .fetchPreview:
@@ -115,6 +133,9 @@ final class A2AServersViewModel {
         let agents = catalog.agents()
         state = .loaded(agents)
         signedInAgentIDs = Set(agents.filter { catalog.hasValidCredential(for: $0.record) }.map { $0.id })
+        principals = agents.reduce(into: [:]) { result, entry in
+            result[entry.id] = store.signedInPrincipal(for: entry.record)
+        }
         previewSignInAgentNames = []
         signOutAgentNames = []
     }
@@ -184,6 +205,28 @@ final class A2AServersViewModel {
             signInWithOIDC(agent: agent)
         case .none:
             break
+        }
+    }
+
+    /// The Agents page reloads the list; an agent's details page also fetches its current card.
+    private func appeared(_ event: Event) {
+        guard case .detailAppeared(let agentID) = event else { return load() }
+        if case .loaded = state {} else { load() }
+        fetchCard(agentID: agentID)
+    }
+
+    private func fetchCard(agentID: String) {
+        guard let record = entry(agentID: agentID)?.record else { return }
+        cards[agentID] = .loading
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                self.cards[agentID] = .loaded(try await self.catalog.currentCard(for: record))
+            } catch let error as A2AError {
+                self.cards[agentID] = .failed(error.localizedDescription)
+            } catch {
+                self.cards[agentID] = .failed(A2AError.transportFailure.localizedDescription)
+            }
         }
     }
 

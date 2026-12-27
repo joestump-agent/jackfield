@@ -178,7 +178,7 @@ final class KagentChatSessionTests: XCTestCase {
         // When / Then
         let notice = try? XCTUnwrap(sut.composerNotice)
         XCTAssertEqual(notice?.text, String(
-            localized: "Sign in to the kagent server in Settings > Agents to chat with agents."
+            localized: "Sign in to \(agent.name) to chat with it: choose Sign In under Agents in the chat's picker."
         ))
         XCTAssertEqual(notice?.symbolName, "person.crop.circle.badge.exclamationmark")
     }

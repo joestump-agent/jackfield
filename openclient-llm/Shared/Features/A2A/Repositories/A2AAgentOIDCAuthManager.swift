@@ -182,6 +182,7 @@ final class A2AAgentOIDCAuthManager {
             origin: origin,
             issuer: issuer
         )
+        credentials.principal = A2AOIDCPrincipal.label(fromIDToken: tokens.idToken)
         guard token == .idToken else { return credentials }
         guard let idToken = tokens.idToken, let expiresAt = OIDIDToken(idTokenString: idToken)?.expiresAt else {
             return nil

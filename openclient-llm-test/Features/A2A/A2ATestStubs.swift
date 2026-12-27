@@ -68,6 +68,12 @@ final class StubA2AAgentStore: A2AAgentStoreProtocol {
         }
     }
 
+    func signedInPrincipal(for agent: A2AAgentRecord) -> String? {
+        guard hasValidCredential(for: agent), let credentialKey = agent.credentialKey,
+              let credentials = keychainManager.getA2AAgentOIDCCredentials(agentID: credentialKey) else { return nil }
+        return credentials.principal ?? A2AOIDCPrincipal.label(fromIDToken: credentials.idToken)
+    }
+
     @discardableResult
     func signOut(agentID: String) -> [A2AAgentRecord] {
         guard let agent = agents.first(where: { $0.id == agentID }) else { return [] }
