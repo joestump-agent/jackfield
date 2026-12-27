@@ -57,6 +57,9 @@ context, or a remote session.
   generation for fields that are not user-owned when a saved local conversation exists, then regenerates the starter pool
   for the same context; starter regeneration can run without a saved or mirrored conversation. The menu shows progress
   until both paths finish, and each path applies only successful results and leaves current values in place on failure.
+- The drawer's Update Metadata action shows a progress indicator and Working... label while its metadata run is in
+  flight, then reloads conversation and project state so the drawer reflects the generated title, tags, and project
+  without pull-to-refresh.
 - Generation receives the bounded transcript excerpt, the target's context (the model's name, or the agent's name,
   description and skills from its stored record), the existing tag names and the existing project names. It proposes:
   - a single-line title of at most 60 characters in the conversation's language;

@@ -128,10 +128,11 @@ private extension ConversationListView {
             }
             ForEach(sections) { section in
                 Section {
-                    ForEach(section.conversations) { conversation in
+                    ForEach(Array(section.conversations.enumerated()), id: \.element.id) { index, conversation in
                         conversationRow(conversation, loadedState: loadedState)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2))
+                            .listRowSeparator(index == section.conversations.count - 1 ? .hidden : .automatic)
                             .contextMenu {
                                 moveMenu(ids: [conversation.id], loaded: loadedState)
                                 conversationContextMenu(conversation)
@@ -158,6 +159,24 @@ private extension ConversationListView {
             await viewModel.refreshAsync()
         }
         #endif
+    }
+
+    @ViewBuilder
+    func updateMetadataMenuAction(_ conversation: Conversation) -> some View {
+        let isUpdatingMetadata = viewModel.metadataUpdateConversationID == conversation.id
+        Button {
+            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
+            viewModel.send(.updateMetadata(conversation.id))
+        } label: {
+            HStack {
+                Label(
+                    isUpdatingMetadata ? String(localized: "Working...") : String(localized: "Update Metadata"),
+                    systemImage: "sparkles"
+                )
+                if isUpdatingMetadata { ProgressView() }
+            }
+        }
+        .disabled(isUpdatingMetadata)
     }
 
     @ViewBuilder
@@ -188,12 +207,7 @@ private extension ConversationListView {
             Label(String(localized: "Edit Tags"), systemImage: "tag")
         }
 
-        Button {
-            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
-            viewModel.send(.updateMetadata(conversation.id))
-        } label: {
-            Label(String(localized: "Update Metadata"), systemImage: "sparkles")
-        }
+        updateMetadataMenuAction(conversation)
 
         Button {
             AppTips.conversationOrganization.invalidate(reason: .actionPerformed)

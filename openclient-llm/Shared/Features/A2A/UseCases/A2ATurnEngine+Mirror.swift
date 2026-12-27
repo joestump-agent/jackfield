@@ -326,6 +326,7 @@ extension A2ATurnEngine {
                 isAutomaticRun: false
             ) {
                 self.mirroredConversation = updated
+                NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
             }
             if let replacements = try? await self.getConversationStartersUseCase.regenerate(
                 context: .agent(id: self.agent.id)

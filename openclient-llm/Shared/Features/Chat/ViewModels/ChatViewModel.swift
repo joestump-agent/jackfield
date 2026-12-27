@@ -333,6 +333,8 @@ extension ChatViewModel {
                     isAutomaticRun: false
                 ) {
                     self.applyPersistedConversation(updated, submittedConversation: conversation)
+                    NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+                    self.onConversationUpdated?()
                 }
             }
             if let replacements = try? await self.getConversationStartersUseCase.regenerate(context: .model) {

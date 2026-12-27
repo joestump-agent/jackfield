@@ -102,4 +102,58 @@ extension ConversationListViewModelTests {
         // Then
         XCTAssertEqual(mockSyncConversations.executeCallCount, 2)
     }
+
+    func test_updateMetadata_marksConversationWhileRunningAndClearsWhenFinished() async throws {
+        // Given
+        let conversation = Conversation(modelId: "gpt-4")
+        sut = makeViewModel(state: .loaded(.init(conversations: [conversation])))
+        let gate = MetadataUpdateExecutionGate()
+        mockUpdateMetadata.executionGate = gate
+        let started = expectation(description: "Metadata update started")
+        mockUpdateMetadata.onExecutionStarted = { started.fulfill() }
+
+        // When
+        sut.send(.updateMetadata(conversation.id))
+
+        // Then
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(sut.metadataUpdateConversationID, conversation.id)
+
+        // When
+        await gate.resume()
+
+        // Then
+        await waitUntil { self.sut.metadataUpdateConversationID == nil }
+        XCTAssertEqual(mockUpdateMetadata.executeCallCount, 1)
+    }
+
+    func test_updateMetadata_reloadsConversationAndProjectState() async throws {
+        // Given
+        let conversation = Conversation(modelId: "gpt-4")
+        let updated = Conversation(
+            id: conversation.id,
+            title: "Generated title",
+            modelId: conversation.modelId,
+            tags: [.init(name: "Generated", color: .blue)]
+        )
+        let folder = ConversationFolder(id: UUID(), name: "Generated project", updatedAt: .now)
+        sut = makeViewModel(state: .loaded(.init(conversations: [conversation])))
+        mockUpdateMetadata.result = updated
+        mockLoadConversations.result = .success([updated])
+        mockFolders.snapshot = .init(folders: [folder], memberships: [
+            .init(conversationId: updated.id, folderId: folder.id, updatedAt: .now)
+        ])
+
+        // When
+        sut.send(.updateMetadata(conversation.id))
+
+        // Then
+        await waitUntil {
+            guard case .loaded(let loadedState) = self.sut.state else { return false }
+            return loadedState.conversations == [updated]
+                && loadedState.folderName(for: updated.id) == folder.name
+                && self.sut.metadataUpdateConversationID == nil
+        }
+        XCTAssertEqual(mockUpdateMetadata.executeCallCount, 1)
+    }
 }

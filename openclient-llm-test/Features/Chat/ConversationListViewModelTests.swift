@@ -19,6 +19,7 @@ final class ConversationListViewModelTests: XCTestCase {
     var mockPinConversation: MockPinConversationUseCase!
     var mockUpdateTags: MockUpdateConversationTagsUseCase!
     var mockRenameConversation: MockRenameConversationUseCase!
+    var mockUpdateMetadata: MockUpdateConversationMetadataUseCase!
     var mockFetchModels: MockFetchModelsUseCase!
     var mockSyncConversations: MockSyncConversationsUseCase!
     var mockSettingsManager: MockSettingsManager!
@@ -36,6 +37,7 @@ final class ConversationListViewModelTests: XCTestCase {
         mockPinConversation = MockPinConversationUseCase()
         mockUpdateTags = MockUpdateConversationTagsUseCase()
         mockRenameConversation = MockRenameConversationUseCase()
+        mockUpdateMetadata = MockUpdateConversationMetadataUseCase()
         mockFetchModels = MockFetchModelsUseCase()
         mockSyncConversations = MockSyncConversationsUseCase()
         mockSettingsManager = MockSettingsManager()
@@ -53,6 +55,7 @@ final class ConversationListViewModelTests: XCTestCase {
             pinConversationUseCase: mockPinConversation,
             updateConversationTagsUseCase: mockUpdateTags,
             renameConversationUseCase: mockRenameConversation,
+            updateConversationMetadataUseCase: mockUpdateMetadata,
             fetchModelsUseCase: mockFetchModels,
             syncConversationsUseCase: mockSyncConversations,
             exportBackupUseCase: mockExportBackup,
@@ -70,6 +73,7 @@ final class ConversationListViewModelTests: XCTestCase {
         mockPinConversation = nil
         mockUpdateTags = nil
         mockRenameConversation = nil
+        mockUpdateMetadata = nil
         mockFetchModels = nil
         mockSyncConversations = nil
         mockSettingsManager = nil

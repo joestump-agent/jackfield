@@ -82,6 +82,7 @@ final class ConversationListViewModel {
     private(set) var state: State
 
     private(set) var isRefreshingManually = false
+    private(set) var metadataUpdateConversationID: UUID?
     let folderRepository: any ConversationFolderRepositoryProtocol
     var requestedScope: ConversationProjectScope = .none
     var folderLoadID = UUID()
@@ -460,19 +461,17 @@ private extension ConversationListViewModel {
     }
 
     func updateMetadata(_ id: UUID) async {
-        guard case .loaded(let initialState) = state,
+        guard metadataUpdateConversationID == nil,
+              case .loaded(let initialState) = state,
               initialState.conversations.contains(where: { $0.id == id }) else { return }
+        metadataUpdateConversationID = id
+        defer { metadataUpdateConversationID = nil }
         do {
-            if let updated = try await updateConversationMetadataUseCase.execute(
+            _ = try await updateConversationMetadataUseCase.execute(
                 conversationId: id,
                 isAutomaticRun: false
-            ) {
-                guard case .loaded(var loadedState) = state,
-                      let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
-                loadedState.conversations[index] = updated
-                applySearchFilter(&loadedState)
-                state = .loaded(loadedState)
-            }
+            )
+            await reloadConversations()
         } catch {
             guard case .loaded(var loadedState) = state else { return }
             loadedState.errorMessage = error.localizedDescription

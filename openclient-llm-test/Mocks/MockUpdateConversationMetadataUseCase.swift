@@ -15,13 +15,41 @@ final class MockUpdateConversationMetadataUseCase: UpdateConversationMetadataPro
     var executeCallCount = 0
     var result: Conversation?
     var error: Error?
+    var executionGate: MetadataUpdateExecutionGate?
+    var onExecutionStarted: (() -> Void)?
 
     func execute(
         conversationId: UUID,
         isAutomaticRun: Bool
     ) async throws -> Conversation? {
         executeCallCount += 1
+        onExecutionStarted?()
+        if let executionGate { await executionGate.wait() }
         if let error { throw error }
         return result
+    }
+}
+
+actor MetadataUpdateExecutionGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var resumeRequested = false
+
+    func wait() async {
+        if resumeRequested {
+            resumeRequested = false
+            return
+        }
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func resume() {
+        if let continuation {
+            self.continuation = nil
+            continuation.resume()
+        } else {
+            resumeRequested = true
+        }
     }
 }
