@@ -267,7 +267,6 @@ final class ModelChatSession: @MainActor ChatSession {
         var items: [ChatView.MenuAction] = []
         if loadedState.conversation != nil, !loadedState.messages.isEmpty {
             items.append(.export)
-            items.append(.updateMetadata)
         }
         if !loadedState.messages.isEmpty {
             items.append(.favourites)
@@ -277,8 +276,8 @@ final class ModelChatSession: @MainActor ChatSession {
         }
         items.append(.modelParameters)
         items.append(.systemPrompt)
-        if loadedState.messages.isEmpty && !viewModel.isPrivateChat {
-            items.append(.regenerateStarters)
+        if !viewModel.isPrivateChat {
+            items.append(.regenerateCustomization)
         }
         return items.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
@@ -295,20 +294,10 @@ final class ModelChatSession: @MainActor ChatSession {
 
     func startNewChatInPlace() {}
 
-    func regenerateStarters() {
-        Task { [weak self] in
-            guard let self else { return }
-            if let replacements = try? await self.viewModel.getConversationStartersUseCase.regenerate(context: .model) {
-                if case .loaded(var loadedState) = self.viewModel.state, loadedState.messages.isEmpty {
-                    loadedState.conversationStarters = replacements
-                    self.viewModel.state = .loaded(loadedState)
-                }
-            }
-        }
-    }
+    var isRegeneratingCustomization: Bool { viewModel.isRegeneratingCustomization }
 
-    func updateMetadata() {
-        viewModel.send(.updateMetadataTapped)
+    func regenerateCustomization() {
+        viewModel.send(.regenerateCustomizationTapped)
     }
 
     // MARK: Screen plumbing

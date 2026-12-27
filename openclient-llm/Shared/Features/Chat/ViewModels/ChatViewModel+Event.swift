@@ -54,6 +54,6 @@ extension ChatViewModel {
         case userQuestionSubmitted(questionId: UUID, text: String)
         case userQuestionDismissed(questionId: UUID)
         case toggleFavourite(UUID)
-        case updateMetadataTapped
+        case regenerateCustomizationTapped
     }
 }

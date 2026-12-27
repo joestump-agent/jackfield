@@ -322,12 +322,12 @@ final class KagentChatSessionTests: XCTestCase {
 
     // MARK: - Tests — Options menu
 
-    func test_optionsMenuActions_forAnAgentChat_offerNewChatAndRegenerateStarters() {
+    func test_optionsMenuActions_forAnAgentChat_offerNewChatAndRegenerateCustomization() {
         // Given
         let sut = makeSession()
 
         // Then
-        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateStarters])
+        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
         XCTAssertNil(sut.menuExportedData)
         XCTAssertFalse(sut.showsOptionsMenuTip)
     }

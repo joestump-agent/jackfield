@@ -189,10 +189,10 @@ protocol ChatSession: AnyObject {
     var showsOptionsMenuTip: Bool { get }
     /// Empties the chat in place, for the agent chat's New Chat.
     func startNewChatInPlace()
-    /// Regenerates session starters for the current target context.
-    func regenerateStarters()
-    /// Runs manual metadata update for eligible fields.
-    func updateMetadata()
+    /// Whether customization regeneration is under way.
+    var isRegeneratingCustomization: Bool { get }
+    /// Regenerates the starter pool and eligible metadata for the current target context.
+    func regenerateCustomization()
 
     // MARK: Screen plumbing
 
@@ -214,7 +214,8 @@ protocol ChatSession: AnyObject {
 }
 
 extension ChatSession {
-    func regenerateStarters() {}
+    var isRegeneratingCustomization: Bool { false }
+    func regenerateCustomization() {}
 }
 
 // MARK: - AnyChatSession
@@ -483,17 +484,17 @@ enum AnyChatSession {
         }
     }
 
-    func regenerateStarters() {
+    var isRegeneratingCustomization: Bool {
         switch self {
-        case .model(let session): session.regenerateStarters()
-        case .agent(let session): session.regenerateStarters()
+        case .model(let session): session.isRegeneratingCustomization
+        case .agent(let session): session.isRegeneratingCustomization
         }
     }
 
-    func updateMetadata() {
+    func regenerateCustomization() {
         switch self {
-        case .model(let session): session.updateMetadata()
-        case .agent(let session): session.updateMetadata()
+        case .model(let session): session.regenerateCustomization()
+        case .agent(let session): session.regenerateCustomization()
         }
     }
 

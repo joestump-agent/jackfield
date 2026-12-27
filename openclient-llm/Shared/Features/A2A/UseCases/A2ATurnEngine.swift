@@ -133,6 +133,8 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     /// The conversation starters shown when the transcript has no messages.
     var conversationStarters: [ConversationStarter] = []
+    /// Whether the manual starter-pool and metadata regeneration is under way.
+    var isRegeneratingCustomization = false
 
     /// Sources the conversation starters of an empty chat, per context.
     let getConversationStartersUseCase: GetConversationStartersUseCaseProtocol

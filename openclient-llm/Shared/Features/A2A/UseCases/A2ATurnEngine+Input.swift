@@ -22,7 +22,7 @@ extension A2ATurnEngine {
         case sessionSelected(KagentSessionSummary)
         case newChatTapped
         case signedOut
-        case updateMetadataTapped
+        case regenerateCustomizationTapped
         /// The app came back to the foreground.
         case sceneBecameActive
         /// The app left the foreground.

@@ -287,7 +287,7 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then: sorted by title, with no media row while no message carries an attachment.
-        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .systemPrompt, .updateMetadata]
+        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .regenerateCustomization, .systemPrompt]
         XCTAssertEqual(actions.map(\.id), expected.map(\.id))
         XCTAssertTrue(sut.showsOptionsMenuTip)
     }
@@ -303,7 +303,10 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then
-        XCTAssertEqual(actions.map(\.id), [ChatView.MenuAction.modelParameters, .regenerateStarters, .systemPrompt].map(\.id))
+        XCTAssertEqual(
+            actions.map(\.id),
+            [ChatView.MenuAction.modelParameters, .regenerateCustomization, .systemPrompt].map(\.id)
+        )
     }
 
     func test_optionsMenuActions_whileStreaming_isEmpty() throws {

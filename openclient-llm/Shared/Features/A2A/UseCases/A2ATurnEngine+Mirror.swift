@@ -313,15 +313,26 @@ extension A2ATurnEngine {
         endOpenToolRows()
     }
 
-    /// Runs manual metadata update for the mirrored conversation.
-    func updateMetadata() {
-        let id = conversationID
-        Task {
-            if let updated = try? await updateConversationMetadataUseCase.execute(
+    /// Runs the manual starter-pool and metadata regeneration for this agent context.
+    func regenerateCustomization() {
+        guard !isRegeneratingCustomization else { return }
+        isRegeneratingCustomization = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isRegeneratingCustomization = false }
+            let id = self.conversationID
+            if let updated = try? await self.updateConversationMetadataUseCase.execute(
                 conversationId: id,
                 isAutomaticRun: false
             ) {
                 self.mirroredConversation = updated
+            }
+            if let replacements = try? await self.getConversationStartersUseCase.regenerate(
+                context: .agent(id: self.agent.id)
+            ) {
+                if self.isEmpty {
+                    self.conversationStarters = replacements
+                }
             }
         }
     }
