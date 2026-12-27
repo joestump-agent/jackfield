@@ -85,7 +85,9 @@ final class ModelChatSessionTests: XCTestCase {
         conversation: Conversation? = nil,
         isPrivateChat: Bool = false,
         initialFolderID: UUID? = nil,
-        state: ChatViewModel.State = .loading
+        state: ChatViewModel.State = .loading,
+        getConversationStartersUseCase: GetConversationStartersUseCaseProtocol? = nil,
+        settingsManager: SettingsManagerProtocol? = nil
     ) throws -> ModelChatSession {
         let viewModel = ChatViewModel(
             conversation: conversation,
@@ -101,7 +103,8 @@ final class ModelChatSessionTests: XCTestCase {
             exportConversationUseCase: mockExportConversation,
             branchConversationUseCase: mockBranchConversation,
             getChatPreferencesUseCase: mockGetChatPreferences,
-            getConversationStartersUseCase: mockGetConversationStarters,
+            settingsManager: settingsManager ?? SettingsManager(),
+            getConversationStartersUseCase: getConversationStartersUseCase ?? mockGetConversationStarters,
             streamingBackgroundUseCase: mockStreamingBackground,
             notifyStreamingCompletedUseCase: mockNotifyStreamingCompleted,
             updateConversationMetadataUseCase: mockUpdateMetadata
@@ -466,5 +469,107 @@ extension ModelChatSessionTests {
         XCTAssertEqual(state.conversation?.title, "Old title")
         XCTAssertEqual(state.conversationStarters.map(\.text), ["Old starter"])
         XCTAssertFalse(sut.isRegeneratingCustomization)
+    }
+}
+
+extension ModelChatSessionTests {
+    func test_regenerateStarters_afterLoadingEmptyChat_generatesPool() async throws {
+        // Given
+        mockFetchModels.result = .success([LLMModel(id: "gpt-4")])
+        let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
+        mockGetConversationStarters.regeneratedStarters = replacements
+
+        // When
+        let sut = try makeSession()
+        sut.screenAppeared()
+
+        // Then
+        await waitUntil {
+            guard mockGetConversationStarters.regenerateIfNeededCallCount == 1 else { return false }
+            guard case .loaded(let state) = sut.viewModel.state else { return false }
+            return state.conversationStarters.map(\.text) == ["New starter"]
+        }
+        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 1)
+        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
+    }
+
+    func test_reevaluateStarters_withFreshPool_makesNoCall() throws {
+        // Given
+        mockGetConversationStarters.staleOrMissing = false
+        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
+
+        // When
+        sut.reevaluateStarters()
+
+        // Then
+        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 0)
+        XCTAssertEqual(mockGetConversationStarters.regenerateCallCount, 0)
+    }
+
+    func test_reevaluateStarters_duringGeneration_coalescesTriggers() async throws {
+        // Given
+        let gate = TestAsyncGate()
+        mockGetConversationStarters.regenerationGate = gate
+        mockGetConversationStarters.regeneratedStarters = [
+            ConversationStarter(icon: "lightbulb", text: "New starter")
+        ]
+        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
+
+        // When
+        sut.reevaluateStarters()
+        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
+        sut.reevaluateStarters()
+        await Task.yield()
+
+        // Then
+        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 1)
+        await gate.open()
+        await waitUntil {
+            guard case .loaded(let state) = sut.viewModel.state else { return false }
+            return state.conversationStarters.map(\.text) == ["New starter"]
+        }
+        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 1)
+    }
+
+    func test_targetSwitch_reevaluatesStarters() async throws {
+        // Given
+        let first = LLMModel(id: "first")
+        let second = LLMModel(id: "second")
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.selectedModel = first
+        loadedState.availableModels = [first, second]
+        mockGetConversationStarters.regeneratedStarters = [
+            ConversationStarter(icon: "lightbulb", text: "New starter")
+        ]
+        let sut = try makeSession(state: .loaded(loadedState))
+
+        // When
+        _ = ChatTargetSwitch.selectModel(from: .model(sut), second)
+
+        // Then
+        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
+        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
+    }
+
+    func test_customizationModelChange_reevaluatesStarters() async throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.selectedCustomizationModelId = "old-model"
+        mockGetConversationStarters.regeneratedStarters = [
+            ConversationStarter(icon: "lightbulb", text: "New starter")
+        ]
+        let sut = try makeSession(
+            state: .loaded(ChatViewModel.LoadedState()),
+            settingsManager: settings
+        )
+        await Task.yield()
+
+        // When
+        settings.setSelectedCustomizationModelId("new-model")
+        NotificationCenter.default.post(name: .customizationModelDidChange, object: nil)
+
+        // Then
+        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
+        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
     }
 }
