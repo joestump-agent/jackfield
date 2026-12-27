@@ -44,7 +44,10 @@ final class SettingsDestinationTests: XCTestCase {
 
         // Then
         XCTAssertEqual(Set(rootRows).count, rootRows.count)
-        XCTAssertEqual(Set(rootRows).union(pushedRows).union(personalizationPushedRows), Set(SettingsDestination.allCases))
+        XCTAssertEqual(
+            Set(rootRows).union(pushedRows).union(personalizationPushedRows),
+            Set(SettingsDestination.allCases)
+        )
     }
 
     func test_isModelsPage_isTrueForModelsAndItsThreePages() {
