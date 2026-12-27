@@ -22,6 +22,8 @@ protocol A2AAgentStoreProtocol: Sendable {
     func delete(agentID: String)
     @discardableResult func signOut(agentID: String) -> [A2AAgentRecord]
     func hasValidCredential(for agent: A2AAgentRecord) -> Bool
+    /// Who the agent's OpenID Connect sign-in is for, when it is signed in and that is known.
+    func signedInPrincipal(for agent: A2AAgentRecord) -> String?
     func repository(for agent: A2AAgentRecord) -> any A2ARepository
     func header(for agent: A2AAgentRecord) async throws -> A2ARequestHeader?
     func oidcManager(for agent: A2AAgentRecord) -> A2AAgentOIDCAuthManager
@@ -224,6 +226,17 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             }
             return true
         }
+    }
+
+    func signedInPrincipal(for agent: A2AAgentRecord) -> String? {
+        guard agent.authentication == .openIDConnect,
+              hasValidCredential(for: agent),
+              let identity = agent.credentialIdentity,
+              let credentialKey = agent.credentialKey,
+              let credentials = credentialStorage.oidcCredentials(identity: identity, credentialKey: credentialKey)
+        else { return nil }
+        // A sign-in stored before the principal was kept names it only through its ID token.
+        return credentials.principal ?? A2AOIDCPrincipal.label(fromIDToken: credentials.idToken)
     }
 
     func repository(for agent: A2AAgentRecord) -> any A2ARepository {

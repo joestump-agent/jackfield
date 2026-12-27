@@ -20,6 +20,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The add-agent preview of an OpenID Connect agent also names the sign-in provider's host, because a card can name any provider.
 
 ### Added
+- Each agent on the Agents page opens a details page with who it is signed in as, its sign-in settings, the connection and skills saved from its card, the card as its server serves it now, and Sign In, Sign Out and Remove Agent.
 - When you set up sign-in for an agent's host, you can choose to send it the ID token instead of the access token, for gateways that check your groups. The access token stays the default.
 - Model chats now run their turns through a chat turn engine: the chat screen starts, stops, and answers turns through one engine seam, and the chat-completions work — the agent loop with MCP tools, web search and built-in tools, regular streaming, and dedicated image generation — runs behind it.
 - Model chats and kagent agent chats now open in one chat screen: the target picker in the chat's title area switches between the chat server's models and the agents of the signed-in kagent server, and New Chat reopens the last target used.

@@ -11,7 +11,6 @@ import SwiftUI
 
 struct A2AServersView: View {
     @State private var viewModel = A2AServersViewModel()
-    @State private var secretInputs: [String: String] = [:]
 
     var body: some View {
         Form {
@@ -172,70 +171,20 @@ struct A2AServersView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(agents) { entry in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(entry.record.name)
-                        if !entry.record.description.isEmpty {
-                            Text(entry.record.description)
+                    NavigationLink {
+                        A2AAgentDetailView(agentID: entry.id, viewModel: viewModel)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.record.name)
+                            Text(viewModel.signInStatus(for: entry.record))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                        }
-                        if viewModel.signedInAgentIDs.contains(entry.id) {
-                            Text(String(localized: "Signed in"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        credentialInputs(for: entry.record)
-                        if viewModel.signedInAgentIDs.contains(entry.id) {
-                            Button(String(localized: "Sign Out"), role: .destructive) {
-                                viewModel.send(.signOut(agentID: entry.id))
-                            }
-                        }
-                        Button(String(localized: "Remove Agent"), role: .destructive) {
-                            viewModel.send(.delete(agentID: entry.id))
                         }
                     }
                 }
             }
         } header: {
             Text(String(localized: "Agents"))
-        }
-    }
-
-    @ViewBuilder
-    private func credentialInputs(for record: A2AAgentRecord) -> some View {
-        switch record.authentication {
-        case .apiKey, .bearerToken:
-            SecureField(
-                record.authentication == .apiKey
-                    ? String(localized: "API key")
-                    : String(localized: "Bearer token"),
-                text: Binding(
-                    get: { secretInputs[record.id] ?? "" },
-                    set: { secretInputs[record.id] = $0 }
-                )
-            )
-            Button(String(localized: "Save Credential")) {
-                viewModel.send(.signIn(agentID: record.id, secret: secretInputs[record.id] ?? ""))
-            }
-        case .openIDConnect:
-            if viewModel.offersSignIn(for: record) {
-                Button(String(localized: "Sign In")) {
-                    viewModel.send(.signIn(agentID: record.id, secret: ""))
-                }
-                .disabled(viewModel.signingInAgentIDs.contains(record.id))
-            }
-            if viewModel.signingInAgentIDs.contains(record.id) {
-                Text(String(localized: "Signing in..."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if let failure = viewModel.signInFailures[record.id] {
-                Text(verbatim: failure)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        case .none:
-            EmptyView()
         }
     }
 

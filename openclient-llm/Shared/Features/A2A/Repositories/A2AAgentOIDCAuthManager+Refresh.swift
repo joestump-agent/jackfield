@@ -30,6 +30,10 @@ import Foundation
             origin: origin,
             issuer: issuer
         )
+        // A refresh rarely returns a new ID token, so the sign-in keeps naming who it is for.
+        credentials.principal = A2AOIDCPrincipal.label(fromIDToken: tokens.idToken)
+            ?? previous?.principal
+            ?? A2AOIDCPrincipal.label(fromIDToken: previous?.idToken)
         guard let idToken = previous?.idToken,
               let expirationDate = previous?.idTokenExpirationDate else {
             return token == .idToken ? nil : credentials
