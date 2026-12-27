@@ -216,6 +216,12 @@ final class A2AAgentCatalog {
             .sorted { $0.record.name.localizedCaseInsensitiveCompare($1.record.name) == .orderedAscending }
     }
 
+    /// The saved agent's card as its server serves it now, for the agent's details page.
+    func currentCard(for record: A2AAgentRecord) async throws -> A2AAgentCard {
+        guard let url = URL(string: record.cardURL) else { throw A2AError.invalidURL }
+        return try await fetchCard(url)
+    }
+
     func prepareAgent(urlString: String) async throws -> A2AAgentDraft {
         let cardURL = try A2AServerAddress.cardURL(from: urlString)
         let card: A2AAgentCard

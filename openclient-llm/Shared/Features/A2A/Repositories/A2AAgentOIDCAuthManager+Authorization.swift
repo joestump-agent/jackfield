@@ -203,13 +203,15 @@ import Foundation
         // an insecure or foreign metadata document must not leave a half-written sign-in behind.
         try validateSnapshot(snapshot)
         try validateConfiguration(configuration, snapshot: snapshot, metadata: metadata)
-        let newCredentials = A2AAgentOIDCCredentials(
+        var newCredentials = A2AAgentOIDCCredentials(
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken,
             expirationDate: tokens.expirationDate,
             origin: snapshot.origin,
             issuer: configuration.issuer.absoluteString
         )
+        // Only who the sign-in is for is kept from the ID token, never the token itself.
+        newCredentials.principal = A2AOIDCPrincipal.label(fromIDToken: tokens.idToken)
         try validateUpdatedCredentials(newCredentials, snapshot: snapshot, metadata: metadata)
 
         let previousMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: snapshot.metadataKey)
