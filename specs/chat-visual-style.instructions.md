@@ -58,9 +58,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   swipe from the leading edge, and closed by its Close button, by tapping the scrim, with an accessibility escape, or by
   choosing a chat. On iPad at regular width and on Mac it is the `NavigationSplitView` sidebar, in the balanced style,
   260 to 420 points wide and collapsible. The chat's leading button is not shown on Mac, where the window's own sidebar
-  toggle serves. While the drawer is open over a chat, the chat is disabled and hidden from accessibility.
+  toggle serves. While the drawer is open over a chat, the chat is disabled and hidden from accessibility. The
+  compact drawer takes most of the width: 360 points, or 86% of the width when that is wider, narrowed to leave 28
+  points on a smaller screen, so only a strip of the chat shows beside it.
 - Top to bottom the drawer holds: a header, Chats, with a More menu and, when compact, the Close button; the Projects
-  as toggle chips; the list; and a bottom bar with the Settings gear, the search field, and New Chat.
+  as toggle chips; the list; and a bottom bar with the Settings gear, the search field, and New Chat, which is an
+  accent-tinted glass circle so it stands out as the drawer's one primary action.
 - The More menu offers Select Chats to Move, Export Backup and Import Conversations, and on macOS Refresh, which stands
   in for the pull the list cannot take there. Refresh shows progress in place and ignores repeated requests until the
   manual sync and history reload finish. Automatic sync and background retries do not activate its spinner.
@@ -76,14 +79,18 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   next section header draws.
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
-- Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the
-  last-message preview is gone, and search still matches message text. A2A agent rows name the agent from the added
+- Every row shows the title, then one secondary line with the model or agent name and the date, then its tags, each a
+  button that searches for that tag; the last-message preview is gone, and search still matches message text. A2A agent rows name the agent from the added
   agent's card, carry the running and waiting marks, and do not show lifecycle badges because A2A has no session
   lifecycle. A run going on spins, a word instead under Reduce Motion, and a run waiting for the user is a word the
   whole time. Running state is asked only for the agents the history holds chats with, when the list loads and reloads,
   and a row's mark comes from the open agent chat when one holds that context. See `a2a.instructions.md`.
 - The drawer's search field filters the drawer's list in place by title and by the text of a chat's messages, within
-  the projects on. There is no separate Search screen, no iPad sidebar search field, and no Mac toolbar search: never
+  the projects on. A term that starts with `#` names a tag instead of text: `#work`, or `#"Interface review"` for a
+  tag with spaces in its name. A chat matches when it carries every tag named and its title or messages match the
+  remaining text. Tapping a tag on a row puts that tag's term in the field in place of what it held, and the list
+  narrows to the chats that carry it. There is no separate Search screen, no iPad sidebar search field, and no Mac
+  toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
   Shortcuts Search action opens the drawer and focuses its field.
 - The tag filter is a menu on the search field, offered while the field is focused, holds text, or a tag already

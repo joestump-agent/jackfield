@@ -39,9 +39,15 @@ struct ChatDrawerView: View {
     private let unfiledDropID = UUID()
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .body) private var preferredWidth: CGFloat = 320
 
     // MARK: - View
+
+    /// How far the compact drawer comes out: most of the width, so the list gets the room the
+    /// chat gives up, and 360 points where the screen has them. A strip of the chat stays showing
+    /// to tap to close the drawer.
+    static func compactWidth(_ preferred: CGFloat, in available: CGFloat) -> CGFloat {
+        max(0, min(max(preferred, available * 0.86), available - 28))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,11 +59,11 @@ struct ChatDrawerView: View {
                 activeConversationId: activeConversationId,
                 onPrivateChatSelected: onPrivateChatSelected,
                 onRegenerateCustomization: onRegenerateCustomization,
+                onTagSearch: searchTag,
                 kagentActivity: kagentActivity
             )
             bottomBar
         }
-        .frame(width: isCompact ? preferredWidth : nil)
         .frame(maxHeight: .infinity)
         .background(.background)
         .conversationProjectDialogs(history: history, action: $projectAction)
@@ -145,6 +151,12 @@ struct ChatDrawerView: View {
         loaded?.hasLoadedFolders == true && !history.isSavingFolderChange
     }
 
+    /// A tapped tag takes the search over: the field shows the tag and the list narrows to the
+    /// chats that carry it, in place of whatever the search held.
+    private func searchTag(_ tag: ConversationTag) {
+        searchText = ConversationSearchQuery.forTag(named: tag.name)
+    }
+
     private func projectChip(_ folder: ConversationFolder) -> some View {
         let isOn = history.requestedScope.projectIDs.contains(folder.id)
         let isTargeted = dropTarget == folder.id
@@ -216,9 +228,15 @@ struct ChatDrawerView: View {
 
             searchField
 
+            // The drawer's one primary action: an accent glass circle, so it stands out from the gear.
             Button(action: startNewChat) {
                 Image(systemName: "square.and.pencil")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .glassEffect(.regular.tint(Color.appAccent), in: .circle)
                     .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("New Chat")
@@ -228,8 +246,8 @@ struct ChatDrawerView: View {
         .padding(.vertical, 8)
     }
 
-    /// The search field narrows the list in place by title and message text, and carries the tag
-    /// filter while a search is on.
+    /// The search field narrows the list in place by title and message text, by tag through a
+    /// `#tag` term, and carries the tag filter while a search is on.
     private var searchField: some View {
         HStack(spacing: 4) {
             Image(systemName: "magnifyingglass")
