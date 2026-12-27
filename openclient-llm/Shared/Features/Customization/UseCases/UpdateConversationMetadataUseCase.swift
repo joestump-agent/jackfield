@@ -97,12 +97,22 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
         let targetContext = buildTargetContext(for: conversation)
         let transcriptExcerpt = buildTranscriptExcerpt(from: conversation.messages)
 
-        guard let metadata = try? await generator.generateMetadata(
-            targetContext: targetContext,
-            existingTagNames: existingTagNames,
-            existingProjectNames: existingFolderNames,
-            transcriptExcerpt: transcriptExcerpt
-        ) else {
+        let metadata: CustomizationMetadata?
+        do {
+            metadata = try await generator.generateMetadata(
+                targetContext: targetContext,
+                existingTagNames: existingTagNames,
+                existingProjectNames: existingFolderNames,
+                transcriptExcerpt: transcriptExcerpt
+            )
+        } catch is CancellationError {
+            return conversation
+        } catch {
+            // The chat is left as it is and the next write asks again; the ledger is not marked.
+            LogManager.error("Customization metadata generation failed type=\(type(of: error)) category=chat")
+            return conversation
+        }
+        guard let metadata else {
             return conversation
         }
 
