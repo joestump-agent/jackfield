@@ -9,6 +9,10 @@
 import SwiftUI
 
 extension ConversationListView {
+    func regenerateCustomization(_ conversation: Conversation) {
+        onRegenerateCustomization?(conversation)
+    }
+
     func conversationRow(
         _ conversation: Conversation,
         loadedState: ConversationListViewModel.LoadedState

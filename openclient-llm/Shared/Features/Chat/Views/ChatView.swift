@@ -51,6 +51,10 @@ struct ChatView: View {
     /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
     /// the presentations that own no root, such as previews.
     var agentChatsOwner: KagentOpenChatsViewModel?
+    /// A drawer request waiting for this conversation's session to finish loading.
+    var customizationRegenerationConversationID: UUID?
+    var onCustomizationRegenerationConsumed: (() -> Void)?
+    @State private var handledRegenerationRequest = false
 
     // MARK: - Init
 
@@ -75,7 +79,9 @@ struct ChatView: View {
         onShareItemProcessed: (() -> Void)? = nil,
         onURLSchemeTextProcessed: (() -> Void)? = nil,
         onOpenDrawer: (() -> Void)? = nil,
-        agentChatsOwner: KagentOpenChatsViewModel? = nil
+        agentChatsOwner: KagentOpenChatsViewModel? = nil,
+        customizationRegenerationConversationID: UUID? = nil,
+        onCustomizationRegenerationConsumed: (() -> Void)? = nil
     ) {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
@@ -106,6 +112,8 @@ struct ChatView: View {
         self.onURLSchemeTextProcessed = onURLSchemeTextProcessed
         self.onOpenDrawer = onOpenDrawer
         self.agentChatsOwner = agentChatsOwner
+        self.customizationRegenerationConversationID = customizationRegenerationConversationID
+        self.onCustomizationRegenerationConsumed = onCustomizationRegenerationConsumed
     }
 
     // MARK: - View
@@ -117,6 +125,23 @@ struct ChatView: View {
             .onChange(of: session.agentSession.map { ObjectIdentifier($0.viewModel) }, initial: true) {
                 agentChatsOwner?.markVisible(session.agentSession)
             }
+            .onChange(of: customizationRegenerationConversationID, initial: true) { _, _ in
+                handledRegenerationRequest = false
+                handleCustomizationRegenerationRequest()
+            }
+            .onChange(of: session.isScreenLoading) { _, _ in
+                handleCustomizationRegenerationRequest()
+            }
+    }
+
+    private func handleCustomizationRegenerationRequest() {
+        guard let conversationID = customizationRegenerationConversationID,
+              !handledRegenerationRequest,
+              conversationInput?.conversation.id == conversationID,
+              !session.isScreenLoading else { return }
+        handledRegenerationRequest = true
+        session.regenerateCustomization()
+        onCustomizationRegenerationConsumed?()
     }
 
     @ViewBuilder

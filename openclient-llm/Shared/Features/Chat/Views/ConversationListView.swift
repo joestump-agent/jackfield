@@ -36,6 +36,7 @@ struct ConversationListView: View {
 
     var activeConversationId: UUID?
     let onPrivateChatSelected: () -> Void
+    var onRegenerateCustomization: ((Conversation) -> Void)?
 
     /// What the owner of the open agent chats says about a session, which recents rows use for
     /// their running marks. The server's answer is used when no open chat holds the session.
@@ -161,6 +162,7 @@ private extension ConversationListView {
 
     @ViewBuilder
     func conversationContextMenu(_ conversation: Conversation) -> some View {
+        let regenerateAction = ChatView.MenuAction.regenerateCustomization
         Button {
             AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
             viewModel.send(.pinToggled(conversation.id))
@@ -191,6 +193,13 @@ private extension ConversationListView {
             viewModel.send(.updateMetadata(conversation.id))
         } label: {
             Label(String(localized: "Update Metadata"), systemImage: "sparkles")
+        }
+
+        Button {
+            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
+            regenerateCustomization(conversation)
+        } label: {
+            Label(regenerateAction.title, systemImage: regenerateAction.systemImage)
         }
 
         if let url = exportURL(for: conversation) {

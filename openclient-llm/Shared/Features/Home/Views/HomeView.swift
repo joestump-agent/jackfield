@@ -48,6 +48,8 @@ struct HomeView: View {
     @State private var searchText = ""
     /// Changes each time the drawer's search field is asked to take the focus.
     @State private var searchFocusRequest = 0
+    /// A drawer regeneration request waiting for the chosen chat's session to load.
+    @State private var customizationRegenerationConversationID: UUID?
 
     // MARK: - Init
 
@@ -200,6 +202,7 @@ struct HomeView: View {
             history: history,
                 isCompact: true,
             onPrivateChatSelected: startPrivateChat,
+            onRegenerateCustomization: requestCustomizationRegeneration,
             onOpenSettings: openSettings,
             onClose: closeDrawer,
             kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
@@ -229,6 +232,7 @@ struct HomeView: View {
                 history: history,
                 isCompact: false,
                 onPrivateChatSelected: startPrivateChat,
+                onRegenerateCustomization: requestCustomizationRegeneration,
                 onOpenSettings: openSettings,
                 onClose: {},
                 kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
@@ -293,7 +297,9 @@ struct HomeView: View {
                 onShareItemProcessed: { viewModel.send(.shareItemConsumed) },
                 onURLSchemeTextProcessed: { viewModel.send(.urlSchemeTextConsumed) },
                 onOpenDrawer: openDrawerButton,
-                agentChatsOwner: agentChats
+                agentChatsOwner: agentChats,
+                customizationRegenerationConversationID: customizationRegenerationConversationID,
+                onCustomizationRegenerationConsumed: { customizationRegenerationConversationID = nil }
             )
         }
     }
@@ -364,6 +370,11 @@ struct HomeView: View {
 // MARK: - Actions
 
 extension HomeView {
+    func requestCustomizationRegeneration(for conversation: Conversation) {
+        customizationRegenerationConversationID = conversation.id
+        openDrawerConversation(conversation)
+    }
+
     /// A chat chosen from the drawer, which closes the compact drawer over it.
     func openDrawerConversation(_ conversation: Conversation) {
         openConversation(conversation)
