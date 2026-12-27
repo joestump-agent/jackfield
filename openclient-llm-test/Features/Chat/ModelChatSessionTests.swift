@@ -17,14 +17,14 @@ final class ModelChatSessionTests: XCTestCase {
     // MARK: - Properties
 
     private var sut: ModelChatSession!
-    private var mockFetchModels: MockFetchModelsUseCase!
+    var mockFetchModels: MockFetchModelsUseCase!
     private var mockPrepareImageAttachment: MockPrepareImageAttachmentUseCase!
     private var mockStreamMessage: MockStreamMessageUseCase!
     private var mockSaveConversation: MockSaveConversationUseCase!
     private var mockExportConversation: MockExportConversationUseCase!
     private var mockBranchConversation: MockBranchConversationUseCase!
     private var mockGetChatPreferences: MockGetChatPreferencesUseCase!
-    private var mockGetConversationStarters: MockGetConversationStartersUseCase!
+    var mockGetConversationStarters: MockGetConversationStartersUseCase!
     private var mockUpdateMetadata: MockUpdateConversationMetadataUseCase!
     private var mockAttachmentRepository: MockAttachmentRepository!
     private var mockStreamingBackground: MockStreamingBackgroundUseCase!
@@ -68,7 +68,7 @@ final class ModelChatSessionTests: XCTestCase {
     // MARK: - Helpers
 
     /// Yields until `condition` holds, or fails after a wall-clock bound.
-    private func waitUntil(
+    func waitUntil(
         _ condition: @MainActor () -> Bool,
         file: StaticString = #filePath,
         line: UInt = #line
@@ -81,7 +81,7 @@ final class ModelChatSessionTests: XCTestCase {
         XCTFail("Condition was not satisfied", file: file, line: line)
     }
 
-    private func makeSession(
+    func makeSession(
         conversation: Conversation? = nil,
         isPrivateChat: Bool = false,
         initialFolderID: UUID? = nil,
@@ -469,107 +469,5 @@ extension ModelChatSessionTests {
         XCTAssertEqual(state.conversation?.title, "Old title")
         XCTAssertEqual(state.conversationStarters.map(\.text), ["Old starter"])
         XCTAssertFalse(sut.isRegeneratingCustomization)
-    }
-}
-
-extension ModelChatSessionTests {
-    func test_regenerateStarters_afterLoadingEmptyChat_generatesPool() async throws {
-        // Given
-        mockFetchModels.result = .success([LLMModel(id: "gpt-4")])
-        let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
-        mockGetConversationStarters.regeneratedStarters = replacements
-
-        // When
-        let sut = try makeSession()
-        sut.screenAppeared()
-
-        // Then
-        await waitUntil {
-            guard mockGetConversationStarters.regenerateIfNeededCallCount == 1 else { return false }
-            guard case .loaded(let state) = sut.viewModel.state else { return false }
-            return state.conversationStarters.map(\.text) == ["New starter"]
-        }
-        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 1)
-        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
-    }
-
-    func test_reevaluateStarters_withFreshPool_makesNoCall() throws {
-        // Given
-        mockGetConversationStarters.staleOrMissing = false
-        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
-
-        // When
-        sut.reevaluateStarters()
-
-        // Then
-        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 0)
-        XCTAssertEqual(mockGetConversationStarters.regenerateCallCount, 0)
-    }
-
-    func test_reevaluateStarters_duringGeneration_coalescesTriggers() async throws {
-        // Given
-        let gate = TestAsyncGate()
-        mockGetConversationStarters.regenerationGate = gate
-        mockGetConversationStarters.regeneratedStarters = [
-            ConversationStarter(icon: "lightbulb", text: "New starter")
-        ]
-        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
-
-        // When
-        sut.reevaluateStarters()
-        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
-        sut.reevaluateStarters()
-        await Task.yield()
-
-        // Then
-        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 1)
-        await gate.open()
-        await waitUntil {
-            guard case .loaded(let state) = sut.viewModel.state else { return false }
-            return state.conversationStarters.map(\.text) == ["New starter"]
-        }
-        XCTAssertEqual(mockGetConversationStarters.regenerateIfNeededCallCount, 1)
-    }
-
-    func test_targetSwitch_reevaluatesStarters() async throws {
-        // Given
-        let first = LLMModel(id: "first")
-        let second = LLMModel(id: "second")
-        var loadedState = ChatViewModel.LoadedState()
-        loadedState.selectedModel = first
-        loadedState.availableModels = [first, second]
-        mockGetConversationStarters.regeneratedStarters = [
-            ConversationStarter(icon: "lightbulb", text: "New starter")
-        ]
-        let sut = try makeSession(state: .loaded(loadedState))
-
-        // When
-        _ = ChatTargetSwitch.selectModel(from: .model(sut), second)
-
-        // Then
-        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
-        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
-    }
-
-    func test_customizationModelChange_reevaluatesStarters() async throws {
-        // Given
-        let settings = MockSettingsManager()
-        settings.selectedCustomizationModelId = "old-model"
-        mockGetConversationStarters.regeneratedStarters = [
-            ConversationStarter(icon: "lightbulb", text: "New starter")
-        ]
-        let sut = try makeSession(
-            state: .loaded(ChatViewModel.LoadedState()),
-            settingsManager: settings
-        )
-        await Task.yield()
-
-        // When
-        settings.setSelectedCustomizationModelId("new-model")
-        NotificationCenter.default.post(name: .customizationModelDidChange, object: nil)
-
-        // Then
-        await waitUntil { mockGetConversationStarters.regenerateIfNeededCallCount == 1 }
-        XCTAssertEqual(mockGetConversationStarters.lastRegenerationContext, .model)
     }
 }
