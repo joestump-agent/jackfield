@@ -217,7 +217,10 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     }
 
     func setSelectedCustomizationModelId(_ value: String?) {
-        defaults.set(value.map(LLMModel.serverWireID), forKey: Keys.selectedCustomizationModelId)
+        let wireValue = value.map(LLMModel.serverWireID)
+        guard defaults.string(forKey: Keys.selectedCustomizationModelId) != wireValue else { return }
+        defaults.set(wireValue, forKey: Keys.selectedCustomizationModelId)
+        NotificationCenter.default.post(name: .customizationModelDidChange, object: nil)
     }
 
     func getWebSearchToolName() -> String {

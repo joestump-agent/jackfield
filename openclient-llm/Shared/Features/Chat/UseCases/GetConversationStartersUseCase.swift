@@ -12,6 +12,7 @@ import Foundation
 protocol GetConversationStartersUseCaseProtocol: Sendable {
     func execute(count: Int) -> [ConversationStarter]
     func execute(count: Int, context: CustomizationStarterContext) -> [ConversationStarter]
+    func isStaleOrMissing(context: CustomizationStarterContext) -> Bool
     func regenerate(context: CustomizationStarterContext) async throws -> [ConversationStarter]?
     func regenerateIfNeeded(context: CustomizationStarterContext) async throws -> [ConversationStarter]?
 }
@@ -63,6 +64,10 @@ struct GetConversationStartersUseCase: GetConversationStartersUseCaseProtocol {
 
     func execute(count: Int, context: CustomizationStarterContext) -> [ConversationStarter] {
         service.starters(count: count, for: context)
+    }
+
+    func isStaleOrMissing(context: CustomizationStarterContext) -> Bool {
+        service.isStaleOrMissing(for: context)
     }
 
     func regenerate(context: CustomizationStarterContext) async throws -> [ConversationStarter]? {
