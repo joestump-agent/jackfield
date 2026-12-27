@@ -84,10 +84,12 @@ context, or a remote session.
   the backup and sync contracts, and it is never sent to an agent. Candidates are deduplicated and anything that
   fails validation is dropped when the pool is stored, so a stored pool always holds at least four usable starters.
 - A pool regenerates when it is missing, when it is older than the regeneration interval (7 days), when it holds fewer
-  than four usable candidates, or when "Regenerate Customization" is chosen. Opening chats, switching targets and the
-  Refresh button under the grid do not regenerate: Refresh keeps shuffling four from the cached pool and leaves it
-  unchanged, a target change shows four from the new target's pool, and the manual action regenerates both the pool and
-  metadata for the chat's context. A pool regeneration is one generation run for the context it is asked for.
+  than four usable candidates, or when "Regenerate Customization" is chosen. For an empty, non-private model chat,
+  loading, switching its model target, and changing the selected customization model re-evaluate that pool: only a
+  missing, stale, or exhausted pool triggers generation, a fresh pool makes no call, and concurrent requests for a
+  context coalesce into one generation. Refresh keeps shuffling four from the cached pool and leaves it unchanged, a
+  target change shows four from the new target's pool, and the manual action regenerates both the pool and metadata for
+  the chat's context. A pool regeneration is one generation run for the context it is asked for.
 - A generation prompt includes the added agent's stored card context (`A2AAgentRecord`: name, description and skills)
   and recent conversations bound to that agent for an agent pool; recent model-chat conversations for the model pool.
   Both use titles and short excerpts within the bounded input budget.
