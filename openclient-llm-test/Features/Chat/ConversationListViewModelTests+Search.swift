@@ -116,7 +116,8 @@ extension ConversationListViewModelTests {
         XCTAssertEqual(
             ConversationSearchQuery("invoice #Work #\"Interface review\" urgent"),
             ConversationSearchQuery(text: "invoice urgent", tagNames: ["Work", "Interface review"])
-        )    }
+        )
+    }
 
     func test_init_unterminatedQuotedTag_readsToEnd() {
         XCTAssertEqual(ConversationSearchQuery("#\"Inter"), ConversationSearchQuery(text: "", tagNames: ["Inter"]))
