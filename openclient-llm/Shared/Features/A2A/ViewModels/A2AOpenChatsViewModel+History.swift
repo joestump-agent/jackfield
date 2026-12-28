@@ -127,7 +127,14 @@ private extension A2AOpenChatsViewModel {
             // still reconciled.
             var sessions: [A2AContextSummary] = []
             for agentRepository in repositories {
-                guard let chats = try? await A2AChatListUseCase(repository: agentRepository.repository).execute() else {
+                // An agent that cannot be asked says nothing about its contexts; the others are
+                // still reconciled. Its failure is logged, since an agent that is down or signed
+                // out otherwise leaves a user with chats that never appear and nothing to go on.
+                let chats: [A2AContextChat]
+                do {
+                    chats = try await A2AChatListUseCase(repository: agentRepository.repository).execute()
+                } catch {
+                    LogManager.error("Agent chat history reconciliation skipped an agent agentID=\(agentRepository.agentID)")
                     continue
                 }
                 sessions += Self.contexts(from: chats, agentID: agentRepository.agentID)
