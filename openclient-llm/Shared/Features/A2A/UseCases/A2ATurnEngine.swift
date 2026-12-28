@@ -243,8 +243,11 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
     var mirroredConversation: Conversation?
     /// The message UUIDs given this chat to agent transcript ids that the mirrored conversation
-    /// did not already hold one for, so a row keeps the message it was first written as.
-    var agentMessageIDs: [String: UUID] = [:]
+    /// did not already hold one for, so a row keeps the message it was first written as. It is a
+    /// memo rather than state a view draws from, and the chat session fills it while a view's body
+    /// runs, so observation ignores it: a write made during `body` would otherwise invalidate the
+    /// view that just read it and cost a second render pass.
+    @ObservationIgnored var agentMessageIDs: [String: UUID] = [:]
     /// Coalesces mirror writes, so a fast turn does not write twice at once.
     var mirrorTask: Task<Void, Never>?
     /// Connects the chat to its session when it was opened from a recents row.
