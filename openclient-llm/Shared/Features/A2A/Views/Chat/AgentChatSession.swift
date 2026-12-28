@@ -237,7 +237,7 @@ final class AgentChatSession: @MainActor ChatSession {
         engine.release()
     }
 
-    var canSend: Bool { engine.canSend }
+    var canSend: Bool { engine.canSend || engine.canSteer }
 
     func submit() {
         engine.send(.sendTapped)
@@ -282,6 +282,7 @@ final class AgentChatSession: @MainActor ChatSession {
             ),
             // A turn that waits for an answer is not over: Stop ends it.
             isStreaming: engine.isTurnActive || engine.isWaitingForAnswer,
+            canSteer: engine.canSteer,
             isFocused: isFocused,
             onSend: { self.submit() },
             onStop: { self.stop() }

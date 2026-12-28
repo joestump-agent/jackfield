@@ -204,6 +204,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     var stopTask: Task<Void, Never>?
     /// Whether the turn's message is waiting to be sent, so that the server holds nothing of it.
     var isSendHeld = false
+    /// Whether the draft waits to replace the turn that is running.
+    var isSteering = false
     /// How long a stopped turn is followed for the frame that names its task, without which there
     /// is nothing to stop on the server. It outlasts the ten seconds an agent may hold a message
     /// before it refuses it.
@@ -313,14 +315,18 @@ final class A2ATurnEngine: ChatTurnEngine {
     }
 
     var canSend: Bool {
+        phase == .idle && acceptsDraft
+    }
+
+    /// Whether the chat could take the draft, whatever its turn is doing.
+    var acceptsDraft: Bool {
         // A transcript still loading would replace the turn when it arrives, and a turn that
         // waits for an answer is not over: a new message would leave it parked for good. And a
         // session whose lifecycle refuses messages, such as one that failed, is not offered a
         // send the server would reject. And a chat still waiting for the session its conversation
         // is bound to waits as well: a send would start a new session under the old transcript.
-        phase == .idle && transcript != .loading && !isSignedOut && pendingQuestion == nil
-            && !sessionRefusesMessages && !awaitsBoundSession
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        transcript != .loading && !isSignedOut && pendingQuestion == nil && !sessionRefusesMessages
+            && !awaitsBoundSession && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether a turn is parked on a question and nothing is streaming.

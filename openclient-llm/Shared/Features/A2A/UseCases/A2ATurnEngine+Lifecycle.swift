@@ -34,6 +34,8 @@ extension A2ATurnEngine {
             rebuildReplyIfFirst(event)
             apply(event)
             stopRunOnceNamed()
+            steerOnceNamed()
+            guard turnGeneration == generation else { break }
             streamFrameCount += 1
             if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }

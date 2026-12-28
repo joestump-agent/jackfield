@@ -100,6 +100,7 @@ extension A2ATurnEngine {
         turnMessageID = nil
         sendRetry = nil
         isSendHeld = false
+        isSteering = false
         phase = .idle
         rebuildsReplyOnFirstEvent = false
         backgroundUseCase.end(success: succeeded)
