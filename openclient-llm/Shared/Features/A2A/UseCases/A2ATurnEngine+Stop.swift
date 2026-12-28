@@ -90,6 +90,9 @@ extension A2ATurnEngine {
                 continuation.finish()
             }
             for await _ in ended {}
+            // Another stop may have replaced it during the wait, and that one is still to be
+            // waited for. A finished one that stays would be awaited again by every later send.
+            if self.stopTask == stopTask { self.stopTask = nil }
         }
         try Task.checkCancellation()
         isSendHeld = false
