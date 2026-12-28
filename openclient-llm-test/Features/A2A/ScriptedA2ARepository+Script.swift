@@ -33,6 +33,23 @@ extension ScriptedA2ARepository {
         lock.withLock { turnScripts = events.map { TurnScript(events: $0) } }
     }
 
+    /// The events of the next sends, each stream but the last staying open: a run a later message
+    /// has to stop first.
+    func willStreamTurnsHeldOpenUntilTheLast(events: [[A2ATurnEvent]]) {
+        lock.withLock {
+            turnScripts = events.enumerated().map { index, script in
+                TurnScript(events: script, keepsStreamOpen: index < events.count - 1)
+            }
+        }
+    }
+
+    /// Delivers one more event on the stream held open most recently, once it is registered: the
+    /// chat says it is streaming before then, and an event sent in that gap would be lost.
+    func deliver(_ event: A2ATurnEvent) async {
+        while lock.withLock({ unregisteredStreams > 0 }) { await Task.yield() }
+        lock.withLock { heldStreams.last }?.continuation.yield(event)
+    }
+
     /// The events the next `subscribeToTask` delivers, and whether its stream then stays open.
     /// Each call takes the next script; the last one answers every later call.
     func willSubscribe(events: [A2ATurnEvent], keepingStreamOpen: Bool = false) {

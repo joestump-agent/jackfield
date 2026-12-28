@@ -285,6 +285,8 @@ extension A2ATurnEngine {
     /// agent's run goes on, and the chat catches up once it is in front again.
     func backgroundTimeExpired() {
         guard isTurnActive else { return }
+        // A turn the user stopped is not one to catch up with later: it closes as stopped.
+        guard !isCancelRequested else { return stopTurn() }
         let runningTaskID = taskID
         let sentMessageID = turnMessageID
         let knowsTheSession = session != nil || agentContextID != nil
@@ -308,6 +310,7 @@ extension A2ATurnEngine {
     /// delivered so far is written into the local conversation.
     func yieldTurnStream() {
         guard isTurnActive else { return }
+        guard !isCancelRequested else { return stopTurn() }
         let runningTaskID = taskID
         let sentMessageID = turnMessageID
         let knowsTheSession = session != nil || agentContextID != nil

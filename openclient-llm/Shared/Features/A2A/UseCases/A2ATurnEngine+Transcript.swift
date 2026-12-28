@@ -420,21 +420,7 @@ extension A2ATurnEngine {
         resetQuestion()
         endOpenToolRows()
         appendTurnEnded(.cancelled)
-        let taskID = request.taskID
-        let generation = turnGeneration
-        Task { [weak self] in
-            do {
-                guard let self else { return }
-                _ = A2ATask.agentTurnState(
-                    from: try await self.a2aRepository.cancelTask(id: taskID).status.state
-                )
-            } catch A2AError.taskNotFound, A2AError.taskNotCancelable {
-                // The run had already ended: there is nothing left to stop.
-            } catch {
-                guard let self, self.turnGeneration == generation else { return }
-                self.appendFailure(String(localized: "The agent may still be running on the server."))
-            }
-        }
+        stopRun(request.taskID)
     }
 
     // MARK: - Private

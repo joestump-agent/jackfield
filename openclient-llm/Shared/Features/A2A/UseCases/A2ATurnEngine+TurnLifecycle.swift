@@ -105,6 +105,7 @@ extension A2ATurnEngine {
         turnFailure = nil
         turnUsage = nil
         isCancelRequested = false
+        isSendHeld = true
         blocks.append(.userMessage(id: messageID ?? UUID().uuidString, text: text, sentAt: Date()))
         turnGeneration += 1
         let generation = turnGeneration
@@ -114,6 +115,7 @@ extension A2ATurnEngine {
         turnTask = Task { [weak self] in
             do {
                 guard let self else { return }
+                try await self.waitForStoppedRun()
                 // The server names the context of a first message: a chat with no context yet
                 // sends an empty one and takes the context its first frame carries.
                 let target = self.session?.id ?? self.agentContextID ?? ""
@@ -124,44 +126,6 @@ extension A2ATurnEngine {
                 await self.follow(turn, for: generation)
             } catch {
                 self?.turnDidEnd(for: generation, failingWith: error)
-            }
-        }
-    }
-
-    func stopTurn() {
-        guard isTurnActive else {
-            // Nothing streams, but a turn that waits for an answer is still the server's to stop.
-            stopWaitingForAnswer()
-            return
-        }
-        phase = .cancelling
-        isCancelRequested = true
-        // Close the stream now so the user is never left waiting on a run that keeps going.
-        activeTurn?.cancel()
-        let endingTurn = turnTask
-        turnTask?.cancel()
-        turnTask = nil
-        guard let taskID else { return }
-        let generation = turnGeneration
-        Task { [weak self] in
-            do {
-                // The cancelled turn cleans itself up when it resumes, and on a busy main actor
-                // that resumption can land after a fast cancel answer. Waiting for it keeps the
-                // turn's Stopped notice in place before a completed run's transcript loads over it.
-                await endingTurn?.value
-                guard let self else { return }
-                let state = A2ATask.agentTurnState(
-                    from: try await self.a2aRepository.cancelTask(id: taskID).status.state
-                )
-                // The run finished before the stop reached it: the server holds the whole reply,
-                // and what the closed stream left here is only its beginning.
-                guard state == .completed, self.turnGeneration == generation else { return }
-                self.loadTranscript()
-            } catch A2AError.taskNotFound, A2AError.taskNotCancelable {
-                // The run had already ended: there is nothing left to stop.
-            } catch {
-                guard let self, self.turnGeneration == generation else { return }
-                self.appendFailure(String(localized: "The agent may still be running on the server."))
             }
         }
     }

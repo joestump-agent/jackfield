@@ -117,8 +117,9 @@ A2A-Version: 1.0
   carried by which field is set.
 - The `id` is chosen per request, and an answer whose `id` is not the request's, whose `jsonrpc` is not `"2.0"`, or
   whose result cannot be read as what the method returns, is `A2AError.invalidResponse`.
-- A failed answer carries the standard JSON-RPC error object. Only `error.code` is read; `error.message` and
-  `error.data` are the server's and are never stored, logged, or shown.
+- A failed answer carries the standard JSON-RPC error object. `error.code` is read, and of `error.data` only the
+  typed detail of a refused send (see Errors); `error.message` and the rest of `error.data` are the server's and are
+  never stored, logged, or shown.
 - Unary calls time out after 30 seconds. A stream has no deadline: its request gives up only after an hour without
   a byte, so a turn survives a slow tool call.
 
@@ -157,6 +158,15 @@ A2A-Version: 1.0
 | `-32003`, `-32007`, `-32008`, `-32601` | `unsupportedOperation` (operations this client does not offer) |
 | `-32006`, `-32600`, `-32700` | `invalidResponse` (nothing in the exchange can be relied on) |
 | any other | `unrecognisedError(code:)` |
+
+kagent refuses a message for a context whose previous task is still running, and does so in two ways, both under
+`-32004`:
+
+- a bare `-32004`, answered at once, which nothing tells apart from an operation the agent does not implement;
+- a `-32004` whose `error.data` holds a `google.rpc.ErrorInfo` of domain `a2a-protocol.org` with
+  `metadata.reason` `KAGENT_SEND_NOT_ACCEPTED`, answered after it held the message for ten seconds. It is
+  `sendNotAccepted(retryAfter:)`, with the pause of `metadata.retryAfterMs`. The detail is read from the array the
+  specification describes or from a single object; one that cannot be read leaves the error of the code.
 
 - An HTTP answer with no JSON-RPC error in its body maps by status: 401 is `authenticationRequired`, 403 is
   `permissionDenied`, 408, 429, and every 5xx are `transportFailure`, and any other status is `httpStatus(code:)`.
@@ -380,7 +390,7 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
 ### A2A turn engine
 
 `A2ATurnEngine` is `@MainActor`, conforms to `ChatTurnEngine`, and holds one chat's turn state: the agent, the context
-its turns run in, the task of the turn under way, and the transcript rows (`AgentChatBlock`). Its parts (`A2ATurnEngine+*.swift`) cover send,
+its turns run in, the task of the turn under way, and the transcript rows (`AgentChatBlock`). Its parts (`A2ATurnEngine+*.swift`) cover send, stop,
 resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog, and history.
 
 - **One repository.** The engine reads the server only through `A2ARepository`, given as `a2aRepository`. That is the
@@ -390,11 +400,18 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   id and the server names the context; no call creates one. The chat takes that context as soon as the task-start event
   names it and writes its local conversation and binding then, so recents lists the chat from its first message, before
   the reply lands, and the recents reconcile already finds the context bound. The message id is the chat's own, so a send the server
-  refuses is retried under the same id until its retry window is spent, and the draft then returns to the composer.
+  refuses is retried under the same id until its retry window is spent, and the draft then returns to the composer,
+  ahead of what was typed meanwhile. An `unsupportedOperation` is retried too, because that is how kagent answers a
+  context that is still busy; a chat that has no context yet has no earlier run, so there it fails at once. A task the
+  server named took its message, so no later failure of that turn is a refusal.
 - **Follow.** The stream is bridged by `agentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
   Thinking is its own row, under the artifact's thought id (see Transcript ids), beside the reply.
 - **Stop.** `stopTurn` closes the stream and calls `cancelTask(id:)`. A turn parked on a question is stopped the same
-  way.
+  way. The chat is idle at once, but the next message leaves only when the server has answered the cancel
+  (`waitForStoppedRun()`), since the context refuses it before that; stopping such a held message sends nothing.
+  When no frame has named the task yet there is nothing to cancel, so the turn stays `cancelling` and its stream is
+  followed until a frame does, for `stopNamingWait` at most. A second Stop, or the background taking the stream,
+  closes it at once. A run left without a cancel is said to possibly still be running.
 - **Resume.** A stream that closes while the run goes on sets `needsResume`. When the chat is next in front, or the
   app returns to the foreground, the transcript is read again and a task still running is attached to through
   `subscribeToTask(id:)`; its first frame, a snapshot, rebuilds the reply. A turn no frame ever named a task for is
@@ -405,6 +422,7 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   `KagentTurnEventMapper.entries(for:)`, which keeps thought parts out of the reply text. Returning to the chat asks
   `listTasks` for tasks dated after the newest status seen and reads the transcript again when there is one.
 - **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
+- `A2ATurnEngineStopTests` cover a message sent after a stop, a refusal as busy, and a stop before the task is named.
 - `A2ATurnEngineA2APathTests` cover send, retry, stop, reopen, attach, and the activity check over `a2aRepository`.
   Every other engine suite runs over `ScriptedA2ARepository`, which turns the events a test scripts into the task,
   artifact and status shapes the client maps them from; a path the app takes must have a case there.
@@ -428,8 +446,8 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
   bare `data` field. `A2ATurnEventMapperTests` cover the events of a snapshot, of each update, of a repeated
   snapshot, and of a stream that ends early.
 - `A2AAPIClientTests` and `A2AAPIClientTests+Stream` run the real client path over `MockA2ATransport` to cover the
-  headers and parameters of every operation, the tenant in every request, the card fetch, every error mapping, and
-  the streams.
+  headers and parameters of every operation, the tenant in every request, the card fetch, every error mapping, the
+  typed refusal of a send, and the streams.
 - `A2AClientRepositoryTests` and its `+Turn` part cover every operation in feature models, `ListTasks` paging, a
   turn streamed from the specification's own frames, stopping a turn with `cancelTask`, attaching again with
   `subscribeToTask`, and the polled path with an injected clock.

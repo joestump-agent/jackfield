@@ -200,6 +200,14 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
     var isCancelRequested = false
+    /// The stop of a run the server has not answered yet, which the next message waits for.
+    var stopTask: Task<Void, Never>?
+    /// Whether the turn's message is waiting to be sent, so that the server holds nothing of it.
+    var isSendHeld = false
+    /// How long a stopped turn is followed for the frame that names its task, without which there
+    /// is nothing to stop on the server. It outlasts the ten seconds an agent may hold a message
+    /// before it refuses it.
+    var stopNamingWait: Duration = .seconds(15)
     /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
     var streamWatchdogTask: Task<Void, Never>?
     /// How many events of the current turn's stream arrived, which the silence watch compares with
