@@ -181,7 +181,7 @@ and sends each one only the credentials saved for it.
 - **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It
   skips App Store reviews.
 - **`ShareExtension/`** — The extension and app maintain compatible `ShareExtensionItem` and `ShareExtensionStore`
-  types independently. They exchange JSON and attachments through `group.wtf.stump.jackfield`; the extension
+  types independently. They exchange JSON and attachments through `group.wtf.stump.jackfield.shared`; the extension
   does not link `Shared/`.
 - **`WidgetsShared/`** — Seven widgets and a New Chat control compiled into the native iOS/iPadOS and macOS widget
   extensions. The widget UI does not link the shared feature layer; both extensions read snapshots from the App Group and
@@ -303,7 +303,7 @@ Both paths populate the composer without sending a message.
 ```text
 ConversationRepository
     ├── Builds recent and pinned conversation snapshots plus a list of tag names
-    ├── AppGroupStore → group.wtf.stump.jackfield
+    ├── AppGroupStore → group.wtf.stump.jackfield.shared
     └── WidgetCenter.reloadTimelines(ofKind:)
 
 WidgetsExtension-iOS / WidgetsExtension-macOS
