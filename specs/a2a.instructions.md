@@ -390,7 +390,7 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
 ### A2A turn engine
 
 `A2ATurnEngine` is `@MainActor`, conforms to `ChatTurnEngine`, and holds one chat's turn state: the agent, the context
-its turns run in, the task of the turn under way, and the transcript rows (`AgentChatBlock`). Its parts (`A2ATurnEngine+*.swift`) cover send, stop,
+its turns run in, the task of the turn under way, and the transcript rows (`AgentChatBlock`). Its parts (`A2ATurnEngine+*.swift`) cover send, stop, steer,
 resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog, and history.
 
 - **One repository.** The engine reads the server only through `A2ARepository`, given as `a2aRepository`. That is the
@@ -412,6 +412,13 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   When no frame has named the task yet there is nothing to cancel, so the turn stays `cancelling` and its stream is
   followed until a frame does, for `stopNamingWait` at most. A second Stop, or the background taking the stream,
   closes it at once. A run left without a cancel is said to possibly still be running.
+- **Steer.** A message sent while a turn runs replaces that turn, as in a model chat. A2A has no operation that adds a
+  message to a working task, so `steer()` keeps the partial reply without a Stopped notice, cancels the task, and sends
+  the draft in the same context once the cancel is answered. A turn whose task no frame has named yet has no run to
+  cancel, and its message may not have left, so the draft waits in the composer until one does; a turn that ends
+  first, or that the user had already stopped, sends it then. Stop takes the waiting draft back, and a turn that fails
+  leaves it in the composer. The composer shows Send while a turn runs and there is text to steer with, Stop
+  otherwise. A turn that waits for an answer cannot be steered.
 - **Resume.** A stream that closes while the run goes on sets `needsResume`. When the chat is next in front, or the
   app returns to the foreground, the transcript is read again and a task still running is attached to through
   `subscribeToTask(id:)`; its first frame, a snapshot, rebuilds the reply. A turn no frame ever named a task for is
@@ -423,6 +430,8 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   `listTasks` for tasks dated after the newest status seen and reads the transcript again when there is one.
 - **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
 - `A2ATurnEngineStopTests` cover a message sent after a stop, a refusal as busy, and a stop before the task is named.
+  `A2ATurnEngineSteerTests` cover a message that replaces a running turn, one that waits for the task's name, for a
+  stop, or for the turn's end, and one Stop takes back.
 - `A2ATurnEngineA2APathTests` cover send, retry, stop, reopen, attach, and the activity check over `a2aRepository`.
   Every other engine suite runs over `ScriptedA2ARepository`, which turns the events a test scripts into the task,
   artifact and status shapes the client maps them from; a path the app takes must have a case there.

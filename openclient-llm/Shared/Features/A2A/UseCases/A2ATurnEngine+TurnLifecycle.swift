@@ -31,6 +31,8 @@ extension A2ATurnEngine {
         case .sendTapped:
             sendDraft()
         case .stopTapped:
+            // Stop also takes back a message that waits to replace the turn: it stays a draft.
+            isSteering = false
             stopTurn()
         case .viewAppeared:
             handleViewAppeared()
@@ -69,6 +71,7 @@ extension A2ATurnEngine {
     }
 
     private func sendDraft() {
+        if isTurnActive { return steer() }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
         // A send the server never takes returns to the composer exactly as the user typed it.
@@ -137,12 +140,15 @@ extension A2ATurnEngine {
         turnDidEnd(failingWith: isCancelRequested || error is CancellationError ? nil : error)
     }
 
-    func turnDidEnd(failingWith error: (any Error)? = nil) {
+    /// - parameter isReplaced: Whether the next message ends the turn, which then says nothing of
+    ///   having been stopped.
+    func turnDidEnd(failingWith error: (any Error)? = nil, isReplaced: Bool = false) {
         if let error {
             turnFailure = (error as? AgentChatError) ?? (error as? A2AError).map { AgentChatError($0) } ?? .unknown
         }
         let outcome = turnOutcome
         let wasCancelled = isCancelRequested
+        let isSteered = isSteering
         let runningTaskID = taskID
         let lostMessageID = runningTaskID == nil ? turnMessageID : nil
         // The stream of a turn the user stopped can close as cancelled, which is the stop itself.
@@ -175,7 +181,7 @@ extension A2ATurnEngine {
             isQuestionPresented = true
         } else if let outcome, outcome != .completed, !(wasCancelled && outcome == .inputRequired) {
             appendTurnEnded(outcome)
-        } else if wasCancelled {
+        } else if wasCancelled, !isReplaced {
             appendTurnEnded(.cancelled)
         }
         if let runningTaskID { settledTaskID = runningTaskID }
@@ -190,5 +196,6 @@ extension A2ATurnEngine {
                 scheduleMirrorPersistence()
             }
         }
+        if isSteered, failure == nil { sendDraft() }
     }
 }

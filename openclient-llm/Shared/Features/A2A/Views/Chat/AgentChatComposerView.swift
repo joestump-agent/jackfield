@@ -8,14 +8,17 @@
 
 import SwiftUI
 
-/// The composer of an agent chat: the chat's own text entry, Send, and Stop while a turn runs, with none of the
-/// regular composer's model, attachment, and speech controls, which an agent has no use for.
+/// The composer of an agent chat: the chat's own text entry, Send, and Stop while a turn runs and there is nothing to
+/// steer it with. It has none of the regular composer's model, attachment, and speech controls, which an agent has no
+/// use for.
 struct AgentChatComposerView: View {
     // MARK: - Properties
 
     @Binding var text: String
     /// Whether a turn is running, which replaces Send with Stop.
     let isStreaming: Bool
+    /// Whether the text can be sent into the running turn, which brings Send back.
+    let canSteer: Bool
     @FocusState.Binding var isFocused: Bool
     let onSend: () -> Void
     let onStop: () -> Void
@@ -26,7 +29,7 @@ struct AgentChatComposerView: View {
         HStack(alignment: .bottom, spacing: 8) {
             ChatComposerField(text: $text, isFocused: $isFocused, onSubmit: onSend)
 
-            if isStreaming {
+            if isStreaming, !canSteer {
                 ChatComposerStopButton(action: onStop)
             } else {
                 ChatComposerSendButton(isEnabled: hasText, action: onSend)

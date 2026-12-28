@@ -176,7 +176,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(sut.blocks.map(\.text), ["First", "One", "Second", "Two"])
     }
 
-    func test_send_whitespaceOrWhileStreaming_isIgnored() async throws {
+    func test_send_whitespaceOrBeforeTheTaskIsNamed_startsNoTurn() async throws {
         // Given
         let sut = makeSUT()
 
@@ -188,7 +188,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(repository.recordedCalls.isEmpty)
         XCTAssertEqual(sut.phase, .idle)
 
-        // When: a second message while the first turn streams
+        // When: a steer while the first turn streams, before a frame names its task
         repository.willStream(events: [], keepingStreamOpen: true)
         sut.send(.draftChanged("First"))
         sut.send(.sendTapped)
@@ -196,7 +196,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         sut.send(.draftChanged("Second"))
         sut.send(.sendTapped)
 
-        // Then
+        // Then: the draft waits, since there is no task to cancel yet
         XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.draft, "Second")
         // No frame named the turn's task: the first Stop waits for one, the second does not.
