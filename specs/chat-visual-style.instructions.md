@@ -256,6 +256,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `stdout`/`stderr`, `text`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
   a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
   with control characters escaped like the fields that show them.
+- A call to a recognized common file tool (`Read`, `Write`, `Edit`, delete, list, or search variants) with a nonblank
+  `path`, `file_path`, `filePath`, `filename`, `file_name`, `directory`, or `dir` argument is a file row. Its title is
+  the sanitized path in a monospaced font, its symbol identifies the operation, and its accessibility label names the
+  localized operation before the path. A recognized file row uses the operation symbol instead of an MCP server brand
+  icon. Calls without a usable path and all other MCP or generic calls keep their existing rows. File rows keep the
+  standard Arguments and Result fields and any MCP description tooltip.
 - A call to the built-in `todos` tool that the tool accepted is a checklist row. Its collapsed title is the tool's
   display name followed by the completed and total item counts, and its accessibility label includes that progress.
   Expanding it shows the checklist the call carries: one row per item with a status symbol for `pending`, `in_progress`,
