@@ -129,7 +129,7 @@ extension ConversationListView {
             if let agentID = conversation.a2aAgentID {
                 return a2aAgentName?(agentID) ?? conversation.agentName ?? String(localized: "Agent")
             }
-            let agentID = conversation.kagentAgentID ?? conversation.agentName ?? conversation.modelId
+            let agentID = conversation.legacyKagentAgentID ?? conversation.agentName ?? conversation.modelId
             return agentID.split(separator: "/").last.map(String.init) ?? agentID
         }
         return conversation.modelId == LLMModel.appleDeviceID
@@ -141,7 +141,7 @@ extension ConversationListView {
     /// A session that is not plainly ready gets a badge: its state, or the lifecycle operation in
     /// progress that explains it. A session that is running or waiting shows that in the mark.
     func lifecycleBadge(for conversation: Conversation) -> String? {
-        guard conversation.isKagentChat,
+        guard conversation.isLegacyKagentChat,
               let session = viewModel.agentSession(for: conversation),
               session.activityMark(for: viewModel.agentActivity(for: conversation)) == nil else { return nil }
         return session.lifecycleBadge
@@ -149,17 +149,17 @@ extension ConversationListView {
 
     /// What a row shows as running or waiting: the chat the owner of the open agent chats holds for
     /// the session when there is one, and the server's answer otherwise.
-    func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
+    func rowActivity(_ conversation: Conversation) -> A2AActiveContext? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
         let key = binding.contextID ?? binding.sessionID
-        let openActivity = key.flatMap { contextID in kagentActivity?(binding.agentID, contextID) }
+        let openActivity = key.flatMap { contextID in a2aActivity?(binding.agentID, contextID) }
         return openActivity ?? viewModel.agentActivity(for: conversation)
     }
 
     /// A run going on spins; under Reduce Motion it is a word instead. A run waiting for the user
     /// is a word the whole time.
     @ViewBuilder
-    func agentRowMark(_ mark: KagentSessionActivityMark) -> some View {
+    func agentRowMark(_ mark: A2AContextActivityMark) -> some View {
         if mark == .running && !reduceMotion {
             ProgressView()
                 .controlSize(.small)

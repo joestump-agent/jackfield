@@ -109,21 +109,21 @@ extension ScriptedA2ARepository {
 
     // MARK: - KagentRepository
 
-    func currentUser() async throws -> KagentUser {
+    func currentUser() async throws -> A2AUser {
         record("currentUser")
-        return KagentUser(id: "user-1", label: "joe")
+        return A2AUser(id: "user-1", label: "joe")
     }
 
-    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] {
+    func listAgents(namespace: String?) async throws -> [A2AAgentSummary] {
         lock.withLock { calls.append("listAgents") }
         return lock.withLock { listedAgents }
     }
 
-    func getAgent(id: String) async throws -> KagentAgentDetail {
-        throw KagentError.notFound
+    func getAgent(id: String) async throws -> A2AAgentDetail {
+        throw AgentChatError.notFound
     }
 
-    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
+    func listSessions(agentID: String?) async throws -> [A2AContextSummary] {
         let script = lock.withLock {
             calls.append("listSessions")
             listedAgentIDs.append(agentID)
@@ -141,14 +141,14 @@ extension ScriptedA2ARepository {
             }
             if Task.isCancelled {
                 lock.withLock { cancelledListSessions += 1 }
-                throw KagentError.cancelled
+                throw AgentChatError.cancelled
             }
         }
         if let error = script.error { throw error }
         return script.sessions
     }
 
-    func getSession(id: String) async throws -> KagentSessionSummary {
+    func getSession(id: String) async throws -> A2AContextSummary {
         throw lock.withLock { getSessionError ?? .notFound }
     }
 
@@ -158,7 +158,7 @@ extension ScriptedA2ARepository {
         if let error = lock.withLock({ deleteError }) { throw error }
     }
 
-    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
+    func createSession(agentID: String, name: String) async throws -> A2AContextSummary {
         let (session, gate) = lock.withLock {
             calls.append("createSession")
             createdNames.append(name)
@@ -168,15 +168,15 @@ extension ScriptedA2ARepository {
             // Nothing ever arrives: the wait ends when the caller's task is cancelled, and the
             // call then fails the way the API client reports a cancelled call.
             for await _ in gate {}
-            throw KagentError.cancelled
+            throw AgentChatError.cancelled
         }
-        guard let session else { throw KagentError.unavailable }
+        guard let session else { throw AgentChatError.unavailable }
         return session
     }
 
     func streamTurn(
         sessionID: String, agentID: String, text: String, messageID: String
-    ) async throws -> KagentTurnStream {
+    ) async throws -> AgentTurnStream {
         let script = lock.withLock {
             calls.append("streamTurn")
             streamedTurns.append(
@@ -188,12 +188,12 @@ extension ScriptedA2ARepository {
             if turnScripts.count > 1 { return turnScripts.removeFirst() }
             return turnScripts.first ?? nextTurn
         }
-        return kagentStream(for: script)
+        return agentTurnStream(for: script)
     }
 
     func answerQuestion(
         sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
-    ) async throws -> KagentTurnStream {
+    ) async throws -> AgentTurnStream {
         let script = lock.withLock {
             calls.append("answerQuestion")
             answeredQuestions.append(
@@ -201,20 +201,20 @@ extension ScriptedA2ARepository {
             )
             return nextTurn
         }
-        return kagentStream(for: script)
+        return agentTurnStream(for: script)
     }
 
-    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
+    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnStream {
         let script = lock.withLock {
             calls.append("subscribeToTurn")
             subscribedTaskIDs.append(taskID)
             return subscriptions.count > 1 ? subscriptions.removeFirst() : subscriptions.first ?? TurnScript()
         }
-        return kagentStream(for: script)
+        return agentTurnStream(for: script)
     }
 
     @discardableResult
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnState {
         let script = lock.withLock {
             calls.append("cancelTurn")
             cancelledRuns.append(CancelledRun(sessionID: sessionID, agentID: agentID, taskID: taskID))
@@ -227,17 +227,17 @@ extension ScriptedA2ARepository {
             for await _ in gate {}
         }
         if let error = script.error { throw error }
-        return KagentTurnState(script.state)
+        return AgentTurnState(script.state)
     }
 
-    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
+    func loadTranscript(sessionID: String, agentID: String) async throws -> AgentTranscript {
         let script = lock.withLock {
             calls.append("loadTranscript")
             let activity = transcriptActivity[sessionID] ?? nil
             return (error: transcriptError, entries: entryTranscripts[sessionID] ?? [], activity: activity)
         }
         if let error = script.error { throw error }
-        return KagentTranscript(entries: script.entries, lastActivityAt: script.activity)
+        return AgentTranscript(entries: script.entries, lastActivityAt: script.activity)
     }
 
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
@@ -250,7 +250,7 @@ extension ScriptedA2ARepository {
         return answer?.newest
     }
 
-    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
+    func activeSessions(agentID: String) async throws -> [A2AActiveContext] {
         let script = lock.withLock {
             calls.append("activeSessions")
             activeSessionAgentIDs.append(agentID)
@@ -271,12 +271,12 @@ extension ScriptedA2ARepository {
     /// One turn event as the feature event the owner's stream carries.
     // One case per event: a flat table, so the limit is lifted here and nowhere else.
     // swiftlint:disable:next cyclomatic_complexity
-    static func kagentEvent(from event: A2ATurnEvent) -> KagentTurnEvent {
+    static func agentTurnEvent(from event: A2ATurnEvent) -> AgentTurnEvent {
         switch event {
         case .taskStarted(let id, let contextID):
             return .taskStarted(id: id, contextID: contextID)
         case .stateChanged(let state):
-            return .stateChanged(KagentTurnState(state))
+            return .stateChanged(AgentTurnState(state))
         case .statusTimestamp(let date):
             return .statusTimestamp(date)
         case .textAppended(let id, let text):
@@ -316,14 +316,14 @@ extension ScriptedA2ARepository {
         case .usageReported(let usage):
             return .usageReported(usage)
         case .finished(let state):
-            return .finished(KagentTurnState(state))
+            return .finished(AgentTurnState(state))
         case .failed(let error):
-            return .failed(kagentError(from: error))
+            return .failed(agentTurnError(from: error))
         }
     }
 
     /// The kagent error an A2A failure reads as on the owner's side.
-    static func kagentError(from error: A2AError) -> KagentError {
+    static func agentTurnError(from error: A2AError) -> AgentChatError {
         switch error {
         case .taskNotFound, .agentCardNotFound:
             return .notFound
@@ -348,7 +348,7 @@ extension ScriptedA2ARepository {
     }
 
     /// The A2A error a kagent failure reads as on the engine's side.
-    static func a2aError(from error: KagentError) -> A2AError {
+    static func a2aError(from error: AgentChatError) -> A2AError {
         switch error {
         case .unauthenticated:
             return .authenticationRequired

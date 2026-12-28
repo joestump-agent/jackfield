@@ -9,7 +9,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// How a kagent chat keeps up with an agent's run it stopped streaming: leaving a turn never
+/// How an agent chat keeps up with an agent's run it stopped streaming: leaving a turn never
 /// stops the run, and a stream that closes while the run goes on is caught up by reloading the
 /// session and attaching to the run again.
 @MainActor
@@ -18,17 +18,17 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
     private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
-    private let otherSession = KagentSessionSummary(
+    private let otherSession = A2AContextSummary(
         id: "8A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D", agentID: "kagent/coder", name: "Earlier", state: .ready,
         updatedAt: nil, failureMessage: nil
     )
     /// What the server stored for a turn whose run is still going.
-    private let runningTranscript: [KagentTranscriptEntry] = [
+    private let runningTranscript: [AgentTranscriptEntry] = [
         .message(id: "user-1", role: .user, text: "Hello"),
         .message(id: "a", role: .agent, text: "Par"),
         .turnRunning(taskID: "task-9")
@@ -173,7 +173,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
         XCTAssertEqual(sut.transcript, .loaded)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertTrue(sut.needsResume)
 
         // When
@@ -211,7 +211,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         ).flatMap { $0 }
         XCTAssertEqual(repository.recordedCalls, ["streamTurn"] + attempts)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertTrue(sut.needsResume)
 
         // When: the user comes back to the chat.
@@ -242,7 +242,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // Then: the message is sent once, its row stays, and the notice is no unsent-message one.
         XCTAssertEqual(repository.recordedTurns.count, 1)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.failedPrecondition.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.failedPrecondition.localizedDescription])
         XCTAssertEqual(sut.draft, "")
     }
 
@@ -401,7 +401,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,

@@ -78,15 +78,15 @@ final class MockCustomizationStarterPoolStore: CustomizationStarterPoolStoreProt
 }
 
 final class MockKagentSessionRepository: KagentRepository, @unchecked Sendable {
-    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] { [] }
+    func listSessions(agentID: String?) async throws -> [A2AContextSummary] { [] }
 
     func streamTurn(
         sessionID: String,
         agentID: String,
         text: String,
         messageID: String
-    ) async throws -> KagentTurnStream {
-        KagentTurnStream { _ in }
+    ) async throws -> AgentTurnStream {
+        AgentTurnStream { _ in }
     }
 
     func answerQuestion(
@@ -94,28 +94,28 @@ final class MockKagentSessionRepository: KagentRepository, @unchecked Sendable {
         agentID: String,
         request: KagentQuestionRequest,
         answers: [KagentQuestionAnswer]
-    ) async throws -> KagentTurnStream {
-        KagentTurnStream { _ in }
+    ) async throws -> AgentTurnStream {
+        AgentTurnStream { _ in }
     }
 
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
+    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnState {
         .cancelled
     }
 
-    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
-        KagentTranscript(entries: [], lastActivityAt: nil)
+    func loadTranscript(sessionID: String, agentID: String) async throws -> AgentTranscript {
+        AgentTranscript(entries: [], lastActivityAt: nil)
     }
 
     func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
         nil
     }
 
-    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
+    func activeSessions(agentID: String) async throws -> [A2AActiveContext] {
         []
     }
 
-    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
-        KagentSessionSummary(
+    func createSession(agentID: String, name: String) async throws -> A2AContextSummary {
+        A2AContextSummary(
             id: "sess-new",
             agentID: agentID,
             name: name,
@@ -125,8 +125,8 @@ final class MockKagentSessionRepository: KagentRepository, @unchecked Sendable {
         )
     }
 
-    func getSession(id: String) async throws -> KagentSessionSummary {
-        KagentSessionSummary(
+    func getSession(id: String) async throws -> A2AContextSummary {
+        A2AContextSummary(
             id: id,
             agentID: "kagent/coder",
             name: "Coder",
@@ -140,7 +140,7 @@ final class MockKagentSessionRepository: KagentRepository, @unchecked Sendable {
         sessionID: String,
         agentID: String,
         taskID: String
-    ) async throws -> KagentTurnStream {
-        KagentTurnStream { _ in }
+    ) async throws -> AgentTurnStream {
+        AgentTurnStream { _ in }
     }
 }

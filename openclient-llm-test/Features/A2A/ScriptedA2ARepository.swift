@@ -71,15 +71,15 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     /// failure of a drop that came in that gap. The chat says it is streaming before the task runs.
     var unregisteredStreams = 0
     var earlyDrop: A2AError?
-    var heldKagentStreams: [(continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
+    var heldAgentStreams: [(continuation: AsyncStream<AgentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
     var subscribedTaskIDs: [String] = []
     var activityChecks: [Date] = []
     var activityAnswers: [(newest: Date?, error: A2AError?)] = []
     var taskTranscripts: [String: [A2ATask]] = [:]
-    var entryTranscripts: [String: [KagentTranscriptEntry]] = [:]
+    var entryTranscripts: [String: [AgentTranscriptEntry]] = [:]
     var transcriptActivity: [String: Date?] = [:]
-    var transcriptError: KagentError?
-    var cancelError: KagentError?
+    var transcriptError: AgentChatError?
+    var cancelError: AgentChatError?
     var cancelState = A2ATaskState.canceled
     var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
     /// The release of a held cancel a call already took, which `releaseCancel()` ends.
@@ -88,20 +88,20 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     var turnScripts: [TurnScript] = []
     var subscriptions: [TurnScript] = []
     var listedTasks: [A2ATask] = []
-    var sessionToCreate: KagentSessionSummary?
+    var sessionToCreate: A2AContextSummary?
     var createGate: AsyncStream<Void>?
     /// Armed by a test, and taken by the next `listSessions` call, which `releaseListSessions()`
     /// then releases.
     var listSessionsGate: ListSessionsGate?
     var heldListSessionsGate: ListSessionsGate?
     var cancelledListSessions = 0
-    var sessions: [KagentSessionSummary] = []
-    var getSessionError: KagentError?
-    var listSessionsError: KagentError?
-    var deleteError: KagentError?
-    var listedAgents: [KagentAgentSummary] = []
-    var activeSessionsScript: [String: [KagentActiveSession]] = [:]
-    var activeSessionsErrors: [String: KagentError] = [:]
+    var sessions: [A2AContextSummary] = []
+    var getSessionError: AgentChatError?
+    var listSessionsError: AgentChatError?
+    var deleteError: AgentChatError?
+    var listedAgents: [A2AAgentSummary] = []
+    var activeSessionsScript: [String: [A2AActiveContext]] = [:]
+    var activeSessionsErrors: [String: AgentChatError] = [:]
     var activeSessionAgentIDs: [String] = []
     var inFlightActiveSessions = 0
     var peakConcurrentActiveSessions = 0
@@ -152,19 +152,19 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     }
 
     /// The owner's stream of one scripted turn, carried as the events the chat reads.
-    func kagentStream(for script: TurnScript) -> KagentTurnStream {
+    func agentTurnStream(for script: TurnScript) -> AgentTurnStream {
         let repository = self
         if script.keepsStreamOpen { lock.withLock { unregisteredStreams += 1 } }
-        return KagentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
+        return AgentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
             for event in script.events {
-                if let result = KagentTurnFixtures.result(for: Self.kagentEvent(from: event)) {
+                if let result = KagentTurnFixtures.result(for: Self.agentTurnEvent(from: event)) {
                     continuation.yield(result)
                 }
             }
             guard script.keepsStreamOpen else { return }
             // The stream stays open until the test drops it, as a run that is still going does.
             let (gate, release) = AsyncStream<Void>.makeStream()
-            repository.holdKagentOpen(continuation: continuation, release: release)
+            repository.holdAgentOpen(continuation: continuation, release: release)
             for await _ in gate {}
         }
     }
@@ -186,11 +186,11 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
         return earlyDrop
     }
 
-    func holdKagentOpen(
-        continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
+    func holdAgentOpen(
+        continuation: AsyncStream<AgentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
     ) {
         let drop = lock.withLock {
-            heldKagentStreams.append((continuation: continuation, release: release))
+            heldAgentStreams.append((continuation: continuation, release: release))
             return takeEarlyDrop()
         }
         if let drop { dropOpenStreams(failingWith: drop) }

@@ -21,12 +21,12 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
     private var repository: ScriptedA2ARepository!
     private var transport: MockA2ATransport!
     private var conversationsRepository: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
     )
     private let answeredTranscript = ["user:Ask me", "tool:ask_user:done", "user:Oslo", "agent:Oslo it is."]
-    private let call = KagentToolActivity(
+    private let call = AgentToolActivity(
         id: "ask/0", callID: "call-ask", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
     )
 
@@ -80,9 +80,9 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         await waitUntil { viewModel.isWaitingForAnswer }
 
         // When: the first question is answered, then the second, which sends them both.
-        viewModel.send(KagentChatViewModel.QuestionEvent.submitted(["Fast"]))
+        viewModel.send(A2ATurnEngine.QuestionEvent.submitted(["Fast"]))
         await waitUntil { viewModel.questionAnswers.count == 1 }
-        viewModel.send(KagentChatViewModel.QuestionEvent.submitted(["By the coast"]))
+        viewModel.send(A2ATurnEngine.QuestionEvent.submitted(["By the coast"]))
         await waitUntil { viewModel.phase == .idle && transport.requests(for: "SendStreamingMessage").count == 2 }
 
         // Then: the answer turn was sent with the request's id and one entry per question.
@@ -114,9 +114,9 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         await waitUntil { viewModel.isWaitingForAnswer }
 
         // When: the first question is skipped, the second answered.
-        viewModel.send(KagentChatViewModel.QuestionEvent.skipped)
+        viewModel.send(A2ATurnEngine.QuestionEvent.skipped)
         await waitUntil { viewModel.questionAnswers.count == 1 }
-        viewModel.send(KagentChatViewModel.QuestionEvent.submitted(["Scenic"]))
+        viewModel.send(A2ATurnEngine.QuestionEvent.submitted(["Scenic"]))
         await waitUntil { viewModel.phase == .idle }
 
         // Then: the skipped question keeps its place with the agent's skip note.
@@ -183,7 +183,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
             .questionAsked(KagentTurnFixtures.singleRequest)
         ], for: session.id)
         await ask(KagentTurnFixtures.singleRequest, in: sut)
-        let result = KagentToolActivity(
+        let result = AgentToolActivity(
             id: "result/0", callID: "call-ask", name: "ask_user", arguments: "", response: #"{"result":"Oslo"}"#
         )
         repository.willStream(events: [
@@ -315,7 +315,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
     func test_callOfAnEarlierWaitingTurn_isOver_whileTheWaitingTurnsCallStillRuns() async {
         // Given: two turns asked, and only the second still waits.
-        let later = KagentToolActivity(
+        let later = AgentToolActivity(
             id: "ask-2/0", callID: "call-ask-2", name: "ask_user", arguments: "{}", response: nil
         )
         repository.willLoad(transcript: [
@@ -337,7 +337,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
     func test_stoppedTurn_leavesNoCallRunning_andALaterCallIsARowOfItsOwn() async {
         // Given: an agent that gives its calls no id, stopped while its first call ran.
-        let search = KagentToolActivity(id: "a/0", callID: "", name: "search", arguments: "{}", response: nil)
+        let search = AgentToolActivity(id: "a/0", callID: "", name: "search", arguments: "{}", response: nil)
         repository.willStream(events: [.taskStarted(id: "task-1", contextID: "task-1"), .toolCall(search)], keepingStreamOpen: true)
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Find it"))
@@ -354,8 +354,8 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
         // When: the next turn calls the same tool.
         repository.willStream(events: [
-            .toolCall(KagentToolActivity(id: "b/0", callID: "", name: "search", arguments: "{}", response: nil)),
-            .toolResult(KagentToolActivity(id: "c/0", callID: "", name: "search", arguments: "", response: "4")),
+            .toolCall(AgentToolActivity(id: "b/0", callID: "", name: "search", arguments: "{}", response: nil)),
+            .toolResult(AgentToolActivity(id: "c/0", callID: "", name: "search", arguments: "", response: "4")),
             .finished(.completed)
         ])
         sut.send(.draftChanged("Again"))
@@ -402,7 +402,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.transcript == .loaded }
     }
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
@@ -416,7 +416,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    private static func label(_ block: KagentChatBlock) -> String {
+    private static func label(_ block: AgentChatBlock) -> String {
         switch block {
         case .userMessage(_, let text, _): "user:\(text)"
         case .agentText(_, let text, _, _, _): "agent:\(text)"
@@ -453,7 +453,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         return [taskStarted, reply, completed].map(A2AFixtures.result)
     }
 
-    private func makeViewModel() -> KagentChatViewModel {
+    private func makeViewModel() -> A2ATurnEngine {
         let endpoint = A2AAgentEndpoint(
             url: transport.baseURL.appendingPathComponent("a2a/v1"), tenant: "kagent", supportsStreaming: true
         )
@@ -462,7 +462,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         let clientRepository = A2AClientRepository(
             endpoint: endpoint, apiClient: client, pause: clock.pause(for:), now: { clock.now }
         )
-        return KagentChatViewModel(
+        return A2ATurnEngine(
             agent: agent, session: session, conversation: nil,
             a2aRepository: clientRepository, conversationRepository: conversationsRepository
         )

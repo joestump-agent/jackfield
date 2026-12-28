@@ -28,7 +28,7 @@ extension A2ATurnEngine {
     func adoptServerContext(_ contextID: String, updatedAt: Date? = nil) {
         guard a2aRepository != nil, agentContextID == nil, session == nil, !contextID.isEmpty else { return }
         agentContextID = contextID
-        session = KagentSessionSummary(
+        session = A2AContextSummary(
             id: contextID,
             agentID: agentID,
             name: derivedMirrorTitle(),
@@ -120,7 +120,7 @@ extension A2ATurnEngine {
             // Another writer changed the conversation since this chat's base, or the store refused
             // the write. What the store holds becomes the base and the transcript is written over
             // it once more. A conversation the store no longer holds is not brought back.
-            LogManager.error("Kagent chat mirror persistence failed category=chat")
+            LogManager.error("Agent chat mirror persistence failed category=chat")
             let stored = try? await conversationRepository.loadLocal()
             guard !Task.isCancelled,
                   let current = stored?.first(where: { $0.id == conversationID }) else { return nil }
@@ -130,7 +130,7 @@ extension A2ATurnEngine {
             do {
                 saved = try await conversationRepository.save(record, expectedBase: current)
             } catch {
-                LogManager.error("Kagent chat mirror persistence retry failed category=chat")
+                LogManager.error("Agent chat mirror persistence retry failed category=chat")
                 return nil
             }
         }
@@ -211,7 +211,7 @@ extension A2ATurnEngine {
         for block in blocks {
             switch block {
             case .userMessage(let id, let text, let sentAt):
-                let messageID = KagentChatBlockView.uuid(for: id)
+                let messageID = AgentChatBlockView.uuid(for: id)
                 messages.append(ChatMessage(
                     id: messageID,
                     role: .user,
@@ -222,7 +222,7 @@ extension A2ATurnEngine {
                 let artifactID = id.hasSuffix("/thought") ? String(id.dropLast("/thought".count)) : id
                 reasoningByArtifactID[artifactID] = text
             case .agentText(let id, let text, _, let sentAt, let usage):
-                let messageID = KagentChatBlockView.uuid(for: id)
+                let messageID = AgentChatBlockView.uuid(for: id)
                 messages.append(ChatMessage(
                     id: messageID,
                     role: .assistant,
@@ -243,11 +243,11 @@ extension A2ATurnEngine {
 
     /// The messages one stored tool row writes: the call, and its result once it arrived.
     private func toolRowMessages(
-        for row: KagentChatToolRow, keepingTimes writtenTimes: [UUID: Date]
+        for row: AgentChatToolRow, keepingTimes writtenTimes: [UUID: Date]
     ) -> [ChatMessage] {
         let pairingKey = row.activity.pairingKey
-        let callID = KagentChatBlockView.uuid(for: "\(row.id)/call")
-        let resultID = KagentChatBlockView.uuid(for: row.id)
+        let callID = AgentChatBlockView.uuid(for: "\(row.id)/call")
+        let resultID = AgentChatBlockView.uuid(for: row.id)
         func timestamp(of id: UUID, sentAt: Date?) -> Date {
             sentAt ?? writtenTimes[id] ?? Date()
         }
@@ -267,7 +267,7 @@ extension A2ATurnEngine {
                 id: resultID,
                 role: .tool,
                 content: row.activity.response
-                    ?? (row.endedWithoutResult ? KagentChatToolRow.endedWithoutResultText : ""),
+                    ?? (row.endedWithoutResult ? AgentChatToolRow.endedWithoutResultText : ""),
                 timestamp: timestamp(of: resultID, sentAt: nil),
                 toolCallId: pairingKey,
                 toolName: row.activity.name
@@ -280,7 +280,7 @@ extension A2ATurnEngine {
     /// transcript the server holds replaces them when a load succeeds.
     func seedBlocksFromMirror() {
         guard blocks.isEmpty, let messages = mirroredConversation?.messages, !messages.isEmpty else { return }
-        var seeded: [KagentChatBlock] = []
+        var seeded: [AgentChatBlock] = []
         // Consecutive tool calls of one response share a round; a user message or the reply that
         // ends the turn starts the next.
         var roundArtifactID: String?
@@ -301,9 +301,9 @@ extension A2ATurnEngine {
                     let artifactID = roundArtifactID ?? "seeded/\(message.id.uuidString)"
                     roundArtifactID = artifactID
                     roundIndex += 1
-                    seeded.append(.tool(KagentChatToolRow(
+                    seeded.append(.tool(AgentChatToolRow(
                         id: "\(artifactID)/\(roundIndex)",
-                        activity: KagentToolActivity(
+                        activity: AgentToolActivity(
                             id: "\(artifactID)/\(roundIndex)", callID: toolCall.id, name: toolCall.function.name,
                             arguments: toolCall.function.arguments, response: nil, usage: nil
                         )

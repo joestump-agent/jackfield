@@ -42,7 +42,7 @@ struct ConversationListView: View {
 
     /// What the owner of the open agent chats says about a session, which recents rows use for
     /// their running marks. The server's answer is used when no open chat holds the session.
-    var kagentActivity: ((String, String) -> KagentActiveSession?)?
+    var a2aActivity: ((String, String) -> A2AActiveContext?)?
     var a2aAgentName: ((String) -> String?)? = { agentID in
         A2AAgentStore.shared.listAgents().record(named: agentID)?.name
     }

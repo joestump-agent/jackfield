@@ -50,19 +50,19 @@ nonisolated extension Conversation {
         modelId.hasPrefix(Self.agentModelIDPrefix)
     }
 
-    var isKagentChat: Bool {
+    var isLegacyKagentChat: Bool {
         modelId.hasPrefix(Self.kagentModelIDPrefix)
     }
 
     /// Both the current A2A form and a not-yet-migrated kagent conversation are local agent chats.
     var isAgentChat: Bool {
-        isA2AChat || isKagentChat
+        isA2AChat || isLegacyKagentChat
     }
 
     /// The id in either reserved agent form. Current A2A chats use this to resolve the local id
     /// saved by `A2AAgentStore`; a legacy id remains available until migration.
     var agentID: String? {
-        a2aAgentID ?? kagentAgentID
+        a2aAgentID ?? legacyKagentAgentID
     }
 
     var a2aAgentID: String? {
@@ -74,7 +74,7 @@ nonisolated extension Conversation {
         return target
     }
 
-    var kagentAgentID: String? {
+    var legacyKagentAgentID: String? {
         Self.reservedIdentifier(in: modelId, prefix: Self.kagentModelIDPrefix)
     }
 
@@ -84,7 +84,7 @@ nonisolated extension Conversation {
         if isA2AChat {
             return String(localized: "Agent")
         }
-        return kagentAgentID?.split(separator: "/").last.map(String.init)
+        return legacyKagentAgentID?.split(separator: "/").last.map(String.init)
     }
 
     static func reservedIdentifier(in modelId: String, prefix: String) -> String? {

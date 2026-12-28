@@ -9,13 +9,6 @@
 import Foundation
 @testable import openclient_llm
 
-/// The signed-in principal an agent chat greets by. The legacy kagent transport that carried it is
-/// gone, but the chat doubles still answer a current user, so the shape stays.
-nonisolated struct KagentUser: Equatable, Sendable {
-    var id: String?
-    var label: String
-}
-
 /// Fixtures the agent-chat tests build a turn from: the parts, frames, tasks, questions and A2UI
 /// messages a stream carries, as the feature models and wire types the merged client reads.
 nonisolated enum KagentTurnFixtures {
@@ -113,10 +106,10 @@ nonisolated enum KagentTurnFixtures {
     /// the server recorded, when it said one.
     static func statusUpdate(
         _ state: A2ATaskState, taskID: String = taskID, message: String = "", timestamp: Date? = nil
-    ) -> [KagentTurnEvent] {
-        var events: [KagentTurnEvent] = []
+    ) -> [AgentTurnEvent] {
+        var events: [AgentTurnEvent] = []
         if !taskID.isEmpty { events.append(.taskStarted(id: taskID, contextID: taskID)) }
-        events.append(.stateChanged(KagentTurnState(state)))
+        events.append(.stateChanged(AgentTurnState(state)))
         if let timestamp { events.append(.statusTimestamp(timestamp)) }
         return events
     }
@@ -181,7 +174,7 @@ nonisolated enum KagentTurnFixtures {
     }
 
     /// The event a stream frame carries, as the owner's stream reads it.
-    static func result(for event: KagentTurnEvent) -> KagentTurnEvent? {
+    static func result(for event: AgentTurnEvent) -> AgentTurnEvent? {
         event
     }
 }

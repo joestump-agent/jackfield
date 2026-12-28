@@ -31,8 +31,8 @@ final class ConversationTargetTests: XCTestCase {
         XCTAssertEqual(decoded.agentChatTarget, .agent(agentID: agentID))
         XCTAssertTrue(decoded.isAgentChat)
         XCTAssertTrue(decoded.isA2AChat)
-        XCTAssertFalse(decoded.isKagentChat)
-        XCTAssertNil(decoded.kagentChatTarget)
+        XCTAssertFalse(decoded.isLegacyKagentChat)
+        XCTAssertNil(decoded.a2aChatTarget)
     }
 
     func test_target_modelWithoutServerId_keepsExistingPrimaryServerEncoding() throws {

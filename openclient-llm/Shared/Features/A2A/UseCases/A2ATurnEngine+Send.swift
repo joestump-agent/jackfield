@@ -24,7 +24,7 @@ extension A2ATurnEngine {
     /// precondition it was before refusals were read: an agent answers an attach to a run that
     /// already ended with the same detail, and that run took its message long ago, so no notice
     /// may say the message went unsent.
-    func settleSendRefusal(_ failure: KagentError?, wasCancelled: Bool) -> SendRefusalOutcome {
+    func settleSendRefusal(_ failure: AgentChatError?, wasCancelled: Bool) -> SendRefusalOutcome {
         guard !wasCancelled, let failure else {
             return .ends(failure)
         }
@@ -48,7 +48,7 @@ extension A2ATurnEngine {
     /// the refusal itself says the session may take the message later.
     /// - returns: Whether the refusal belongs to a retried send, which the plain end of a turn
     ///   must then not report again.
-    func handleSendRefusal(retryAfter: TimeInterval?, failingWith failure: KagentError) -> Bool {
+    func handleSendRefusal(retryAfter: TimeInterval?, failingWith failure: AgentChatError) -> Bool {
         guard let send = sendRetry, send.messageID == turnMessageID else { return false }
         let delay = send.nextDelay(after: retryAfter)
         guard let contextID = session?.id ?? self.agentContextID,
@@ -137,7 +137,7 @@ extension A2ATurnEngine {
 
     /// Hands a message the server never took back where it came from: the row shown for it goes,
     /// the composer gets the draft again, and a notice says why the send did not land.
-    private func giveUpSend(_ send: PendingSend, failingWith failure: KagentError) {
+    private func giveUpSend(_ send: PendingSend, failingWith failure: AgentChatError) {
         clearTurn(succeeded: false)
         blocks.removeAll { $0.id == send.messageID }
         draft = send.draft
@@ -259,10 +259,10 @@ extension A2ATurnEngine {
 
     /// Sends one message and opens the stream of the turn it starts, over A2A when the chat has an
     /// agent's repository.
-    private func openTurn(text: String, messageID: String, in contextID: String) async throws -> KagentTurnStream {
+    private func openTurn(text: String, messageID: String, in contextID: String) async throws -> AgentTurnStream {
         if let a2aRepository {
             let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
-            return try await A2ATask.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
+            return try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
         }
         return try await activeRepository().streamTurn(
             sessionID: contextID, agentID: agentID, text: text, messageID: messageID

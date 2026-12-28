@@ -1,6 +1,6 @@
 ---
 description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling, for any chat provider."
-applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/Kagent/Views/Chat/**/*.swift,openclient-llm/Shared/Features/Home/Views/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
+applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/A2A/Views/Chat/**/*.swift,openclient-llm/Shared/Features/Home/Views/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
 ---
 
 # Jackfield Chat Visual Style
@@ -21,7 +21,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `ChatTranscriptItem`s (messages, round cards, thinking that stands on its own, and notices); `ChatTranscriptList`
   lays them out and draws all but the messages, which the provider draws with `MessageBubbleView` and the message
   actions it supports. The LiteLLM chat's adapter is `ChatMessageListState.items`; kagent's is
-  `KagentChatFeed.transcriptItems`.
+  `AgentChatFeed.transcriptItems`.
 - Every transcript sits in `ChatTranscriptScrollView`, which applies Scroll Follow. A provider drives it with a
   `ChatScrollState.Snapshot`: which transcript it is, its last item, a revision that advances when a response starts,
   one that advances as content streams, and whether a response is under way.
@@ -35,8 +35,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 
 - One chat screen renders every provider. The `ChatSession` protocol is what the shell renders: transcript items,
   scroll snapshot, composer state, send and stop, pending question, title, target, and the capabilities the toolbar
-  and composer read. `ModelChatSession` wraps `ChatViewModel` and `KagentChatSession` wraps
-  `KagentChatViewModel`; neither view model knows about the other's provider.
+  and composer read. `ModelChatSession` wraps `ChatViewModel` and `AgentChatSession` wraps
+  `A2ATurnEngine`; neither view model knows about the other's provider.
 - The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
   from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. Model to model switches in
   place, with the confirmation a chat awaiting its first model choice asks for; choosing an agent always starts a new chat;

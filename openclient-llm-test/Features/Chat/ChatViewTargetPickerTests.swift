@@ -26,7 +26,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         skills: [],
         authentication: .none
     )
-    private var agent: KagentAgentSummary { KagentAgentSummary(a2a: a2aAgent) }
+    private var agent: A2AAgentSummary { A2AAgentSummary(a2a: a2aAgent) }
     private let model = LLMModel(id: "gpt-4")
     private let otherModel = LLMModel(id: "llama3")
 
@@ -249,7 +249,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         // Given
         let engine = A2ATurnEngine(agent: agent, conversationRepository: MockConversationRepository())
         let agentSession = AnyChatSession.agent(
-            KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
         )
 
         // When

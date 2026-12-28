@@ -31,7 +31,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   its pending question, and submitted answers travel through `answer(questionID:text:)`; a skipped question is declined
   on the coordinator directly.
 - `ChatTurnEngine` is the seam a chat backend's turn runs through, and `ChatCompletionsTurnEngine` is the only
-  conformer. The kagent chat runs its turns through `KagentChatViewModel`'s own start, stop and resume path instead of
+  conformer. The kagent chat runs its turns through `A2ATurnEngine`'s own start, stop and resume path instead of
   through the protocol; `specs/a2a.instructions.md` holds that contract.
 
 ## Routing

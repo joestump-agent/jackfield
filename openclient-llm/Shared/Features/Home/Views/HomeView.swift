@@ -19,7 +19,7 @@ struct HomeView: View {
     /// The history the drawer lists, and the one that makes a new chat.
     @State private var history = ConversationListViewModel()
     /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
-    @State private var agentChats = KagentOpenChatsViewModel()
+    @State private var agentChats = A2AOpenChatsViewModel()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -46,7 +46,7 @@ struct HomeView: View {
     @State var isPrivateChatActive: Bool = false
     /// The agent a new chat opens with, when the last target used was an agent. It is read when
     /// New Chat is tapped and cleared when a chat is opened from the history.
-    @State private var newChatAgent: KagentAgentSummary?
+    @State private var newChatAgent: A2AAgentSummary?
     /// The drawer's search, kept here so it survives the drawer closing and layout changes.
     @State private var searchText = ""
     /// Changes each time the drawer's search field is asked to take the focus.
@@ -87,7 +87,7 @@ struct HomeView: View {
                 agentChats.send(.viewAppeared)
             }
             // The agent chats stay open while the user is elsewhere, so they hear from here when
-            // the app comes and goes and when the kagent session ends.
+            // the app comes and goes and when the A2A context ends.
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: agentChats.send(.sceneBecameActive)
@@ -208,7 +208,7 @@ struct HomeView: View {
             onRegenerateCustomization: requestCustomizationRegeneration,
             onOpenSettings: { openSettings() },
             onClose: closeDrawer,
-            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
+            a2aActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
             activeConversationId: selectedConversation?.id,
             searchText: $searchText,
             searchFocusRequest: searchFocusRequest
@@ -238,7 +238,7 @@ struct HomeView: View {
                 onRegenerateCustomization: requestCustomizationRegeneration,
                 onOpenSettings: { openSettings() },
                 onClose: {},
-                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
+                a2aActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
                 activeConversationId: selectedConversation?.id,
                 searchText: $searchText,
                 searchFocusRequest: searchFocusRequest
@@ -370,12 +370,12 @@ struct HomeView: View {
 // MARK: - Actions
 
 extension HomeView {
-    func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
+    func agentTarget(for conversation: Conversation) -> A2AAgentSummary? {
         if let agentID = conversation.a2aAgentID,
            let record = A2AAgentStore.shared.listAgents().record(named: agentID) {
-            return KagentAgentSummary(id: record.id, namespace: record.id, name: record.name)
+            return A2AAgentSummary(id: record.id, namespace: record.id, name: record.name)
         }
-        return conversation.kagentChatTarget
+        return conversation.a2aChatTarget
     }
 
     func requestCustomizationRegeneration(for conversation: Conversation) {

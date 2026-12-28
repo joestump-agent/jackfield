@@ -52,7 +52,7 @@ struct ChatView: View {
     /// The owner of the open agent chats, which keeps agent chats built here and by the target
     /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
     /// the presentations that own no root, such as previews.
-    var agentChatsOwner: KagentOpenChatsViewModel?
+    var agentChatsOwner: A2AOpenChatsViewModel?
     /// A drawer request waiting for this conversation's session to finish loading.
     var customizationRegenerationConversationID: UUID?
     var onCustomizationRegenerationConsumed: (() -> Void)?
@@ -60,7 +60,7 @@ struct ChatView: View {
 
     // MARK: - Init
 
-    /// - parameter agent: The kagent agent the chat talks to. With one, the chat is an agent chat
+    /// - parameter agent: The agent the chat talks to. With one, the chat is an agent chat
     ///   and `agentSession` reopens one of its earlier sessions; without, it is a model chat.
     /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
     ///   shell renders as it is so the same chat is the one when it is opened again.
@@ -73,16 +73,16 @@ struct ChatView: View {
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
-        agent: KagentAgentSummary? = nil,
-        agentSession: KagentSessionSummary? = nil,
-        agentChat: KagentChatSession? = nil,
+        agent: A2AAgentSummary? = nil,
+        agentSession: A2AContextSummary? = nil,
+        agentChat: AgentChatSession? = nil,
         onConversationUpdated: (() -> Void)? = nil,
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
         onURLSchemeTextProcessed: (() -> Void)? = nil,
         onOpenDrawer: (() -> Void)? = nil,
         onCustomizationSettingsTapped: (() -> Void)? = nil,
-        agentChatsOwner: KagentOpenChatsViewModel? = nil,
+        agentChatsOwner: A2AOpenChatsViewModel? = nil,
         customizationRegenerationConversationID: UUID? = nil,
         onCustomizationRegenerationConsumed: (() -> Void)? = nil
     ) {
@@ -92,7 +92,7 @@ struct ChatView: View {
         } else if let agent {
             let engine = A2ATurnEngine(agent: agent, session: agentSession, conversation: conversation)
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
-            _session = State(initialValue: .agent(KagentChatSession(chat, engine: engine, agent: agent)))
+            _session = State(initialValue: .agent(AgentChatSession(chat, engine: engine, agent: agent)))
             ChatLastTargetStore.shared.save(.agent(agent))
         } else {
             let chat = viewModel ?? ChatViewModel(

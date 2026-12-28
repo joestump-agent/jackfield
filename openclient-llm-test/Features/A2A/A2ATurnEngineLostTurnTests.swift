@@ -9,7 +9,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// How a kagent chat treats a turn whose stream failed, or whose background time ran out, before any
+/// How an agent chat treats a turn whose stream failed, or whose background time ran out, before any
 /// frame named the task it runs as. The server may have taken the message just the same, so the chat
 /// looks for the message it sent under an id of its own in the session's transcript: a session that
 /// holds it shows the turn and follows a run still going, and only a session that does not has lost
@@ -20,8 +20,8 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
     private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -62,7 +62,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         // sent again, and nothing was attached to.
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertFalse(sut.needsResume)
     }
 
@@ -84,7 +84,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         // Then: the turn is reported at once, and no transcript is read over the rows the user has.
         XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertFalse(sut.needsResume)
         XCTAssertNil(sut.lostTurn)
     }
@@ -221,7 +221,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
@@ -234,8 +234,8 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
     private static func storedEntries(
         id: String = "task-1", state: A2ATaskState = .completed,
         messages: [(messageID: String, role: A2ARole, text: String)]
-    ) -> [KagentTranscriptEntry] {
-        var entries: [KagentTranscriptEntry] = messages.map { message in
+    ) -> [AgentTranscriptEntry] {
+        var entries: [AgentTranscriptEntry] = messages.map { message in
             .message(id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text)
         }
         if state == .working || state == .submitted {

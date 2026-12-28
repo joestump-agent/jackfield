@@ -108,11 +108,11 @@ final class ConversationListViewModel {
 
     /// The session each agent chat in the list is bound to, by conversation id.
     var agentBindings: [UUID: ConversationAgentBinding] = [:]
-    /// The kagent sessions the list's agent chats match with, by session id.
-    var agentSessions: [String: KagentSessionSummary] = [:]
+    /// The A2A contexts the list's agent chats match with, by session id.
+    var agentSessions: [String: A2AContextSummary] = [:]
     /// What the kagent server says is running or waiting, by agent, for the agents the list holds
     /// chats with.
-    var agentActivity: [String: [KagentActiveSession]] = [:]
+    var agentActivity: [String: [A2AActiveContext]] = [:]
     /// The running and waiting state of each A2A context the list holds chats with, derived from
     /// the contexts' tasks, by context id.
     var a2aContextActivity: [String: A2AContextActivity] = [:]

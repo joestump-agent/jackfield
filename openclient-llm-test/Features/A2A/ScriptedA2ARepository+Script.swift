@@ -46,12 +46,12 @@ extension ScriptedA2ARepository {
             stream.continuation.finish()
             stream.release.finish()
         }
-        let kagentHeld = lock.withLock {
-            defer { heldKagentStreams = [] }
-            return heldKagentStreams
+        let agentHeld = lock.withLock {
+            defer { heldAgentStreams = [] }
+            return heldAgentStreams
         }
-        for heldStream in kagentHeld {
-            if let result = KagentTurnFixtures.result(for: .failed(Self.kagentError(from: error))) {
+        for heldStream in agentHeld {
+            if let result = KagentTurnFixtures.result(for: .failed(Self.agentTurnError(from: error))) {
                 heldStream.continuation.yield(result)
             }
             heldStream.continuation.finish()
@@ -70,7 +70,7 @@ extension ScriptedA2ARepository {
     /// The transcript `loadTranscript` answers with for one session, and the newest activity the
     /// server holds for it.
     func willLoad(
-        transcript: [KagentTranscriptEntry], for sessionID: String,
+        transcript: [AgentTranscriptEntry], for sessionID: String,
         lastActivityAt: Date? = nil
     ) {
         lock.withLock {
@@ -85,7 +85,7 @@ extension ScriptedA2ARepository {
     }
 
     /// The sessions `listSessions` answers with.
-    func willList(sessions: [KagentSessionSummary]) {
+    func willList(sessions: [A2AContextSummary]) {
         lock.withLock {
             self.sessions = sessions
             listSessionsError = nil
@@ -93,7 +93,7 @@ extension ScriptedA2ARepository {
     }
 
     /// The agents `listAgents` answers with. Unscripted, it answers none.
-    func willList(agents: [KagentAgentSummary]) {
+    func willList(agents: [A2AAgentSummary]) {
         lock.withLock { listedAgents = agents }
     }
 
@@ -108,10 +108,10 @@ extension ScriptedA2ARepository {
     }
 
     func willFailLoad(with error: A2AError) {
-        lock.withLock { transcriptError = Self.kagentError(from: error) }
+        lock.withLock { transcriptError = Self.agentTurnError(from: error) }
     }
 
-    func willFailTranscript(with error: KagentError) {
+    func willFailTranscript(with error: AgentChatError) {
         lock.withLock { transcriptError = error }
     }
 
@@ -123,7 +123,7 @@ extension ScriptedA2ARepository {
         lock.withLock { transcriptError = nil }
     }
 
-    func willFailCancel(with error: KagentError) {
+    func willFailCancel(with error: AgentChatError) {
         lock.withLock { cancelError = error }
     }
 
@@ -150,7 +150,7 @@ extension ScriptedA2ARepository {
     // MARK: - Sessions and agents
 
     /// The session `createSession` returns; `nil` makes it fail.
-    func willCreate(session: KagentSessionSummary?) {
+    func willCreate(session: A2AContextSummary?) {
         lock.withLock { sessionToCreate = session }
     }
 
@@ -176,22 +176,22 @@ extension ScriptedA2ARepository {
         Task { await gate?.release() }
     }
 
-    func willFailListSessions(with error: KagentError) {
+    func willFailListSessions(with error: AgentChatError) {
         lock.withLock { listSessionsError = error }
     }
 
-    func willFailDeleteSession(with error: KagentError) {
+    func willFailDeleteSession(with error: AgentChatError) {
         lock.withLock { deleteError = error }
     }
 
     /// What `getSession` throws for any id; `nil` answers `notFound`, as a server that holds
     /// no session does.
-    func willFailGetSession(with error: KagentError?) {
+    func willFailGetSession(with error: AgentChatError?) {
         lock.withLock { getSessionError = error }
     }
 
     /// What `activeSessions` answers for one agent. Unscripted, it answers none.
-    func willReport(activeSessions: [KagentActiveSession], for agentID: String) {
+    func willReport(activeSessions: [A2AActiveContext], for agentID: String) {
         lock.withLock {
             activeSessionsScript[agentID] = activeSessions
             activeSessionsErrors[agentID] = nil
@@ -199,7 +199,7 @@ extension ScriptedA2ARepository {
     }
 
     /// Fails `activeSessions` for one agent, or for every agent when none is named.
-    func willFailActiveSessions(agentID: String? = nil, with error: KagentError) {
+    func willFailActiveSessions(agentID: String? = nil, with error: AgentChatError) {
         let key = agentID ?? Self.everyAgent
         lock.withLock { activeSessionsErrors[key] = error }
     }

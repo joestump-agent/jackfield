@@ -21,8 +21,8 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -151,13 +151,13 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     func test_streamFramesCarryTheirTimestamp_watchAsksFromItNotTheWiderWatermark() async throws {
         // Given: a chat holding a wider watermark, and a stream whose own frames say newer ones.
-        let (raw, events) = AsyncStream<KagentTurnEvent>.makeStream()
+        let (raw, events) = AsyncStream<AgentTurnEvent>.makeStream()
         let sut = makeSUT(session: session)
         sut.noteActivity(at: Date(timeIntervalSince1970: 500))
         let generation = sut.turnGeneration
         let followTask = Task {
             await sut.follow(
-                KagentTurnStream(cancel: {}) { continuation in
+                AgentTurnStream(cancel: {}) { continuation in
                     for await event in raw { continuation.yield(event) }
                 },
                 for: generation,
@@ -242,7 +242,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
@@ -267,7 +267,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
     /// The entries a stored task's history holds, oldest first.
     private static func storedEntries(
         messages: [(messageID: String, role: A2ARole, text: String)]
-    ) -> [KagentTranscriptEntry] {
+    ) -> [AgentTranscriptEntry] {
         messages.map { message in
             .message(
                 id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text

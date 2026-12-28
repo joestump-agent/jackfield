@@ -10,10 +10,10 @@ import SwiftUI
 
 // MARK: - ChatTarget
 
-/// What a chat talks to: a model of the chat server, or a kagent agent.
+/// What a chat talks to: a model of the chat server, or an agent.
 enum ChatTarget: Equatable {
     case model(LLMModel)
-    case agent(KagentAgentSummary)
+    case agent(A2AAgentSummary)
 
     /// The name the picker's label shows for this target.
     var displayName: String {
@@ -228,14 +228,14 @@ extension ChatSession {
 /// it.
 enum AnyChatSession {
     case model(ModelChatSession)
-    case agent(KagentChatSession)
+    case agent(AgentChatSession)
 
     var modelSession: ModelChatSession? {
         if case .model(let session) = self { return session }
         return nil
     }
 
-    var agentSession: KagentChatSession? {
+    var agentSession: AgentChatSession? {
         if case .agent(let session) = self { return session }
         return nil
     }
