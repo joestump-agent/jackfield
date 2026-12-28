@@ -108,25 +108,27 @@ final class A2ATurnEngineTurnTests: XCTestCase {
 
     // MARK: - Stopping
 
-    func test_stop_whileTheServerHasYetToNameTheTask_endsAsStoppedAndCancelsNothing() async throws {
+    func test_stop_serverNeverNamesTheTask_endsAsStoppedAndSaysItMayStillBeRunning() async throws {
         // Given: no call creates a session on the real path, so the message has already left.
-        // The turn's stream is open but no frame has named its task yet.
+        // The turn's stream is open but no frame names its task before the wait is over.
         repository.willStream(agentEvents: [], keepingStreamOpen: true)
         let sut = makeSUT()
+        sut.stopNamingWait = .milliseconds(20)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
         await waitUntil { repository.recordedCalls == ["startTurn"] }
 
         // When
         sut.send(.stopTapped)
-        await waitUntil { sut.phase == .idle }
+        await waitUntil { sut.blocks.count == 3 }
 
         // Then: stopped, not "the request was cancelled"; with no task named, there is nothing
-        // on the server to cancel.
+        // to ask the server to cancel, and the run it may have started is not claimed stopped.
+        XCTAssertEqual(sut.phase, .idle)
         XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(repository.recordedCancelledRuns, [])
-        XCTAssertEqual(sut.blocks.count, 2)
-        XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[1].id, state: .cancelled)))
+        XCTAssertEqual(sut.blocks[1], .notice(.turnEnded(id: sut.blocks[1].id, state: .cancelled)))
+        XCTAssertEqual(failureNotices(in: sut), ["The agent may still be running on the server."])
     }
 
     func test_stop_serverCannotStopTheRun_saysItMayStillBeRunning() async throws {

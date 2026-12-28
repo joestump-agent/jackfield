@@ -199,6 +199,8 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         // Then
         XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.draft, "Second")
+        // No frame named the turn's task: the first Stop waits for one, the second does not.
+        sut.send(.stopTapped)
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle }
     }
@@ -361,13 +363,14 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .streaming }
 
-        // When
+        // When: no frame named the turn's task, so the first Stop waits for one.
+        sut.send(.stopTapped)
         sut.send(.stopTapped)
 
         // Then
         await waitUntil { sut.phase == .idle }
         XCTAssertEqual(repository.recordedCalls, ["startTurn"])
-        XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[1].id, state: .cancelled)))
+        XCTAssertEqual(sut.blocks.dropFirst().first, .notice(.turnEnded(id: sut.blocks[1].id, state: .cancelled)))
     }
 
     // MARK: - Resume

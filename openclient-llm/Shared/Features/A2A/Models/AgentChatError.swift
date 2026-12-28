@@ -15,6 +15,7 @@ nonisolated enum AgentChatError: Error, LocalizedError, Sendable, Equatable {
     case notFound
     case failedPrecondition
     case sendNotAccepted(retryAfter: TimeInterval?)
+    case unsupportedOperation
     case unavailable
     case deadlineExceeded
     case cancelled
@@ -42,6 +43,8 @@ nonisolated enum AgentChatError: Error, LocalizedError, Sendable, Equatable {
             String(localized: "The agent cannot complete this request yet. Try again shortly.")
         case .sendNotAccepted:
             String(localized: "The agent is still busy with the previous message.")
+        case .unsupportedOperation:
+            String(localized: "The agent does not support this operation.")
         case .unavailable:
             String(localized: "The agent could not be reached. Check your connection and try again.")
         case .deadlineExceeded:
@@ -74,6 +77,7 @@ extension AgentChatError {
         case .taskNotFound, .agentCardNotFound: self = .notFound
         case .taskNotCancelable, .invalidParameters: self = .failedPrecondition
         case .sendNotAccepted(let retryAfter): self = .sendNotAccepted(retryAfter: retryAfter)
+        case .unsupportedOperation: self = .unsupportedOperation
         case .transportFailure: self = .unavailable
         case .timedOut: self = .deadlineExceeded
         case .invalidResponse, .invalidURL: self = .invalidResponse

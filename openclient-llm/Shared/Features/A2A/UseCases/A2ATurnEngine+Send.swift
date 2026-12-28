@@ -25,20 +25,20 @@ extension A2ATurnEngine {
     /// already ended with the same detail, and that run took its message long ago, so no notice
     /// may say the message went unsent.
     func settleSendRefusal(_ failure: AgentChatError?, wasCancelled: Bool) -> SendRefusalOutcome {
-        guard !wasCancelled, let failure else {
-            return .ends(failure)
-        }
         // A send the server refused to take is tried again under the same id: an agent answers it
-        // with a refusal of the parameters, or with a send-not-accepted that names a pause.
+        // with a refusal of the parameters, with a send-not-accepted that names a pause, or, while
+        // the context's previous task is still running, as an operation it does not support.
         let retryAfter: TimeInterval?
         switch failure {
-        case .failedPrecondition:
+        case .failedPrecondition?, .unsupportedOperation?:
             retryAfter = nil
-        case .sendNotAccepted(let hint):
+        case .sendNotAccepted(let hint)?:
             retryAfter = hint
         default:
             return .ends(failure)
         }
+        // A refusal that answers a turn the user stopped is the stop itself: nothing was taken.
+        guard !wasCancelled, let failure else { return .ends(nil) }
         return handleSendRefusal(retryAfter: retryAfter, failingWith: failure) ? .retried : .ends(.failedPrecondition)
     }
 
@@ -49,11 +49,18 @@ extension A2ATurnEngine {
     /// - returns: Whether the refusal belongs to a retried send, which the plain end of a turn
     ///   must then not report again.
     func handleSendRefusal(retryAfter: TimeInterval?, failingWith failure: AgentChatError) -> Bool {
-        guard let send = sendRetry, send.messageID == turnMessageID else { return false }
+        // A turn the server named a task for took its message, whatever the turn failed with later.
+        guard let send = sendRetry, send.messageID == turnMessageID, taskID == nil else { return false }
         let delay = send.nextDelay(after: retryAfter)
-        guard let contextID = session?.id ?? self.agentContextID,
-              send.waited + delay <= Self.maximumSendRetryWindow else {
+        guard let contextID = session?.id ?? self.agentContextID else {
             giveUpSend(send, failingWith: failure)
+            return true
+        }
+        guard send.waited + delay <= Self.maximumSendRetryWindow else {
+            // An agent that already took a message of this chat does support them: it stayed busy.
+            giveUpSend(
+                send, failingWith: failure == .unsupportedOperation ? .sendNotAccepted(retryAfter: nil) : failure
+            )
             return true
         }
         var retrying = send
@@ -92,6 +99,7 @@ extension A2ATurnEngine {
         taskID = nil
         turnMessageID = nil
         sendRetry = nil
+        isSendHeld = false
         phase = .idle
         rebuildsReplyOnFirstEvent = false
         backgroundUseCase.end(success: succeeded)
@@ -109,6 +117,7 @@ extension A2ATurnEngine {
         turnUsage = nil
         taskID = nil
         phase = .sending
+        isSendHeld = true
         let generation = turnGeneration
         turnTask = Task { [weak self] in
             guard let self else { return }
@@ -120,6 +129,7 @@ extension A2ATurnEngine {
                 self.turnDidEnd(for: generation, failingWith: CancellationError())
                 return
             }
+            self.isSendHeld = false
             do {
                 let turn = try await self.openTurn(text: send.text, messageID: send.messageID, in: contextID)
                 guard self.turnGeneration == generation else {
@@ -140,7 +150,10 @@ extension A2ATurnEngine {
     private func giveUpSend(_ send: PendingSend, failingWith failure: AgentChatError) {
         clearTurn(succeeded: false)
         blocks.removeAll { $0.id == send.messageID }
-        draft = send.draft
+        // What the user typed while the send was tried stays, after the message that came back.
+        let typedSince = draft
+        draft = typedSince.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? send.draft : send.draft + "\n\n" + typedSince
         appendFailure(failure.localizedDescription)
     }
 }
@@ -235,6 +248,8 @@ extension A2ATurnEngine {
         blocks.append(.userMessage(id: messageID, text: text, sentAt: userMessage?.timestamp ?? Date()))
         sendRetry = PendingSend(draft: userMessage?.content ?? text, text: text, messageID: messageID)
         let generation = turnGeneration
+        isSendHeld = true
+        try await waitForStoppedRun()
         // The server names the context of a first message: a chat with no context yet sends
         // an empty one and takes the context its first frame carries.
         let target = session?.id ?? agentContextID ?? ""

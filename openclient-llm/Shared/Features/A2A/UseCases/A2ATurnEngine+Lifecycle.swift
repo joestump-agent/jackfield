@@ -25,13 +25,15 @@ extension A2ATurnEngine {
             return
         }
         activeTurn = turn
-        phase = .streaming
+        // A turn being stopped is followed only until a frame names the task to stop.
+        if !isCancelRequested { phase = .streaming }
         onTurnBeganStreaming?()
         startStreamWatchdog(for: generation)
         for await event in turn.events {
             guard turnGeneration == generation else { break }
             rebuildReplyIfFirst(event)
             apply(event)
+            stopRunOnceNamed()
             streamFrameCount += 1
             if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }

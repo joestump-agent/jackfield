@@ -128,6 +128,41 @@ final class A2AAPIClientStreamTests: XCTestCase, @unchecked Sendable {
         await assertThrowsEqual(try await client.sendStreamingMessage(Self.parameters), .unsupportedOperation)
     }
 
+    func test_stream_refusedAsNotAccepted_throwsTheRefusalWithItsPause() async throws {
+        // Given: the three ways a refusal reaches the client, and both shapes of its detail.
+        let bodies: [(body: String, error: A2AError)] = [
+            (A2AFixtures.sendNotAccepted(retryAfterMs: "100"), .sendNotAccepted(retryAfter: 0.1)),
+            (
+                A2AFixtures.sendNotAccepted(retryAfterMs: "2500", isDetailInArray: false),
+                .sendNotAccepted(retryAfter: 2.5)
+            ),
+            (A2AFixtures.sendNotAccepted(retryAfterMs: "soon"), .sendNotAccepted(retryAfter: nil)),
+            (A2AFixtures.sendNotAccepted(retryAfterMs: "0"), .sendNotAccepted(retryAfter: nil))
+        ]
+        for entry in bodies {
+            for status in [200, 400] {
+                transport.respond(to: "SendStreamingMessage", with: .json(status: status, body: entry.body))
+
+                // When / Then
+                await assertThrowsEqual(try await client.sendStreamingMessage(Self.parameters), entry.error)
+            }
+        }
+    }
+
+    func test_stream_eventRefusedAsNotAccepted_endsWithTheRefusal() async throws {
+        // Given
+        transport.respond(
+            to: "SendStreamingMessage",
+            with: .stream(events: [A2AFixtures.sendNotAccepted(retryAfterMs: "100")])
+        )
+
+        // When
+        let items = await A2AAPIClientTests.collect(try await client.sendStreamingMessage(Self.parameters))
+
+        // Then
+        XCTAssertEqual(items, [.failure(.sendNotAccepted(retryAfter: 0.1))])
+    }
+
     func test_stream_refusedWithSuccessStatusAndJSONRPCError_throwsTheCode() async throws {
         // Given
         transport.respond(to: "SendStreamingMessage", with: .json(body: A2AFixtures.failure(code: -32001)))

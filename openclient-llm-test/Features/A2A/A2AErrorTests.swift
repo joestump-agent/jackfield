@@ -149,12 +149,12 @@ final class A2AErrorTests: XCTestCase {
         }
     }
 
-    func test_error_mappedFromServerFailure_carriesNoneOfItsText() {
+    func test_error_mappedFromServerFailure_carriesNoneOfItsText() throws {
         // Given
-        let failure = A2AWireFailure(code: -32001)
+        let body = Data(#"{"code": -32001, "message": "server detail", "data": "server detail"}"#.utf8)
 
         // When
-        let error = A2AError(jsonRPCCode: failure.code)
+        let error = try JSONDecoder().decode(A2AWireFailure.self, from: body).error
 
         // Then
         // The error holds a case and nothing else: there is nowhere for the server's text to be.

@@ -227,6 +227,7 @@ struct ScriptedTurnMapping {
         case .notFound: .taskNotFound
         case .failedPrecondition: .invalidParameters
         case .sendNotAccepted(let retryAfter): .sendNotAccepted(retryAfter: retryAfter)
+        case .unsupportedOperation: .unsupportedOperation
         default: .unrecognisedError(code: -1)
         }
     }
