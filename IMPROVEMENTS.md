@@ -62,6 +62,9 @@ supported behavior and invariants, not pending improvements.
 - Keep a tool call's block id across a round trip through the local copy for messages written before `agentSourceID`
   existed (messages that carry it already seed their rows under it), so a chat that opens offline and sends before the
   server's transcript arrives does not write its seeded tool rows under new message ids.
+- Bridge a message written before `agentSourceID` existed to its transcript row once, by role and content, so the
+  first reopen of an existing agent chat keeps its message ids and times instead of writing them again under new
+  ones.
 
 
 
