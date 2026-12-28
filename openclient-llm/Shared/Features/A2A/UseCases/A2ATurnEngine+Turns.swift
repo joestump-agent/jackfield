@@ -63,11 +63,12 @@ extension A2ATurnEngine {
 
     /// Leaves a turn for another transcript. Its stream closes here and the agent's run goes on
     /// on the server, where reopening the session finds it.
-    private func abandonTurn() {
+    /// - parameter contextID: The context the chat goes to. A stopped run holds up only the
+    ///   next message of its own context, so the stop is forgotten for any other.
+    private func abandonTurn(to contextID: String?) {
         closeTurnStream()
         needsResume = false
-        // The next message goes to another context, which the stopped run does not hold up.
-        stopTask = nil
+        if contextID != agentContextID { stopTask = nil }
     }
 
     /// Closes the stream of the turn in progress without stopping its run on the server.
@@ -95,7 +96,7 @@ extension A2ATurnEngine {
     }
 
     func open(_ summary: A2AContextSummary, keepingConversation: Bool = false) {
-        abandonTurn()
+        abandonTurn(to: summary.id)
         resetQuestion()
         // A mirror write of the previous target, still in flight, must not bind the chat this
         // one opens to the context the previous one ran in.
@@ -118,7 +119,7 @@ extension A2ATurnEngine {
     }
 
     func startNewChat() {
-        abandonTurn()
+        abandonTurn(to: nil)
         resetQuestion()
         // A mirror write of the previous chat, still in flight, must not bind the blank chat to
         // the context the previous one ran in.
@@ -139,7 +140,7 @@ extension A2ATurnEngine {
 
     /// Signs the user out of this chat: the session and its transcript belong to a principal.
     func sessionInvalidated() {
-        abandonTurn()
+        abandonTurn(to: nil)
         discardTranscript()
     }
 
