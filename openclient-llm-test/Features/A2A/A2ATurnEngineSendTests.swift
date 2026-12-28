@@ -19,8 +19,8 @@ final class A2ATurnEngineSendTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -115,7 +115,7 @@ final class A2ATurnEngineSendTests: XCTestCase {
         XCTAssertEqual(sut.draft, "Hello there")
         XCTAssertFalse(sut.blocks.contains { if case .userMessage = $0 { return true } else { return false } })
         XCTAssertEqual(
-            failureNotices(in: sut), [KagentError.sendNotAccepted(retryAfter: 0.1).localizedDescription]
+            failureNotices(in: sut), [AgentChatError.sendNotAccepted(retryAfter: 0.1).localizedDescription]
         )
         XCTAssertTrue(sut.canSend)
     }
@@ -192,7 +192,7 @@ final class A2ATurnEngineSendTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),

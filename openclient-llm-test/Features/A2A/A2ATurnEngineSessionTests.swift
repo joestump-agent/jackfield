@@ -1,5 +1,5 @@
 //
-//  KagentChatSessionTests.swift
+//  A2ATurnEngineSessionTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 18/12/2026.
@@ -13,20 +13,20 @@ import XCTest
 /// The chat shell's adapter over `A2ATurnEngine`: what an agent chat offers the shell, and
 /// how its send and stop map onto the view model's events and the kagent repository.
 @MainActor
-final class KagentChatSessionTests: XCTestCase {
+final class A2ATurnEngineSessionTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
     private var metadata: MockUpdateConversationMetadataUseCase!
     private var starters: MockGetConversationStartersUseCase!
-    private let agent = KagentAgentSummary(
+    private let agent = A2AAgentSummary(
         id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
     )
-    private let session = KagentSessionSummary(
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
-    private let call = KagentToolActivity(
+    private let call = AgentToolActivity(
         id: "ask/0", callID: "call-ask", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
     )
 
@@ -69,7 +69,7 @@ final class KagentChatSessionTests: XCTestCase {
         getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase(),
         conversation: Conversation? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager()
-    ) -> KagentChatSession {
+    ) -> AgentChatSession {
         let engine = A2ATurnEngine(
             agent: agent,
             session: nil,
@@ -81,7 +81,7 @@ final class KagentChatSessionTests: XCTestCase {
             getConversationStartersUseCase: starters,
             isSignedIn: isSignedIn
         )
-        return KagentChatSession(
+        return AgentChatSession(
             ChatViewModel(turnEngine: engine),
             engine: engine,
             agent: agent,

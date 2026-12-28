@@ -10,7 +10,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// `KagentChatViewModel` over the A2A client on the mock transport: a turn sent, streamed, stopped,
+/// `A2ATurnEngine` over the A2A client on the mock transport: a turn sent, streamed, stopped,
 /// mirrored into the local conversation, and read back from the server's tasks.
 @MainActor
 /// Safety: the mocks are written by `setUp` on the main actor before any test runs, and only read
@@ -21,8 +21,8 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     private var repository: ScriptedA2ARepository!
     private var transport: MockA2ATransport!
     private var conversationsRepository: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
     )
 
@@ -225,7 +225,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
         let notice = try XCTUnwrap(sut.blocks.last)
         XCTAssertEqual(
-            notice, .notice(.failure(id: notice.id, message: KagentError.unavailable.localizedDescription))
+            notice, .notice(.failure(id: notice.id, message: AgentChatError.unavailable.localizedDescription))
         )
         XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1:a", text: "Par", isStreaming: false))
         XCTAssertNil(sut.streamingBlockID)
@@ -274,8 +274,8 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         // Given
         repository.willStream(events: [
             .taskStarted(id: "task-9", contextID: "task-9"),
-            .toolCall(KagentToolActivity(id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: nil)),
-            .toolResult(KagentToolActivity(
+            .toolCall(AgentToolActivity(id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: nil)),
+            .toolResult(AgentToolActivity(
                 id: "r/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
             )),
             .textReplaced(id: "a", text: "Done"),
@@ -294,9 +294,9 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         }
         XCTAssertEqual(sut.blocks, [
             .userMessage(id: userID, text: userText, sentAt: sentAt),
-            .tool(KagentChatToolRow(
+            .tool(AgentChatToolRow(
                 id: "c/0",
-                activity: KagentToolActivity(
+                activity: AgentToolActivity(
                     id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
                 ),
                 // The row remembers the result it took, so the same result is never a second row.
@@ -377,7 +377,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
     func test_reopen_loadsTheTranscriptFromTheServerAndNeverResends() async throws {
         // Given
-        let last = KagentTranscriptEntry.message(id: "reply", role: .agent, text: "Found it")
+        let last = AgentTranscriptEntry.message(id: "reply", role: .agent, text: "Found it")
         repository.willLoad(
             transcript: [.message(id: "user-1", role: .user, text: "Find it"), last], for: session.id
         )
@@ -409,7 +409,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.transcript != .loading }
 
         // Then
-        XCTAssertEqual(sut.transcript, .failed(KagentError.notFound.localizedDescription))
+        XCTAssertEqual(sut.transcript, .failed(AgentChatError.notFound.localizedDescription))
         XCTAssertEqual(repository.recordedCalls, ["loadTranscript"])
     }
 
@@ -448,7 +448,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(sut.blocks.count, 1)
         XCTAssertEqual(
             sut.blocks.first,
-            .notice(.failure(id: sut.blocks[0].id, message: KagentError.unauthenticated.localizedDescription))
+            .notice(.failure(id: sut.blocks[0].id, message: AgentChatError.unauthenticated.localizedDescription))
         )
         XCTAssertNil(sut.session)
         XCTAssertEqual(sut.transcript, .notLoaded)
@@ -536,7 +536,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
@@ -545,11 +545,11 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     }
 
     private func makeViewModel(
-        session: KagentSessionSummary? = nil,
+        session: A2AContextSummary? = nil,
         conversation: Conversation? = nil,
         supportsStreaming: Bool = true,
         clock: A2ATestClock? = A2ATestClock()
-    ) -> KagentChatViewModel {
+    ) -> A2ATurnEngine {
         let endpoint = A2AAgentEndpoint(
             url: transport.baseURL.appendingPathComponent("a2a/v1"),
             tenant: "kagent",
@@ -560,7 +560,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         let clientRepository = A2AClientRepository(
             endpoint: endpoint, apiClient: client, pause: resolvedClock.pause(for:), now: { resolvedClock.now }
         )
-        return KagentChatViewModel(
+        return A2ATurnEngine(
             agent: agent,
             session: session ?? self.session,
             conversation: conversation,
@@ -581,7 +581,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     }
 }
 
-extension KagentChatBlock {
+extension AgentChatBlock {
     /// Whether the block is a row whose text is still being written.
     var isStreamingForTesting: Bool {
         guard case .agentText(_, _, let isStreaming, _, _) = self else { return false }

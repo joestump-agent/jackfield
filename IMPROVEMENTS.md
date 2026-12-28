@@ -10,17 +10,17 @@ supported behavior and invariants, not pending improvements.
 ## Chat Providers
 
 - Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
-  `KagentChatBlock` with its id hashed into a UUID.
+  `AgentChatBlock` with its id hashed into a UUID.
 
 - Give the kagent chat a turn engine behind `ChatTurnEngine`, as issue #191 planned, so a kagent turn starts, stops and
-  resumes through the same protocol seam a model chat uses instead of `KagentChatViewModel`'s own path.
+  resumes through the same protocol seam a model chat uses instead of `A2ATurnEngine`'s own path.
 
 ## A2A Agents
 
 - Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream.
 
 - Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
-  chat's automatic catch-ups instead of stopping after `KagentChatViewModel.maximumAutomaticResumes`.
+  chat's automatic catch-ups instead of stopping after `A2ATurnEngine.maximumAutomaticResumes`.
 
 
 

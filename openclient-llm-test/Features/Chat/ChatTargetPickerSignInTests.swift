@@ -72,7 +72,7 @@ final class ChatTargetPickerSignInTests: XCTestCase {
 
     func test_isSelected_agentTarget_marksTheAgentAndNoModel() {
         // Given: the chat moved to an agent, while the chat server's saved model stays set.
-        let target = ChatTarget.agent(KagentAgentSummary(a2a: idTokenAgent))
+        let target = ChatTarget.agent(A2AAgentSummary(a2a: idTokenAgent))
 
         // Then: the one checkmark is the agent's.
         XCTAssertTrue(target.isSelected(.a2a(idTokenAgent)))
@@ -135,7 +135,7 @@ final class ChatTargetPickerSignInTests: XCTestCase {
         let agent = idTokenAgent
         let signInStore = try XCTUnwrap(store)
         let sut = A2ATurnEngine(
-            agent: KagentAgentSummary(a2a: agent),
+            agent: A2AAgentSummary(a2a: agent),
             repository: ScriptedA2ARepository(),
             conversationRepository: MockConversationRepository(),
             isSignedIn: { signInStore.isSignedIn(agent) }
@@ -162,14 +162,14 @@ final class ChatTargetPickerSignInTests: XCTestCase {
         store.save(idTokenAgent)
         let agent = idTokenAgent
         let signInStore = try XCTUnwrap(store)
-        let summary = KagentAgentSummary(a2a: agent)
+        let summary = A2AAgentSummary(a2a: agent)
         let engine = A2ATurnEngine(
             agent: summary,
             repository: ScriptedA2ARepository(),
             conversationRepository: MockConversationRepository(),
             isSignedIn: { signInStore.isSignedIn(agent) }
         )
-        let sut = KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: summary)
+        let sut = AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: summary)
 
         // When
         sut.setComposerText("Hello")

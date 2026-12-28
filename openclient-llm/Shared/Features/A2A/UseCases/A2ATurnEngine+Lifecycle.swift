@@ -16,7 +16,7 @@ extension A2ATurnEngine {
     /// The engine stays alive for as long as the turn streams; Stop, leaving the turn, and a turn
     /// that ends release it.
     func follow(
-        _ turn: KagentTurnStream, for generation: Int,
+        _ turn: AgentTurnStream, for generation: Int,
         into continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async {
         guard turnGeneration == generation, !Task.isCancelled else {
@@ -41,7 +41,7 @@ extension A2ATurnEngine {
     }
 
     /// What one event of the turn's stream says to the chat, as the events a turn streams.
-    private func agentEvents(for event: KagentTurnEvent) -> [AgentEvent] {
+    private func agentEvents(for event: AgentTurnEvent) -> [AgentEvent] {
         switch event {
         case .taskStarted:
             return []

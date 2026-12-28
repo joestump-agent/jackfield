@@ -10,14 +10,9 @@ import A2UICore
 import Foundation
 import Observation
 
-/// The agent chat's turn engine, under the two names the feature uses. `KagentChatViewModel` is
-/// the name the kagent feature, its views and its tests use; `A2ATurnEngine` is the name the A2A
-/// feature and the `ChatTurnEngine` seam use. They are one type.
-typealias KagentChatViewModel = A2ATurnEngine
+// MARK: - AgentTurnState from A2A
 
-// MARK: - KagentTurnState from A2A
-
-extension KagentTurnState {
+extension AgentTurnState {
     /// What an A2A task's state means to a turn. The states a turn's UI distinguishes are kept,
     /// and the rest fall into `.unknown`.
     nonisolated init(_ state: A2ATaskState) {
@@ -101,7 +96,7 @@ final class A2ATurnEngine: ChatTurnEngine {
         /// The refusal belonged to a pending send, which took the turn over.
         case retried
         /// The turn ends as usual, with this failure or none.
-        case ends(KagentError?)
+        case ends(AgentChatError?)
     }
 
     /// A turn whose stream closed before any frame named the task it runs as, which the chat looks
@@ -113,7 +108,7 @@ final class A2ATurnEngine: ChatTurnEngine {
         let messageID: String
         /// The error the stream failed with, when it failed with one. Nothing means the run simply
         /// went quiet, which the chat reports as an interrupted turn.
-        let failure: KagentError?
+        let failure: AgentChatError?
     }
 
     enum HistoryState: Equatable {
@@ -126,7 +121,7 @@ final class A2ATurnEngine: ChatTurnEngine {
     // MARK: - Properties
 
     /// The agent the chat talks to.
-    let agent: KagentAgentSummary
+    let agent: A2AAgentSummary
 
     /// The `namespace/name` of the agent the chat talks to, which the local binding records.
     var agentID: String { agent.id }
@@ -159,8 +154,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     private let isSignedIn: @MainActor () -> Bool
 
     /// The session the chat is on. `nil` until the first message names a context.
-    var session: KagentSessionSummary?
-    var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
+    var session: A2AContextSummary?
+    var blocks: [AgentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
     /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
     private(set) var transcriptRevision = 0
     // The send retry keeps the phase across attempts and returns the draft when a send never
@@ -179,7 +174,7 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// and of the transcript. Replaced whenever the transcript is, which rebuilds them from the start.
     private(set) var surfaceStore = A2UISurfaceStore()
     /// Every A2UI batch the store was fed, with the turn each arrived in, in order.
-    var appliedA2UIBatches: [KagentA2UIAppliedBatch] = []
+    var appliedA2UIBatches: [A2UIAppliedBatch] = []
     /// The questions a parked turn waits on, when the chat can answer them.
     var pendingQuestion: KagentQuestionRequest?
     /// The answers given so far to the waiting questions, in their order.
@@ -196,8 +191,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// A turn lost before any frame named its task, looked for by the message it sent. Nothing
     /// once the chat has found the turn or reported how it ended.
     var lostTurn: LostTurn?
-    var turnOutcome: KagentTurnState?
-    var turnFailure: KagentError?
+    var turnOutcome: AgentTurnState?
+    var turnFailure: AgentChatError?
     /// A message a send refused, kept so it can be tried again under the same id and, when it
     /// never lands, handed back to the composer exactly as the user typed it. Nothing once the
     /// turn ends for good.
@@ -252,12 +247,12 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// Connects the chat to its session when it was opened from a recents row.
     var resolveSessionTask: Task<Void, Never>?
 
-    var activeTurn: KagentTurnStream?
+    var activeTurn: AgentTurnStream?
     var turnTask: Task<Void, Never>?
     var transcriptTask: Task<Void, Never>?
     var historyTask: Task<Void, Never>?
     /// The sessions of the History sheet.
-    var historySessions: [KagentSessionSummary] = []
+    var historySessions: [A2AContextSummary] = []
     var historyState = HistoryState.idle
 
     /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many
@@ -353,8 +348,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     ///   - repository: The agent's kagent data access. With none injected an unavailable one stands
     ///     in, so every call over it fails as unconfigured.
     init(
-        agent: KagentAgentSummary,
-        session: KagentSessionSummary? = nil,
+        agent: A2AAgentSummary,
+        session: A2AContextSummary? = nil,
         conversation: Conversation? = nil,
         repository: (any KagentRepository)? = nil,
         a2aRepository: (any A2ARepository)? = nil,

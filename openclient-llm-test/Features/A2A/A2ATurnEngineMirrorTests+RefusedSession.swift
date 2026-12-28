@@ -1,5 +1,5 @@
 //
-//  KagentChatMirrorTests+RefusedSession.swift
+//  A2ATurnEngineMirrorTests+RefusedSession.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 19/12/2026.
@@ -13,13 +13,13 @@ import XCTest
 /// The mirror of a chat the server refuses: a session it will not let the user read, and a turn
 /// it ends by refusing the token.
 @MainActor
-final class KagentChatMirrorRefusedSessionTests: XCTestCase {
+final class A2ATurnEngineMirrorRefusedSessionTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
     private var conversations: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: "refused-session", agentID: "kagent/coder", name: "Bound chat", state: .ready,
         updatedAt: nil, failureMessage: nil
     )
@@ -99,7 +99,7 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
         guard case .notice(.failure(_, let message)) = sut.blocks.first else {
             return XCTFail("The row left is the failure's notice")
         }
-        XCTAssertEqual(message, KagentError.unauthenticated.localizedDescription)
+        XCTAssertEqual(message, AgentChatError.unauthenticated.localizedDescription)
         let stored = try XCTUnwrap(conversations.conversations.first(where: { $0.id == chat.id }))
         XCTAssertEqual(stored.messages.map(\.content), ["Stored question", "Stored answer", "More"])
         XCTAssertFalse(conversations.savedConversations.contains { $0.messages.isEmpty })
@@ -111,7 +111,7 @@ final class KagentChatMirrorRefusedSessionTests: XCTestCase {
     /// says one.
     private func makeRecentsChat(
         on conversation: Conversation,
-        session: KagentSessionSummary? = nil
+        session: A2AContextSummary? = nil
     ) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, conversation: conversation, repository: repository,

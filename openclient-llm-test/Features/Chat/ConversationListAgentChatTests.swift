@@ -433,7 +433,7 @@ final class ConversationListAgentChatTests: XCTestCase {
         sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
             conversationId: agentChat.id, agentID: "agent-1", contextID: "ctx-1"
         )
-        sut.viewModel.agentSessions["ctx-1"] = KagentSessionSummary(
+        sut.viewModel.agentSessions["ctx-1"] = A2AContextSummary(
             id: "ctx-1", agentID: "agent-1", name: "Agent chat", state: .creating,
             updatedAt: nil, failureMessage: nil
         )
@@ -453,13 +453,13 @@ final class ConversationListAgentChatTests: XCTestCase {
         sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
             conversationId: agentChat.id, agentID: "default/reviewer", sessionID: "s1", contextID: "ctx-1"
         )
-        sut.viewModel.agentSessions["ctx-1"] = KagentSessionSummary(
+        sut.viewModel.agentSessions["ctx-1"] = A2AContextSummary(
             id: "ctx-1", agentID: "default/reviewer", name: "Agent chat", state: .creating,
             updatedAt: nil, failureMessage: nil
         )
 
         // When / Then
-        XCTAssertEqual(sut.lifecycleBadge(for: agentChat), KagentSessionState.creating.displayName)
+        XCTAssertEqual(sut.lifecycleBadge(for: agentChat), A2AContextState.creating.displayName)
     }
 
     // MARK: - Row activity
@@ -470,10 +470,10 @@ final class ConversationListAgentChatTests: XCTestCase {
             viewModel: ConversationListViewModel(),
             isShowingBackupImporter: .constant(false),
             onPrivateChatSelected: {},
-            kagentActivity: { _, _ in nil }
+            a2aActivity: { _, _ in nil }
         )
         let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
-        let running = KagentActiveSession(sessionID: "ctx-1", state: .working, taskIDs: ["t1"])
+        let running = A2AActiveContext(sessionID: "ctx-1", state: .working, taskIDs: ["t1"])
         sut.viewModel.agentBindings[agentChat.id] = ConversationAgentBinding(
             conversationId: agentChat.id, agentID: "default/reviewer", sessionID: "s1", contextID: "ctx-1"
         )
@@ -486,12 +486,12 @@ final class ConversationListAgentChatTests: XCTestCase {
     func test_rowActivity_ownerHoldsAChatForTheContext_showsItOverTheListsAnswer() {
         // Given: the list read nothing, and the owner of the open chats holds the context's chat,
         // which is waiting.
-        let waiting = KagentActiveSession(sessionID: "ctx-1", state: .inputRequired)
+        let waiting = A2AActiveContext(sessionID: "ctx-1", state: .inputRequired)
         let sut = ConversationListView(
             viewModel: ConversationListViewModel(),
             isShowingBackupImporter: .constant(false),
             onPrivateChatSelected: {},
-            kagentActivity: { agentID, sessionID in
+            a2aActivity: { agentID, sessionID in
                 agentID == "default/reviewer" && sessionID == "ctx-1" ? waiting : nil
             }
         )
@@ -506,7 +506,7 @@ final class ConversationListAgentChatTests: XCTestCase {
 
     // MARK: - Opening
 
-    func test_kagentChatTarget_namesTheAgentALegacyResultOpensWith() {
+    func test_a2aChatTarget_namesTheAgentALegacyResultOpensWith() {
         // Given: the chats a search can list.
         let agentChat = Conversation(title: "Agent chat", modelId: "kagent:default/reviewer")
         let wholeName = Conversation(title: "Whole name", modelId: "kagent:reviewer")
@@ -516,16 +516,16 @@ final class ConversationListAgentChatTests: XCTestCase {
         // Then: an agent chat opens with its agent, a model chat with none, and an id that names
         // no agent with none either, so neither is opened as a model chat.
         XCTAssertEqual(
-            agentChat.kagentChatTarget,
-            KagentAgentSummary(id: "default/reviewer", namespace: "default", name: "reviewer")
+            agentChat.a2aChatTarget,
+            A2AAgentSummary(id: "default/reviewer", namespace: "default", name: "reviewer")
         )
         XCTAssertEqual(
-            wholeName.kagentChatTarget,
-            KagentAgentSummary(id: "reviewer", namespace: "reviewer", name: "reviewer")
+            wholeName.a2aChatTarget,
+            A2AAgentSummary(id: "reviewer", namespace: "reviewer", name: "reviewer")
         )
-        XCTAssertNil(malformed.kagentChatTarget)
+        XCTAssertNil(malformed.a2aChatTarget)
         XCTAssertTrue(malformed.isAgentChat)
-        XCTAssertNil(modelChat.kagentChatTarget)
+        XCTAssertNil(modelChat.a2aChatTarget)
     }
 }
 

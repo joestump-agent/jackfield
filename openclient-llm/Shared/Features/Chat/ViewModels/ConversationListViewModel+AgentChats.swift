@@ -86,13 +86,13 @@ extension ConversationListViewModel {
     /// running and waiting marks come from the tasks' states: a context whose tasks include one
     /// waiting for the user is waiting, and one whose tasks only run is running.
     private func publishAgentChatState(_ contextChats: [String: [A2AContextChat]]) {
-        var sessions: [String: KagentSessionSummary] = [:]
-        var activity: [String: [KagentActiveSession]] = [:]
+        var sessions: [String: A2AContextSummary] = [:]
+        var activity: [String: [A2AActiveContext]] = [:]
         var contextActivity: [String: A2AContextActivity] = [:]
         for (agentID, chats) in contextChats {
-            var agentActivityEntries: [KagentActiveSession] = []
+            var agentActivityEntries: [A2AActiveContext] = []
             for chat in chats {
-                sessions[chat.contextID] = KagentSessionSummary(
+                sessions[chat.contextID] = A2AContextSummary(
                     id: chat.contextID,
                     agentID: agentID,
                     name: chat.suggestedTitle,
@@ -213,7 +213,7 @@ extension ConversationListViewModel {
     /// The session a recents row shows for an agent chat, when the list knows its binding. The
     /// context the binding names is the session the row shows; the session id is the fallback for a
     /// binding written before contexts were captured.
-    func agentSession(for conversation: Conversation) -> KagentSessionSummary? {
+    func agentSession(for conversation: Conversation) -> A2AContextSummary? {
         guard let binding = agentBindings[conversation.id] else { return nil }
         let key = binding.contextID ?? binding.sessionID
         guard let key else { return nil }
@@ -221,7 +221,7 @@ extension ConversationListViewModel {
     }
 
     /// What the server says is running or waiting in an agent chat's context.
-    func agentActivity(for conversation: Conversation) -> KagentActiveSession? {
+    func agentActivity(for conversation: Conversation) -> A2AActiveContext? {
         guard let binding = agentBindings[conversation.id] else { return nil }
         let key = binding.contextID ?? binding.sessionID
         return agentActivity[binding.agentID]?.first { $0.sessionID == key }
@@ -230,10 +230,10 @@ extension ConversationListViewModel {
     /// The session's unfinished claim on a context, derived from the context's tasks' states. A
     /// task waiting for the user marks the context waiting, and one that only runs marks it
     /// running; a context whose tasks have all settled claims nothing.
-    private static func activeSession(for chat: A2AContextChat) -> KagentActiveSession? {
+    private static func activeSession(for chat: A2AContextChat) -> A2AActiveContext? {
         let waiting = chat.tasks.first { $0.status.state.isWaitingForUser }
         let running = chat.tasks.first { $0.status.state.isRunning }
-        let state: KagentTurnState?
+        let state: AgentTurnState?
         if let waiting {
             state = waiting.status.state == .authRequired ? .authRequired : .inputRequired
         } else if let running {
@@ -243,6 +243,6 @@ extension ConversationListViewModel {
         }
         guard let state else { return nil }
         let taskIDs = chat.tasks.map(\.id).filter { !$0.isEmpty }
-        return KagentActiveSession(sessionID: chat.contextID, state: state, taskIDs: taskIDs)
+        return A2AActiveContext(sessionID: chat.contextID, state: state, taskIDs: taskIDs)
     }
 }

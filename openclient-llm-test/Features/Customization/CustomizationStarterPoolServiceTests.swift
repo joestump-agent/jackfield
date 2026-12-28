@@ -305,7 +305,7 @@ final class CustomizationStarterPoolServiceTests: XCTestCase {
     func test_tapToSend_agentTarget_draftAndSendTappedCreatesSessionOnFirstSend() async throws {
         // Given
         let repo = MockKagentSessionRepository()
-        let agent = KagentAgentSummary(
+        let agent = A2AAgentSummary(
             id: "kagent/coder",
             namespace: "kagent",
             name: "coder",
@@ -313,7 +313,7 @@ final class CustomizationStarterPoolServiceTests: XCTestCase {
             modelName: nil
         )
         let starterUseCase = GetConversationStartersUseCase(service: sut)
-        let agentViewModel = KagentChatViewModel(
+        let agentViewModel = A2ATurnEngine(
             agent: agent,
             session: nil,
             conversation: nil,

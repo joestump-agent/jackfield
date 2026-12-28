@@ -198,7 +198,7 @@ nonisolated enum A2ATurnEventMapper {
                 if KagentTurnEventMapper.isA2UI(part) {
                     let messages = KagentTurnEventMapper.a2uiMessages(in: part)
                     if !messages.isEmpty {
-                        events.append(.a2ui(KagentA2UIBatch(
+                        events.append(.a2ui(A2UIBatch(
                             id: "\(artifact.artifactID)/a2ui/\(index)",
                             messages: messages,
                             surfaceIDs: messages.compactMap {

@@ -140,12 +140,12 @@ extension ChatView {
         ChatLastTargetStore.shared.save(.model)
     }
 
-    /// Choosing an agent always starts a new chat; its kagent session is created by the first
+    /// Choosing an agent always starts a new chat; its A2A context is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state.
     func selectAgent(_ agent: ChatTargetAgent) {
         session = ChatTargetSwitch.selectAgent(agent, owner: agentChatsOwner)
         if case .a2a(let a2aAgent) = agent {
-            ChatLastTargetStore.shared.save(.agent(KagentAgentSummary(a2a: a2aAgent)))
+            ChatLastTargetStore.shared.save(.agent(A2AAgentSummary(a2a: a2aAgent)))
         }
     }
 
@@ -191,23 +191,23 @@ enum ChatTargetSwitch {
         }
     }
 
-    /// Choosing an agent always starts a new chat; its kagent session is created by the first
+    /// Choosing an agent always starts a new chat; its A2A context is created by the first
     /// message. Picking an agent turns private off, as agent chats have no private state. The
     /// chat goes through the owner of the open agent chats when there is one, so it is kept,
     /// capped, and released like any other.
     static func selectAgent(
-        _ agent: ChatTargetAgent, owner: KagentOpenChatsViewModel? = nil
+        _ agent: ChatTargetAgent, owner: A2AOpenChatsViewModel? = nil
     ) -> AnyChatSession {
         switch agent {
         case .a2a(let a2aAgent):
-            let agentSummary = KagentAgentSummary(a2a: a2aAgent)
+            let agentSummary = A2AAgentSummary(a2a: a2aAgent)
             let store = A2AAgentStore.shared
             let engine = A2ATurnEngine(
                 agent: agentSummary,
                 a2aRepository: store.repository(for: a2aAgent),
                 isSignedIn: { store.isSignedIn(a2aAgent) }
             )
-            let session = KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
+            let session = AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agentSummary)
             owner?.adopt(session)
             owner?.markVisible(session)
             return .agent(session)

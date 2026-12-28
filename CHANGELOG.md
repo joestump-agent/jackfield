@@ -14,6 +14,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Removed
 - The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
+- Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
 
 ## [1.10.0-build-155] - 2026-12-26
 

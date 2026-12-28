@@ -24,7 +24,7 @@ struct ChatDrawerView: View {
     var onRegenerateCustomization: ((Conversation) -> Void)?
     let onOpenSettings: () -> Void
     let onClose: () -> Void
-    let kagentActivity: ((String, String) -> KagentActiveSession?)?
+    let a2aActivity: ((String, String) -> A2AActiveContext?)?
     var activeConversationId: UUID?
     @Binding var searchText: String
     /// Changes each time the search field is asked to take the focus, as the search shortcut asks.
@@ -60,7 +60,7 @@ struct ChatDrawerView: View {
                 onPrivateChatSelected: onPrivateChatSelected,
                 onRegenerateCustomization: onRegenerateCustomization,
                 onTagSearch: searchTag,
-                kagentActivity: kagentActivity
+                a2aActivity: a2aActivity
             )
             bottomBar
         }
@@ -345,7 +345,7 @@ struct ChatDrawerView: View {
     ChatDrawerView(
         history: ConversationListViewModel(state: .loaded(loaded)), isCompact: true,
         onPrivateChatSelected: {},
-        onOpenSettings: {}, onClose: {}, kagentActivity: nil, searchText: .constant("")
+        onOpenSettings: {}, onClose: {}, a2aActivity: nil, searchText: .constant("")
     )
     .frame(width: 320, height: 640)
 }
@@ -359,7 +359,7 @@ struct ChatDrawerView: View {
     ChatDrawerView(
         history: ConversationListViewModel(state: .loaded(loaded)), isCompact: false,
         onPrivateChatSelected: {},
-        onOpenSettings: {}, onClose: {}, kagentActivity: nil, searchText: .constant("")
+        onOpenSettings: {}, onClose: {}, a2aActivity: nil, searchText: .constant("")
     )
     .frame(width: 300, height: 480)
 }

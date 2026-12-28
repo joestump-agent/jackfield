@@ -9,15 +9,15 @@
 import XCTest
 @testable import openclient_llm
 
-/// How a kagent chat ends and replaces its turns: what a turn the user stopped or left may still
+/// How an agent chat ends and replaces its turns: what a turn the user stopped or left may still
 /// write, which rows keep streaming, and how a stored transcript loads beside them.
 @MainActor
 final class A2ATurnEngineTurnTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -140,7 +140,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
     func test_stop_runAlreadyCompleted_showsTheWholeReplyTheServerHolds() async throws {
         // Given: the server finished the reply while the app was still showing its beginning.
         repository.willAnswerCancel(with: .completed)
-        let stored: [KagentTranscriptEntry] = [
+        let stored: [AgentTranscriptEntry] = [
             .message(id: "user-1", role: .user, text: "Hello"),
             .message(id: "a", role: .agent, text: "Partial and the rest")
         ]
@@ -201,7 +201,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         )
         let sut = makeSUT(session: session)
         sut.send(.viewAppeared)
-        await waitUntil { sut.transcript == .failed(KagentError.unavailable.localizedDescription) }
+        await waitUntil { sut.transcript == .failed(AgentChatError.unavailable.localizedDescription) }
 
         // When
         repository.willLoadTranscriptAgain()
@@ -223,7 +223,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         await waitUntil { sut.session == nil }
 
         // Then
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unauthenticated.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unauthenticated.localizedDescription])
         XCTAssertEqual(sut.blocks.count, 1)
     }
 
@@ -263,7 +263,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),

@@ -22,8 +22,8 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
     private var settingsManager: MockSettingsManager!
     private var transport: MockA2ATransport!
     private var conversationsRepository: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
     )
     private let usage = TokenUsage(promptTokens: 1428, completionTokens: 8, totalTokens: 1436)
@@ -50,7 +50,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
 
     func test_turn_reportingItsUsage_putsItOnTheLastTextOfTheTurn() async throws {
         // Given: two text rows with a tool call between them, then what the turn used.
-        let call = KagentToolActivity(id: "tools/0", callID: "call-1", name: "search", arguments: "{}", response: nil)
+        let call = AgentToolActivity(id: "tools/0", callID: "call-1", name: "search", arguments: "{}", response: nil)
         repository.willStream(events: [
             .taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Looking"), .toolCall(call),
             .textReplaced(id: "b", text: "Found it"), .usageReported(usage), .finished(.completed)
@@ -203,7 +203,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         repository.willCreate(session: self.session)
         return A2ATurnEngine(
             agent: agent, session: session, repository: repository, settingsManager: settingsManager,
@@ -224,7 +224,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
         return [taskStarted, reply, completed].map(A2AFixtures.result)
     }
 
-    private func makeViewModel(conversation: Conversation? = nil) -> KagentChatViewModel {
+    private func makeViewModel(conversation: Conversation? = nil) -> A2ATurnEngine {
         let endpoint = A2AAgentEndpoint(
             url: transport.baseURL.appendingPathComponent("a2a/v1"), tenant: "kagent", supportsStreaming: true
         )
@@ -233,7 +233,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
         let clientRepository = A2AClientRepository(
             endpoint: endpoint, apiClient: client, pause: clock.pause(for:), now: { clock.now }
         )
-        return KagentChatViewModel(
+        return A2ATurnEngine(
             agent: agent, session: session, conversation: conversation,
             a2aRepository: clientRepository, conversationRepository: conversationsRepository
         )

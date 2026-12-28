@@ -98,7 +98,7 @@ final class A2ATurnEngineFirstMessageMirrorTests: XCTestCase {
         settings.selectedCustomizationModelId = "custom-model"
         let agent = makeAgent()
         let sut = A2ATurnEngine(
-            agent: KagentAgentSummary(a2a: agent),
+            agent: A2AAgentSummary(a2a: agent),
             a2aRepository: repository,
             conversationRepository: conversations,
             updateConversationMetadataUseCase: UpdateConversationMetadataUseCase(
@@ -126,9 +126,9 @@ final class A2ATurnEngineFirstMessageMirrorTests: XCTestCase {
     private func makeSUT(_ repository: ScriptedA2ARepository, sessionID: String? = nil) -> A2ATurnEngine {
         let agent = makeAgent()
         return A2ATurnEngine(
-            agent: KagentAgentSummary(a2a: agent),
+            agent: A2AAgentSummary(a2a: agent),
             session: sessionID.map {
-                KagentSessionSummary(
+                A2AContextSummary(
                     id: $0, agentID: agent.id, name: "", state: .ready, updatedAt: nil, failureMessage: nil
                 )
             },

@@ -151,9 +151,9 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
 
     private func makeSUT(_ repository: ScriptedA2ARepository, contextID: String?) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+            agent: A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
             session: contextID.map {
-                KagentSessionSummary(
+                A2AContextSummary(
                     id: $0, agentID: "kagent/coder", name: "", state: .ready, updatedAt: nil, failureMessage: nil
                 )
             },
@@ -173,7 +173,7 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
     }
 }
 
-private extension Array where Element == KagentChatBlock {
+private extension Array where Element == AgentChatBlock {
     var thoughtTexts: [String] {
         compactMap { block in
             guard case .thought(_, let text) = block else { return nil }

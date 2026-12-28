@@ -79,7 +79,7 @@ nonisolated enum KagentTurnEventMapper {
 
     /// The turn state an A2A task state reads as. The states a turn's UI distinguishes are kept;
     /// the rest fall into `.unknown`.
-    static func state(_ state: A2ATaskState) -> KagentTurnState {
+    static func state(_ state: A2ATaskState) -> AgentTurnState {
         switch state {
         case .submitted: .submitted
         case .working: .working
@@ -133,7 +133,7 @@ nonisolated enum KagentTurnEventMapper {
     // MARK: - Tool calls
 
     /// The tool calls and results among an artifact's parts.
-    static func toolActivities(in artifact: A2AArtifact) -> [KagentToolActivity] {
+    static func toolActivities(in artifact: A2AArtifact) -> [AgentToolActivity] {
         // An artifact is one model response: its usage is that of the calls it made.
         let usage = artifactUsage(in: artifact.metadata)
         return artifact.parts.enumerated().compactMap { index, part in
@@ -144,14 +144,14 @@ nonisolated enum KagentTurnEventMapper {
     }
 
     /// The tool call or result one part of an artifact carries, or `nil` when the part is not one.
-    static func toolActivity(_ part: A2APart, artifactID: String, index: Int) -> KagentToolActivity? {
+    static func toolActivity(_ part: A2APart, artifactID: String, index: Int) -> AgentToolActivity? {
         toolActivity(part, id: "\(artifactID)/\(index)")
     }
 
     /// The tool call or result one part carries, shown under `id`, or `nil` when the part is not
     /// one. A call has no response and a result has one. kagent says which a data part is in the
     /// part's metadata; the payload holds the call itself.
-    static func toolActivity(_ part: A2APart, id: String) -> KagentToolActivity? {
+    static func toolActivity(_ part: A2APart, id: String) -> AgentToolActivity? {
         guard case .data(let dataPart) = part, case .object(let fields) = dataPart.data else { return nil }
         let isResult: Bool
         switch string(dataPart.metadata[partTypeKey]) {
@@ -162,7 +162,7 @@ nonisolated enum KagentTurnEventMapper {
         guard let name = string(fields["name"]) else { return nil }
         // `ask_user` answers its call at once to say that it waits: the call has no result yet.
         if isResult, isWaitingForAnswer(name: name, response: fields["response"]) { return nil }
-        return KagentToolActivity(
+        return AgentToolActivity(
             id: id,
             callID: string(fields["id"]) ?? "",
             name: name,
@@ -332,12 +332,12 @@ nonisolated enum KagentTurnEventMapper {
     /// The A2UI batches among an artifact's parts, in part order. A part whose `data` is not a
     /// list of messages, a message that is not an object or is too large, and the messages past
     /// the bound are left out; the rest of the part still applies, as the extension requires.
-    static func a2uiBatches(in artifact: A2AArtifact) -> [KagentA2UIBatch] {
+    static func a2uiBatches(in artifact: A2AArtifact) -> [A2UIBatch] {
         artifact.parts.enumerated().compactMap { index, part in
             guard isA2UI(part) else { return nil }
             let messages = a2uiMessages(in: part)
             guard !messages.isEmpty else { return nil }
-            return KagentA2UIBatch(
+            return A2UIBatch(
                 id: "\(artifact.artifactID)/a2ui/\(index)",
                 messages: messages,
                 surfaceIDs: messages.compactMap { surfaceID(in: $0, named: createSurfaceKey) },
@@ -377,13 +377,13 @@ nonisolated enum KagentTurnEventMapper {
     /// session's timeline.
     private struct Placed {
         let position: Date?
-        var entries: [KagentTranscriptEntry]
+        var entries: [AgentTranscriptEntry]
     }
 
     /// The entries of one stored task, in the order the transcript shows them. The agent's user
     /// messages and its artifacts are put back in order by the timeline position each item was
     /// given; a task without those positions reads as the user's messages, then the reply.
-    static func entries(for task: A2ATask) -> [KagentTranscriptEntry] {
+    static func entries(for task: A2ATask) -> [AgentTranscriptEntry] {
         let request = questionRequest(in: task.status, taskID: task.id)
         let placed = inTimelineOrder(userEntries(of: task) + replyEntries(of: task, asksQuestion: request != nil))
         // The turn took as long as its task did, when the agent said when it began and reached
@@ -448,7 +448,7 @@ nonisolated enum KagentTurnEventMapper {
         }
         for artifact in task.artifacts where !artifact.artifactID.isEmpty {
             let position = timelinePosition(in: artifact.metadata)
-            var entries: [KagentTranscriptEntry] = []
+            var entries: [AgentTranscriptEntry] = []
             let thought = thoughtText(of: artifact.parts)
             if !thought.isEmpty {
                 entries.append(.thought(id: thoughtID(forArtifact: artifact.artifactID), text: thought))
@@ -482,8 +482,8 @@ nonisolated enum KagentTurnEventMapper {
 
     /// Puts a turn's usage on the last text of its reply, where the chat shows it.
     private static func withUsage(
-        _ usage: TokenUsage?, on entries: [KagentTranscriptEntry]
-    ) -> [KagentTranscriptEntry] {
+        _ usage: TokenUsage?, on entries: [AgentTranscriptEntry]
+    ) -> [AgentTranscriptEntry] {
         guard let usage else { return entries }
         var entries = entries
         for index in entries.indices.reversed() {

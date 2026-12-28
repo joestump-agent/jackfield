@@ -19,7 +19,7 @@ extension A2ATurnEngine {
         case transcriptRetryTapped
         case historyOpened
         case historyRefreshTapped
-        case sessionSelected(KagentSessionSummary)
+        case sessionSelected(A2AContextSummary)
         case newChatTapped
         case signedOut
         case regenerateCustomizationTapped

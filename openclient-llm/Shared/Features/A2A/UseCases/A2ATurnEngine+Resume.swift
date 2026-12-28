@@ -34,10 +34,10 @@ extension A2ATurnEngine {
         transcriptTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                let loaded: KagentTranscript
+                let loaded: AgentTranscript
                 if let a2aRepository = self.a2aRepository {
                     loaded = try await self.loadA2ATranscript(contextID: contextID, repository: a2aRepository)
-                        ?? KagentTranscript(entries: [], lastActivityAt: nil)
+                        ?? AgentTranscript(entries: [], lastActivityAt: nil)
                 } else {
                     let repository = try await self.activeRepository()
                     loaded = try await repository.loadTranscript(sessionID: contextID, agentID: self.agentID)
@@ -65,7 +65,7 @@ extension A2ATurnEngine {
                 guard let self, (self.session?.id ?? self.agentContextID) == contextID, !Task.isCancelled else {
                     return
                 }
-                let failure = error as? KagentError ?? .invalidResponse
+                let failure = error as? AgentChatError ?? .invalidResponse
                 if Self.invalidatesSession(failure) {
                     self.discardTranscript()
                     self.appendFailure(failure.localizedDescription)
@@ -203,7 +203,7 @@ extension A2ATurnEngine {
     ///   the server did name, whose reload finds the run by its task and needs no such search.
     /// - returns: Whether the chat took the turn over, so it needs no notice. It has not once it
     ///   gave up catching up on its own, and the notice then says why the turn ended.
-    func turnLostItsStream(failingWith failure: KagentError?, through messageID: String?) -> Bool {
+    func turnLostItsStream(failingWith failure: AgentChatError?, through messageID: String?) -> Bool {
         needsResume = true
         // A turn the server never named a task for is only found again through its message, so its
         // notice waits for what the session's transcript says about that message.
@@ -248,9 +248,9 @@ extension A2ATurnEngine {
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let turn: KagentTurnStream
+                let turn: AgentTurnStream
                 if let a2aRepository = self.a2aRepository {
-                    turn = try await A2ATask.kagentTurnStream(from: a2aRepository.subscribeToTask(id: taskID))
+                    turn = try await A2ATask.agentTurnStream(from: a2aRepository.subscribeToTask(id: taskID))
                 } else {
                     let repository = try await self.activeRepository()
                     turn = try await repository.subscribeToTurn(
@@ -269,7 +269,7 @@ extension A2ATurnEngine {
     /// The first frame of a turn attached to again is a snapshot of the task, which shows the
     /// reply anew: the rows the transcript held for it go. A stream that fails at once shows
     /// nothing, so they stay.
-    func rebuildReplyIfFirst(_ event: KagentTurnEvent) {
+    func rebuildReplyIfFirst(_ event: AgentTurnEvent) {
         guard rebuildsReplyOnFirstEvent else { return }
         if case .failed = event { return }
         rebuildsReplyOnFirstEvent = false
@@ -347,7 +347,7 @@ extension A2ATurnEngine {
     }
 
     /// What a turn's event tells the system the app is still doing in the background.
-    static func backgroundPhase(for event: KagentTurnEvent) -> StreamingBackgroundPhase? {
+    static func backgroundPhase(for event: AgentTurnEvent) -> StreamingBackgroundPhase? {
         switch event {
         case .taskStarted, .stateChanged: .thinking
         case .textAppended, .textReplaced, .thoughtAppended, .thoughtReplaced: .responding
@@ -370,10 +370,10 @@ extension A2ATask {
         }
     }
 
-    nonisolated static func kagentTurnStream(from stream: A2ATurnStream) -> KagentTurnStream {
-        KagentTurnStream(cancel: stream.cancel) { continuation in
+    nonisolated static func agentTurnStream(from stream: A2ATurnStream) -> AgentTurnStream {
+        AgentTurnStream(cancel: stream.cancel) { continuation in
             for await event in stream.events {
-                for mapped in kagentEvents(from: event) { continuation.yield(mapped) }
+                for mapped in agentEvents(from: event) { continuation.yield(mapped) }
             }
             continuation.finish()
         }
@@ -382,12 +382,12 @@ extension A2ATask {
     /// Maps one event of a turn's A2A stream to the feature events the chat shows. A single A2A
     /// event can carry more than one: a message brings its thinking, its text, a question it waits
     /// on and the usage it reported, and a data part brings a tool call or an A2UI batch.
-    nonisolated static func kagentEvents(from event: A2ATurnEvent) -> [KagentTurnEvent] {
+    nonisolated static func agentEvents(from event: A2ATurnEvent) -> [AgentTurnEvent] {
         switch event {
         case .taskStarted(let id, let contextID):
             [.taskStarted(id: id, contextID: contextID)]
         case .stateChanged(let state):
-            [.stateChanged(kagentState(from: state))]
+            [.stateChanged(agentTurnState(from: state))]
         case .statusTimestamp(let date):
             [.statusTimestamp(date)]
         case .textAppended(let id, let text):
@@ -413,15 +413,15 @@ extension A2ATask {
         case .usageReported(let usage):
             [.usageReported(usage)]
         case .finished(let state):
-            [.finished(kagentState(from: state))]
+            [.finished(agentTurnState(from: state))]
         case .failed(let error):
-            [.failed(kagentError(from: error))]
+            [.failed(agentTurnError(from: error))]
         }
     }
 
     /// The feature events one stream part carries: a tool call or its result, and an A2UI batch.
-    nonisolated private static func partEvents(id: String, part: A2APart) -> [KagentTurnEvent] {
-        var events: [KagentTurnEvent] = []
+    nonisolated private static func partEvents(id: String, part: A2APart) -> [AgentTurnEvent] {
+        var events: [AgentTurnEvent] = []
         // The mapper reads a tool call the same way for the stream and for a reloaded task, so the
         // two never disagree about which parts are calls or about `ask_user`'s waiting result.
         if let activity = KagentTurnEventMapper.toolActivity(part, id: id) {
@@ -430,7 +430,7 @@ extension A2ATask {
         if KagentTurnEventMapper.isA2UI(part) {
             let messages = KagentTurnEventMapper.a2uiMessages(in: part)
             if !messages.isEmpty {
-                let batch = KagentA2UIBatch(
+                let batch = A2UIBatch(
                     id: id,
                     messages: messages,
                     surfaceIDs: messages.compactMap {
@@ -448,11 +448,11 @@ extension A2ATask {
 
     /// The feature events one stream message carries: its thinking, its text, a question it waits
     /// on, and the usage it reported.
-    nonisolated private static func messageEvents(message: A2AMessage) -> [KagentTurnEvent] {
+    nonisolated private static func messageEvents(message: A2AMessage) -> [AgentTurnEvent] {
         // The chat shows what the user sent as its own row, and a task snapshot repeats that
         // message in its history: a user message here would render a second row, as the agent's.
         guard message.role != .user else { return [] }
-        var events: [KagentTurnEvent] = []
+        var events: [AgentTurnEvent] = []
         let id = message.messageID
         let thought = KagentTurnEventMapper.thoughtText(of: message.parts)
         if !thought.isEmpty {
@@ -474,7 +474,7 @@ extension A2ATask {
         return events
     }
 
-    nonisolated static func kagentState(from state: A2ATaskState) -> KagentTurnState {
+    nonisolated static func agentTurnState(from state: A2ATaskState) -> AgentTurnState {
         switch state {
         case .submitted: .submitted
         case .working: .working
@@ -488,7 +488,7 @@ extension A2ATask {
         }
     }
 
-    nonisolated private static func kagentError(from error: A2AError) -> KagentError {
-        KagentError(error)
+    nonisolated private static func agentTurnError(from error: A2AError) -> AgentChatError {
+        AgentChatError(error)
     }
 }

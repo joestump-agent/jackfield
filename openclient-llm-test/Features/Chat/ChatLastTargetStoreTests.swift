@@ -24,7 +24,7 @@ final class ChatLastTargetStoreTests: XCTestCase {
         return ChatLastTargetStore(defaults: defaults)
     }
 
-    private let agent = KagentAgentSummary(
+    private let agent = A2AAgentSummary(
         id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
     )
 
@@ -74,7 +74,7 @@ final class ChatLastTargetStoreTests: XCTestCase {
 
     func test_saveAgentWithoutTemplateDetails_thenLoad_keepsWhatTheServerReported() throws {
         // Given: an agent that references a shared template reports no description or model.
-        let bareAgent = KagentAgentSummary(id: "kagent/ops", namespace: "kagent", name: "ops")
+        let bareAgent = A2AAgentSummary(id: "kagent/ops", namespace: "kagent", name: "ops")
         let store = try makeStore()
 
         // When

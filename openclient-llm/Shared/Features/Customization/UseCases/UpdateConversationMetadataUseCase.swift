@@ -234,7 +234,7 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
         if trimmed == derivedAgentTitleLine {
             return true
         }
-        if let agentID = conversation.kagentAgentID,
+        if let agentID = conversation.legacyKagentAgentID,
            let agent = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) {
             if trimmed == agent.name {
                 return true
@@ -264,7 +264,7 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
     }
 
     private func buildTargetContext(for conversation: Conversation) -> String {
-        if let agentID = conversation.kagentAgentID {
+        if let agentID = conversation.legacyKagentAgentID {
             if let agent = A2AAgentStore.shared.listAgents().first(where: { $0.id == agentID }) {
                 var parts = [agent.name]
                 if !agent.description.isEmpty {
