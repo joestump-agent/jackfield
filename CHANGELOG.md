@@ -19,7 +19,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
 
 ### Fixed
-- An agent chat that fails to reload a conversation, or to load its History sheet, says why: it showed "The agent returned a response that could not be read." for every failure, including a server that could not be reached, a missing conversation or a sign-in the agent refused.
+- An agent chat that fails to reload a conversation, or to load its History sheet, reports the failure where the A2A client names one, such as a server that could not be reached, a missing task or a refused sign-in; each of those read "The agent returned a response that could not be read." before. Failures the client leaves unnamed still read "The agent request failed."
 - A conversation whose agent the app no longer holds a card for now opens as a model chat, so a message can be sent to a model in it; before it opened as an agent chat whose sends failed.
 - On launch, and whenever the sign-in changes, the app asks every saved agent for its contexts and gives each one a local conversation and binding, so a chat started on another device appears in Recents; agents that cannot be reached are skipped and logged. Before, this ran only in tests.
 - A chat on an agent the app no longer holds a card for reads as signed out; before it read as signed in.
