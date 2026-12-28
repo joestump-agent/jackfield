@@ -9,7 +9,7 @@
 import SwiftUI
 
 extension MessageBubbleView {
-    /// The waiting state stays next to the avatar until the answer starts, also while the thinking above it streams.
+    /// The waiting state stays in the message row until the answer starts, also while the thinking above it streams.
     var showsThinkingIndicator: Bool {
         isStreaming && message.content.isEmpty
     }
