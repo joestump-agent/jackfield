@@ -207,18 +207,38 @@ struct ScriptedTurnMapping {
     /// The `A2AError` the chat reads as this failure, which is the error a stream ends with.
     /// `nil` for a cancelled turn, whose stream simply ends. One case per failure: a flat table.
     static func a2aError(for error: AgentChatError) -> A2AError? {
+        if case .cancelled = error { return nil }
+        return isRefused(error) ? refusal(of: error) : transportFailure(of: error)
+    }
+
+    /// Whether the failure is the server's answer to the request, rather than of reaching it.
+    private static func isRefused(_ error: AgentChatError) -> Bool {
+        switch error {
+        case .unauthenticated, .permissionDenied, .notFound, .failedPrecondition, .sendNotAccepted: true
+        default: false
+        }
+    }
+
+    /// The `A2AError` the server answers a refused request with.
+    private static func refusal(of error: AgentChatError) -> A2AError {
         switch error {
         case .unauthenticated: .authenticationRequired
         case .permissionDenied: .permissionDenied
         case .notFound: .taskNotFound
         case .failedPrecondition: .invalidParameters
         case .sendNotAccepted(let retryAfter): .sendNotAccepted(retryAfter: retryAfter)
+        default: .unrecognisedError(code: -1)
+        }
+    }
+
+    /// The `A2AError` a request that never got a usable answer fails with.
+    private static func transportFailure(of error: AgentChatError) -> A2AError {
+        switch error {
         case .unavailable: .transportFailure
         case .deadlineExceeded: .timedOut
-        case .cancelled: nil
         case .invalidResponse: .invalidResponse
         case .invalidConfiguration: .invalidURL
-        case .unknown: .unrecognisedError(code: -1)
+        default: .unrecognisedError(code: -1)
         }
     }
 }
