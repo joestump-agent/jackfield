@@ -20,6 +20,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 - An agent chat that fails to reload a conversation, or to load its History sheet, says why: it showed "The agent returned a response that could not be read." for every failure, including a server that could not be reached, a missing conversation or a sign-in the agent refused.
+- An agent chat whose reply stream closes while the agent is still working now ends that turn as interrupted, keeping the partial reply and catching up on the run, where before the turn was left reading as still working.
 
 ## [1.10.0-build-155] - 2026-12-26
 
