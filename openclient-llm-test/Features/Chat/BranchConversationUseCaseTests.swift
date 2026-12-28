@@ -58,7 +58,7 @@ final class BranchConversationUseCaseTests: XCTestCase {
     func test_execute_createsNewConversationWithMessagesUpToAndIncludingTarget() async throws {
         // Given
         let msg1 = ChatMessage(role: .user, content: "First")
-        let msg2 = ChatMessage(role: .assistant, content: "Second")
+        let msg2 = ChatMessage(role: .assistant, content: "Second", agentSourceID: "task-9/artifact-1")
         let msg3 = ChatMessage(role: .user, content: "Third")
         let conversation = Conversation(modelId: "gpt-4", messages: [msg1, msg2, msg3])
 
@@ -69,6 +69,8 @@ final class BranchConversationUseCaseTests: XCTestCase {
         XCTAssertEqual(fork.messages.count, 2)
         XCTAssertEqual(fork.messages.first?.content, "First")
         XCTAssertEqual(fork.messages.last?.content, "Second")
+        XCTAssertEqual(fork.messages.last?.agentSourceID, "task-9/artifact-1")
+        XCTAssertNil(fork.messages.first?.agentSourceID)
         XCTAssertEqual(fork.messages.map(\.timestamp), [msg1.timestamp, msg2.timestamp])
         XCTAssertEqual(mockSave.creationPlacements, [.inheritFrom(conversation.id)])
     }

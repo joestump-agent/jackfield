@@ -21,7 +21,10 @@ final class ConversationA2ABackupTests: XCTestCase {
         let agentID = UUID().uuidString
         let chat = try await repository.save(Conversation(
             modelId: Conversation.agentModelID(for: agentID),
-            messages: [ChatMessage(role: .user, content: "hello")]
+            messages: [
+                ChatMessage(role: .user, content: "hello"),
+                ChatMessage(role: .assistant, content: "hi", agentSourceID: "task-1/artifact-1"),
+            ]
         ))
         try await repository.saveAgentBinding(ConversationAgentBinding(
             conversationId: chat.id,
@@ -58,6 +61,7 @@ final class ConversationA2ABackupTests: XCTestCase {
         let restored = try XCTUnwrap(snapshot.conversations.first)
         XCTAssertNotEqual(restored.id, chat.id)
         XCTAssertEqual(restored.modelId, Conversation.agentModelID(for: agentID))
+        XCTAssertEqual(restored.messages.map(\.agentSourceID), [nil, "task-1/artifact-1"])
         let binding = try XCTUnwrap(snapshot.agentBindings.first)
         XCTAssertEqual(binding.conversationId, restored.id)
         XCTAssertEqual(binding.agentID, agentID)
