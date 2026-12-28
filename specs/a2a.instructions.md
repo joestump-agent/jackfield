@@ -417,7 +417,7 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   the draft in the same context once the cancel is answered. A turn whose task no frame has named yet has no run to
   cancel, and its message may not have left, so the draft waits in the composer until one does; a turn that ends
   first, or that the user had already stopped, sends it then. Stop takes the waiting draft back, and a turn that fails
-  leaves it in the composer. The composer shows Send while a turn runs and there is text to steer with, Stop
+  leaves it in the composer, as does a turn that loses its stream while the draft waits for its name. The composer shows Send while a turn runs and there is text to steer with, Stop
   otherwise. A turn that waits for an answer cannot be steered.
 - **Resume.** A stream that closes while the run goes on sets `needsResume`. When the chat is next in front, or the
   app returns to the foreground, the transcript is read again and a task still running is attached to through

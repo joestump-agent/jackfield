@@ -171,6 +171,28 @@ final class A2ATurnEngineSteerTests: XCTestCase {
         XCTAssertEqual(repository.recordedTurns.map(\.text), ["Hello", "Rather this"])
     }
 
+    func test_send_waitingToSteerATurnThatLosesItsStream_leavesItAsTheDraft() async throws {
+        // Given: the draft waits for the task's name when the stream closes without ending the run.
+        repository.willStream(events: [], keepingStreamOpen: true)
+        repository.willLoad(transcript: [], for: session.id)
+        let sut = makeSUT()
+        send("Hello", in: sut)
+        await waitUntil { sut.phase == .streaming }
+        send("Rather this", in: sut)
+
+        // When
+        repository.releaseHeldStream()
+        await waitUntil { self.repository.recordedCalls.contains("listTasks") && sut.phase == .idle }
+        await settle()
+
+        // Then: nothing was steered or sent, and the Send button takes the draft back.
+        XCTAssertEqual(repository.recordedTurns.map(\.text), ["Hello"])
+        XCTAssertEqual(repository.recordedCancelledRuns, [])
+        XCTAssertFalse(sut.isSteering)
+        XCTAssertEqual(sut.draft, "Rather this")
+        XCTAssertTrue(sut.canSend)
+    }
+
     func test_stop_whileAMessageWaitsToSteer_keepsItAsTheDraft() async throws {
         // Given
         let sut = try await unnamedSUT()
