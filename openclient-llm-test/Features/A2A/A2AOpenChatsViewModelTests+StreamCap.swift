@@ -29,7 +29,7 @@ extension A2AOpenChatsViewModelTests {
         )
         ended.send(.draftChanged("go"))
         ended.send(.sendTapped)
-        await waitUntil { ended.streamingBlockID == "task-1:a" }
+        await waitUntil { ended.streamingBlockID == "task-1/a" }
         XCTAssertEqual(sut.streamingChats.count, 1)
         await waitUntil { !ended.isTurnActive }
         let streaming = (2...4).map { number in

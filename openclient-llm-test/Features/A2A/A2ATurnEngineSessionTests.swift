@@ -160,7 +160,7 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         let sut = makeSession()
         sut.setComposerText("Hello")
         sut.submit()
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // When
         sut.stop()

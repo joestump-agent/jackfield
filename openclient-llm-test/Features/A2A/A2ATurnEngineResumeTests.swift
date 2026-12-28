@@ -103,7 +103,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // Then: the reply the run went on writing, once, and no notice of the drop.
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
-        XCTAssertEqual(sut.blocks.last, .agentText(id: "task-9:a", text: "Partial and the rest", isStreaming: false))
+        XCTAssertEqual(sut.blocks.last, .agentText(id: "task-9/a", text: "Partial and the rest", isStreaming: false))
         XCTAssertEqual(repository.recordedCancelledRuns, [])
     }
 
@@ -150,7 +150,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
             events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
@@ -256,7 +256,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // When
         sut.send(.viewAppeared)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: the snapshot replaced the stored reply rather than adding to it.
         XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "subscribeToTurn"])
@@ -313,7 +313,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
             events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
@@ -330,7 +330,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
             keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: the connection the chat kept is replaced once, without stopping the run, and the
         // snapshot rebuilds the reply rather than adding to it.
@@ -355,7 +355,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // Then
         XCTAssertFalse(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
-        XCTAssertEqual(sut.streamingBlockID, "task-9:a")
+        XCTAssertEqual(sut.streamingBlockID, "task-9/a")
         XCTAssertEqual(sut.phase, .streaming)
     }
 
@@ -372,7 +372,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
             keepingStreamOpen: true
         )
         sut.send(.connectionMayHaveDropped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: unlike the scene's return without a background, this replaces the connection the
         // chat kept, without stopping the run, and the snapshot rebuilds the reply.
@@ -417,7 +417,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
         return sut
     }
 

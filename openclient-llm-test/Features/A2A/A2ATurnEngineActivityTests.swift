@@ -152,7 +152,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
         await waitUntil { sut.transcript == .loaded }
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // When
         sut.send(.viewAppeared)

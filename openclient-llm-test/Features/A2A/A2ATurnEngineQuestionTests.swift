@@ -384,8 +384,8 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
         // Then
         XCTAssertEqual(Array(sut.blocks.dropFirst()), [
-            .thought(id: "task-1:a/thought", text: "Let me check."),
-            .agentText(id: "task-1:a", text: "It is 4.", isStreaming: false)
+            .thought(id: "task-1/a/thought", text: "Let me check."),
+            .agentText(id: "task-1/a", text: "It is 4.", isStreaming: false)
         ])
     }
 

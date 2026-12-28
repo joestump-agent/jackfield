@@ -10,8 +10,8 @@ import Foundation
 
 // MARK: - AgentChatBlock
 
-/// One row of an agent chat. Rows exist only in the ViewModel's memory: an agent chat is never
-/// written to the local `Conversation` store, sync, widgets, or backups.
+/// One row of an agent chat. A row's `id` is an `AgentTranscriptID`, built by the stream bridge
+/// or by the stored reader, except a user message's, which is the A2A id it was sent under.
 nonisolated enum AgentChatBlock: Equatable, Identifiable, Sendable {
     case userMessage(id: String, text: String, sentAt: Date)
     /// `sentAt` is the time the server gave a stored reply; a reply still arriving has none.
@@ -59,11 +59,26 @@ nonisolated struct AgentChatToolRow: Equatable, Sendable {
     /// chat gives a skipped call, which is what makes the row read as skipped.
     static let endedWithoutResultText = "Tool execution skipped: the turn ended before this tool returned."
 
-    /// The artifact the call arrived in. One artifact is one model response, so the calls of one
-    /// artifact are one round of the activity feed.
+    /// What the local mirror writes a tool call's `agentSourceID` as: the row's transcript id
+    /// with this suffix. No transcript id ends in it, so the result's is the row's id itself.
+    static let callSourceIDSuffix = "/call"
+
+    /// The `agentSourceID` the mirror writes the call message of this row with.
+    var callSourceID: String {
+        id + Self.callSourceIDSuffix
+    }
+
+    /// The row id a tool call message's `agentSourceID` names, or `nil` when it was not written
+    /// that way.
+    static func rowID(ofCallSourceID sourceID: String) -> String? {
+        guard sourceID.hasSuffix(callSourceIDSuffix) else { return nil }
+        return String(sourceID.dropLast(callSourceIDSuffix.count))
+    }
+
+    /// The artifact the call arrived in, as its transcript id names it. One artifact is one model
+    /// response, so the calls of one artifact are one round of the activity feed.
     var artifactID: String {
-        guard let slash = id.lastIndex(of: "/") else { return id }
-        return String(id[..<slash])
+        AgentTranscriptID(id)?.artifactID ?? id
     }
 }
 

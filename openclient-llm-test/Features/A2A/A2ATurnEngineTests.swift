@@ -227,7 +227,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(
             notice, .notice(.failure(id: notice.id, message: AgentChatError.unavailable.localizedDescription))
         )
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1:a", text: "Par", isStreaming: false))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1/a", text: "Par", isStreaming: false))
         XCTAssertNil(sut.streamingBlockID)
     }
 
@@ -302,7 +302,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
                 // The row remembers the result it took, so the same result is never a second row.
                 resultID: "r/0"
             )),
-            .agentText(id: "task-9:a", text: "Done", isStreaming: false)
+            .agentText(id: "task-9/a", text: "Done", isStreaming: false)
         ])
     }
 
@@ -316,7 +316,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // When
         sut.send(.stopTapped)
@@ -329,7 +329,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(repository.recordedCancelledRuns.first?.agentID, agent.id)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
         XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[2].id, state: .cancelled)))
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9:a", text: "Par", isStreaming: false))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9/a", text: "Par", isStreaming: false))
         XCTAssertTrue(repository.isClientStreamCancelled)
     }
 

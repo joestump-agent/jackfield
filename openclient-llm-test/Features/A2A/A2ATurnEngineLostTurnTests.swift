@@ -185,7 +185,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
             events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: the chat found its turn and attached, and said nothing about losing it.
         XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])

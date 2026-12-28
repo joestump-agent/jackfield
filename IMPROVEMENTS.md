@@ -9,8 +9,8 @@ supported behavior and invariants, not pending improvements.
 
 ## Chat Providers
 
-- Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` built from a
-  `AgentChatBlock` with its id hashed into a UUID.
+- Give the transcript a provider-neutral message type, so a kagent message is no longer a `ChatMessage` the engine
+  builds from an `AgentChatBlock` under a UUID it keeps for the block's id.
 
 - Give the kagent chat a turn engine behind `ChatTurnEngine`, as issue #191 planned, so a kagent turn starts, stops and
   resumes through the same protocol seam a model chat uses instead of `A2ATurnEngine`'s own path.
@@ -59,8 +59,9 @@ supported behavior and invariants, not pending improvements.
 - Resolve a Chats history row's bound session before its chat is built, so the history and the open agent chats
   can never hold two chats for one session in the moment before the binding is read.
 
-- Keep a tool call's block id across a round trip through the local copy, so a chat that opens offline and sends
-  before the server's transcript arrives does not write its seeded tool rows under new message ids.
+- Keep a tool call's block id across a round trip through the local copy for messages written before `agentSourceID`
+  existed (messages that carry it already seed their rows under it), so a chat that opens offline and sends before the
+  server's transcript arrives does not write its seeded tool rows under new message ids.
 
 
 

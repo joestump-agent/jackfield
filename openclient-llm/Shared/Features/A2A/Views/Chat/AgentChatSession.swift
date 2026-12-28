@@ -161,12 +161,17 @@ final class AgentChatSession: @MainActor ChatSession {
                             A2UISurfaceView(batch: batch, store: self.engine.surfaceStore)
                         } else {
                             AgentChatBlockView(
-                                block: block, reasoning: reasoning, showsTokenUsage: self.engine.showsTokenUsage
+                                block: block,
+                                messageID: self.engine.chatMessageID(forAgentTranscriptID: block.id),
+                                reasoning: reasoning,
+                                showsTokenUsage: self.engine.showsTokenUsage
                             )
                         }
                     case .checkpoint(let checkpoint, let reasoning):
                         AgentChatCheckpointView(
-                            checkpoint: checkpoint, reasoning: reasoning,
+                            checkpoint: checkpoint,
+                            messageID: self.engine.chatMessageID(forAgentTranscriptID: checkpoint.id),
+                            reasoning: reasoning,
                             showsTokenUsage: self.engine.showsTokenUsage
                         )
                     }

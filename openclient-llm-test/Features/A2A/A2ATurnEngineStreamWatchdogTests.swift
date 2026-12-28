@@ -118,7 +118,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         XCTAssertTrue(keeps)
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
         XCTAssertFalse(repository.isClientStreamCancelled)
-        XCTAssertEqual(sut.streamingBlockID, "task-7:a")
+        XCTAssertEqual(sut.streamingBlockID, "task-7/a")
         XCTAssertEqual(failureNotices(in: sut), [])
     }
 
@@ -260,7 +260,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         sut.streamSilenceInterval = interval
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-7:a" }
+        await waitUntil { sut.streamingBlockID == "task-7/a" }
         return sut
     }
 

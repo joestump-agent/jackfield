@@ -6,7 +6,6 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-import CryptoKit
 import Foundation
 import SwiftUI
 
@@ -18,6 +17,10 @@ struct AgentChatBlockView: View {
     // MARK: - Properties
 
     let block: AgentChatBlock
+    /// The `ChatMessage` identity of the block, which the chat's engine keeps stable for its
+    /// transcript id: the message view keeps state per message identity, so the same block must
+    /// bring the same UUID on every render.
+    let messageID: UUID
     /// What the agent thought before a reply, shown above it as the regular chat shows it.
     var reasoning: String?
     var showsTokenUsage = true
@@ -32,7 +35,7 @@ struct AgentChatBlockView: View {
         case .userMessage(_, let text, let sentAt):
             MessageBubbleView(
                 message: ChatMessage(
-                    id: AgentChatBlockView.uuid(for: block.id),
+                    id: messageID,
                     role: .user,
                     content: text,
                     timestamp: sentAt
@@ -43,7 +46,7 @@ struct AgentChatBlockView: View {
         case .agentText(_, let text, let isStreaming, let sentAt, let usage):
             MessageBubbleView(
                 message: ChatMessage(
-                    id: AgentChatBlockView.uuid(for: block.id),
+                    id: messageID,
                     role: .assistant,
                     content: text,
                     reasoningContent: reasoning,
@@ -94,20 +97,6 @@ extension AgentChatToolRow {
             result: activity.response ?? (endedWithoutResult ? Self.endedWithoutResultText : nil),
             showsMonospacedName: !isAskUser
         )
-    }
-}
-
-// MARK: - Identity
-
-extension AgentChatBlockView {
-    /// A stable `UUID` for a block id. The chat message view keeps state per message identity,
-    /// so the same block must map to the same UUID on every render.
-    static func uuid(for id: String) -> UUID {
-        if let parsed = UUID(uuidString: id) { return parsed }
-        var bytes = Array(SHA256.hash(data: Data(id.utf8)).prefix(16))
-        bytes[6] = (bytes[6] & 0x0F) | 0x50
-        bytes[8] = (bytes[8] & 0x3F) | 0x80
-        return bytes.withUnsafeBytes { $0.loadUnaligned(as: UUID.self) }
     }
 }
 

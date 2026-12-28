@@ -126,26 +126,30 @@ nonisolated enum KagentTurnEventMapper {
     }
 
     /// The id an artifact's thinking is shown under, beside the artifact's own text and tools.
-    static func thoughtID(forArtifact artifactID: String) -> String {
-        "\(artifactID)/thought"
+    /// Without a task the id stays bare, which is what a stream before its first frame keeps.
+    static func thoughtID(forArtifact artifactID: String, taskID: String? = nil) -> String {
+        AgentTranscriptID.thought(taskID: taskID, artifactID: artifactID)
     }
 
     // MARK: - Tool calls
 
-    /// The tool calls and results among an artifact's parts.
-    static func toolActivities(in artifact: A2AArtifact) -> [AgentToolActivity] {
+    /// The tool calls and results among an artifact's parts, under ids scoped to `taskID`.
+    static func toolActivities(in artifact: A2AArtifact, taskID: String? = nil) -> [AgentToolActivity] {
         // An artifact is one model response: its usage is that of the calls it made.
         let usage = artifactUsage(in: artifact.metadata)
         return artifact.parts.enumerated().compactMap { index, part in
-            var activity = toolActivity(part, artifactID: artifact.artifactID, index: index)
+            var activity = toolActivity(part, artifactID: artifact.artifactID, index: index, taskID: taskID)
             if activity?.response == nil { activity?.usage = usage }
             return activity
         }
     }
 
     /// The tool call or result one part of an artifact carries, or `nil` when the part is not one.
-    static func toolActivity(_ part: A2APart, artifactID: String, index: Int) -> AgentToolActivity? {
-        toolActivity(part, id: "\(artifactID)/\(index)")
+    /// The part is named by its place in the artifact, scoped to `taskID`.
+    static func toolActivity(
+        _ part: A2APart, artifactID: String, index: Int, taskID: String? = nil
+    ) -> AgentToolActivity? {
+        toolActivity(part, id: AgentTranscriptID.tool(taskID: taskID, artifactID: artifactID, index: index))
     }
 
     /// The tool call or result one part carries, shown under `id`, or `nil` when the part is not
@@ -332,13 +336,13 @@ nonisolated enum KagentTurnEventMapper {
     /// The A2UI batches among an artifact's parts, in part order. A part whose `data` is not a
     /// list of messages, a message that is not an object or is too large, and the messages past
     /// the bound are left out; the rest of the part still applies, as the extension requires.
-    static func a2uiBatches(in artifact: A2AArtifact) -> [A2UIBatch] {
+    static func a2uiBatches(in artifact: A2AArtifact, taskID: String? = nil) -> [A2UIBatch] {
         artifact.parts.enumerated().compactMap { index, part in
             guard isA2UI(part) else { return nil }
             let messages = a2uiMessages(in: part)
             guard !messages.isEmpty else { return nil }
             return A2UIBatch(
-                id: "\(artifact.artifactID)/a2ui/\(index)",
+                id: AgentTranscriptID.a2ui(taskID: taskID, artifactID: artifact.artifactID, index: index),
                 messages: messages,
                 surfaceIDs: messages.compactMap { surfaceID(in: $0, named: createSurfaceKey) },
                 deletedSurfaceIDs: messages.compactMap { surfaceID(in: $0, named: deleteSurfaceKey) }
@@ -403,7 +407,7 @@ nonisolated enum KagentTurnEventMapper {
         } else {
             let state = state(task.status.state)
             if state.isTerminal, state != .completed {
-                entries.append(.turnEnded(id: "\(task.id)/end", state: state))
+                entries.append(.turnEnded(id: AgentTranscriptID.end(taskID: task.id), state: state))
             } else if state == .submitted || state == .working {
                 entries.append(.turnRunning(taskID: task.id))
             }
@@ -417,7 +421,8 @@ nonisolated enum KagentTurnEventMapper {
         for (index, message) in task.history.enumerated() where message.role == .user {
             let text = text(of: message.parts)
             guard !text.isEmpty else { continue }
-            let id = message.messageID.isEmpty ? "\(task.id)/history/\(index)" : message.messageID
+            let id = message.messageID.isEmpty
+                ? AgentTranscriptID.history(taskID: task.id, index: index) : message.messageID
             let position = timelinePosition(in: message.metadata)
             placed.append(Placed(
                 position: position,
@@ -442,7 +447,10 @@ nonisolated enum KagentTurnEventMapper {
             if !text.isEmpty, !replyTexts.contains(text) {
                 let position = timelinePosition(in: message.metadata)
                 placed.append(Placed(position: position, entries: [
-                    .message(id: "\(task.id)/status", role: .agent, text: text, sentAt: position ?? endedAt)
+                    .message(
+                        id: AgentTranscriptID.status(taskID: task.id), role: .agent, text: text,
+                        sentAt: position ?? endedAt
+                    )
                 ]))
             }
         }
@@ -451,16 +459,21 @@ nonisolated enum KagentTurnEventMapper {
             var entries: [AgentTranscriptEntry] = []
             let thought = thoughtText(of: artifact.parts)
             if !thought.isEmpty {
-                entries.append(.thought(id: thoughtID(forArtifact: artifact.artifactID), text: thought))
+                entries.append(
+                    .thought(id: thoughtID(forArtifact: artifact.artifactID, taskID: task.id), text: thought)
+                )
             }
             let text = text(of: artifact.parts)
             if !text.isEmpty {
                 entries.append(
-                    .message(id: artifact.artifactID, role: .agent, text: text, sentAt: position ?? endedAt)
+                    .message(
+                        id: AgentTranscriptID.reply(taskID: task.id, artifactID: artifact.artifactID),
+                        role: .agent, text: text, sentAt: position ?? endedAt
+                    )
                 )
             }
-            entries += toolActivities(in: artifact).map { .tool($0) }
-            entries += a2uiBatches(in: artifact).map { .a2ui($0) }
+            entries += toolActivities(in: artifact, taskID: task.id).map { .tool($0) }
+            entries += a2uiBatches(in: artifact, taskID: task.id).map { .a2ui($0) }
             if !entries.isEmpty {
                 placed.append(Placed(position: position, entries: entries))
             }

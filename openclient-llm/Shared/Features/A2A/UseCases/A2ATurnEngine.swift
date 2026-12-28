@@ -242,6 +242,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     var settledTaskID: String?
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
     var mirroredConversation: Conversation?
+    /// The message UUIDs given this chat to agent transcript ids that the mirrored conversation
+    /// did not already hold one for, so a row keeps the message it was first written as.
+    var agentMessageIDs: [String: UUID] = [:]
     /// Coalesces mirror writes, so a fast turn does not write twice at once.
     var mirrorTask: Task<Void, Never>?
     /// Connects the chat to its session when it was opened from a recents row.
