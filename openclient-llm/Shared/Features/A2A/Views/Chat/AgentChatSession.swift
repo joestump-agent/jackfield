@@ -496,12 +496,7 @@ extension AgentChatSession {
     }
 
     private var waitingRow: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.appAccent)
-                .frame(width: 28, height: 28)
-                .glassEffect(.regular, in: .circle)
+        VStack(alignment: .leading, spacing: 6) {
             if engine.phase == .cancelling {
                 Label(String(localized: "Stopping..."), systemImage: "stop.circle")
                     .font(.caption)
@@ -512,7 +507,6 @@ extension AgentChatSession {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(minHeight: 28, alignment: .center)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(engine.phase == .cancelling
