@@ -9,6 +9,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ## [Unreleased]
 
+### Added
+- Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
+  as the next turn.
+
 ### Changed
 - The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.

@@ -19,6 +19,11 @@ supported behavior and invariants, not pending improvements.
 
 - Reattach to a running turn with A2A `SubscribeToTask` after a dropped stream.
 
+- Reload the transcript after a steer whose cancel finds the run already completed: the steer bumps the turn before its
+  cancel is answered, so `stopRun` skips the reload and the partial reply stays until the next transcript read.
+  The same goes for a message sent right after Stop, whose cancel answers that the run completed: the partial reply
+  is kept there too.
+
 - Send a notification when a kagent turn finishes in the background, as the LiteLLM chat does, and back off between a
   chat's automatic catch-ups instead of stopping after `A2ATurnEngine.maximumAutomaticResumes`.
 
