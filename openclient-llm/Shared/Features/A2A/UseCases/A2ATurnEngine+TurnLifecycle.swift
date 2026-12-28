@@ -11,14 +11,14 @@ import Foundation
 
 // MARK: - A2ATurnEngine
 
-/// The chat with one agent. The session is created on the first message, each turn is
-/// one A2A stream, and the transcript lives in memory until the view model goes away. Only Stop
+/// The chat with one agent. The server names the session inside the first message's turn,
+/// each turn is one A2A stream, and the transcript lives in memory until the view model goes away. Only Stop
 /// ends an agent's run: leaving the chat closes the stream, and the chat attaches to the run
 /// again when it is back in front. Every finished turn and every transcript reload is also
 /// written into the chat's local `Conversation`, which feeds recents, search, and offline
 /// reading; the agent server stays the source of truth.
 ///
-/// The stored properties, the nested `Phase` and `TranscriptState`, both initializers, `deinit`,
+/// The stored properties, the nested `Phase` and `TranscriptState`, the initializer, `deinit`,
 /// `resetSurfaces`, and the derived turn state live on the engine; this extension carries the turn
 /// lifecycle.
 extension A2ATurnEngine {
@@ -78,29 +78,24 @@ extension A2ATurnEngine {
         // The chat names the message it sends: that id is what a turn whose stream closed before the
         // server named its task is still found by in the session's transcript.
         let messageID = UUID().uuidString
-        let activeA2ARepository = a2aRepository
-        beginTurn(showing: text, messageID: messageID) { repository, sessionID, agentID in
-            if let a2aRepository = activeA2ARepository {
-                let message = A2AMessage(messageID: messageID, contextID: sessionID, text: text)
-                return try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
-            }
-            return try await repository.streamTurn(
-                sessionID: sessionID, agentID: agentID, text: text, messageID: messageID
-            )
+        let a2aRepository = a2aRepository
+        beginTurn(showing: text, messageID: messageID) { contextID in
+            let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
+            return try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
         }
         sendRetry = PendingSend(draft: typed, text: text, messageID: messageID)
     }
 
-    /// Starts a turn: shows what the user sent, creates the session when there is none, and
-    /// applies the events of the stream `open` returns until it ends.
+    /// Starts a turn: shows what the user sent, and applies the events of the stream `open`
+    /// returns until it ends.
     /// - parameter messageID: The A2A id to send the message under, which the chat keeps so that it
     ///   can look its own message up in a transcript. Without one the row takes an id of its own, as
-    ///   answering a question does: the repository names that message, so it has nothing to look for.
-    /// - parameter open: Sends the turn. It receives the repository, the session id, and the agent id.
+    ///   answering a question does: the engine names that message, so it has nothing to look for.
+    /// - parameter open: Sends the turn. It receives the context id the message is sent under.
     func beginTurn(
         showing text: String,
         messageID: String? = nil,
-        open: @escaping @Sendable (any KagentRepository, String, String) async throws -> AgentTurnStream
+        open: @escaping @Sendable (String) async throws -> AgentTurnStream
     ) {
         phase = .sending
         taskID = nil
@@ -111,8 +106,6 @@ extension A2ATurnEngine {
         turnUsage = nil
         isCancelRequested = false
         blocks.append(.userMessage(id: messageID ?? UUID().uuidString, text: text, sentAt: Date()))
-        let existingSessionID = session?.id
-        let name = Self.sessionName(for: text)
         turnGeneration += 1
         let generation = turnGeneration
         backgroundUseCase.begin { [weak self] in
@@ -121,43 +114,18 @@ extension A2ATurnEngine {
         turnTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                let repository = try await self.activeRepository()
-                let agentID = self.agentID
-                let target: String
-                if let existingSessionID {
-                    target = existingSessionID
-                } else if self.a2aRepository != nil {
-                    target = self.agentContextID ?? ""
-                    if self.transcript == .notLoaded { self.transcript = .loaded }
-                } else {
-                    let created = try await repository.createSession(agentID: agentID, name: name)
-                    guard self.adopt(created, for: generation) else { return }
-                    target = created.id
-                    // A stop that lost the race with the answer must not send the message.
-                    try Task.checkCancellation()
+                // The server names the context of a first message: a chat with no context yet
+                // sends an empty one and takes the context its first frame carries.
+                let target = self.session?.id ?? self.agentContextID ?? ""
+                if self.session == nil, self.agentContextID == nil, self.transcript == .notLoaded {
+                    self.transcript = .loaded
                 }
-                let turn = try await open(repository, target, agentID)
+                let turn = try await open(target)
                 await self.follow(turn, for: generation)
             } catch {
                 self?.turnDidEnd(for: generation, failingWith: error)
             }
         }
-    }
-
-    /// Takes the session a turn created, unless the turn was left while it was being created.
-    func adopt(_ created: A2AContextSummary, for generation: Int) -> Bool {
-        guard turnGeneration == generation else { return false }
-        session = created
-        if a2aRepository == nil { agentContextID = created.id }
-        // It was created here, empty: there is no stored transcript to load over the turn.
-        transcript = .loaded
-        awaitsBoundSession = false
-        // The conversation and its binding are written as soon as the session exists, not only
-        // when the turn ends: a reconcile that runs during the first turn would otherwise give the
-        // session a second conversation, and recents shows the chat from its first message.
-        if !blocks.isEmpty { scheduleMirrorPersistence() }
-        onTargetChanged?()
-        return true
     }
 
     func stopTurn() {
@@ -173,8 +141,7 @@ extension A2ATurnEngine {
         let endingTurn = turnTask
         turnTask?.cancel()
         turnTask = nil
-        guard let taskID, let sessionID = session?.id else { return }
-        let agentID = agentID
+        guard let taskID else { return }
         let generation = turnGeneration
         Task { [weak self] in
             do {
@@ -183,18 +150,14 @@ extension A2ATurnEngine {
                 // turn's Stopped notice in place before a completed run's transcript loads over it.
                 await endingTurn?.value
                 guard let self else { return }
-                let repository = try await self.activeRepository()
-                let state: AgentTurnState
-                if let a2aRepository = self.a2aRepository {
-                    state = A2ATask.agentTurnState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
-                } else {
-                    state = try await repository.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
-                }
+                let state = A2ATask.agentTurnState(
+                    from: try await self.a2aRepository.cancelTask(id: taskID).status.state
+                )
                 // The run finished before the stop reached it: the server holds the whole reply,
                 // and what the closed stream left here is only its beginning.
                 guard state == .completed, self.turnGeneration == generation else { return }
                 self.loadTranscript()
-            } catch AgentChatError.notFound, AgentChatError.failedPrecondition {
+            } catch A2AError.taskNotFound, A2AError.taskNotCancelable {
                 // The run had already ended: there is nothing left to stop.
             } catch {
                 guard let self, self.turnGeneration == generation else { return }
@@ -257,7 +220,7 @@ extension A2ATurnEngine {
         // with nothing, and sync that to the device's other copies.
         let keepsTranscript = failure.map(Self.invalidatesSession) != true
         if keepsTranscript, !blocks.isEmpty {
-            if a2aRepository != nil, agentContextID == nil, let runningTaskID {
+            if agentContextID == nil, let runningTaskID {
                 scheduleA2ATaskMirrorPersistence(taskID: runningTaskID)
             } else {
                 scheduleMirrorPersistence()

@@ -38,7 +38,8 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
         for try await _ in sut.startTurn(makeRequest()) {}
 
         XCTAssertEqual(repository.recordedTurns.map(\.contextID), [""])
-        XCTAssertTrue(repository.recordedSessionNames.isEmpty)
+        // The server names the context in the turn's first frame; no call ever names a session.
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
     }
 
     func test_refusedSend_isRetriedOverA2AUnderTheSameID() async {
@@ -68,10 +69,10 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
         // When
         sut.send(.stopTapped)
 
-        // Then: the server's task is what gets cancelled, and nothing kagent answers.
+        // Then: the server's task is what gets cancelled, over the client's `cancelTask`.
         await waitUntil { repository.recordedCancelledRuns.count == 1 && sut.phase == .idle }
         XCTAssertEqual(repository.recordedCancelledRuns.map(\.taskID), ["task-1"])
-        XCTAssertFalse(repository.recordedCalls.contains("cancelTurn"))
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "cancelTask"])
         XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks.last?.id ?? "", state: .cancelled)))
     }
 

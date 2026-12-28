@@ -57,35 +57,18 @@ extension A2ATurnEngine {
                 let binding = bindings.first { $0.conversationId == knownConversationID }
                 let boundContextID = binding?.contextID ?? binding?.sessionID
                 guard let sessionID = boundContextID else {
-                    // Nothing binds this conversation to a session: a send starts one, under this
-                    // conversation.
+                    // Nothing binds this conversation to a context: the server names one for the
+                    // first message, under this conversation.
                     self.awaitsBoundSession = false
                     return
                 }
-                if self.a2aRepository != nil {
-                    guard !Task.isCancelled, self.session == nil else { return }
-                    self.openA2AContext(sessionID)
-                    return
-                }
-                do {
-                    let repository = try await self.activeRepository()
-                    let summary = try await repository.getSession(id: sessionID)
-                    guard !Task.isCancelled, self.session == nil else { return }
-                    self.open(summary, keepingConversation: true)
-                } catch let error as AgentChatError {
-                    switch error {
-                    case .notFound, .permissionDenied, .failedPrecondition:
-                        // The server no longer holds the session, or will not let this user read
-                        // it, so there is nothing to send into: a send starts one, under this
-                        // conversation.
-                        self.awaitsBoundSession = false
-                    default:
-                        throw error
-                    }
-                }
+                // A context needs no lookup: the chat opens on it and its transcript says
+                // whether the server still holds anything of it.
+                guard !Task.isCancelled, self.session == nil else { return }
+                self.openA2AContext(sessionID)
             } catch {
                 // A chat with no binding to resolve is the normal state of a new chat. One whose
-                // bound session cannot be read stays unable to send, and asks again when the user
+                // bindings cannot be read stays unable to send, and asks again when the user
                 // comes back.
             }
         }

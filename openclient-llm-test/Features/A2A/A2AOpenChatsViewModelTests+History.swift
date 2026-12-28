@@ -31,10 +31,10 @@ extension A2AOpenChatsViewModelTests {
         // Then
         let titles = Set(fixture.conversations.conversations.map(\.title))
         XCTAssertEqual(titles, ["First", "Second"])
-        let agentModelID = "kagent:\(fixture.agent.id)"
+        let agentModelID = "a2a:\(fixture.agent.id)"
         XCTAssertTrue(fixture.conversations.conversations.allSatisfy { $0.modelId == agentModelID })
-        let sessions = Set(fixture.conversations.agentBindings.compactMap(\.sessionID))
-        XCTAssertEqual(sessions, ["s1", "s2"])
+        let contexts = Set(fixture.conversations.agentBindings.compactMap(\.contextID))
+        XCTAssertEqual(contexts, ["s1", "s2"])
         let conversations = fixture.conversations
         XCTAssertEqual(
             Set(conversations.agentBindings.map(\.conversationId)),
@@ -44,7 +44,7 @@ extension A2AOpenChatsViewModelTests {
         let signIn = fixture.signIn
         XCTAssertTrue(fixture.conversations.agentBindings.allSatisfy { $0.agentID == agentID && $0.signInID == signIn })
         XCTAssertEqual(
-            sut.boundSessionIDs.count, 2,
+            sut.boundContextIDs.count, 2,
             "What a conversation's chat is found through is what the passes left"
         )
     }
@@ -116,7 +116,7 @@ extension A2AOpenChatsViewModelTests {
         // Then: the binding and the conversation both name the server's agent, and no second
         // conversation is made.
         XCTAssertEqual(fixture.conversations.agentBindings.first?.agentID, fixture.agent.id)
-        XCTAssertEqual(fixture.conversations.conversations.map(\.modelId), ["kagent:\(fixture.agent.id)"])
+        XCTAssertEqual(fixture.conversations.conversations.map(\.modelId), ["a2a:\(fixture.agent.id)"])
         XCTAssertEqual(fixture.conversations.conversations.map(\.id), [chat.id])
     }
 
@@ -132,13 +132,13 @@ extension A2AOpenChatsViewModelTests {
         ]
         let currentSignInID = SignInBox(fixture.signIn)
         let sut = try fixture.makeSUT(signInID: currentSignInID)
-        fixture.repository.willHoldListSessions()
+        fixture.repository.willHoldListTasks()
 
         // When
         sut.send(.viewAppeared)
-        await waitUntil { fixture.repository.recordedCalls.contains("listSessions") }
+        await waitUntil { fixture.repository.recordedCalls.contains("listTasks") }
         currentSignInID.value = "https://kagent.example|user-2"
-        fixture.repository.releaseListSessions()
+        fixture.repository.releaseListTasks()
         await sut.settleHistoryReconciliation()
 
         // Then: the previous sign-in's binding is left as it was, under neither sign-in.
@@ -152,9 +152,9 @@ extension A2AOpenChatsViewModelTests {
         let fixture = HistoryFixture()
         fixture.repository.willList(sessions: [fixture.makeSession("s1", "First")])
         let sut = try fixture.makeSUT()
-        fixture.repository.willHoldListSessions()
+        fixture.repository.willHoldListTasks()
         sut.send(.viewAppeared)
-        await waitUntil { fixture.repository.recordedCalls.contains("listSessions") }
+        await waitUntil { fixture.repository.recordedCalls.contains("listTasks") }
         let inFlight = try XCTUnwrap(sut.historyReconcileTask)
 
         // When
@@ -165,7 +165,7 @@ extension A2AOpenChatsViewModelTests {
         XCTAssertFalse(try XCTUnwrap(sut.historyReconcileTask).isCancelled, "The new session's reconcile is its own")
 
         // When: the server's answer arrives all the same.
-        fixture.repository.releaseListSessions()
+        fixture.repository.releaseListTasks()
         await sut.settleHistoryReconciliation()
         // The cancelled reconcile unwinds on its own task, which settling the current one does
         // not wait for; its cancellation count is only final once that task has ended too.
@@ -173,7 +173,7 @@ extension A2AOpenChatsViewModelTests {
 
         // Then: it wrote nothing; the second reconcile, of the new session, is the only one that
         // made the session's conversation.
-        XCTAssertEqual(fixture.repository.recordedCancelledListSessions, 1)
+        XCTAssertEqual(fixture.repository.recordedCancelledListTasks, 1)
         XCTAssertEqual(fixture.conversations.conversations.count, 1)
         XCTAssertEqual(fixture.conversations.agentBindings.first?.signInID, fixture.signIn)
     }
@@ -307,16 +307,16 @@ extension A2AOpenChatsViewModelTests {
         fixture.repository.willList(sessions: [fixture.makeSession("s1", "First")])
         let sut = try fixture.makeSUT()
         await fixture.reconcile(sut)
-        XCTAssertEqual(sut.boundSessionIDs.count, 1)
+        XCTAssertEqual(sut.boundContextIDs.count, 1)
 
         // When
         sut.send(.sessionChanged)
 
         // Then: nothing of the previous session's bindings stays to find a chat through, until
         // the new session's own reconcile reads them again.
-        XCTAssertTrue(sut.boundSessionIDs.isEmpty)
+        XCTAssertTrue(sut.boundContextIDs.isEmpty)
         await sut.settleHistoryReconciliation()
-        XCTAssertEqual(sut.boundSessionIDs.count, 1)
+        XCTAssertEqual(sut.boundContextIDs.count, 1)
     }
 
 }
@@ -344,7 +344,7 @@ private final class HistoryFixture {
         agent: A2AAgentSummary, session: A2AContextSummary?, conversation: Conversation
     ) -> AgentChatSession {
         let engine = A2ATurnEngine(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, a2aRepository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )
@@ -359,7 +359,7 @@ private final class HistoryFixture {
     ) throws -> A2AOpenChatsViewModel {
         let box = signInID ?? SignInBox(signIn)
         return A2AOpenChatsViewModel(
-            makeRepository: { self.repository },
+            makeRepositories: { [.scripted(self.repository, agentID: self.agent.id)] },
             makeChat: makeChat ?? { agent, session, conversation in
                 self.makeChat(agent: agent, session: session, conversation: conversation)
             },

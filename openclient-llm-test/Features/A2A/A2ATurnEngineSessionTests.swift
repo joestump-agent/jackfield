@@ -37,7 +37,6 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         repository = ScriptedA2ARepository()
         metadata = MockUpdateConversationMetadataUseCase()
         starters = MockGetConversationStartersUseCase()
-        repository.willCreate(session: session)
     }
 
     override func tearDown() async throws {
@@ -74,7 +73,7 @@ final class A2ATurnEngineSessionTests: XCTestCase {
             agent: agent,
             session: nil,
             conversation: conversation,
-            repository: repository,
+            a2aRepository: repository,
             settingsManager: settingsManager,
             conversationRepository: MockConversationRepository(),
             updateConversationMetadataUseCase: metadata,
@@ -134,9 +133,13 @@ final class A2ATurnEngineSessionTests: XCTestCase {
 
     // MARK: - Tests — Send and stop mapping
 
-    func test_submit_withoutASession_createsTheSessionFirst_andStreamsTheMessage() async throws {
-        // Given
-        repository.willStream(events: [.textReplaced(id: "a", text: "Hello"), .finished(.completed)])
+    func test_submit_withoutASession_sendsWithNoContext_andTakesTheOneTheServerNames() async throws {
+        // Given: no call creates a session on the real path. The first message is sent with an
+        // empty context, and the turn's first frame names the one the server put it in.
+        repository.willNameContext("ctx-1")
+        repository.willStream(agentEvents: [
+            .taskStarted(id: "task-1", contextID: ""), .textReplaced(id: "a", text: "Hello"), .finished(.completed)
+        ])
         let sut = makeSession()
         sut.setComposerText("Hi there")
 
@@ -145,8 +148,9 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         await waitUntil { sut.phase == .idle }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
-        XCTAssertEqual(repository.recordedSessionNames, ["Hi there"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
+        XCTAssertEqual(repository.recordedTurns.first?.contextID, "")
+        XCTAssertEqual(sut.engine.session?.id, "ctx-1")
         XCTAssertEqual(repository.recordedTurns.first?.text, "Hi there")
         XCTAssertEqual(sut.engine.draft, "")
         XCTAssertEqual(sut.composerText, "")
@@ -166,8 +170,9 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         sut.stop()
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
 
-        // Then
-        XCTAssertEqual(repository.recordedCancelledRuns.first?.sessionID, session.id)
+        // Then: a stop cancels the run's task; the call names no session or agent, because a
+        // task id is already the server's own.
+        XCTAssertEqual(repository.recordedCancelledRuns.first?.taskID, "task-9")
         XCTAssertFalse(sut.isStreaming)
     }
 

@@ -179,6 +179,7 @@ final class A2ATurnEngineMirrorIdentityTests: XCTestCase {
         A2ATurnEngine(
             agent: agent,
             conversation: conversation,
+            a2aRepository: ScriptedA2ARepository(),
             settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: store

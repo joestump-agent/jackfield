@@ -17,10 +17,7 @@ extension A2ATurnEngine {
     /// binding.
     func scheduleA2ATaskMirrorPersistence(taskID: String) {
         mirrorTask?.cancel()
-        guard let a2aRepository else {
-            scheduleMirrorPersistence()
-            return
-        }
+        let a2aRepository = a2aRepository
         mirrorTask = Task { [weak self] in
             do {
                 let task = try await a2aRepository.getTask(id: taskID, historyLength: nil)
@@ -34,11 +31,12 @@ extension A2ATurnEngine {
         }
     }
 
-    func loadA2ATranscript(contextID: String, repository: any A2ARepository) async throws -> AgentTranscript {
+    /// The context's transcript, read from its tasks with their artifacts.
+    func loadA2ATranscript(contextID: String) async throws -> AgentTranscript {
         var query = A2ATaskQuery()
         query.contextID = contextID
         query.includeArtifacts = true
-        let tasks = try await repository.listTasks(query)
+        let tasks = try await a2aRepository.listTasks(query)
         // The stored-transcript mapping is the richer rebuild: it keeps the agent's thinking,
         // its tool calls and their results, and its reply text apart, in the timeline order the
         // agent gave them, so a reopen writes the whole turn back into the local conversation.

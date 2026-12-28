@@ -80,4 +80,16 @@ extension AgentChatError {
         default: self = .unknown
         }
     }
+
+    /// The failure a thrown error reads as: the chat's own case, or the one the A2A client's
+    /// error maps to. `nil` for any other error, which says nothing about what went wrong.
+    init?(reading error: any Error) {
+        if let chatError = error as? AgentChatError {
+            self = chatError
+        } else if let a2aError = error as? A2AError {
+            self = AgentChatError(a2aError)
+        } else {
+            return nil
+        }
+    }
 }

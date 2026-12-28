@@ -31,7 +31,6 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: session)
         transport = MockA2ATransport(baseURL: URL(string: "https://kagent-chat.test")!)
         conversationsRepository = MockConversationRepository()
     }
@@ -155,7 +154,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.phase == .idle }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
     }
 
     func test_send_secondMessage_goesToTheSameSessionAndKeepsTheFirstTurn() async throws {
@@ -173,7 +172,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.phase == .idle }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn", "streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "startTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["First", "One", "Second", "Two"])
     }
 
@@ -198,7 +197,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         sut.send(.sendTapped)
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.draft, "Second")
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle }
@@ -213,7 +212,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         repository.willStream(events: [
             .taskStarted(id: "task-1", contextID: "task-1"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
-        repository.willFailTranscript(with: .unavailable)
+        repository.willFailTranscript(with: .transportFailure)
         let sut = makeSUT(session: session)
 
         // When
@@ -250,7 +249,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.phase == .idle && sut.transcript == .loaded }
 
         // Then: the whole reply, and no notice of the stream that closed.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.blocks.count, 2, "\(sut.blocks) in phase \(sut.phase)")
         XCTAssertEqual(sut.blocks[1], .agentText(id: "a", text: "Partial and the rest", isStreaming: false))
     }
@@ -295,12 +294,12 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(sut.blocks, [
             .userMessage(id: userID, text: userText, sentAt: sentAt),
             .tool(AgentChatToolRow(
-                id: "c/0",
+                id: "task-9/c/0",
                 activity: AgentToolActivity(
-                    id: "c/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
+                    id: "task-9/c/0", callID: "call-1", name: "search", arguments: "{}", response: "4.0"
                 ),
                 // The row remembers the result it took, so the same result is never a second row.
-                resultID: "r/0"
+                resultID: "task-9/r/0"
             )),
             .agentText(id: "task-9/a", text: "Done", isStreaming: false)
         ])
@@ -323,10 +322,8 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
         // Then
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "cancelTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "cancelTask"])
         XCTAssertEqual(repository.recordedCancelledRuns.first?.taskID, "task-9")
-        XCTAssertEqual(repository.recordedCancelledRuns.first?.sessionID, session.id)
-        XCTAssertEqual(repository.recordedCancelledRuns.first?.agentID, agent.id)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
         XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[2].id, state: .cancelled)))
         XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9/a", text: "Par", isStreaming: false))
@@ -369,7 +366,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
         // Then
         await waitUntil { sut.phase == .idle }
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks[1].id, state: .cancelled)))
     }
 
@@ -389,19 +386,19 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.transcript == .loaded }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Find it", "Found it"])
         XCTAssertEqual(sut.blocks.last, .agentText(id: "reply", text: "Found it", isStreaming: false))
         XCTAssertEqual(sut.session, session)
 
         // And: appearing again sends nothing but the cheap check of the session's activity.
         sut.send(.viewAppeared)
-        await waitUntil { repository.recordedCalls == ["loadTranscript", "latestTaskStatus"] }
+        await waitUntil { repository.recordedCalls == ["listTasks", "latestTaskStatus"] }
     }
 
     func test_reopen_serverFails_reportsTheFailureAndSendsNothing() async throws {
         // Given
-        repository.willFailTranscript(with: .notFound)
+        repository.willFailTranscript(with: .taskNotFound)
         let sut = makeSUT(session: session)
 
         // When
@@ -410,7 +407,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
         // Then
         XCTAssertEqual(sut.transcript, .failed(AgentChatError.notFound.localizedDescription))
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks"])
     }
 
     func test_newChat_leavesTheReopenedSessionWithoutSendingAnythingToIt() async throws {
@@ -427,7 +424,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(sut.session)
         XCTAssertTrue(sut.blocks.isEmpty)
         XCTAssertEqual(sut.transcript, .notLoaded)
-        XCTAssertFalse(repository.recordedCalls.contains("streamTurn"))
+        XCTAssertFalse(repository.recordedCalls.contains("startTurn"))
     }
 
     // MARK: - Sign-out
@@ -538,7 +535,7 @@ final class A2ATurnEngineTests: XCTestCase, @unchecked Sendable {
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

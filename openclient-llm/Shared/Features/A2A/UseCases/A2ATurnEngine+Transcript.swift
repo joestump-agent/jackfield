@@ -421,21 +421,14 @@ extension A2ATurnEngine {
         endOpenToolRows()
         appendTurnEnded(.cancelled)
         let taskID = request.taskID
-        let sessionID = session?.id ?? agentContextID ?? ""
-        let agentID = agentID
         let generation = turnGeneration
         Task { [weak self] in
             do {
                 guard let self else { return }
-                if let a2aRepository = self.a2aRepository {
-                    _ = A2ATask.agentTurnState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
-                } else {
-                    let repository = try await self.activeRepository()
-                    _ = try await repository.cancelTurn(
-                        sessionID: sessionID, agentID: agentID, taskID: taskID
-                    )
-                }
-            } catch AgentChatError.notFound, AgentChatError.failedPrecondition {
+                _ = A2ATask.agentTurnState(
+                    from: try await self.a2aRepository.cancelTask(id: taskID).status.state
+                )
+            } catch A2AError.taskNotFound, A2AError.taskNotCancelable {
                 // The run had already ended: there is nothing left to stop.
             } catch {
                 guard let self, self.turnGeneration == generation else { return }
@@ -460,31 +453,26 @@ extension A2ATurnEngine {
             .userMessage(id: UUID().uuidString, text: KagentQuestionAnswer.text(answers), sentAt: Date())
         )
         let generation = turnGeneration
-        let agentID = agentID
         let sessionID = session?.id ?? agentContextID ?? ""
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let turn: AgentTurnStream
-                if let a2aRepository = self.a2aRepository {
-                    var metadata = A2ATurnEngine.a2uiRendererMetadata()
-                    for (key, value) in KagentTurnEventMapper.answerMetadata(
-                        requestID: request.id, answers: answers.map(\.values)
-                    ) {
-                        metadata[key] = value
-                    }
-                    let message = A2AMessage(
-                        messageID: UUID().uuidString, contextID: sessionID, taskID: request.taskID,
-                        text: KagentQuestionAnswer.text(answers),
-                        metadata: metadata, extensions: [KagentTurnEventMapper.humanInputExtensionURI]
-                    )
-                    turn = try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
-                } else {
-                    let repository = try await self.activeRepository()
-                    turn = try await repository.answerQuestion(
-                        sessionID: sessionID, agentID: agentID, request: request, answers: answers
-                    )
+                // The answer is a user message carrying the responses under kagent's
+                // human-in-the-loop extension, sent as the next turn of the task that asked.
+                var metadata = A2ATurnEngine.a2uiRendererMetadata()
+                for (key, value) in KagentTurnEventMapper.answerMetadata(
+                    requestID: request.id, answers: answers.map(\.values)
+                ) {
+                    metadata[key] = value
                 }
+                let message = A2AMessage(
+                    messageID: UUID().uuidString, contextID: sessionID, taskID: request.taskID,
+                    text: KagentQuestionAnswer.text(answers),
+                    metadata: metadata, extensions: [KagentTurnEventMapper.humanInputExtensionURI]
+                )
+                let turn = try await A2ATask.agentTurnStream(
+                    from: self.a2aRepository.startTurn(A2ASendRequest(message))
+                )
                 guard self.turnGeneration == generation else {
                     turn.cancel()
                     return

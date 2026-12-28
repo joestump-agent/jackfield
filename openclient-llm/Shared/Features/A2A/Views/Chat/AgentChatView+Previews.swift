@@ -25,7 +25,7 @@ private func previewChatSession(
     repository: PreviewA2ARepository = PreviewA2ARepository()
 ) -> AgentChatSession {
     let engine = A2ATurnEngine(
-        agent: previewAgent, session: session, repository: repository, isSignedIn: { true }
+        agent: previewAgent, session: session, a2aRepository: repository, isSignedIn: { true }
     )
     engine.load(entries)
     return AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: previewAgent)
@@ -35,7 +35,7 @@ private func previewChatSession(
 private func previewChatSession(isStreaming: Bool) -> AgentChatSession {
     let repository = PreviewA2ARepository()
     let engine = A2ATurnEngine(
-        agent: previewAgent, repository: repository, isSignedIn: { true }
+        agent: previewAgent, a2aRepository: repository, isSignedIn: { true }
     )
     engine.load([
         .message(id: "u-1", role: .user, text: "What is the weather in **Oslo**?"),
@@ -198,94 +198,9 @@ nonisolated private func previewSession(
     }
 }
 
-/// Streams nothing and lists a session in every lifecycle state. The agent chat list previews use
-/// it too.
-final class PreviewKagentRepository: KagentRepository, @unchecked Sendable {
-    // Safety: the script is written only while building a preview, before any call is made,
-    // and never afterwards.
-    var nextTurnEvents: [A2ATurnEvent]?
-    var keepsStreamOpen = false
-    /// The transcript a reopened session's preview shows.
-    var transcriptToLoad: [AgentTranscriptEntry] = []
-
-    func listAgents(namespace: String?) async throws -> [A2AAgentSummary] { [] }
-
-    func getAgent(id: String) async throws -> A2AAgentDetail { throw AgentChatError.notFound }
-
-    func listSessions(agentID: String?) async throws -> [A2AContextSummary] {
-        [
-            previewSession("s-1", name: "Weather in Oslo", state: .ready),
-            previewSession("s-2", name: "Draft the release", state: .creating, operation: .create),
-            previewSession("s-3", name: "Refactor the store", state: .suspended, operation: .resume),
-            previewSession(
-                "s-4", name: "", state: .failed,
-                failureMessage: "the runtime exited with code 137 after the node ran out of memory"
-            ),
-            previewSession("s-5", name: "Old notes", state: .deleting, operation: .delete),
-            previewSession("s-6", name: "Order a pizza", state: .ready)
-        ]
-    }
-
-    func activeSessions(agentID: String) async throws -> [A2AActiveContext] {
-        [
-            A2AActiveContext(sessionID: "s-1", state: .working),
-            A2AActiveContext(sessionID: "s-6", state: .inputRequired)
-        ]
-    }
-
-    func getSession(id: String) async throws -> A2AContextSummary { throw AgentChatError.notFound }
-
-    func createSession(agentID: String, name: String) async throws -> A2AContextSummary {
-        A2AContextSummary(
-            id: "s-3", agentID: agentID, name: name, state: .ready, updatedAt: Date(), failureMessage: nil
-        )
-    }
-
-    func streamTurn(
-        sessionID: String, agentID: String, text: String, messageID: String
-    ) async throws -> AgentTurnStream {
-        let keepsOpen = keepsStreamOpen
-        return AgentTurnStream(cancel: {}) { continuation in
-            guard keepsOpen else {
-                continuation.finish()
-                return
-            }
-            // Hold the stream open for the streaming preview until it is cancelled.
-            try? await Task.sleep(nanoseconds: 3_600_000_000_000_000)
-        }
-    }
-
-    func answerQuestion(
-        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
-    ) async throws -> AgentTurnStream {
-        AgentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.finished(.completed))
-            continuation.finish()
-        }
-    }
-
-    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnStream {
-        AgentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.taskStarted(id: taskID, contextID: sessionID))
-            continuation.yield(.finished(.completed))
-            continuation.finish()
-        }
-    }
-
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnState {
-        .cancelled
-    }
-
-    func loadTranscript(sessionID: String, agentID: String) async throws -> AgentTranscript {
-        AgentTranscript(entries: transcriptToLoad, lastActivityAt: nil)
-    }
-
-    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
-}
-
 /// The agent's A2A data access for previews: answers a turn with the scripted events, or with
 /// nothing at all, and lists the tasks a reopened session shows.
-final class PreviewA2ARepository: A2ARepository, KagentRepository, @unchecked Sendable {
+final class PreviewA2ARepository: A2ARepository, @unchecked Sendable {
     // Safety: the script is written only while building a preview, before any call is made,
     // and never afterwards.
     var nextTurnEvents: [A2ATurnEvent] = []
@@ -341,70 +256,6 @@ final class PreviewA2ARepository: A2ARepository, KagentRepository, @unchecked Se
             for event in events { continuation.yield(event) }
             guard keepsOpen else { return }
         }
-    }
-
-    // MARK: - KagentRepository
-
-    func listAgents(namespace: String?) async throws -> [A2AAgentSummary] { [] }
-
-    func getAgent(id: String) async throws -> A2AAgentDetail { throw AgentChatError.notFound }
-
-    func listSessions(agentID: String?) async throws -> [A2AContextSummary] {
-        [previewSession("s-1", name: "Weather in Oslo", state: .ready)]
-    }
-
-    func getSession(id: String) async throws -> A2AContextSummary { throw AgentChatError.notFound }
-
-    func createSession(agentID: String, name: String) async throws -> A2AContextSummary {
-        A2AContextSummary(
-            id: "s-3", agentID: agentID, name: name, state: .ready, updatedAt: Date(), failureMessage: nil
-        )
-    }
-
-    func streamTurn(
-        sessionID: String, agentID: String, text: String, messageID: String
-    ) async throws -> AgentTurnStream {
-        let keepsOpen = keepsStreamOpen
-        return AgentTurnStream(cancel: {}) { continuation in
-            guard keepsOpen else {
-                continuation.finish()
-                return
-            }
-            // Hold the stream open for the streaming preview until it is cancelled.
-            try? await Task.sleep(nanoseconds: 3_600_000_000_000_000)
-        }
-    }
-
-    func answerQuestion(
-        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
-    ) async throws -> AgentTurnStream {
-        AgentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.finished(.completed))
-            continuation.finish()
-        }
-    }
-
-    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnStream {
-        AgentTurnStream(cancel: {}) { continuation in
-            continuation.yield(.taskStarted(id: taskID, contextID: sessionID))
-            continuation.yield(.finished(.completed))
-            continuation.finish()
-        }
-    }
-
-    @discardableResult
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnState {
-        .cancelled
-    }
-
-    func loadTranscript(sessionID: String, agentID: String) async throws -> AgentTranscript {
-        AgentTranscript(entries: [], lastActivityAt: nil)
-    }
-
-    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
-
-    func activeSessions(agentID: String) async throws -> [A2AActiveContext] {
-        [A2AActiveContext(sessionID: "s-1", state: .working)]
     }
 }
 #endif

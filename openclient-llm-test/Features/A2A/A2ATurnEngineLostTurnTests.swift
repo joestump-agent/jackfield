@@ -60,7 +60,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
         // Then: the message the user sent is still on screen with the notice beside it, so it can be
         // sent again, and nothing was attached to.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", nil])
         XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertFalse(sut.needsResume)
@@ -82,7 +82,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the turn is reported at once, and no transcript is read over the rows the user has.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", nil])
         XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertFalse(sut.needsResume)
@@ -118,7 +118,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the run the server took is shown and followed, and nothing says the turn failed.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
         XCTAssertEqual(repository.recordedCancelledRuns, [])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
         XCTAssertEqual(failureNotices(in: sut), [])
@@ -146,7 +146,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the stored reply, and no notice of a stream the server has left behind.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(failureNotices(in: sut), [])
         XCTAssertEqual(sut.phase, .idle)
     }
@@ -166,7 +166,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the turn is not called interrupted before the chat has asked the server.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello"])
         XCTAssertTrue(sut.needsResume)
 
@@ -188,7 +188,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: the chat found its turn and attached, and said nothing about losing it.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial"])
         XCTAssertEqual(failureNotices(in: sut), [])
         XCTAssertFalse(sut.blocks.contains { block in
@@ -214,7 +214,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await waitUntil { sut.blocks.count == 2 }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.blocks[1], .notice(.turnEnded(id: sut.blocks[1].id, state: .interrupted)))
         XCTAssertFalse(sut.needsResume)
     }
@@ -223,7 +223,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

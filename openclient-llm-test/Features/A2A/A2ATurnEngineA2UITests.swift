@@ -50,7 +50,6 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: session)
         transport = MockA2ATransport(baseURL: URL(string: "https://kagent-a2ui.test")!)
         conversationsRepository = MockConversationRepository()
     }
@@ -234,7 +233,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
 
     private func makeSUT() -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

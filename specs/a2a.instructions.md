@@ -13,8 +13,8 @@ that knows the specification and nothing else. This spec is the contract for tha
 Jackfield reaches its agents through this client. The kagent plugin layer (`Shared/Features/Kagent/`) reads the kagent
 extension wire formats that ride A2A turns: human-in-the-loop questions, token usage, tool calls, thinking and A2UI.
 The agent chat engine and models that consume them (`A2ATurnEngine`, `AgentTurnEvent`, `AgentChatBlock`) live under
-`Shared/Features/A2A/`. `KagentRepository` is a test-only seam left over from the removed kagent API, scheduled to go
-when the engine test suites move to the A2A repository double; the live agent path is `A2ARepository`, built per saved agent card. See the kagent plugin layer section below.
+`Shared/Features/A2A/`. The agent path is `A2ARepository`, built per saved agent card; the engine tests run over an
+`A2ARepository` double. See the kagent plugin layer section below.
 
 ## Binding decision
 
@@ -296,10 +296,9 @@ An agent's chats are its A2A contexts. A context is the collection of interactio
 ## kagent plugin layer
 
 The kagent plugin layer lives in `openclient-llm/Shared/Features/Kagent/`, in `Models/` (the question types and
-`KagentHarnessMarker`) and `Repositories/` (`KagentTurnEventMapper`, `KagentRepository` and `UnavailableKagentRepository`).
-It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets only. `KagentRepository` is a test-only
-seam left over from the removed kagent API, scheduled to go when the engine test suites move to the A2A repository
-double; the live agent path is `A2ARepository`, built per saved agent card. The turn event types below
+`KagentHarnessMarker`) and `Repositories/` (`KagentTurnEventMapper`).
+It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets only. The agent path is `A2ARepository`,
+built per saved agent card. The turn event types below
 (`AgentTurnEvent`, `AgentTurnStream`, `AgentTurnState`, `AgentToolActivity`, `AgentTranscript`) and the agent chat
 models live in `openclient-llm/Shared/Features/A2A/Models/`. The plugins below are organized so the extension framework of #215 can
 slot them in.
@@ -377,8 +376,8 @@ its turns run in, the task of the turn under way, and the transcript rows (`Agen
 resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog, and history.
 
 - **One repository.** The engine reads the server only through `A2ARepository`, given as `a2aRepository`. That is the
-  only path the app builds. `repository:` injects the `KagentRepository` compatibility seam for tests alone; nothing
-  resolves a repository at run time.
+  only path there is: nothing injects another repository, and nothing resolves one at run time. The engine test suites
+  run over an `A2ARepository` double (`ScriptedA2ARepository`) whose streams go through the real bridge.
 - **Send.** A turn is one stream from `startTurn(_:)`. The first message of a new chat is sent with an empty context
   id and the server names the context; no call creates one. The chat takes that context as soon as the task-start event
   names it and writes its local conversation and binding then, so recents lists the chat from its first message, before
@@ -397,10 +396,10 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
 - **Transcript.** `loadTranscript` lists the context's tasks with artifacts and maps them with
   `KagentTurnEventMapper.entries(for:)`, which keeps thought parts out of the reply text. Returning to the chat asks
   `listTasks` for tasks dated after the newest status seen and reads the transcript again when there is one.
-- **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first. A chat with no
-  A2A repository lists nothing.
+- **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
 - `A2ATurnEngineA2APathTests` cover send, retry, stop, reopen, attach, and the activity check over `a2aRepository`.
-  The other engine suites inject `repository:`; a path the app takes must have a case there.
+  Every other engine suite runs over `ScriptedA2ARepository`, which turns the events a test scripts into the task,
+  artifact and status shapes the client maps them from; a path the app takes must have a case there.
 
 ### Generated clients
 

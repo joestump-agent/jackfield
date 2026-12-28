@@ -136,7 +136,7 @@ final class ChatTargetPickerSignInTests: XCTestCase {
         let signInStore = try XCTUnwrap(store)
         let sut = A2ATurnEngine(
             agent: A2AAgentSummary(a2a: agent),
-            repository: ScriptedA2ARepository(),
+            a2aRepository: ScriptedA2ARepository(),
             conversationRepository: MockConversationRepository(),
             isSignedIn: { signInStore.isSignedIn(agent) }
         )
@@ -165,7 +165,7 @@ final class ChatTargetPickerSignInTests: XCTestCase {
         let summary = A2AAgentSummary(a2a: agent)
         let engine = A2ATurnEngine(
             agent: summary,
-            repository: ScriptedA2ARepository(),
+            a2aRepository: ScriptedA2ARepository(),
             conversationRepository: MockConversationRepository(),
             isSignedIn: { signInStore.isSignedIn(agent) }
         )

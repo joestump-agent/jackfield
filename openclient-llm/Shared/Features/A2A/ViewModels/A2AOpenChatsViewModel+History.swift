@@ -8,6 +8,36 @@
 //
 
 import Foundation
+// MARK: - Removed agent
+/// The data access of an agent the store no longer holds a card for, which nothing can be built
+/// from: every call fails as one the agent does not support, so a chat still open on it says the
+/// agent could not be reached. The owner drops such a chat's live state when the agent is
+/// removed, so nothing is asked of this in practice.
+nonisolated struct RemovedAgentRepository: A2ARepository {
+    private static let failure = A2AError.unsupportedOperation
+    func sendMessage(_ request: A2ASendRequest) async throws -> A2ASendResult {
+        throw Self.failure
+    }
+    func streamMessage(_ request: A2ASendRequest) async throws -> A2ATurnStream {
+        throw Self.failure
+    }
+    func startTurn(_ request: A2ASendRequest) async throws -> A2ATurnStream {
+        throw Self.failure
+    }
+    func subscribeToTask(id: String) async throws -> A2ATurnStream {
+        throw Self.failure
+    }
+    func getTask(id: String, historyLength: Int?) async throws -> A2ATask {
+        throw Self.failure
+    }
+    func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] {
+        throw Self.failure
+    }
+    @discardableResult
+    func cancelTask(id: String) async throws -> A2ATask {
+        throw Self.failure
+    }
+}
 
 // MARK: - History reconciliation
 
@@ -36,17 +66,27 @@ extension A2AOpenChatsViewModel {
         )
     }
 
-    /// Gives every session the server holds a local conversation and binding, keeps one
-    /// conversation per session, and removes the conversations of sessions the server deleted.
-    /// Runs when the root comes up and when the session changes, so a session started in the kagent
-    /// UI or on another device shows up in the drawer.
+    /// Gives every context the agents hold a local conversation and binding, keeps one
+    /// conversation per context, and removes the conversations of legacy sessions the server
+    /// deleted. Runs when the root comes up and when the session changes, so a chat started on
+    /// another device shows up in the drawer.
     func reconcileAgentChatHistory() {
         historyReconcileTask?.cancel()
         guard isSignedIn() else { return }
-        let repository = repository ?? makeRepository()
-        self.repository = repository
+        let repositories = repositories ?? makeRepositories()
+        self.repositories = repositories
         historyReconcileTask = Task { [weak self] in
-            await self?.reconcileAgentChatHistoryNow(repository: repository)
+            await self?.reconcileAgentChatHistoryNow(repositories: repositories)
+        }
+    }
+    /// The contexts an agent's chats are, from the tasks its server lists: one per context, titled
+    /// as the chat list titles it and dated by its newest task.
+    nonisolated static func contexts(from chats: [A2AContextChat], agentID: String) -> [A2AContextSummary] {
+        chats.map { chat in
+            A2AContextSummary(
+                id: chat.contextID, agentID: agentID, name: chat.suggestedTitle, state: .ready,
+                updatedAt: chat.newestTimestamp, failureMessage: nil
+            )
         }
     }
 
@@ -68,17 +108,28 @@ extension A2AOpenChatsViewModel {
 // MARK: - Reconciliation
 
 private extension A2AOpenChatsViewModel {
-    func reconcileAgentChatHistoryNow(repository: any KagentRepository) async {
-        // The repository and the sign-in are read before the first wait: a session that begins
-        // while the server is asked would have the previous account's sessions and bindings
+    func reconcileAgentChatHistoryNow(repositories: [AgentRepository]) async {
+        // The repositories and the sign-in are read before the first wait: a session that begins
+        // while the servers are asked would have the previous account's contexts and bindings
         // recorded under the new sign-in, which a later reconcile then reads as deletions.
         let currentSignInID = signInID()
         func isStale() -> Bool {
-            Task.isCancelled || (self.repository as AnyObject?) !== (repository as AnyObject)
+            // The repositories are class instances: the client's, and every test double's.
+            let current = self.repositories?.map { ObjectIdentifier($0.repository as AnyObject) }
+            let asked = repositories.map { ObjectIdentifier($0.repository as AnyObject) }
+            return Task.isCancelled || current != asked
                 || signInID() != currentSignInID
         }
         do {
-            let sessions = try await repository.listSessions(agentID: nil)
+            // An agent that cannot be asked says nothing about its contexts; the others are
+            // still reconciled.
+            var sessions: [A2AContextSummary] = []
+            for agentRepository in repositories {
+                guard let chats = try? await A2AChatListUseCase(repository: agentRepository.repository).execute() else {
+                    continue
+                }
+                sessions += Self.contexts(from: chats, agentID: agentRepository.agentID)
+            }
             guard !isStale() else { return }
             let bindings = try await conversationRepository.loadAgentBindings()
             let conversations = try await conversationRepository.loadLocal()
@@ -114,12 +165,13 @@ private extension A2AOpenChatsViewModel {
         }
     }
 
-    /// Gives a session without a binding a conversation and a binding under the current sign-in,
-    /// and records that sign-in on a binding written without one. When the server names another
-    /// agent than a binding does, the binding and its conversation both change, so the two still
-    /// agree on the agent. A binding whose conversation this device does not hold is left alone:
-    /// the conversation may still be on its way from iCloud, and making another would give the
-    /// session two.
+    /// Gives a context without a binding a conversation and a binding under the current
+    /// sign-in, and records that sign-in on a binding written without one. When the server names
+    /// another agent than a binding does, the binding and its conversation both change, so the
+    /// two still agree on the agent. A binding whose conversation this device does not hold is
+    /// left alone: the conversation may still be on its way from iCloud, and making another
+    /// would give the context two. A binding is found by its context, or by the session a
+    /// binding written before contexts were captured names.
     func bindUnboundSessions(
         in sessions: [A2AContextSummary],
         live: Set<String>,
@@ -129,7 +181,7 @@ private extension A2AOpenChatsViewModel {
     ) async throws -> Bool {
         var bindingsBySessionID: [String: ConversationAgentBinding] = [:]
         for binding in bindings {
-            guard let sessionID = binding.sessionID else { continue }
+            guard let sessionID = Self.contextKey(of: binding) else { continue }
             bindingsBySessionID[sessionID] = binding
         }
         var didChange = false
@@ -143,7 +195,7 @@ private extension A2AOpenChatsViewModel {
                 if namesAnotherAgent, var held = conversationsByID[binding.conversationId] {
                     // The conversation's model id is what opens the chat, so it names the server's
                     // agent too, as the backup expects the two to agree.
-                    held.modelId = Conversation.kagentAgentModelID(for: agentID)
+                    held.modelId = Conversation.agentModelID(for: agentID)
                     let saved = try await conversationRepository.save(held)
                     SpotlightManager.index(saved)
                     conversationsByID[saved.id] = saved
@@ -152,7 +204,8 @@ private extension A2AOpenChatsViewModel {
                     try await conversationRepository.saveAgentBinding(
                         ConversationAgentBinding(
                             conversationId: binding.conversationId, agentID: agentID,
-                            sessionID: binding.sessionID, lastTaskID: binding.lastTaskID,
+                            sessionID: binding.sessionID, contextID: binding.contextID,
+                            lastTaskID: binding.lastTaskID, cardURL: binding.cardURL,
                             signInID: currentSignInID ?? binding.signInID
                         )
                     )
@@ -163,14 +216,14 @@ private extension A2AOpenChatsViewModel {
             let saved = try await conversationRepository.save(
                 Conversation(
                     title: session.name,
-                    modelId: Conversation.kagentAgentModelID(for: agentID),
+                    modelId: Conversation.agentModelID(for: agentID),
                     updatedAt: session.updatedAt ?? Date()
                 )
             )
             SpotlightManager.index(saved)
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
-                    conversationId: saved.id, agentID: agentID, sessionID: session.id, signInID: currentSignInID
+                    conversationId: saved.id, agentID: agentID, contextID: session.id, signInID: currentSignInID
                 )
             )
             conversationsByID[saved.id] = saved
@@ -200,8 +253,8 @@ private extension A2AOpenChatsViewModel {
         return didChange
     }
 
-    /// One conversation per session. Two devices, or a first turn that made its session while a
-    /// reconcile ran, can each give a session a conversation. The one with the most messages stays
+    /// One conversation per context. Two devices, or a first turn that made its context while a
+    /// reconcile ran, can each give a context a conversation. The one with the most messages stays
     /// and the others go, as a session the server deleted would; a chat open on one that goes is
     /// moved to the one that stays.
     func keepOneConversationPerSession(
@@ -211,7 +264,7 @@ private extension A2AOpenChatsViewModel {
     ) async throws -> Bool {
         var candidatesBySessionID: [String: [ConversationAgentBinding]] = [:]
         for binding in bindings {
-            guard let sessionID = binding.sessionID, live.contains(sessionID),
+            guard let sessionID = Self.contextKey(of: binding), live.contains(sessionID),
                   conversationsByID[binding.conversationId] != nil else { continue }
             candidatesBySessionID[sessionID, default: []].append(binding)
         }
@@ -240,10 +293,15 @@ private extension A2AOpenChatsViewModel {
         let conversationsByID = Dictionary(conversations.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for chat in openChats {
             guard let sessionID = chat.session?.id,
-                  let binding = bindings.first(where: { $0.sessionID == sessionID }),
+                  let binding = bindings.first(where: { Self.contextKey(of: $0) == sessionID }),
                   let conversation = conversationsByID[binding.conversationId] else { continue }
             chat.adoptMirroredConversation(conversation)
         }
+    }
+    /// The context a binding names: the context itself, or the session of a binding written
+    /// before contexts were captured.
+    nonisolated static func contextKey(of binding: ConversationAgentBinding) -> String? {
+        binding.contextID ?? binding.sessionID
     }
 
     /// Moves the chats open on a conversation that is about to go to the one kept for its session.

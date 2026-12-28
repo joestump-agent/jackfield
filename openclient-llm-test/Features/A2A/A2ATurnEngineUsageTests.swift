@@ -204,9 +204,8 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
     // MARK: - Helpers
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
-        repository.willCreate(session: self.session)
         return A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: settingsManager,
+            agent: agent, session: session, a2aRepository: repository, settingsManager: settingsManager,
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

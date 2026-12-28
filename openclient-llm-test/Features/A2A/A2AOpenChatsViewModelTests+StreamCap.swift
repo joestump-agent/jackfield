@@ -137,7 +137,7 @@ private final class StreamCapFixture {
     ) -> A2AOpenChatsViewModel {
         let store = conversations
         return A2AOpenChatsViewModel(
-            makeRepository: { self.repository },
+            makeRepositories: { [.scripted(self.repository, agentID: self.agent.id)] },
             makeChat: makeChat ?? { agent, _, conversation in
                 let number = Int(conversation.title.split(separator: " ").last ?? "") ?? 0
                 return self.makeChat(
@@ -159,7 +159,7 @@ private final class StreamCapFixture {
         repository: ScriptedA2ARepository
     ) -> AgentChatSession {
         let engine = A2ATurnEngine(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, a2aRepository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )

@@ -14,8 +14,12 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
 
 ### Removed
+- Removed the `KagentRepository` test-only seam from the agent chat engine (`A2ATurnEngine`), which now reaches an agent only through the A2A specification client's `A2ARepository`.
 - The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
+
+### Fixed
+- An agent chat that fails to reload a conversation, or to load its History sheet, says why: it showed "The agent returned a response that could not be read." for every failure, including a server that could not be reached, a missing conversation or a sign-in the agent refused.
 
 ## [1.10.0-build-155] - 2026-12-26
 

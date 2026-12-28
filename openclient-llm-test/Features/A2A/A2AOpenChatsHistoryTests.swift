@@ -46,8 +46,8 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
 
         // Then
         XCTAssertEqual(Set(conversations.conversations.map(\.title)), ["First", "Second"])
-        XCTAssertTrue(conversations.conversations.allSatisfy { $0.modelId == "kagent:kagent/coder" })
-        XCTAssertEqual(Set(conversations.agentBindings.map(\.sessionID)), ["s1", "s2"])
+        XCTAssertTrue(conversations.conversations.allSatisfy { $0.modelId == "a2a:kagent/coder" })
+        XCTAssertEqual(Set(conversations.agentBindings.compactMap(\.contextID)), ["s1", "s2"])
         XCTAssertEqual(
             Set(conversations.agentBindings.map(\.conversationId)),
             Set(conversations.conversations.map(\.id))
@@ -57,8 +57,9 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
     }
 
     func test_send_viewAppeared_aSessionTheServerDeleted_makesNoConversationForIt() async {
-        // Given
-        repository.willList(sessions: [session("s1", name: "Gone", state: .deleted)])
+        // Given: an A2A server has no deleted context to list: a context that was deleted is
+        // simply not among the tasks its listing groups into contexts.
+        repository.willList(sessions: [])
         let sut = makeSUT()
 
         // When
@@ -130,8 +131,8 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
         // Given: the app came up signed in to a server that holds nothing.
         let next = ScriptedA2ARepository()
         next.willList(sessions: [session("s1", name: "Elsewhere")])
-        var repositories: [any KagentRepository] = [repository, next]
-        let sut = makeSUT(makeRepository: { repositories.removeFirst() })
+        var repositories: [ScriptedA2ARepository] = [repository, next]
+        let sut = makeSUT(makeRepositories: { [.scripted(repositories.removeFirst(), agentID: self.agent.id)] })
         sut.send(.viewAppeared)
         await sut.settleHistoryReconciliation()
         XCTAssertTrue(conversations.conversations.isEmpty)
@@ -182,7 +183,7 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
             )
             chatRepositories[conversation.id] = chatRepository
             let engine = A2ATurnEngine(
-                agent: agent, session: ownSession, conversation: conversation, repository: chatRepository,
+                agent: agent, session: ownSession, conversation: conversation, a2aRepository: chatRepository,
                 settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
                 conversationRepository: store, isSignedIn: { true }
             )
@@ -221,16 +222,16 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
     }
 
     private func makeSUT(
-        makeRepository: A2AOpenChatsViewModel.MakeRepository? = nil,
+        makeRepositories: A2AOpenChatsViewModel.MakeRepositories? = nil,
         makeChat: A2AOpenChatsViewModel.MakeChat? = nil,
         isSignedIn: Bool = true
     ) -> A2AOpenChatsViewModel {
         A2AOpenChatsViewModel(
-            makeRepository: makeRepository ?? { [unowned self] in self.repository },
+            makeRepositories: makeRepositories ?? { [.scripted(self.repository, agentID: self.agent.id)] },
             makeChat: makeChat ?? { agent, session, conversation in
                 let engine = A2ATurnEngine(
                     agent: agent, session: session, conversation: conversation,
-                    repository: ScriptedA2ARepository(),
+                    a2aRepository: ScriptedA2ARepository(),
                     settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
                     conversationRepository: self.conversations, isSignedIn: { true }
                 )
