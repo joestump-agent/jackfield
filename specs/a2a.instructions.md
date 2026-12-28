@@ -244,7 +244,9 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - A turn ends when the task reaches a terminal state or a waiting one (`input-required`, `auth-required`):
   `finished` names the state. The specification closes a stream on a terminal state; on a waiting one the server may
   hold it open, so the client closes it itself. A stream that ends with the task unsettled reports `finished` in the
-  state the task was last seen in, so the caller can tell a cut-off turn from a complete one. A direct reply names the
+  state the task was last seen in, so the caller can tell a cut-off turn from a complete one; the stream bridge
+  (`agentEvents(from:taskID:)`) reads that as `finished(.interrupted)`, so the chat keeps the partial reply and catches
+  up on the run instead of reading the turn as over. A direct reply names the
   context it answered in, then is `message` then `finished(.completed)`.
 - **`startTurn(_:)` picks the path from the card.** An agent whose card says `streaming` is true is sent
   `SendStreamingMessage`. One whose card says false, or says nothing, refuses both streaming operations with
