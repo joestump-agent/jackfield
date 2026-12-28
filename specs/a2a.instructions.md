@@ -356,7 +356,12 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
 - `A2ATurnEngine` is one agent chat and its turn engine behind the `ChatTurnEngine` seam; see A2A turn engine below.
 - `A2AOpenChatsViewModel` keeps the open agent chats keyed by conversation, enforces the cap of three streaming
   chats, reconciles the agent's contexts into conversations, and forwards scene events. Its `+History` part covers the
-  reconciliation of the agent's contexts into conversations and bindings.
+  reconciliation of the agent's contexts into conversations and bindings. The reconciliation runs when the root comes
+  up and whenever the sign-in changes, asks every saved agent's server for its contexts one after another, in the
+  order the store lists them, and gives each context a local conversation and binding; an agent that cannot be asked
+  contributes no contexts and its failure is logged.
+- `ChatView` opens an agent chat only for an agent the agent store holds a card for, since the card is what the
+  repository is built from. A conversation bound to an agent the store no longer holds opens as a model chat.
 - A chat's transcript is `AgentChatBlock`s — user and agent text, thought, a tool call and its result as one row, an
   A2UI surface row, and a notice — rebuilt by `KagentChatTranscriptBuilder` from a task's history and artifacts.
   `AgentChatCheckpoint` is the compaction checkpoint row that marks the point a transcript was compacted.
