@@ -374,12 +374,16 @@ private extension ChatView {
         )
     }
 
-    /// The binding the agent chat's question sheet opens and closes on. It stays up until the
-    /// question is answered, skipped, or stopped, as the regular chat's question sheet does.
-    func agentQuestionBinding<S: ChatSession>(_ session: S) -> Binding<Bool> {
+    /// The binding the agent chat's question sheet opens and closes on. Dismissing the sheet only
+    /// lowers it; Skip Question remains the explicit way to decline the question.
+    func agentQuestionBinding(_ session: AgentChatSession) -> Binding<Bool> {
         Binding(
             get: { session.presentedQuestion != nil },
-            set: { _ in }
+            set: { isPresented in
+                if !isPresented {
+                    session.engine.send(.dismissed)
+                }
+            }
         )
     }
 
@@ -397,7 +401,6 @@ private extension ChatView {
         )
         // Each question of a request starts with an empty answer.
         .id(question.id)
-        .interactiveDismissDisabled()
 #if os(macOS)
         .frame(minWidth: 480, maxWidth: 480, minHeight: 360, maxHeight: 520)
 #else

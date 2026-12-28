@@ -334,8 +334,10 @@ slot them in.
 - **Human-in-the-loop** (#133): a question is an `ask_user` tool call under the extension
   `https://kagent.dev/extensions/hitl/v1`. A task whose status message carries a data part of that extension and type
   `ask_user_request` is a question; the answer is a user message with a data part of type `ask_user_response` whose
-  metadata maps each question to its answers. The chat shows the question, collects the answers, and sends them as the
-  next turn.
+  metadata maps each question to its answers. The chat shows the question automatically, including when a waiting
+  question is restored from a session, collects the answers, and sends them as the next turn. Dismissing or lowering
+  the sheet only hides it and leaves the question pending; the transcript's Answer row reopens it. Skip Question still
+  explicitly declines the question.
 - **Usage** (#218): token usage rides the task metadata under `https://kagent.dev/extensions/usage/v1` and the artifact
   metadata under `kagent.dev/a2a/usage`. A finished turn stamps its usage onto the last agent text block.
 - **Tool calls** (#216): a tool call is a data part whose metadata has `kagent.dev/a2a/part-type` `function_call`, and
