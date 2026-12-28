@@ -127,8 +127,8 @@ extension A2ATask {
         if !text.isEmpty {
             events.append(.textReplaced(id: AgentTranscriptID.scoped(id, to: taskID), text: text))
         }
-        let taskID = message.taskID.isEmpty ? id : message.taskID
-        if let request = KagentTurnEventMapper.questionRequest(in: message, taskID: taskID) {
+        let requestTaskID = message.taskID.isEmpty ? id : message.taskID
+        if let request = KagentTurnEventMapper.questionRequest(in: message, taskID: requestTaskID) {
             events.append(.questionAsked(request))
         }
         let usage = KagentTurnEventMapper.taskUsage(in: message.metadata)
