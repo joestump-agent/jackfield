@@ -359,7 +359,8 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
   reconciliation of the agent's contexts into conversations and bindings. The reconciliation runs when the root comes
   up and whenever the sign-in changes, asks every saved agent's server for its contexts one after another, in the
   order the store lists them, and gives each context a local conversation and binding; an agent that cannot be asked
-  contributes no contexts and its failure is logged.
+  contributes no contexts and its failure is logged, and no conversation is removed as a deleted session's unless
+  every agent answered.
 - `ChatView` opens an agent chat only for an agent the agent store holds a card for, since the card is what the
   repository is built from. A conversation bound to an agent the store no longer holds opens as a model chat.
 - A chat's transcript is `AgentChatBlock`s — user and agent text, thought, a tool call and its result as one row, an
