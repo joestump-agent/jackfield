@@ -114,9 +114,11 @@ private extension A2AOpenChatsViewModel {
         // recorded under the new sign-in, which a later reconcile then reads as deletions.
         let currentSignInID = signInID()
         func isStale() -> Bool {
-            // The repositories are class instances: the client's, and every test double's.
-            let current = self.repositories?.map { ObjectIdentifier($0.repository as AnyObject) }
-            let asked = repositories.map { ObjectIdentifier($0.repository as AnyObject) }
+            // The agents the set was built for are what identifies it. The client's repository is
+            // a struct, so boxing one as an object makes a new box each time and would read every
+            // set as different from itself.
+            let current = self.repositories?.map(\.agentID)
+            let asked = repositories.map(\.agentID)
             return Task.isCancelled || current != asked
                 || signInID() != currentSignInID
         }

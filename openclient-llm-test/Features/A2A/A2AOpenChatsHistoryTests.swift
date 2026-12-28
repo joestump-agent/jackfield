@@ -146,6 +146,24 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
         XCTAssertTrue(repositories.isEmpty)
     }
 
+    func test_send_viewAppeared_overAStructRepository_givesTheServersSessionsConversations() async {
+        // Given: the client's repository is a struct, as it is for every saved agent in the app,
+        // so a reconcile that tells its own repositories apart by object identity reads the
+        // answer as stale and writes nothing.
+        let listing = StructListingRepository(tasks: ScriptedA2AFixtures.tasks(for: [session("s1", name: "First")]))
+        let sut = makeSUT(makeRepositories: {
+            [A2AOpenChatsViewModel.AgentRepository(agentID: self.agent.id, repository: listing)]
+        })
+
+        // When
+        sut.send(.viewAppeared)
+        await sut.settleHistoryReconciliation()
+
+        // Then
+        XCTAssertEqual(conversations.conversations.map(\.title), ["First"])
+        XCTAssertEqual(conversations.agentBindings.compactMap(\.contextID), ["s1"])
+    }
+
     func test_send_viewAppeared_whenSignedOut_reconcilesNothing() async {
         // Given
         repository.willList(sessions: [session("s1", name: "First")])
@@ -256,4 +274,19 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
         }
         XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
     }
+}
+
+/// An `A2ARepository` that is a struct, as the client's is, and answers a task listing with the
+/// tasks it was given. Every other call is one the agent does not support.
+nonisolated struct StructListingRepository: A2ARepository {
+    let tasks: [A2ATask]
+
+    func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] { tasks }
+    func sendMessage(_ request: A2ASendRequest) async throws -> A2ASendResult { throw A2AError.unsupportedOperation }
+    func streamMessage(_ request: A2ASendRequest) async throws -> A2ATurnStream { throw A2AError.unsupportedOperation }
+    func startTurn(_ request: A2ASendRequest) async throws -> A2ATurnStream { throw A2AError.unsupportedOperation }
+    func subscribeToTask(id: String) async throws -> A2ATurnStream { throw A2AError.unsupportedOperation }
+    func getTask(id: String, historyLength: Int?) async throws -> A2ATask { throw A2AError.unsupportedOperation }
+    @discardableResult
+    func cancelTask(id: String) async throws -> A2ATask { throw A2AError.unsupportedOperation }
 }
