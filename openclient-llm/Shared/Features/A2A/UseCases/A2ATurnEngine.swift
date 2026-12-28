@@ -176,8 +176,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     var pendingQuestion: KagentQuestionRequest?
     /// The answers given so far to the waiting questions, in their order.
     var questionAnswers: [KagentQuestionAnswer] = []
-    /// Whether the question on screen is being asked. A question read back with its session
-    /// waits in the transcript until the user asks to answer it.
+    /// Whether the question sheet is open. A restored question opens automatically; dismissing
+    /// the sheet leaves the question waiting so the transcript's Answer row can reopen it.
     var isQuestionPresented = false
 
     /// The A2A task the current turn runs as, known once a frame names it.

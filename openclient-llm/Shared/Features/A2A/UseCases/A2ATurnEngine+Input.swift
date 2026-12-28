@@ -36,6 +36,8 @@ extension A2ATurnEngine {
     enum QuestionEvent {
         /// The row of a waiting question asked for the question to be shown.
         case answerTapped
+        /// The question sheet was dismissed without an answer; the question remains waiting.
+        case dismissed
         /// The user answered the question on screen: the choices picked and what was typed.
         case submitted([String])
         case skipped
@@ -46,6 +48,9 @@ extension A2ATurnEngine {
         case .answerTapped:
             guard isWaitingForAnswer else { return }
             isQuestionPresented = true
+        case .dismissed:
+            guard isWaitingForAnswer, isQuestionPresented else { return }
+            isQuestionPresented = false
         case .submitted(let values):
             let answer = values
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }

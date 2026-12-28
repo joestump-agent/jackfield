@@ -183,6 +183,8 @@ extension A2ATurnEngine {
     /// server did not date is shown as read now.
     func load(_ entries: [AgentTranscriptEntry]) {
         let loadedAt = Date()
+        let previousQuestionID = pendingQuestion?.id
+        let wasQuestionPresented = isQuestionPresented
         blocks = []
         // The transcript rebuilds its surfaces from its first A2UI message.
         resetSurfaces()
@@ -208,6 +210,12 @@ extension A2ATurnEngine {
         }
         // Nothing runs in a transcript just read, except the turn that waits for an answer.
         endOpenToolRows(before: pendingQuestion == nil ? nil : lastUserMessageIndex ?? 0)
+        // A restored question opens automatically. Keep a question the user lowered lowered when
+        // a transcript refresh rebuilds the same waiting request, even while the turn is active.
+        let keepQuestionLowered = previousQuestionID != nil
+            && previousQuestionID == pendingQuestion?.id
+            && !wasQuestionPresented
+        isQuestionPresented = isWaitingForAnswer && !keepQuestionLowered
         // As at a turn's end, a transcript with no rows writes nothing: a copy the device already
         // holds is not emptied by a load that came back bare.
         if !blocks.isEmpty { scheduleMirrorPersistence() }

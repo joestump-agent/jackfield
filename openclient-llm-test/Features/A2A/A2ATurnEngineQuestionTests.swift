@@ -68,6 +68,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(current.content.prompt, "Which route?")
         XCTAssertEqual(viewModel.questionProgress?.number, 1)
         XCTAssertEqual(viewModel.questionProgress?.count, 2)
+        XCTAssertTrue(viewModel.isQuestionPresented)
     }
 
     func test_answeringEveryQuestion_sendsThemUnderTheExtension() async throws {
@@ -263,7 +264,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Reading a session back
 
-    func test_sessionThatEndsOnAQuestion_offersIt_withoutAskingUnprompted() async {
+    func test_sessionThatEndsOnAQuestion_presentsItAutomatically() async {
         // Given
         repository.willLoad(transcript: [
             .message(id: "u", role: .user, text: "Ask me"),
@@ -278,16 +279,77 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
         // Then
         XCTAssertEqual(sut.pendingQuestion, KagentTurnFixtures.singleRequest)
-        XCTAssertFalse(sut.isQuestionPresented)
+        XCTAssertTrue(sut.isQuestionPresented)
         XCTAssertTrue(sut.isWaitingForAnswer)
         XCTAssertEqual(sut.blocks.map(Self.label), ["user:Ask me", "tool:ask_user:running"])
         XCTAssertEqual(toolOutcomes(in: sut), [.running])
+    }
+
+    func test_dismissingQuestion_keepsItWaiting_andAnswerTappedReopensIt() {
+        // Given: a restored question opens automatically.
+        let sut = makeSUT(session: session)
+        let entries: [AgentTranscriptEntry] = [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ]
+        sut.load(entries)
+        XCTAssertTrue(sut.isQuestionPresented)
+
+        // When: the sheet is dismissed without an answer.
+        sut.send(.dismissed)
+
+        // Then: the question remains pending and the Answer row can reopen it.
+        XCTAssertFalse(sut.isQuestionPresented)
+        XCTAssertTrue(sut.isWaitingForAnswer)
+        XCTAssertEqual(sut.currentQuestion?.content.prompt, "Which city?")
 
         // When
         sut.send(.answerTapped)
 
         // Then
         XCTAssertTrue(sut.isQuestionPresented)
+    }
+
+    func test_transcriptRefresh_keepsADismissedQuestionLowered() {
+        // Given
+        let sut = makeSUT(session: session)
+        let entries: [AgentTranscriptEntry] = [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ]
+        sut.load(entries)
+        sut.send(.dismissed)
+
+        // When
+        sut.load(entries)
+
+        // Then
+        XCTAssertFalse(sut.isQuestionPresented)
+        XCTAssertTrue(sut.isWaitingForAnswer)
+    }
+
+    func test_transcriptRefreshWhileActive_keepsADismissedQuestionLowered() {
+        // Given
+        let sut = makeSUT(session: session)
+        let entries: [AgentTranscriptEntry] = [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ]
+        sut.load(entries)
+        sut.send(.dismissed)
+        sut.phase = .streaming
+        XCTAssertTrue(sut.isTurnActive)
+
+        // When
+        sut.load(entries)
+
+        // Then
+        XCTAssertTrue(sut.isTurnActive)
+        XCTAssertFalse(sut.isQuestionPresented)
+        XCTAssertEqual(sut.pendingQuestion, KagentTurnFixtures.singleRequest)
     }
 
     func test_questionTheConversationWentPast_isANotice_andCannotBeAnswered() async {
