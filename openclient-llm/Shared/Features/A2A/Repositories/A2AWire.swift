@@ -31,10 +31,16 @@ nonisolated struct A2AWireFailure: Decodable, Sendable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let code = try container.decode(Int.self, forKey: .code)
-        // The detail only refines what the code says, so one that cannot be read is no failure of
-        // its own.
-        let data = (try? container.decodeIfPresent(A2AJSONValue.self, forKey: .data)) ?? nil
-        error = Self.refusal(in: data) ?? A2AError(jsonRPCCode: code)
+        // The detail only refines what the code says, so it is read under that code alone, and
+        // one that cannot be read is no failure of its own.
+        let refusal: A2AError?
+        if code == -32004 {
+            let data = (try? container.decodeIfPresent(A2AJSONValue.self, forKey: .data)) ?? nil
+            refusal = Self.refusal(in: data)
+        } else {
+            refusal = nil
+        }
+        error = refusal ?? A2AError(jsonRPCCode: code)
     }
 
     // MARK: - Private

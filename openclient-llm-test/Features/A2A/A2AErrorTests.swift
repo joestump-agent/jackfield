@@ -149,6 +149,33 @@ final class A2AErrorTests: XCTestCase {
         }
     }
 
+    /// The `error` object of a JSON-RPC failure response, which is what the client decodes.
+    private static func failure(in body: Data) throws -> A2AWireFailure {
+        let response = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        return try JSONDecoder().decode(A2AWireFailure.self, from: try JSONSerialization.data(withJSONObject: response["error"] ?? [:]))
+    }
+
+    func test_error_refusalDetail_underAnotherCode_doesNotRefineIt() throws {
+        // Given: the detail of a refused send, beside the code of invalid parameters.
+        let body = Data(A2AFixtures.sendNotAccepted(retryAfterMs: "100")
+            .replacingOccurrences(of: "-32004", with: "-32602").utf8)
+
+        // When
+        let error = try Self.failure(in: body).error
+
+        // Then: only the code of a refused send is refined by it.
+        XCTAssertEqual(error, .invalidParameters)
+    }
+
+    func test_error_refusalDetail_underItsOwnCode_isSendNotAccepted() throws {
+        // When
+        let body = Data(A2AFixtures.sendNotAccepted(retryAfterMs: "100").utf8)
+        let error = try Self.failure(in: body).error
+
+        // Then
+        XCTAssertEqual(error, .sendNotAccepted(retryAfter: 0.1))
+    }
+
     func test_error_mappedFromServerFailure_carriesNoneOfItsText() throws {
         // Given
         let body = Data(#"{"code": -32001, "message": "server detail", "data": "server detail"}"#.utf8)
