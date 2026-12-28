@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-/// The activity feed for one agent round: an optional thinking chip plus a row per tool call.
+/// The activity feed for one agent round: an optional thinking chip plus call rows and same-tool groups.
 struct AgentRoundCardView: View {
     // MARK: - Properties
 
@@ -21,13 +21,8 @@ struct AgentRoundCardView: View {
             if let reasoning = state.reasoning, !reasoning.isEmpty {
                 AgentRoundThinkingView(reasoning: reasoning)
             }
-            ForEach(state.toolCalls) { call in
-                AgentToolCallRowView(
-                    call: call,
-                    roundIndex: state.roundIndex,
-                    roundUsage: state.usage,
-                    showsDebugDetails: state.showsDebugDetails
-                )
+            ForEach(state.displayRows) { row in
+                rowView(row)
             }
             if state.showsDebugDetails {
                 debugFooter
@@ -38,6 +33,26 @@ struct AgentRoundCardView: View {
     }
 
     // MARK: - Private
+
+    @ViewBuilder
+    private func rowView(_ row: AgentRoundCardState.DisplayRow) -> some View {
+        switch row {
+        case .call(let call):
+            AgentToolCallRowView(
+                call: call,
+                roundIndex: state.roundIndex,
+                roundUsage: state.usage,
+                showsDebugDetails: state.showsDebugDetails
+            )
+        case .group(_, let calls):
+            AgentToolGroupView(
+                calls: calls,
+                roundIndex: state.roundIndex,
+                showsDebugDetails: state.showsDebugDetails,
+                roundUsage: state.usage
+            )
+        }
+    }
 
     var debugFooter: some View {
         HStack(spacing: 8) {

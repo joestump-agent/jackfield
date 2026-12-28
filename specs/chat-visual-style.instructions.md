@@ -236,14 +236,15 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Present each persisted assistant tool-call message as a collapsed round card in the assistant content column, in
   transcript order between the user message and the final answer. Never render the round's model-facing `content` or its
   `role: "tool"` messages as ordinary bubbles.
-- A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
-  tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
-  status symbol, and a chevron. An MCP tool is named by the title its server publishes, when that differs from the tool
-  name; otherwise by its raw tool name in a monospaced font. The sanitized MCP description is the row's tooltip and
-  accessibility hint. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result, pretty-printed
-  when it is a JSON object or array with its key order kept, as verbatim monospaced selectable text in scrollable fields;
-  never render them as Markdown. Every such field, including those in Inspect and MCP approval, aligns short text to the
-  leading edge and stays visible in light and dark mode.
+- A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row
+  per tool call or group of consecutive calls to the same tool, in call order. A row shows a tool symbol, the localized
+  built-in name or the sanitized MCP display name, a status symbol, and a chevron. An MCP tool is named by the title its
+  server publishes, when that differs from the tool name; otherwise by its raw tool name in a monospaced font. The
+  sanitized MCP description is the row's tooltip and accessibility hint. Expanding a row shows the pretty-printed,
+  key-sorted Arguments and the stored Result, pretty-printed when it is a JSON object or array with its key order kept,
+  as verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field,
+  including those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark
+  mode.
 - A call to a shell tool is a shell row. A tool is a shell tool when its name, lowercased and without a `server__`,
   `namespace.`, or `path/` prefix, is one of `AgentShellCommand.toolNames` (`bash`, `shell`, `run_shell_command`,
   `execute_command`, `exec_command`, `run_terminal_cmd`, and similar), and its arguments carry the command as a string
@@ -261,10 +262,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   and `completed`, completed items struck through, above the stored Result. The checklist comes from the validated
   arguments, so a live round updates as the call completes and a reopened conversation rebuilds it identically. A call
   the tool refused keeps the generic row with its arguments and error result.
-- A run of consecutive tool calls may be folded into one tool group row (`AgentToolGroupView`) with the row
-  presentation: a terminal symbol and "N commands" when every call is a shell call, otherwise "N tool calls", and the
-  group's status: running while any call runs, else the outcome all calls share, else failed when any failed, else
-  completed. Expanding it shows a row per call, indented by the row padding. Round cards do not fold their calls.
+- Within a round card, a run of two or more consecutive calls to the same tool is folded into one tool group row
+  (`AgentToolGroupView`) with the row presentation: a terminal symbol and "N commands" when every call is a shell call,
+  otherwise "N tool calls", and the group's status: running while any call runs, else the outcome all calls share, else
+  failed when any failed, else completed. Calls to different tools remain separate rows, and the original call order is
+  retained. Expanding a group shows a row per call, indented by the row padding, with each call expandable on its own.
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.

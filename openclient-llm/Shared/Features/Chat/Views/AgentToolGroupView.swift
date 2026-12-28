@@ -16,7 +16,22 @@ struct AgentToolGroupView: View {
     let calls: [AgentToolCallState]
     let roundIndex: Int
     let showsDebugDetails: Bool
+    let roundUsage: TokenUsage?
     @State private var isExpanded = false
+
+    // MARK: - Init
+
+    init(
+        calls: [AgentToolCallState],
+        roundIndex: Int,
+        showsDebugDetails: Bool,
+        roundUsage: TokenUsage? = nil
+    ) {
+        self.calls = calls
+        self.roundIndex = roundIndex
+        self.showsDebugDetails = showsDebugDetails
+        self.roundUsage = roundUsage
+    }
 
     // MARK: - View
 
@@ -49,7 +64,7 @@ struct AgentToolGroupView: View {
                     AgentToolCallRowView(
                         call: call,
                         roundIndex: roundIndex,
-                        roundUsage: nil,
+                        roundUsage: roundUsage,
                         showsDebugDetails: showsDebugDetails
                     )
                 }
