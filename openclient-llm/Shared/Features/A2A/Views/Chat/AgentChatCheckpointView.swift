@@ -15,6 +15,9 @@ struct AgentChatCheckpointView: View {
     // MARK: - Properties
 
     let checkpoint: AgentChatCheckpoint
+    /// The `ChatMessage` identity of the checkpoint, which the chat's engine keeps stable for
+    /// its transcript id.
+    let messageID: UUID
     /// What the agent thought before the checkpoint.
     var reasoning: String?
     var showsTokenUsage = true
@@ -50,7 +53,7 @@ struct AgentChatCheckpointView: View {
             if isExpanded {
                 MessageBubbleView(
                     message: ChatMessage(
-                        id: AgentChatBlockView.uuid(for: checkpoint.id),
+                        id: messageID,
                         role: .assistant,
                         content: checkpoint.summary,
                         reasoningContent: reasoning,

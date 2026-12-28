@@ -59,7 +59,7 @@ extension A2AOpenChatsViewModelTests {
         )
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "task-9:a" }
+        await waitUntil { chat.streamingBlockID == "task-9/a" }
 
         // When
         sut.send(.sessionChanged)

@@ -30,6 +30,12 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
     var imageOperationAttempted: ImageOperation?
     var responseInterruption: ResponseInterruption?
     let generatedOnDevice: Bool?
+    /// The agent transcript id a mirrored agent-chat message was written from: the task plus the
+    /// artifact or part its row came from (`AgentTranscriptID`), or the A2A id of a user message.
+    /// The mirror keys a message's UUID by it, so a row keeps the message it was first written
+    /// as. `nil` for every model-chat message and for agent-chat messages written before the
+    /// field existed.
+    let agentSourceID: String?
 
     enum ResponseInterruption: String, Sendable, Codable {
         case backgroundTaskEnded
@@ -72,7 +78,8 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
         imageGenerationAttempted: Bool? = nil,
         imageOperationAttempted: ImageOperation? = nil,
         responseInterruption: ResponseInterruption? = nil,
-        generatedOnDevice: Bool? = nil
+        generatedOnDevice: Bool? = nil,
+        agentSourceID: String? = nil
     ) {
         self.id = id
         self.role = role
@@ -91,6 +98,7 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
         self.imageOperationAttempted = imageOperationAttempted
         self.responseInterruption = responseInterruption
         self.generatedOnDevice = generatedOnDevice
+        self.agentSourceID = agentSourceID
     }
 
     /// Content stored in persisted transcripts in place of an ephemeral tool result.
@@ -148,6 +156,7 @@ nonisolated struct ChatMessage: Identifiable, Equatable, Sendable, Codable {
         responseInterruption = try container.decodeIfPresent(String.self, forKey: .responseInterruption)
             .map { ResponseInterruption(rawValue: $0) ?? .unknown }
         generatedOnDevice = try container.decodeIfPresent(Bool.self, forKey: .generatedOnDevice)
+        agentSourceID = try container.decodeIfPresent(String.self, forKey: .agentSourceID)
     }
 }
 
@@ -273,5 +282,6 @@ private extension ChatMessage {
         case imageOperationAttempted
         case responseInterruption
         case generatedOnDevice
+        case agentSourceID
     }
 }

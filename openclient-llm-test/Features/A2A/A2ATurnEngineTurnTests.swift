@@ -48,19 +48,19 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:b" }
+        await waitUntil { sut.streamingBlockID == "task-9/b" }
 
         // Then: only the row being written streams.
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9:a", text: "One", isStreaming: false))
-        XCTAssertEqual(sut.blocks[2], .agentText(id: "task-9:b", text: "Two", isStreaming: true))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9/a", text: "One", isStreaming: false))
+        XCTAssertEqual(sut.blocks[2], .agentText(id: "task-9/b", text: "Two", isStreaming: true))
 
         // When
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle }
 
         // Then
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9:a", text: "One", isStreaming: false))
-        XCTAssertEqual(sut.blocks[2], .agentText(id: "task-9:b", text: "Two", isStreaming: false))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-9/a", text: "One", isStreaming: false))
+        XCTAssertEqual(sut.blocks[2], .agentText(id: "task-9/b", text: "Two", isStreaming: false))
     }
 
     // MARK: - Leaving a turn
@@ -73,7 +73,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // When
         sut.send(.newChatTapped)
@@ -166,7 +166,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
 
@@ -279,7 +279,7 @@ final class A2ATurnEngineTurnTests: XCTestCase {
         let sut = makeSUT(session: session)
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
         sut.send(.stopTapped)
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
         return sut

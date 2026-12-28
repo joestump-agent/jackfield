@@ -256,6 +256,16 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - `subscribeToTask(id:)` attaches again to a task that is still going. Its first event is a snapshot of the task, so
   the events rebuild the reply so far before they continue it. A task that already ended, or an agent that does not
   stream, is refused with `unsupportedOperation`.
+- **Transcript ids.** A2A scopes artifact ids to a task, and agents commonly send `artifact-1` in every task, so a
+  transcript row's id names its task first. `AgentTranscriptID` is the one type that builds and reads them: the reply
+  of an artifact is `<taskID>/<artifactID>`, its thinking `<taskID>/<artifactID>/thought`, the tool call or result of
+  its part `i` `<taskID>/<artifactID>/<i>`, an A2UI batch of part `i` `<taskID>/<artifactID>/a2ui/<i>`, the status
+  message `<taskID>/status`, the end-of-turn notice `<taskID>/end`, and a user message the server gave no id
+  `<taskID>/history/<i>`. A user message keeps its A2A message id as it is, which is what a lost turn is found by.
+  The stream bridge (`agentEvents(from:taskID:)`) and the stored reader (`KagentTurnEventMapper`) build ids through
+  that type alone, so a stream and a reloaded task name a row the same and a task snapshot lands on the rows its
+  stream made. The bridge takes the task id from the stream's first `taskStarted` and scopes every id after it; an
+  id-carrying event that arrives before any task is known keeps the bare id the server gave.
 
 ## Open chats and contexts as chats
 
@@ -350,8 +360,12 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
   A2UI surface row, and a notice — rebuilt by `KagentChatTranscriptBuilder` from a task's history and artifacts.
   `AgentChatCheckpoint` is the compaction checkpoint row that marks the point a transcript was compacted.
 - The local mirror writes a finished turn into the conversation's messages: the user's text, the reply with its
-  reasoning and tool calls and results, and token usage. Message ids hash the agent chat's block ids, so the same block maps
-  to the same message across reloads.
+  reasoning and tool calls and results, and token usage. A row's id names its task (see Transcript ids). A mirrored
+  message carries that id in `agentSourceID` and keeps the UUID it was first written with
+  (`A2ATurnEngine.chatMessageID(forAgentTranscriptID:)`, which the views use for the `ChatMessage` they build), so
+  the same block maps to the same message across reloads and no agent-server id is hashed into a UUID. A tool
+  row's call message carries the row id with `/call`, its result the row id. Messages written before the field
+  existed seed and keep their rows by message UUID, as before.
 
 ### A2A turn engine
 
@@ -368,7 +382,7 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   the reply lands, and the recents reconcile already finds the context bound. The message id is the chat's own, so a send the server
   refuses is retried under the same id until its retry window is spent, and the draft then returns to the composer.
 - **Follow.** The stream is bridged by `agentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
-  Thinking is its own row, under `<artifact id>/thought`, beside the reply.
+  Thinking is its own row, under the artifact's thought id (see Transcript ids), beside the reply.
 - **Stop.** `stopTurn` closes the stream and calls `cancelTask(id:)`. A turn parked on a question is stopped the same
   way.
 - **Resume.** A stream that closes while the run goes on sets `needsResume`. When the chat is next in front, or the
@@ -416,6 +430,11 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
   turn. `ConversationAgentBindingTests` cover two-device binding sync and an older conversation rewrite;
   `ConversationA2ABackupTests` and the retained legacy tests cover versions 3, 2, and 1.
   `ConversationAgentTargetMigrationTests` open and reopen the kagent-shape store and prove the migration is idempotent.
+- `AgentTranscriptIDTests` cover every id builder's round trip, the bare and scoped readings, and scoping a stream
+  id once. `A2ATurnEngineTranscriptIDTests` cover two tasks of one context reusing an artifact id, the ids of a
+  stored task's thinking, tool and A2UI rows, a snapshot landing on the rows its stream made, and the bridge before
+  and after the task started. `A2ATurnEngineMirrorIdentityTests` cover the mirror's UUIDs across passes and a
+  reload, and seeding rows by `agentSourceID`.
 - Fixtures in `A2AFixtures` are the specification's published examples, copied as it prints them, and bodies built
   in the same shape for what the examples leave out. None was captured from a live A2A server, and none may be
   replaced by a hand-edited capture without saying so here.

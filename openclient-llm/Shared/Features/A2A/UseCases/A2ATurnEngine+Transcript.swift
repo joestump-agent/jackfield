@@ -54,7 +54,7 @@ extension A2ATurnEngine {
         switch event {
         case .textAppended(let id, let text):
             let blockID = scopedBlockID(id)
-            if id.hasSuffix("/thought") {
+            if isThoughtID(id) {
                 if case .thought(_, let existing)? = blocks.last(where: { $0.id == blockID }) {
                     setThought(id: blockID, text: existing + text)
                 } else {
@@ -67,7 +67,7 @@ extension A2ATurnEngine {
             }
         case .textReplaced(let id, let text):
             let blockID = scopedBlockID(id)
-            if id.hasSuffix("/thought") {
+            if isThoughtID(id) {
                 setThought(id: blockID, text: text)
             } else {
                 setAgentText(id: blockID, text: text)
@@ -269,6 +269,13 @@ extension A2ATurnEngine {
 
     // MARK: - Private
 
+    /// Whether a stream id names an artifact's thinking rather than its text. The kind is read
+    /// from the id's end, which says the same whether a task scoped it or not.
+    private func isThoughtID(_ id: String) -> Bool {
+        if case .thought = AgentTranscriptID(bare: id)?.kind { return true }
+        return false
+    }
+
     func setAgentText(id: String, text: String) {
         // Only the row being written streams: the one before it is done once another starts.
         if let previous = streamingBlockID, previous != id,
@@ -370,7 +377,7 @@ extension A2ATurnEngine {
         let index = questionAnswers.count
         let question = request.questions[index]
         return UserQuestion(
-            id: AgentChatBlockView.uuid(for: "\(request.id)/\(index)"),
+            id: questionMessageID(for: request.id, index: index),
             toolCallId: request.id,
             toolName: Self.askUserToolName,
             content: UserQuestionContent(

@@ -160,7 +160,7 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         )
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "task-1:a" }
+        await waitUntil { chat.streamingBlockID == "task-1/a" }
 
         // Then: the turn's task is named by its id, so a stop can cancel it.
         XCTAssertEqual(
@@ -254,7 +254,7 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         )
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "task-1:a" }
+        await waitUntil { chat.streamingBlockID == "task-1/a" }
         XCTAssertNotNil(sut.activity(agentID: Self.agents[0].id, session: Self.sessionID))
 
         // When

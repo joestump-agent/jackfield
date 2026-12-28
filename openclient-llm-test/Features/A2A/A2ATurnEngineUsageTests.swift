@@ -64,8 +64,8 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
 
         // Then
         XCTAssertEqual(sut.blocks.count, 4)
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1:a", text: "Looking", isStreaming: false))
-        XCTAssertEqual(sut.blocks[3], .agentText(id: "task-1:b", text: "Found it", isStreaming: false, usage: usage))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1/a", text: "Looking", isStreaming: false))
+        XCTAssertEqual(sut.blocks[3], .agentText(id: "task-1/b", text: "Found it", isStreaming: false, usage: usage))
     }
 
     func test_turnUsage_isStampedOnTheLastAgentText() async throws {
@@ -110,7 +110,7 @@ final class A2ATurnEngineUsageTests: XCTestCase, @unchecked Sendable {
         await waitUntil { sut.phase == .idle && sut.blocks.count == 3 }
 
         // Then
-        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1:a", text: "One", isStreaming: false, usage: usage))
+        XCTAssertEqual(sut.blocks[1], .agentText(id: "task-1/a", text: "One", isStreaming: false, usage: usage))
     }
 
     // MARK: - Stored transcripts

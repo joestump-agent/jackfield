@@ -109,11 +109,12 @@ extension A2ATurnEngine {
         return [.responseDiscarded, .token(text)]
     }
 
-    /// The block id an artifact or message id is shown under: scoped to the task, so two tasks of
-    /// one context that reuse an artifact id do not collide.
+    /// The block id an artifact or message id is shown under: scoped to the task through
+    /// `AgentTranscriptID`, so two tasks of one context that reuse an artifact id do not collide.
+    /// The stream bridge scopes what it maps already, and an id that names the task stays as it
+    /// is; an event that names none keeps the bare id.
     func scopedBlockID(_ id: String) -> String {
-        guard let taskID, !taskID.isEmpty else { return id }
-        return "\(taskID):\(id)"
+        AgentTranscriptID.scoped(id, to: taskID)
     }
 
 }

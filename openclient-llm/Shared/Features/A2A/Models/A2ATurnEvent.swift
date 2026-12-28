@@ -37,8 +37,9 @@ nonisolated enum A2ATurnEvent: Equatable, Sendable {
     /// A2UI messages the agent sent, which the chat folds into its surfaces through
     /// `A2UISurfaceStore`. One per A2UI data part of an artifact, beside its text and tools.
     case a2ui(A2UIBatch)
-    /// A file or data part of the artifact with this id. Its content is agent-authored: it is
-    /// carried as data and never acted on.
+    /// A file or data part of an artifact, named by its place in the artifact through
+    /// `AgentTranscriptID`, without a task. Its content is agent-authored: it is carried as data
+    /// and never acted on.
     case part(id: String, part: A2APart)
     /// A message from the agent that is not an artifact: a direct reply, a note attached to the
     /// task's state, or a message of the task's history sent once as it is first seen.

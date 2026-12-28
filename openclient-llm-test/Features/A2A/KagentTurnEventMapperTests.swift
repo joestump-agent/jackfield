@@ -400,7 +400,7 @@ final class KagentTurnEventMapperTests: XCTestCase {
         )
         XCTAssertTrue(entries.contains { entry in
             guard case .message(let id, .agent, let text, _, _) = entry else { return false }
-            return id == "art-1" && text == "The reply"
+            return id == "t1/art-1" && text == "The reply"
         })
         XCTAssertEqual(entries.last, .turnRunning(taskID: "t1"))
     }

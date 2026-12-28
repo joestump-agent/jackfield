@@ -209,7 +209,7 @@ extension A2AOpenChatsViewModelTests {
     private func streamsTurn(_ chat: AgentChatSession, through repository: ScriptedA2ARepository) async {
         chat.send(.draftChanged("Hello"))
         chat.send(.sendTapped)
-        await waitUntil { chat.streamingBlockID == "task-9:a" }
+        await waitUntil { chat.streamingBlockID == "task-9/a" }
     }
 
     private func settle() async {
