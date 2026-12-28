@@ -119,3 +119,23 @@ private struct AgentRoundThinkingView: View {
     }
     .frame(width: 420)
 }
+
+#Preview("Agent round card, wide") {
+    AgentRoundCardView(state: AgentRoundCardState(
+        roundIndex: 1,
+        reasoning: nil,
+        usage: nil,
+        toolCalls: [
+            AgentToolCallState(
+                id: "call-wide",
+                name: BuiltInTool.webSearch.rawValue,
+                displayName: BuiltInTool.webSearch.displayName,
+                arguments: #"{"query": "weather Seattle"}"#,
+                result: "Overcast, 12 C"
+            )
+        ],
+        showsDebugDetails: false
+    ))
+    .padding(16)
+    .frame(width: 1200)
+}

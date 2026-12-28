@@ -147,6 +147,7 @@ struct AgentThinkingRowView: View {
 extension View {
     /// The solid rounded fill shared by every activity row, uniform from edge to edge in light and dark mode.
     func agentActivitySurface() -> some View {
-        background(.fill.tertiary, in: .rect(cornerRadius: AgentActivityLayout.cornerRadius))
+        frame(maxWidth: .infinity, alignment: .leading)
+            .background(.fill.tertiary, in: .rect(cornerRadius: AgentActivityLayout.cornerRadius))
     }
 }

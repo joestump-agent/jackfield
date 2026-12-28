@@ -108,7 +108,7 @@ private func previewQuestionChatSession() -> AgentChatSession {
     NavigationStack {
         ChatView(agentChat: previewChatSession(isStreaming: false))
     }
-    .frame(width: 900, height: 700)
+    .frame(width: 1200, height: 700)
 }
 
 #Preview("Agent chat, question waiting") {
