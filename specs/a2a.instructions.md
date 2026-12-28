@@ -364,8 +364,11 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
   message carries that id in `agentSourceID` and keeps the UUID it was first written with
   (`A2ATurnEngine.chatMessageID(forAgentTranscriptID:)`, which the views use for the `ChatMessage` they build), so
   the same block maps to the same message across reloads and no agent-server id is hashed into a UUID. A tool
-  row's call message carries the row id with `/call`, its result the row id. Messages written before the field
-  existed seed and keep their rows by message UUID, as before.
+  row's call message carries the row id with `/call`, its result the row id. A message written before the field
+  existed seeds its row by message UUID when the chat opens on the local copy alone. The mirror matches nothing of
+  it when the server's transcript is next loaded, so on that first reopen every such message of the chat is
+  written again under a new UUID, with the time the server gives its row or the current time; that one-time
+  re-keying of older messages is accepted here (`IMPROVEMENTS.md` holds the bridge that would avoid it).
 
 ### A2A turn engine
 
