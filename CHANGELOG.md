@@ -9,6 +9,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ## [Unreleased]
 
+### Changed
+- The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
+
 ### Removed
 - The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
 
