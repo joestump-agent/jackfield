@@ -10,7 +10,7 @@ import SwiftUI
 
 /// The geometry every chat transcript shares, whichever chat provider wrote it.
 enum ChatTranscriptLayout {
-    /// The widest the transcript column and the composer grow, so lines stay readable in wide windows.
+    /// The widest prose and the composer grow, so lines stay readable in wide windows.
     static let maxContentWidth: CGFloat = 800
     /// The leading inset of rows that line up with an assistant's text, which starts after its 28 pt avatar and the
     /// 10 pt gap beside it: thinking, round cards, and notices.
@@ -28,11 +28,11 @@ enum ChatTranscriptLayout {
 }
 
 extension View {
-    /// Lays the transcript out in the readable column every chat uses.
+    /// Lays the transcript out across the available width. Individual prose and composer content keep their readable
+    /// measure, while activity rows and assistant response rows can use the full window.
     func chatTranscriptColumn() -> some View {
         padding(.horizontal, 16)
             .padding(.bottom, 20)
-            .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
             .frame(maxWidth: .infinity)
     }
 }

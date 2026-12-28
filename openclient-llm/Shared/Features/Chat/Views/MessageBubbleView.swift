@@ -74,6 +74,7 @@ private extension MessageBubbleView {
                 }
                 if !message.content.isEmpty {
                     markdownContent
+                        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth, alignment: .leading)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .foregroundStyle(.white)

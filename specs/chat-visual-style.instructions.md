@@ -28,8 +28,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Every composer is built from `ChatComposerField`, `ChatComposerSendButton`, `ChatComposerStopButton`, and
   `chatComposerSurface()`. A provider adds only the controls its backend supports; it does not restyle the shared
   ones.
-- Take the column width, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than repeating
-  their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
+- Take the readable text measure, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than
+  repeating their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
 
 ## Chat Shell
 
@@ -114,8 +114,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 
 ## Conversation Layout
 
-- Keep messages in an adaptable readable column: use available compact width without allowing lines to become excessively
-  long in wide windows.
+- Let transcript rows, including tool-call activity and assistant response rows and their content, use the available width
+  in wide windows. Keep the composer within the readable measure; short user bubbles stay sized to their content.
 - Distinguish roles through stable composition rather than duplicated decoration.
 - Present user messages on the trailing side in accent-tinted glass with legible foreground content.
 - Present assistant messages on the leading side without a message bubble; rendered content sits directly in the
