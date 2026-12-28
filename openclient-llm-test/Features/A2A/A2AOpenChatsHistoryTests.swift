@@ -91,6 +91,38 @@ final class A2AOpenChatsHistoryTests: XCTestCase {
         XCTAssertEqual(conversations.deletedIds, [chat.id])
     }
 
+    func test_reconcile_anAgentThatCannotBeAsked_keepsTheConversationsOfItsLegacySessions() async {
+        // Given: a conversation bound by its legacy session, and an agent whose server cannot be
+        // asked, so its sessions are missing from the live set; and a conversation of an agent that
+        // answers, bound to a session that agent no longer holds.
+        let down = ScriptedA2ARepository()
+        down.willFailListTasks(with: .transportFailure)
+        repository.willList(sessions: [])
+        let reachableChat = Conversation(title: "Dropped", modelId: "kagent:kagent/coder")
+        let chat = Conversation(title: "Gone", modelId: "kagent:kagent/coder")
+        conversations.conversations = [chat, reachableChat]
+        conversations.agentBindings = [
+            ConversationAgentBinding(
+                conversationId: chat.id, agentID: "kagent/other", sessionID: "legacy-session", signInID: signIn
+            ),
+            ConversationAgentBinding(
+                conversationId: reachableChat.id, agentID: self.agent.id, sessionID: "gone-session", signInID: signIn
+            )
+        ]
+        let sut = makeSUT(makeRepositories: {
+            [.scripted(self.repository, agentID: self.agent.id), .scripted(down, agentID: "kagent/other")]
+        })
+
+        // When
+        sut.send(.viewAppeared)
+        await sut.settleHistoryReconciliation()
+
+        // Then: the conversation stays, and the session a reachable agent no longer holds still
+        // takes its conversation.
+        XCTAssertEqual(conversations.deletedIds, [reachableChat.id])
+        XCTAssertEqual(conversations.conversations, [chat])
+    }
+
     func test_reconcile_aBindingThatNamesNoSession_keepsItsConversation() async {
         // Given: an agent conversation whose first message was never sent.
         repository.willList(sessions: [])

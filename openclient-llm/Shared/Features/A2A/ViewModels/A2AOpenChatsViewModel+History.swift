@@ -126,6 +126,7 @@ private extension A2AOpenChatsViewModel {
             // An agent that cannot be asked says nothing about its contexts; the others are
             // still reconciled.
             var sessions: [A2AContextSummary] = []
+            var answeredAgentIDs: Set<String> = []
             for agentRepository in repositories {
                 // An agent that cannot be asked says nothing about its contexts; the others are
                 // still reconciled. Its failure is logged, since an agent that is down or signed
@@ -137,6 +138,7 @@ private extension A2AOpenChatsViewModel {
                     LogManager.error("Agent chat history reconciliation skipped an agent agentID=\(agentRepository.agentID)")
                     continue
                 }
+                answeredAgentIDs.insert(agentRepository.agentID)
                 sessions += Self.contexts(from: chats, agentID: agentRepository.agentID)
             }
             guard !isStale() else { return }
@@ -156,7 +158,7 @@ private extension A2AOpenChatsViewModel {
             guard !isStale() else { return }
             let removed = try await removeConversationsOfDeletedSessions(
                 bindings: bindings, live: liveSessionIDs, conversationsByID: conversationsByID,
-                signInID: currentSignInID
+                signInID: currentSignInID, answeredAgentIDs: answeredAgentIDs
             )
             let kept = try await keepOneConversationPerSession(
                 bindings: bindings, live: liveSessionIDs, conversationsByID: conversationsByID
@@ -243,16 +245,19 @@ private extension A2AOpenChatsViewModel {
 
     /// A session the server no longer holds takes its conversation with it, but only when the
     /// binding names the sign-in this device is under. Under another account or server every chat
-    /// of the previous one would read as deleted.
+    /// of the previous one would read as deleted. An agent that could not be asked holds its
+    /// sessions still as far as this device knows, so a conversation bound by one of those stays.
     func removeConversationsOfDeletedSessions(
         bindings: [ConversationAgentBinding],
         live: Set<String>,
         conversationsByID: [UUID: Conversation],
-        signInID currentSignInID: String?
+        signInID currentSignInID: String?,
+        answeredAgentIDs: Set<String>
     ) async throws -> Bool {
         guard let currentSignInID else { return false }
         var didChange = false
         for binding in bindings where binding.signInID == currentSignInID {
+            guard answeredAgentIDs.contains(binding.agentID) else { continue }
             guard let sessionID = binding.sessionID, !live.contains(sessionID),
                   conversationsByID[binding.conversationId] != nil else { continue }
             try await conversationRepository.delete(binding.conversationId)
