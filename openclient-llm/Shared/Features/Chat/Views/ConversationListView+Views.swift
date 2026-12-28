@@ -19,12 +19,14 @@ extension ConversationListView {
     ) -> some View {
         let isSelecting = viewModel.moveSelection != nil
         let isSelected = viewModel.moveSelection?.contains(conversation.id) ?? (activeConversationId == conversation.id)
-        let rowSymbol = isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle")
-            : (conversation.isPinned ? "pin.fill" : "sparkles")
+        let rowSymbol: String? = isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle")
+            : (conversation.isPinned ? "pin.fill" : nil)
 
         return Button { viewModel.activateRow(conversation) } label: {
             HStack(alignment: .top, spacing: 10) {
-                rowIcon(rowSymbol, isPinned: conversation.isPinned, isSelected: isSelected)
+                if let rowSymbol {
+                    rowIcon(rowSymbol, isPinned: conversation.isPinned, isSelected: isSelected)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(conversationTitle(conversation))
                         .font(.headline)

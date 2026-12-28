@@ -155,41 +155,31 @@ private extension MessageBubbleView {
     }
 
     var assistantRow: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.appAccent)
-                .frame(width: 28, height: 28)
-                .glassEffect(.regular, in: .circle)
-
-            VStack(alignment: .leading, spacing: 6) {
-                if !message.attachments.isEmpty {
-                    attachmentsView
-                }
-
-                if showsThinkingIndicator {
-                    thinkingIndicator
-                } else if !message.content.isEmpty {
-                    markdownContent
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if !message.content.isEmpty || !message.attachments.isEmpty {
-                    assistantMessageFooter
-                }
-                if message.isInterruptedResponse, !isStreaming {
-                    interruptionNotice
-                }
-
-                if let results = message.webSearchResults, !results.isEmpty, !isStreaming {
-                    WebSearchSourcesView(results: results)
-                        .padding(.vertical, 10)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            if !message.attachments.isEmpty {
+                attachmentsView
             }
-            .frame(minHeight: 28, alignment: .center)
 
-            Spacer(minLength: 0)
+            if showsThinkingIndicator {
+                thinkingIndicator
+            } else if !message.content.isEmpty {
+                markdownContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !message.content.isEmpty || !message.attachments.isEmpty {
+                assistantMessageFooter
+            }
+            if message.isInterruptedResponse, !isStreaming {
+                interruptionNotice
+            }
+
+            if let results = message.webSearchResults, !results.isEmpty, !isStreaming {
+                WebSearchSourcesView(results: results)
+                    .padding(.vertical, 10)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Attachments
