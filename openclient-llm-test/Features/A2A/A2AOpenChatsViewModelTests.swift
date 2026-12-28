@@ -353,6 +353,12 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         viewModel.send(.sessionChanged)
         repository.releaseListTasks()
         await viewModel.settleHistoryReconciliation()
+        // The first reconcile is not the task settled above, and it notes its cancelled listing as
+        // it unwinds.
+        await waitUntil {
+            repository.recordedCancelledListTasks == 1
+                && repository.recordedCalls.filter({ $0 == "listTasks" }).count == 2
+        }
 
         // Then: the first reconcile was cancelled in flight, and the second one ran.
         XCTAssertEqual(repository.recordedCancelledListTasks, 1)
