@@ -41,7 +41,6 @@ struct MessageBubbleView: View {
     var onFavouriteTapped: (() -> Void)?
     var onImageReattached: ((UUID) -> Void)?
     var onLayoutChanged: (() -> Void)?
-    @State var cursorVisible: Bool = false
     @State var renderedMarkdown = RenderedMarkdown.empty
     @State private var reasoningDisclosureState = ReasoningDisclosureState()
 #if os(iOS)
@@ -130,7 +129,6 @@ private extension MessageBubbleView {
         }
         .task(id: isStreaming) {
             guard isStreaming else {
-                cursorVisible = false
                 withAnimation(.easeInOut(duration: 0.4)) {
                     reasoningDisclosureState.streamingEnded()
                 }
@@ -141,16 +139,6 @@ private extension MessageBubbleView {
                 hasReasoning: !(message.reasoningContent ?? "").isEmpty,
                 hasAnswer: !message.content.isEmpty
             )
-        }
-        .task(id: shouldBlinkStreamingIndicator) {
-            guard shouldBlinkStreamingIndicator else {
-                cursorVisible = false
-                return
-            }
-            while !Task.isCancelled {
-                cursorVisible.toggle()
-                try? await Task.sleep(for: .milliseconds(500))
-            }
         }
     }
 
@@ -424,10 +412,6 @@ private extension MessageBubbleView {
 
     var isActivelyReasoning: Bool {
         reasoningDisclosureState.phase == .reasoning
-    }
-
-    var shouldBlinkStreamingIndicator: Bool {
-        isStreaming && (!message.content.isEmpty || !(message.reasoningContent ?? "").isEmpty)
     }
 
     func tokenUsageLabel(_ usage: TokenUsage) -> some View {

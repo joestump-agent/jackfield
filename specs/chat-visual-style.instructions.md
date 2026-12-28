@@ -200,6 +200,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Group streamed UI updates rather than publishing every token independently; the exact debounce interval is an
   implementation detail. Do not add per-token container animations, repeated Markdown layout, or lazy-row behavior that
   destabilizes scrolling.
+- Use one stable streaming cursor for model and agent responses, separated from the last character by a space; do not
+  blink or animate it.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
   and completion.
 - Present an assistant message's thinking as a collapsible card above the message row, never inside it. Align it with the
