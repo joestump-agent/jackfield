@@ -23,7 +23,7 @@ extension A2AOpenChatsViewModelTests {
         let firstRepository = Self.streamingRepository()
         let secondRepository = Self.streamingRepository()
         let sut = A2AOpenChatsViewModel(
-            makeRepository: { ScriptedA2ARepository() },
+            makeRepositories: { [.scripted(ScriptedA2ARepository(), agentID: "kagent/coder")] },
             makeChat: { agent, _, conversation in
                 Self.makeChat(
                     agent: agent, conversation: conversation,
@@ -66,7 +66,7 @@ extension A2AOpenChatsViewModelTests {
         )
         repository.willFindActivity(nil)
         let sut = A2AOpenChatsViewModel(
-            makeRepository: { ScriptedA2ARepository() },
+            makeRepositories: { [.scripted(ScriptedA2ARepository(), agentID: "kagent/coder")] },
             makeChat: { agent, _, conversation in
                 Self.makeChat(agent: agent, conversation: conversation, repository: repository)
             },
@@ -85,7 +85,7 @@ extension A2AOpenChatsViewModelTests {
         // Then: the one cheap ask, for what is newer than the last thing the chat saw.
         await waitUntil { repository.recordedActivityChecks == [Self.loadedAt] }
         await settle()
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "latestTaskStatus"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks", "latestTaskStatus"])
     }
 
     func test_connectivityMonitor_streamingTurn_reattachesTheRunStillGoing() async {
@@ -100,7 +100,7 @@ extension A2AOpenChatsViewModelTests {
             keepingStreamOpen: true
         )
         let sut = A2AOpenChatsViewModel(
-            makeRepository: { ScriptedA2ARepository() },
+            makeRepositories: { [.scripted(ScriptedA2ARepository(), agentID: "kagent/coder")] },
             makeChat: { agent, _, conversation in
                 Self.makeChat(agent: agent, conversation: conversation, repository: repository)
             },
@@ -120,7 +120,7 @@ extension A2AOpenChatsViewModelTests {
         // snapshot rebuilds the reply rather than adding to it.
         XCTAssertTrue(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCancelledRuns, [])
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "subscribeToTask"])
         XCTAssertEqual(chat.phase, .streaming)
     }
 
@@ -129,7 +129,7 @@ extension A2AOpenChatsViewModelTests {
         let monitor = MockA2AConnectivityMonitor()
         let repository = Self.streamingRepository()
         let sut = A2AOpenChatsViewModel(
-            makeRepository: { ScriptedA2ARepository() },
+            makeRepositories: { [.scripted(ScriptedA2ARepository(), agentID: "kagent/coder")] },
             makeChat: { agent, _, conversation in
                 Self.makeChat(agent: agent, conversation: conversation, repository: repository)
             },
@@ -148,7 +148,7 @@ extension A2AOpenChatsViewModelTests {
 
         // Then: the backgrounded chat asks nothing; its scene's return runs the same catch-up.
         XCTAssertFalse(repository.isClientStreamCancelled)
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
 
         // When the scene comes back.
         repository.willSubscribe(
@@ -183,7 +183,7 @@ extension A2AOpenChatsViewModelTests {
         agent: A2AAgentSummary, conversation: Conversation, repository: ScriptedA2ARepository
     ) -> AgentChatSession {
         let engine = A2ATurnEngine(
-            agent: agent, session: session(for: agent.id), conversation: conversation, repository: repository,
+            agent: agent, session: session(for: agent.id), conversation: conversation, a2aRepository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

@@ -74,7 +74,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
 
         // Then: one cheap check asked for what is newer than the last load, and the transcript
         // the check answered for replaced the rows.
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "latestTaskStatus", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks", "latestTaskStatus", "listTasks"])
         XCTAssertEqual(repository.recordedActivityChecks, [loadedAt])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Found it", "Again?", "Found it again"])
         XCTAssertEqual(sut.latestActivityAt, changedAt)
@@ -101,7 +101,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
         await settle()
 
         // Then: one cheap request, and nothing else.
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "latestTaskStatus"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks", "latestTaskStatus"])
         XCTAssertEqual(repository.recordedActivityChecks, [loadedAt])
         XCTAssertEqual(sut.blocks.count, 2)
         XCTAssertEqual(sut.transcript, .loaded)
@@ -124,7 +124,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
         await settle()
 
         // Then: the rows stay, and no notice says the check failed.
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "latestTaskStatus"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks", "latestTaskStatus"])
         XCTAssertEqual(sut.transcript, .loaded)
         XCTAssertFalse(sut.blocks.contains { if case .notice = $0 { true } else { false } })
 
@@ -159,7 +159,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
         await settle()
 
         // Then: the turn's own frames keep the chat current, and nothing else is asked.
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks", "startTurn"])
     }
 
     func test_comingBackTwice_inOneBreath_checksOnce() async throws {
@@ -258,7 +258,7 @@ final class A2ATurnEngineActivityTests: XCTestCase {
 
     private func makeSUT() -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

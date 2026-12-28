@@ -39,7 +39,6 @@ final class A2ATurnEngineResumeTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: session)
         background = MockStreamingBackgroundUseCase()
     }
 
@@ -101,7 +100,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         await waitUntil { repository.recordedSubscribedTaskIDs == ["task-9"] && sut.phase == .idle }
 
         // Then: the reply the run went on writing, once, and no notice of the drop.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
         XCTAssertEqual(sut.blocks.last, .agentText(id: "task-9/a", text: "Partial and the rest", isStreaming: false))
         XCTAssertEqual(repository.recordedCancelledRuns, [])
@@ -121,11 +120,11 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // When
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { repository.recordedCalls == ["streamTurn", "loadTranscript"] && sut.transcript == .loaded }
+        await waitUntil { repository.recordedCalls == ["startTurn", "listTasks"] && sut.transcript == .loaded }
         await settle()
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
     }
 
@@ -140,7 +139,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         await settle()
 
         // Then: nothing is asked of the server while the app is away, and nothing says it failed.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(failureNotices(in: sut), [])
         XCTAssertTrue(sut.needsResume)
 
@@ -153,14 +152,14 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial"])
         XCTAssertEqual(sut.phase, .streaming)
     }
 
     func test_reloadFails_keepsTheReplyAndSaysWhy_andCatchesUpWhenTheChatIsBack() async throws {
         // Given
-        repository.willFailTranscript(with: .unavailable)
+        repository.willFailTranscript(with: .transportFailure)
         repository.willStream(events: [
             .taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Par"), .failed(.transportFailure)
         ])
@@ -170,7 +169,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         await waitUntil { !self.failureNotices(in: sut).isEmpty }
 
         // Then: the reply stays, the chat says why, and nothing is left loading.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.transcript, .loaded)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
         XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
@@ -207,9 +206,9 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // Then
         let attempts = Array(
-            repeating: ["loadTranscript", "subscribeToTurn"], count: A2ATurnEngine.maximumAutomaticResumes
+            repeating: ["listTasks", "subscribeToTask"], count: A2ATurnEngine.maximumAutomaticResumes
         ).flatMap { $0 }
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"] + attempts)
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"] + attempts)
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Par", nil])
         XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertTrue(sut.needsResume)
@@ -220,7 +219,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // Then: it tries again.
         let retry = repository.recordedCalls[(attempts.count + 1)..<(attempts.count + 3)]
-        XCTAssertEqual(Array(retry), ["loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(Array(retry), ["listTasks", "subscribeToTask"])
     }
 
     func test_attachRefusedAsEnded_isNotReportedAsAnUnsentMessage() async throws {
@@ -259,7 +258,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: the snapshot replaced the stored reply rather than adding to it.
-        XCTAssertEqual(repository.recordedCalls, ["loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["listTasks", "subscribeToTask"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial"])
         XCTAssertFalse(sut.canSend)
 
@@ -316,7 +315,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
     }
 
     func test_returningFromTheBackground_reattachesTheTurnStillStreaming_andRebuildsTheReply() async throws {
@@ -336,7 +335,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // snapshot rebuilds the reply rather than adding to it.
         XCTAssertTrue(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCancelledRuns, [])
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "subscribeToTask"])
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, ["task-9"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
         XCTAssertEqual(sut.phase, .streaming)
@@ -354,7 +353,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // Then
         XCTAssertFalse(repository.isClientStreamCancelled)
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.streamingBlockID, "task-9/a")
         XCTAssertEqual(sut.phase, .streaming)
     }
@@ -378,7 +377,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
         // chat kept, without stopping the run, and the snapshot rebuilds the reply.
         XCTAssertTrue(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCancelledRuns, [])
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "subscribeToTask"])
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, ["task-9"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
         XCTAssertEqual(sut.phase, .streaming)
@@ -395,7 +394,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
         // Then: the scene's return runs this same catch-up, so nothing is asked early.
         XCTAssertFalse(repository.isClientStreamCancelled)
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.phase, .streaming)
     }
 
@@ -403,7 +402,7 @@ final class A2ATurnEngineResumeTests: XCTestCase {
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

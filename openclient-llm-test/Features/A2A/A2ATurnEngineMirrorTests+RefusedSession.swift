@@ -48,7 +48,9 @@ final class A2ATurnEngineMirrorRefusedSessionTests: XCTestCase {
         conversations.agentBindings = [
             ConversationAgentBinding(conversationId: chat.id, agentID: agent.id, sessionID: session.id)
         ]
-        repository.willFailGetSession(with: .permissionDenied)
+        // A context needs no lookup on the A2A path: the chat opens on it, and a transcript the
+        // server refuses to let this user read leaves the stored copy and the composer usable.
+        repository.willFailTranscript(with: .permissionDenied)
         let sut = makeRecentsChat(on: chat)
         sut.send(.draftChanged("Again"))
 
@@ -114,7 +116,7 @@ final class A2ATurnEngineMirrorRefusedSessionTests: XCTestCase {
         session: A2AContextSummary? = nil
     ) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, a2aRepository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversations, isSignedIn: { true }
         )

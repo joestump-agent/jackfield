@@ -194,7 +194,7 @@ final class A2ATurnEngineSendTests: XCTestCase {
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

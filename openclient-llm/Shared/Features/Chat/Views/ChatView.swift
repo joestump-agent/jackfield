@@ -60,8 +60,10 @@ struct ChatView: View {
 
     // MARK: - Init
 
-    /// - parameter agent: The agent the chat talks to. With one, the chat is an agent chat
-    ///   and `agentSession` reopens one of its earlier sessions; without, it is a model chat.
+    /// - parameter agent: The agent the chat talks to, which the agent store must hold: its card
+    ///   is what the agent's repository is built from. With one, the chat is an agent chat and
+    ///   `agentSession` reopens one of its earlier sessions; without, or for an agent the store no
+    ///   longer holds, it is a model chat.
     /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
     ///   shell renders as it is so the same chat is the one when it is opened again.
     init(
@@ -89,8 +91,8 @@ struct ChatView: View {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
             ChatLastTargetStore.shared.save(.agent(agentChat.agent))
-        } else if let agent {
-            let engine = A2ATurnEngine(agent: agent, session: agentSession, conversation: conversation)
+        } else if let agent,
+                  let engine = Self.agentEngine(for: agent, session: agentSession, conversation: conversation) {
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
             _session = State(initialValue: .agent(AgentChatSession(chat, engine: engine, agent: agent)))
             ChatLastTargetStore.shared.save(.agent(agent))
@@ -118,6 +120,21 @@ struct ChatView: View {
         self.agentChatsOwner = agentChatsOwner
         self.customizationRegenerationConversationID = customizationRegenerationConversationID
         self.onCustomizationRegenerationConsumed = onCustomizationRegenerationConsumed
+    }
+    /// The turn engine of an agent chat opened here: the agent's repository is built from its
+    /// saved card, the way every agent chat's is. An agent the store no longer holds has nothing
+    /// to reach it, so the chat is not opened on it.
+    @MainActor
+    private static func agentEngine(
+        for agent: A2AAgentSummary, session: A2AContextSummary?, conversation: Conversation?
+    ) -> A2ATurnEngine? {
+        let store = A2AAgentStore.shared
+        guard let record = store.listAgents().record(named: agent.id) else { return nil }
+        return A2ATurnEngine(
+            agent: agent, session: session, conversation: conversation,
+            a2aRepository: store.repository(for: record),
+            isSignedIn: { store.isSignedIn(record) }
+        )
     }
 
     // MARK: - View

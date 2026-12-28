@@ -170,12 +170,14 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         sut.send(.submitted(["   "]))
 
         // Then: the empty answer changes nothing, and the question still stands.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.pendingQuestion, KagentTurnFixtures.singleRequest)
     }
 
     func test_callRepeatedByTheResumedTurn_isTheRowAlreadyShown() async {
-        // Given: the answered turn's stream repeats the call it resumed from, as a task snapshot does.
+        // Given: the answered turn's stream repeats the call it resumed from, as a task snapshot
+        // does. Its first frame names the task again, which is what scopes the repeated call to
+        // the row the transcript already holds.
         let sut = makeSUT(session: session)
         repository.willLoad(transcript: [
             .message(id: "u", role: .user, text: "Ask me"),
@@ -187,6 +189,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
             id: "result/0", callID: "call-ask", name: "ask_user", arguments: "", response: #"{"result":"Oslo"}"#
         )
         repository.willStream(events: [
+            .taskStarted(id: KagentTurnFixtures.taskID, contextID: session.id),
             .toolResult(result), .textReplaced(id: "reply", text: "Oslo it is."), .toolCall(call), .toolResult(result),
             .finished(.completed)
         ])
@@ -216,9 +219,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         await waitUntil { !repository.recordedCancelledRuns.isEmpty }
 
         // Then
-        XCTAssertEqual(repository.recordedCancelledRuns, [ScriptedA2ARepository.CancelledRun(
-            sessionID: session.id, agentID: agent.id, taskID: KagentTurnFixtures.taskID
-        )])
+        XCTAssertEqual(repository.recordedCancelledRuns.map(\.taskID), [KagentTurnFixtures.taskID])
         XCTAssertNil(sut.pendingQuestion)
         XCTAssertFalse(sut.isQuestionPresented)
         XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks.last?.id ?? "", state: .cancelled)))
@@ -404,7 +405,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }

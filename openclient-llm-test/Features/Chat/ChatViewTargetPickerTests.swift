@@ -247,7 +247,9 @@ final class ChatViewTargetPickerTests: XCTestCase {
 
     func test_selectModel_fromAgentChat_startsANewModelChat() throws {
         // Given
-        let engine = A2ATurnEngine(agent: agent, conversationRepository: MockConversationRepository())
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
         let agentSession = AnyChatSession.agent(
             AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
         )

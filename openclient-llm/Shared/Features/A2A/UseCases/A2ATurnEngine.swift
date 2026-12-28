@@ -37,8 +37,8 @@ extension AgentTurnState {
 /// `ChatTurnEngine`. The engine holds one chat's turn state: the context its turns run in, the
 /// task of the turn under way, the generation its tasks act under, and the stream it follows.
 ///
-/// The session is created inside the first turn: the context id is named by the chat when no
-/// session is open on it yet, and A2A needs no call to make one. Every turn is one A2A stream,
+/// The session is named by the server inside the first turn: a new chat has no context until
+/// the agent's first answer carries one. Every turn is one A2A stream,
 /// and only Stop ends an agent's run: leaving the chat closes the stream, and the chat attaches
 /// to the run again when it is back in front.
 ///
@@ -51,7 +51,7 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     enum Phase: Equatable {
         case idle
-        /// The session is being created or the stream is being opened.
+        /// The stream is being opened.
         case sending
         case streaming
         /// The user stopped the turn and the run is being stopped on the server.
@@ -137,12 +137,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// Writes the conversation metadata the customization ledger keeps.
     let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
 
-    /// The kagent data access the tests inject in place of A2A. The app builds none, so every
-    /// engine the app holds takes the `a2aRepository` path.
-    private let injectedRepository: any KagentRepository
-    /// The agent's A2A data access, present when the chat runs against an A2A endpoint. A2A agents
-    /// are reached through it; kagent ones through `activeRepository()`.
-    var a2aRepository: (any A2ARepository)?
+    /// The agent's A2A data access, built for the agent card the chat talks to. It is the one
+    /// way the chat reaches the server.
+    let a2aRepository: any A2ARepository
 
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
@@ -351,14 +348,13 @@ final class A2ATurnEngine: ChatTurnEngine {
     // MARK: - Init
 
     /// - Parameters:
-    ///   - repository: The agent's kagent data access. With none injected an unavailable one stands
-    ///     in, so every call over it fails as unconfigured.
+    ///   - a2aRepository: The agent's A2A data access, built for its card. A chat always has one:
+    ///     there is nothing behind a chat whose agent cannot be reached.
     init(
         agent: A2AAgentSummary,
         session: A2AContextSummary? = nil,
         conversation: Conversation? = nil,
-        repository: (any KagentRepository)? = nil,
-        a2aRepository: (any A2ARepository)? = nil,
+        a2aRepository: any A2ARepository,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
@@ -372,7 +368,6 @@ final class A2ATurnEngine: ChatTurnEngine {
         conversationID = conversation?.id ?? UUID()
         mirroredConversation = conversation
         awaitsBoundSession = conversation != nil && session == nil
-        self.injectedRepository = repository ?? UnavailableKagentRepository()
         self.a2aRepository = a2aRepository
         self.conversationRepository = conversationRepository
         self.settingsManager = settingsManager
@@ -398,13 +393,4 @@ final class A2ATurnEngine: ChatTurnEngine {
         resolveSessionTask?.cancel()
         backgroundUseCase.end(success: false)
     }
-
-    // MARK: - Repository
-
-    /// The kagent data access the chat holds, which stands in for A2A nowhere but the tests. It
-    /// never fails: there is nothing left to resolve.
-    func activeRepository() async throws -> any KagentRepository {
-        injectedRepository
-    }
-
 }

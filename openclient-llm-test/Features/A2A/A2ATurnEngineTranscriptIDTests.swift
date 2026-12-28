@@ -35,7 +35,7 @@ final class A2ATurnEngineTranscriptIDTests: XCTestCase {
         let sut = makeSUT(repository)
 
         // When
-        let transcript = try await sut.loadA2ATranscript(contextID: "context-1", repository: repository)
+        let transcript = try await sut.loadA2ATranscript(contextID: "context-1")
         sut.load(transcript.entries)
 
         // Then: each reply is its own row, named by its task, and each renders.

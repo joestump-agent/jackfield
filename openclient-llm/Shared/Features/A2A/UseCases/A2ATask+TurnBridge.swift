@@ -76,7 +76,7 @@ extension A2ATask {
         case .usageReported(let usage):
             return [.usageReported(usage)]
         case .finished(let state):
-            return [.finished(agentTurnState(from: state))]
+            return [.finished(endedTurnState(from: state))]
         case .failed(let error):
             return [.failed(agentTurnError(from: error))]
         }
@@ -139,6 +139,14 @@ extension A2ATask {
         return events
     }
 
+    /// How the end of a stream reads. A settled task ended its turn in that state; a stream that
+    /// closed while the task was still going, which the client reports in the state the task was
+    /// last seen in, cut the turn off, so the chat catches up on the run instead of reading the
+    /// turn as over.
+    nonisolated static func endedTurnState(from state: A2ATaskState) -> AgentTurnState {
+        let turnState = agentTurnState(from: state)
+        return turnState.isRunning ? .interrupted : turnState
+    }
     nonisolated static func agentTurnState(from state: A2ATaskState) -> AgentTurnState {
         switch state {
         case .submitted: .submitted

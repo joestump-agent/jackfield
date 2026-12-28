@@ -39,14 +39,27 @@ final class A2AOpenChatsViewModel {
 
     typealias IsSignedIn = @MainActor @Sendable () -> Bool
     typealias SignInID = @MainActor @Sendable () -> String?
-    typealias MakeRepository = @MainActor () -> any KagentRepository
+    /// One saved agent's A2A data access: an agent's contexts are listed through the repository
+    /// its card builds, and the conversations they are bound to name the agent by its local id.
+    struct AgentRepository {
+        let agentID: String
+        let repository: any A2ARepository
+        /// The repositories of every agent the store holds, built the way every agent chat's is.
+        @MainActor
+        static func saved() -> [AgentRepository] {
+            let store = A2AAgentStore.shared
+            return store.listAgents().map { AgentRepository(agentID: $0.id, repository: store.repository(for: $0)) }
+        }
+    }
+    typealias MakeRepositories = @MainActor () -> [AgentRepository]
     typealias MakeChat = @MainActor (A2AAgentSummary, A2AContextSummary?, Conversation) -> AgentChatSession
 
     // MARK: - Properties
 
-    let makeRepository: MakeRepository
-    /// Built for the server configured when the session began; a new session builds a new one.
-    var repository: (any KagentRepository)?
+    let makeRepositories: MakeRepositories
+    /// Built for the agents and the sign-ins configured when the session began; a new session
+    /// builds new ones.
+    var repositories: [AgentRepository]?
     private let makeChat: MakeChat
     /// Each open chat, by the id of the conversation it is on. A view asks for one while it
     /// renders, so creating it is not a change anything observes. A chat on a context also lives
@@ -89,22 +102,25 @@ final class A2AOpenChatsViewModel {
 
     // MARK: - Init
 
-    /// - parameter makeRepository: Builds the repository of the session at hand. It is called
-    ///   again after `sessionChanged`, because a repository is bound to the server it was built for.
+    /// - parameter makeRepositories: Builds each saved agent's repository for the session at
+    ///   hand. They are built again after `sessionChanged`, because a repository is bound to the
+    ///   sign-in it was built for.
     /// - parameter makeChat: Builds an agent conversation's chat the first time it opens, for the
     ///   server of the session at hand.
     /// - parameter signInID: The sign-in the device is under, which the bindings the reconcile
     ///   records are scoped to.
     /// - parameter connectivity: The wake and network-path events no scene change announces.
     init(
-        makeRepository: @escaping MakeRepository = { UnavailableKagentRepository() },
+        makeRepositories: @escaping MakeRepositories = {
+            AgentRepository.saved()
+        },
         makeChat: @escaping MakeChat = { agent, session, conversation in
             let store = A2AAgentStore.shared
             let record = store.listAgents().record(named: agent.id)
             let engine = A2ATurnEngine(
                 agent: agent, session: session, conversation: conversation,
-                a2aRepository: record.map { store.repository(for: $0) },
-                isSignedIn: { record.map { store.isSignedIn($0) } ?? true }
+                a2aRepository: record.map { store.repository(for: $0) } ?? RemovedAgentRepository(),
+                isSignedIn: { record.map { store.isSignedIn($0) } ?? false }
             )
             return AgentChatSession(
                 ChatViewModel(conversation: conversation, turnEngine: engine), engine: engine, agent: agent
@@ -115,7 +131,7 @@ final class A2AOpenChatsViewModel {
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         connectivity: any A2AConnectivityMonitoring = A2AConnectivityManager()
     ) {
-        self.makeRepository = makeRepository
+        self.makeRepositories = makeRepositories
         self.makeChat = makeChat
         self.isSignedIn = isSignedIn
         self.signInID = signInID
@@ -143,11 +159,11 @@ final class A2AOpenChatsViewModel {
         case .viewAppeared:
             reconcileAgentChatHistory()
         case .sessionChanged:
-            // Nothing of the previous session stays: not its chats, not the sessions its
-            // bindings named, not a reconciliation still in flight, and not the client that would
-            // go on asking the server it was built for.
+            // Nothing of the previous session stays: not its chats, not the contexts its
+            // bindings named, not a reconciliation still in flight, and not the clients that
+            // would go on asking the servers they were built for.
             historyReconcileTask?.cancel()
-            repository = nil
+            repositories = nil
             // A chat streaming off screen would hold its stream open after it is dropped.
             openChats.forEach { $0.send(.signedOut) }
             chats = [:]

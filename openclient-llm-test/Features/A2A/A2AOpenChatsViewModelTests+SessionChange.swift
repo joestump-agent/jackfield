@@ -77,9 +77,9 @@ extension A2AOpenChatsViewModelTests {
         // Given
         let repository = ScriptedA2ARepository()
         var builds = 0
-        let sut = makeSUT(makeRepository: {
+        let sut = makeSUT(makeRepositories: {
             builds += 1
-            return repository
+            return [.scripted(repository, agentID: "kagent/coder")]
         }, isSignedIn: false)
 
         // When
@@ -95,9 +95,9 @@ extension A2AOpenChatsViewModelTests {
         // Given
         let repository = ScriptedA2ARepository()
         var builds = 0
-        let sut = makeSUT(makeRepository: {
+        let sut = makeSUT(makeRepositories: {
             builds += 1
-            return repository
+            return [.scripted(repository, agentID: "kagent/coder")]
         })
         sut.send(.viewAppeared)
         await sut.settleHistoryReconciliation()
@@ -108,15 +108,15 @@ extension A2AOpenChatsViewModelTests {
 
         // Then: the sessions are read again, from the repository built for this session.
         XCTAssertEqual(builds, 1)
-        XCTAssertEqual(repository.recordedCalls.filter { $0 == "listSessions" }.count, 2)
+        XCTAssertEqual(repository.recordedCalls.filter { $0 == "listTasks" }.count, 2)
     }
 
     func test_send_sessionChanged_newSession_reconcilesFromANewRepository() async {
         // Given: the sessions of the server that was signed in when the app came up.
         let previous = ScriptedA2ARepository()
         let current = ScriptedA2ARepository()
-        var repositories: [any KagentRepository] = [previous, current]
-        let sut = makeSUT(makeRepository: { repositories.removeFirst() })
+        var repositories = [previous, current]
+        let sut = makeSUT(makeRepositories: { [.scripted(repositories.removeFirst(), agentID: Self.agents[0].id)] })
         sut.send(.viewAppeared)
         await sut.settleHistoryReconciliation()
 
@@ -125,8 +125,8 @@ extension A2AOpenChatsViewModelTests {
         await sut.settleHistoryReconciliation()
 
         // Then: the previous server is not asked again, and the new one is.
-        XCTAssertEqual(previous.recordedCalls.filter { $0 == "listSessions" }.count, 1)
-        XCTAssertEqual(current.recordedCalls.filter { $0 == "listSessions" }.count, 1)
+        XCTAssertEqual(previous.recordedCalls.filter { $0 == "listTasks" }.count, 1)
+        XCTAssertEqual(current.recordedCalls.filter { $0 == "listTasks" }.count, 1)
         XCTAssertTrue(repositories.isEmpty)
     }
 

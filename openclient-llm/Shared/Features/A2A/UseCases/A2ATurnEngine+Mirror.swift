@@ -26,7 +26,7 @@ extension A2ATurnEngine {
     /// recents lists the chat from the moment the server took the message and the list's reconcile
     /// already finds the context bound. A chat on a context, or one with a session, keeps its own.
     func adoptServerContext(_ contextID: String, updatedAt: Date? = nil) {
-        guard a2aRepository != nil, agentContextID == nil, session == nil, !contextID.isEmpty else { return }
+        guard agentContextID == nil, session == nil, !contextID.isEmpty else { return }
         agentContextID = contextID
         session = A2AContextSummary(
             id: contextID,
@@ -66,11 +66,10 @@ extension A2ATurnEngine {
         guard !Task.isCancelled else { return }
         // The session and the transcript are read before the first wait: a sign-out that lands
         // while the save is in flight must not write a binding without its session.
-        let sessionID = session?.id
         let lastTaskID = taskID ?? settledTaskID
         let messages = mirroredMessages()
         guard await saveMirrorRecord(messages: messages) != nil else { return }
-        await writeMirrorBinding(sessionID: sessionID, lastTaskID: lastTaskID)
+        await writeMirrorBinding(lastTaskID: lastTaskID)
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
         let currentID = conversationID
         Task {
@@ -106,9 +105,7 @@ extension A2ATurnEngine {
         var record = mirroredConversation ?? Conversation(
             id: conversationID,
             title: derivedMirrorTitle(),
-            modelId: a2aRepository == nil
-                ? Conversation.kagentAgentModelID(for: agentID)
-                : Conversation.agentModelID(for: agentID),
+            modelId: Conversation.agentModelID(for: agentID),
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
@@ -141,20 +138,20 @@ extension A2ATurnEngine {
         return saved
     }
 
-    /// The binding that ties the conversation to the agent, its session, and the context the
-    /// chat's turns run in. The card URL lets another device find this agent even while its
-    /// store gave the agent a different id.
-    private func writeMirrorBinding(sessionID: String?, lastTaskID: String?) async {
+    /// The binding that ties the conversation to the agent and the context the chat's turns
+    /// run in. It names no session: an A2A context is the session. The card URL lets another
+    /// device find this agent even while its store gave the agent a different id.
+    private func writeMirrorBinding(lastTaskID: String?) async {
         let existingContextID = (try? await conversationRepository.loadAgentBindings())?
             .first { $0.conversationId == conversationID }?.contextID
-        let contextID = agentContextID ?? existingContextID ?? sessionID
+        let contextID = agentContextID ?? existingContextID ?? session?.id
         let cardURL = A2AAgentStore.shared.listAgents().record(named: agent.id)?.cardURL
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
                     conversationId: conversationID,
                     agentID: agentID,
-                    sessionID: a2aRepository == nil ? sessionID : nil,
+                    sessionID: nil,
                     contextID: contextID,
                     lastTaskID: lastTaskID,
                     cardURL: cardURL
@@ -424,9 +421,7 @@ private extension A2ATurnEngine {
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
         let before = record
-        record.modelId = a2aRepository == nil
-            ? Conversation.kagentAgentModelID(for: agentID)
-            : Conversation.agentModelID(for: agentID)
+        record.modelId = Conversation.agentModelID(for: agentID)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
         // A reopen reads the server's transcript back over the local copy. When the server holds

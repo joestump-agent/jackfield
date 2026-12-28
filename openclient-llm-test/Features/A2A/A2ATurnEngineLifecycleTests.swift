@@ -23,7 +23,6 @@ final class A2ATurnEngineLifecycleTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: summary(state: .ready))
     }
 
     override func tearDown() async throws {
@@ -193,7 +192,7 @@ final class A2ATurnEngineLifecycleTests: XCTestCase {
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

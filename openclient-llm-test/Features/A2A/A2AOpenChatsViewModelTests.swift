@@ -12,7 +12,7 @@ import XCTest
 
 /// The owner of the open agent chats: one chat per conversation and per context, the stream cap
 /// across the chats, the activity a chat-list row reads, and the reconciliation that gives every
-/// session the server holds a local conversation and binding.
+/// context the agents hold a local conversation and binding.
 @MainActor
 /// Safety: the mocks are written by `setUp` on the main actor before any test runs and read only on
 /// the main actor afterwards.
@@ -79,7 +79,8 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         // When
         let chat = sut.chat(for: conversation, agent: Self.agents[0])
 
-        // Then: its first message creates the session, and its transcript is mirrored locally.
+        // Then: its first message is sent with no context, which the server names in reply, and
+        // its transcript is mirrored locally.
         XCTAssertNil(chat.session)
         XCTAssertEqual(chat.conversationID, conversation.id)
     }
@@ -287,8 +288,9 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     }
 
     func test_reconcile_givesEverySessionAConversationAndBinding() async throws {
-        // Given: the server holds a session this device has no conversation for.
-        let repository = FakeKagentRepository(sessions: [
+        // Given: the server holds a context this device has no conversation for.
+        let repository = ScriptedA2ARepository()
+        repository.willList(sessions: [
             A2AContextSummary(
                 id: "sess-1", agentID: "kagent/coder", name: "Coder session", state: .ready,
                 updatedAt: Date(timeIntervalSince1970: 100), failureMessage: nil
@@ -300,14 +302,16 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         viewModel.send(.viewAppeared)
         await viewModel.settleHistoryReconciliation()
 
-        // Then: the session gained a conversation under the agent's model id and a binding.
+        // Then: the context gained a conversation under the agent's model id and a binding,
+        // which names the context rather than a session: an A2A context is the session.
         let conversation = try XCTUnwrap(conversationsRepository.conversations.first)
         XCTAssertEqual(conversation.title, "Coder session")
-        XCTAssertEqual(conversation.modelId, Conversation.kagentAgentModelID(for: "kagent/coder"))
+        XCTAssertEqual(conversation.modelId, Conversation.agentModelID(for: "kagent/coder"))
         let binding = try XCTUnwrap(conversationsRepository.agentBindings.first)
         XCTAssertEqual(binding.conversationId, conversation.id)
         XCTAssertEqual(binding.agentID, "kagent/coder")
-        XCTAssertEqual(binding.sessionID, "sess-1")
+        XCTAssertEqual(binding.contextID, "sess-1")
+        XCTAssertNil(binding.sessionID)
         XCTAssertEqual(binding.signInID, "sign-in-1")
     }
 
@@ -316,7 +320,7 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         let conversationID = UUID()
         conversationsRepository.conversations = [
             Conversation(
-                id: conversationID, title: "Old", modelId: Conversation.kagentAgentModelID(for: "kagent/coder")
+                id: conversationID, title: "Old", modelId: Conversation.agentModelID(for: "kagent/coder")
             )
         ]
         conversationsRepository.agentBindings = [
@@ -325,7 +329,8 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
                 contextID: "sess-gone", signInID: "sign-in-1"
             )
         ]
-        let repository = FakeKagentRepository(sessions: [])
+        let repository = ScriptedA2ARepository()
+        repository.willList(sessions: [])
         let viewModel = makeOpenChats(repository: repository, signInID: "sign-in-1")
 
         // When
@@ -337,20 +342,21 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     }
 
     func test_sessionChanged_cancelsAReconcileStillInFlight() async throws {
-        // Given: a reconcile in flight, waiting on the server's session listing.
-        let repository = GatedKagentRepository()
+        // Given: a reconcile in flight, waiting on the server's task listing.
+        let repository = ScriptedA2ARepository()
+        repository.willHoldListTasks()
         let viewModel = makeOpenChats(repository: repository)
         viewModel.send(.viewAppeared)
-        await waitUntil { repository.listSessionsCallCount == 1 }
+        await waitUntil { repository.recordedCalls.filter({ $0 == "listTasks" }).count == 1 }
 
         // When: the session changes while the reconcile is in flight.
         viewModel.send(.sessionChanged)
-        repository.releaseGate()
+        repository.releaseListTasks()
         await viewModel.settleHistoryReconciliation()
 
         // Then: the first reconcile was cancelled in flight, and the second one ran.
-        XCTAssertTrue(repository.recordedCancellationWhileInFlight)
-        XCTAssertEqual(repository.listSessionsCallCount, 2)
+        XCTAssertEqual(repository.recordedCancelledListTasks, 1)
+        XCTAssertEqual(repository.recordedCalls.filter({ $0 == "listTasks" }).count, 2)
     }
 
     // MARK: - Helpers
@@ -375,7 +381,7 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
         repository: ScriptedA2ARepository = ScriptedA2ARepository()
     ) -> AgentChatSession {
         let engine = A2ATurnEngine(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, a2aRepository: repository,
             settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
@@ -388,13 +394,13 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     /// The owner over doubles, so no test builds a client for a real server or touches the real
     /// conversation store.
     func makeSUT(
-        makeRepository: A2AOpenChatsViewModel.MakeRepository? = nil,
+        makeRepositories: A2AOpenChatsViewModel.MakeRepositories? = nil,
         makeChat: A2AOpenChatsViewModel.MakeChat? = nil,
         isSignedIn: Bool = true,
         signInID: String? = nil
     ) -> A2AOpenChatsViewModel {
         A2AOpenChatsViewModel(
-            makeRepository: makeRepository ?? { ScriptedA2ARepository() },
+            makeRepositories: makeRepositories ?? { [.scripted(ScriptedA2ARepository(), agentID: "kagent/coder")] },
             makeChat: makeChat ?? { agent, _, conversation in
                 Self.makeChat(agent: agent, conversation: conversation)
             },
@@ -406,14 +412,15 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     }
 
     func makeOpenChats(
-        repository: (any KagentRepository)? = nil,
+        repository: ScriptedA2ARepository = ScriptedA2ARepository(),
         signInID: String? = nil
     ) -> A2AOpenChatsViewModel {
         A2AOpenChatsViewModel(
-            makeRepository: { repository ?? FakeKagentRepository(sessions: []) },
+            makeRepositories: { [.scripted(repository, agentID: "kagent/coder")] },
             makeChat: { agent, session, conversation in
                 let engine = A2ATurnEngine(
                     agent: agent, session: session, conversation: conversation,
+                    a2aRepository: ScriptedA2ARepository(),
                     conversationRepository: self.conversationsRepository
                 )
                 return AgentChatSession(
@@ -440,135 +447,6 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
 }
 
 // MARK: - Doubles
-
-/// A kagent repository that answers `listSessions` with the sessions it was given.
-private final class FakeKagentRepository: KagentRepository, @unchecked Sendable {
-    let sessions: [A2AContextSummary]
-
-    init(sessions: [A2AContextSummary]) {
-        self.sessions = sessions
-    }
-
-    func listSessions(agentID: String?) async throws -> [A2AContextSummary] { sessions }
-
-    func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> AgentTurnStream {
-        AgentTurnStream { _ in }
-    }
-
-    func answerQuestion(
-        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
-    ) async throws -> AgentTurnStream {
-        AgentTurnStream { _ in }
-    }
-
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnState { .cancelled }
-
-    func loadTranscript(sessionID: String, agentID: String) async throws -> AgentTranscript {
-        AgentTranscript(entries: [], lastActivityAt: nil)
-    }
-
-    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
-
-    func activeSessions(agentID: String) async throws -> [A2AActiveContext] { [] }
-
-    func createSession(agentID: String, name: String) async throws -> A2AContextSummary {
-        A2AContextSummary(
-            id: "sess-new", agentID: agentID, name: name, state: .ready, updatedAt: nil, failureMessage: nil
-        )
-    }
-
-    func getSession(id: String) async throws -> A2AContextSummary {
-        A2AContextSummary(
-            id: id, agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
-        )
-    }
-
-    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnStream {
-        AgentTurnStream { _ in }
-    }
-}
-
-/// A kagent repository whose first `listSessions` waits on a gate the test releases, so a test can
-/// drive a reconcile that is still in flight.
-///
-/// Safety: `lock` guards every stored property. The view model's reconcile task and the test touch
-/// them from different tasks, and the lock is what makes those accesses safe.
-private final class GatedKagentRepository: KagentRepository, @unchecked Sendable {
-    private let lock = NSLock()
-    private var callCount = 0
-    private var gate: CheckedContinuation<Void, Never>?
-    private var cancellationRecorded = false
-
-    var listSessionsCallCount: Int {
-        lock.withLock { callCount }
-    }
-
-    var recordedCancellationWhileInFlight: Bool {
-        lock.withLock { cancellationRecorded }
-    }
-
-    /// Lets the first `listSessions` return.
-    func releaseGate() {
-        let gate = lock.withLock {
-            let gate = self.gate
-            self.gate = nil
-            return gate
-        }
-        gate?.resume()
-    }
-
-    func listSessions(agentID: String?) async throws -> [A2AContextSummary] {
-        let call = lock.withLock {
-            callCount += 1
-            return callCount
-        }
-        guard call == 1 else { return [] }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                lock.withLock { gate = continuation }
-            }
-        } onCancel: {
-            lock.withLock { cancellationRecorded = true }
-        }
-        return []
-    }
-
-    func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws -> AgentTurnStream {
-        AgentTurnStream { _ in }
-    }
-
-    func answerQuestion(
-        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
-    ) async throws -> AgentTurnStream {
-        AgentTurnStream { _ in }
-    }
-
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnState { .cancelled }
-
-    func loadTranscript(sessionID: String, agentID: String) async throws -> AgentTranscript {
-        AgentTranscript(entries: [], lastActivityAt: nil)
-    }
-
-    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? { nil }
-
-    func activeSessions(agentID: String) async throws -> [A2AActiveContext] { [] }
-
-    func createSession(agentID: String, name: String) async throws -> A2AContextSummary {
-        A2AContextSummary(
-            id: "sess-new", agentID: agentID, name: name, state: .ready, updatedAt: nil, failureMessage: nil
-        )
-    }
-
-    func getSession(id: String) async throws -> A2AContextSummary {
-        A2AContextSummary(
-            id: id, agentID: "kagent/coder", name: "Coder", state: .ready, updatedAt: nil, failureMessage: nil
-        )
-    }
-
-    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> AgentTurnStream {
-        AgentTurnStream { _ in }
-    }
-}
 
 /// A connectivity monitor whose stream stays silent.
 private final class FakeConnectivity: A2AConnectivityMonitoring, @unchecked Sendable {

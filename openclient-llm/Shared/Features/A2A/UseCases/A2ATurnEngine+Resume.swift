@@ -34,14 +34,7 @@ extension A2ATurnEngine {
         transcriptTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                let loaded: AgentTranscript
-                if let a2aRepository = self.a2aRepository {
-                    loaded = try await self.loadA2ATranscript(contextID: contextID, repository: a2aRepository)
-                        ?? AgentTranscript(entries: [], lastActivityAt: nil)
-                } else {
-                    let repository = try await self.activeRepository()
-                    loaded = try await repository.loadTranscript(sessionID: contextID, agentID: self.agentID)
-                }
+                let loaded = try await self.loadA2ATranscript(contextID: contextID)
                 guard (self.session?.id ?? self.agentContextID) == contextID, !Task.isCancelled else {
                     return
                 }
@@ -65,7 +58,7 @@ extension A2ATurnEngine {
                 guard let self, (self.session?.id ?? self.agentContextID) == contextID, !Task.isCancelled else {
                     return
                 }
-                let failure = error as? AgentChatError ?? .invalidResponse
+                let failure = AgentChatError(reading: error) ?? .invalidResponse
                 if Self.invalidatesSession(failure) {
                     self.discardTranscript()
                     self.appendFailure(failure.localizedDescription)
@@ -150,24 +143,16 @@ extension A2ATurnEngine {
               let contextID = session?.id ?? self.agentContextID else { return }
         isCheckingActivity = true
         let after = latestActivityAt ?? .distantPast
-        let agentID = agentID
         let generation = turnGeneration
         Task { [weak self] in
             let newest: Date?
             do {
                 guard let self else { return }
-                if let a2aRepository = self.a2aRepository {
-                    var query = A2ATaskQuery()
-                    query.contextID = contextID
-                    query.statusTimestampAfter = after
-                    query.includeArtifacts = false
-                    newest = try await a2aRepository.listTasks(query).compactMap { $0.status.timestamp }.max()
-                } else {
-                    let repository = try await self.activeRepository()
-                    newest = try await repository.latestTaskStatus(
-                        sessionID: contextID, agentID: agentID, after: after
-                    )
-                }
+                var query = A2ATaskQuery()
+                query.contextID = contextID
+                query.statusTimestampAfter = after
+                query.includeArtifacts = false
+                newest = try await self.a2aRepository.listTasks(query).compactMap { $0.status.timestamp }.max()
             } catch {
                 self?.isCheckingActivity = false
                 return
@@ -248,15 +233,9 @@ extension A2ATurnEngine {
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let turn: AgentTurnStream
-                if let a2aRepository = self.a2aRepository {
-                    turn = try await A2ATask.agentTurnStream(from: a2aRepository.subscribeToTask(id: taskID))
-                } else {
-                    let repository = try await self.activeRepository()
-                    turn = try await repository.subscribeToTurn(
-                        sessionID: session?.id ?? agentContextID ?? "", agentID: self.agentID, taskID: taskID
-                    )
-                }
+                let turn = try await A2ATask.agentTurnStream(
+                    from: self.a2aRepository.subscribeToTask(id: taskID)
+                )
                 let continuation = self.turnContinuation ?? Self.makeContinuation()
                 self.turnContinuation = continuation
                 await self.follow(turn, for: generation, into: continuation)

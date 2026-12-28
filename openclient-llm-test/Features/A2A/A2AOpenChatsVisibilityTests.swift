@@ -168,6 +168,7 @@ final class A2AOpenChatsVisibilityTests: XCTestCase, @unchecked Sendable {
             makeChat: { agent, session, conversation in
                 let engine = A2ATurnEngine(
                     agent: agent, session: session, conversation: conversation,
+                    a2aRepository: ScriptedA2ARepository(),
                     conversationRepository: self.conversationsRepository
                 )
                 return AgentChatSession(

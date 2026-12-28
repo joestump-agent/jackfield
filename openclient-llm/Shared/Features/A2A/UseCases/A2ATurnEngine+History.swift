@@ -36,14 +36,13 @@ extension A2ATurnEngine {
         historyTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                // Only A2A lists tasks, so a chat without its repository lists nothing.
-                let tasks = try await self.a2aRepository?.listTasks(A2ATaskQuery()) ?? []
+                let tasks = try await self.a2aRepository.listTasks(A2ATaskQuery())
                 self.historySessions = Self.newestFirst(Self.sessions(from: tasks, agentID: self.agentID))
                 self.historyState = .loaded
             } catch {
                 // A listing another one replaced was cancelled, which is not a failure to show.
                 guard let self, !Task.isCancelled else { return }
-                let failure = error as? AgentChatError ?? .invalidResponse
+                let failure = AgentChatError(reading: error) ?? .invalidResponse
                 self.historyState = .failed(failure.localizedDescription)
             }
         }

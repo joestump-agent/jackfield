@@ -235,20 +235,10 @@ extension A2ATurnEngine {
         blocks.append(.userMessage(id: messageID, text: text, sentAt: userMessage?.timestamp ?? Date()))
         sendRetry = PendingSend(draft: userMessage?.content ?? text, text: text, messageID: messageID)
         let generation = turnGeneration
-        let target: String
-        if let existingSessionID = session?.id {
-            target = existingSessionID
-        } else if a2aRepository != nil {
-            // The server names the context of a first message, so there is no session to create.
-            target = agentContextID ?? ""
-            if transcript == .notLoaded { transcript = .loaded }
-        } else {
-            let created = try await activeRepository().createSession(
-                agentID: agentID, name: Self.sessionName(for: text)
-            )
-            guard adopt(created, for: generation) else { throw CancellationError() }
-            target = created.id
-        }
+        // The server names the context of a first message: a chat with no context yet sends
+        // an empty one and takes the context its first frame carries.
+        let target = session?.id ?? agentContextID ?? ""
+        if session == nil, agentContextID == nil, transcript == .notLoaded { transcript = .loaded }
         let turn = try await openTurn(text: text, messageID: messageID, in: target)
         guard turnGeneration == generation else {
             turn.cancel()
@@ -257,16 +247,10 @@ extension A2ATurnEngine {
         await follow(turn, for: generation, into: continuation)
     }
 
-    /// Sends one message and opens the stream of the turn it starts, over A2A when the chat has an
-    /// agent's repository.
+    /// Sends one message and opens the stream of the turn it starts.
     private func openTurn(text: String, messageID: String, in contextID: String) async throws -> AgentTurnStream {
-        if let a2aRepository {
-            let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
-            return try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
-        }
-        return try await activeRepository().streamTurn(
-            sessionID: contextID, agentID: agentID, text: text, messageID: messageID
-        )
+        let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
+        return try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
     }
 
     /// The A2UI renderer capabilities the message advertises, keyed by protocol version.
