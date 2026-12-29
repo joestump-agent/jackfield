@@ -100,6 +100,11 @@ extension BuiltInTool {
                 Creates or replaces a file in the coding folder. Only in the direct-download Mac app, and only \
                 while a coding folder is chosen.
                 """)
+        case .editFile:
+            String(localized: """
+                Replaces exact text in a file in the coding folder. Only in the direct-download Mac app, \
+                and only while a coding folder is chosen.
+                """)
         }
     }
 }

@@ -19,6 +19,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `read` tool that returns a text file from the coding folder with line numbers.
 - The direct-download Mac app offers a `write` tool that creates or replaces a file in the coding folder.
 - Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
+- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the coding folder.
 
 ### Changed
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.

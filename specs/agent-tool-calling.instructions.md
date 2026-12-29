@@ -238,6 +238,15 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `Wrote <relative path> (<N> bytes, <M> lines).`
   with the UTF-8 byte count and a line count split on `\n` where a trailing newline adds no empty line. Content is
   never logged.
+- `edit` takes `file_path`, `old_string` and `new_string` (strings) and an optional `replace_all` (boolean, default
+  false), and allows no other keys. It validates the arguments before touching the file system: a non-object payload,
+  an unknown key, a wrong type, a blank path, `old_string` or `new_string` over 262,144 characters, an empty
+  `old_string`, or identical strings fail the call. The path goes through `DesktopWorkspace.resolve(_:)`. The call
+  then fails without writing when the file is missing, is a folder, is over 25 MB, or is not UTF-8. Matches are
+  exact and literal, never a regular expression: `old_string` must occur exactly once unless `replace_all` is true;
+  no occurrence fails with a message telling the model to `read` the file first, and more than one without
+  `replace_all` fails with the count. The edited text is written back atomically as UTF-8, and the result reads
+  `Edited <relative path>: <N> replacement(s).` File text is never logged.
 
 ## Scheduled Tasks
 
