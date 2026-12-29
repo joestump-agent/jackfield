@@ -121,6 +121,16 @@ final class ReadFileToolTests: XCTestCase {
         XCTAssertEqual(number as? ReadFileTool.ExecutionError, .invalidArguments)
     }
 
+    func test_execute_blankFilePath_throwsInvalidArguments() async {
+        // When
+        let empty = await executeError(#"{"file_path":""}"#)
+        let blank = await executeError(#"{"file_path":"   "}"#)
+
+        // Then
+        XCTAssertEqual(empty as? ReadFileTool.ExecutionError, .invalidArguments)
+        XCTAssertEqual(blank as? ReadFileTool.ExecutionError, .invalidArguments)
+    }
+
     func test_execute_offsetZero_throwsInvalidOffset() async {
         // When
         let error = await executeError(#"{"file_path":"a.txt","offset":0}"#)
@@ -195,6 +205,43 @@ final class ReadFileToolTests: XCTestCase {
         XCTAssertEqual(error as? ReadFileTool.ExecutionError, .binary)
     }
 
+    func test_execute_nulByteAfter8KB_throwsBinary() async throws {
+        // Given: the NUL sits outside the first 8 KB, so only a whole-file scan finds it.
+        try write(String(repeating: "a", count: 8_192) + "\u{0}binary", to: "late.bin")
+
+        // When
+        let error = await executeError(#"{"file_path":"late.bin"}"#)
+
+        // Then
+        XCTAssertEqual(error as? ReadFileTool.ExecutionError, .binary)
+    }
+
+    func test_execute_oversizedFile_throwsTooLarge() async throws {
+        // Given
+        let url = try XCTUnwrap(root).appending(path: "huge.bin")
+        try Data().write(to: url)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(ReadFileTool.maxFileByteCount) + 1)
+        try handle.close()
+
+        // When
+        let error = await executeError(#"{"file_path":"huge.bin"}"#)
+
+        // Then
+        XCTAssertEqual(error as? ReadFileTool.ExecutionError, .tooLarge)
+    }
+
+    func test_execute_emptyFile_returnsHeaderOnly() async throws {
+        // Given
+        try write("", to: "empty.txt")
+
+        // When
+        let text = try await executeText(#"{"file_path":"empty.txt"}"#)
+
+        // Then
+        XCTAssertEqual(text, "empty.txt")
+    }
+
     func test_execute_invalidUTF8_isReplacedNotRefused() async throws {
         // Given
         let url = try XCTUnwrap(root).appending(path: "latin.txt")
@@ -265,7 +312,19 @@ final class ReadFileToolTests: XCTestCase {
 
         // Then
         XCTAssertEqual(error as? ReadFileTool.ExecutionError, .offsetPastEnd(lineCount: 1))
-        XCTAssertEqual(error?.localizedDescription, "File has only 1 lines.")
+        XCTAssertEqual(error?.localizedDescription, "File has only 1 line.")
+    }
+
+    func test_execute_offsetPastEnd_pluralisesLineNoun() async throws {
+        // Given
+        try write("first\nsecond\n", to: "two.txt")
+
+        // When
+        let error = await executeError(#"{"file_path":"two.txt","offset":3}"#)
+
+        // Then
+        XCTAssertEqual(error as? ReadFileTool.ExecutionError, .offsetPastEnd(lineCount: 2))
+        XCTAssertEqual(error?.localizedDescription, "File has only 2 lines.")
     }
 
     func test_execute_longLine_truncatesWithEllipsis() async throws {
@@ -279,8 +338,22 @@ final class ReadFileToolTests: XCTestCase {
         let lines = text.components(separatedBy: "\n")
         XCTAssertEqual(lines.count, 3)
         XCTAssertEqual(lines[0], "long.txt")
-        XCTAssertEqual(lines[1], "     1\t" + String(repeating: "x", count: 2_000) + "...")
+        XCTAssertEqual(lines[1], "     1\t" + String(repeating: "x", count: 1_997) + "...")
         XCTAssertEqual(lines[2], "     2\tshort")
+    }
+
+    func test_execute_overlongLine_keepsEllipsisWithinCharacterCap() async throws {
+        // Given
+        try write(String(repeating: "x", count: 5_000), to: "long.txt")
+
+        // When
+        let text = try await executeText(#"{"file_path":"long.txt"}"#)
+
+        // Then
+        let numbered = try XCTUnwrap(text.components(separatedBy: "\n").last)
+        XCTAssertEqual(numbered, "     1\t" + String(repeating: "x", count: 1_997) + "...")
+        let shown = String(numbered.dropFirst("     1\t".count))
+        XCTAssertLessThanOrEqual(shown.count, ReadFileTool.maxLineLength)
     }
 
     func test_execute_manyLines_staysWithinLimitWithMoreLinesMarker() async throws {

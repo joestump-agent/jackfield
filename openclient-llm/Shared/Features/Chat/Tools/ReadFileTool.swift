@@ -14,7 +14,6 @@ struct ReadFileTool: ChatToolProtocol {
     nonisolated static let maxLineLength = 2_000
     nonisolated static let maxFileByteCount = 25 * 1_024 * 1_024
     nonisolated static let maxArgumentsByteCount = 4 * 1_024
-    nonisolated static let binaryProbeByteCount = 8 * 1_024
 
     let workspace: DesktopWorkspace
     let fileManager: FileManager
@@ -57,16 +56,10 @@ struct ReadFileTool: ChatToolProtocol {
         try Task.checkCancellation()
         let input = try Self.parse(arguments)
         let url = try workspace.resolve(input.path)
-        let text = try readText(at: url)
-        let lines = Self.splitLines(text)
-        let first = input.offset ?? 1
-        guard first <= lines.count else { throw ExecutionError.offsetPastEnd(lineCount: lines.count) }
-        let window = Array(lines[(first - 1)..<min(lines.count, first - 1 + input.limit)])
-        let result = Self.render(
-            header: relativePath(of: url), lines: Self.numbered(window, startingAt: first),
-            firstLine: first, totalLineCount: lines.count
+        let text = try await Self.load(
+            at: url, offset: input.offset, limit: input.limit, header: relativePath(of: url)
         )
-        return ToolExecutionResult(text: result)
+        return ToolExecutionResult(text: text)
     }
 
     // MARK: - Arguments
@@ -83,6 +76,9 @@ struct ReadFileTool: ChatToolProtocol {
               let object = try? JSONSerialization.jsonObject(with: Data(arguments.utf8)) as? [String: Any],
               Set(object.keys).isSubset(of: ["file_path", "offset", "limit"]),
               let path = object["file_path"] as? String else {
+            throw ExecutionError.invalidArguments
+        }
+        guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw ExecutionError.invalidArguments
         }
         let offset = try wholeNumber(object["offset"], invalid: ExecutionError.invalidOffset)
@@ -105,16 +101,54 @@ struct ReadFileTool: ChatToolProtocol {
 
     // MARK: - File access
 
-    private func readText(at url: URL) throws -> String {
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+    /// Reads, checks and renders the file off the main actor and returns the model-facing text.
+    @concurrent
+    nonisolated static func load(at url: URL, offset: Int?, limit: Int, header: String) async throws -> String {
+        let data = try readData(at: url)
+        guard !data.contains(0) else { throw ExecutionError.binary }
+        let lines = splitLines(decodeText(data))
+        if lines.isEmpty, offset == nil {
+            return render(header: header, lines: [], firstLine: 1, totalLineCount: 0)
+        }
+        let first = offset ?? 1
+        guard first <= lines.count else { throw ExecutionError.offsetPastEnd(lineCount: lines.count) }
+        let window = Array(lines[(first - 1)..<min(lines.count, first - 1 + limit)])
+        return render(
+            header: header, lines: numbered(window, startingAt: first),
+            firstLine: first, totalLineCount: lines.count
+        )
+    }
+
+    /// Refuses anything that is not a regular file within the size cap, then reads at most one byte
+    /// past the cap so a file that grew after the size check is still rejected.
+    private nonisolated static func readData(at url: URL) throws -> Data {
+        let fileManager = FileManager.default
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try fileManager.attributesOfItem(atPath: url.path)
+        } catch {
             throw ExecutionError.fileNotFound
         }
-        guard !isDirectory.boolValue else { throw ExecutionError.isDirectory }
-        let data = try Data(contentsOf: url)
-        guard data.count <= Self.maxFileByteCount else { throw ExecutionError.tooLarge }
-        guard !data.prefix(Self.binaryProbeByteCount).contains(0) else { throw ExecutionError.binary }
-        return Self.decodeText(data)
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                throw ExecutionError.isDirectory
+            }
+            throw ExecutionError.fileNotFound
+        }
+        guard let size = attributes[.size] as? NSNumber, size.intValue <= maxFileByteCount else {
+            throw ExecutionError.tooLarge
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let cap = maxFileByteCount + 1
+        var data = Data()
+        while data.count < cap {
+            guard let chunk = try handle.read(upToCount: cap - data.count), !chunk.isEmpty else { break }
+            data.append(chunk)
+        }
+        guard data.count <= maxFileByteCount else { throw ExecutionError.tooLarge }
+        return data
     }
 
     /// Decodes UTF-8 and replaces each invalid sequence with U+FFFD, as `String(decoding:as:)` would.
@@ -146,10 +180,11 @@ struct ReadFileTool: ChatToolProtocol {
         return lines
     }
 
-    /// Numbers lines `cat -n` style: six right-aligned columns, a tab, then the truncated text.
+    /// Numbers lines `cat -n` style: six right-aligned columns, a tab, then the text truncated with
+    /// `...` inside the length cap.
     private nonisolated static func numbered(_ lines: [String], startingAt first: Int) -> [String] {
         lines.enumerated().map { index, line in
-            let text = line.count > maxLineLength ? String(line.prefix(maxLineLength)) + "..." : line
+            let text = line.count > maxLineLength ? String(line.prefix(maxLineLength - 3)) + "..." : line
             return String(format: "%6ld\t", first + index) + text
         }
     }
@@ -203,7 +238,7 @@ extension ReadFileTool {
             case .binary:
                 "File is binary and cannot be read as text. Use `bash` for anything else."
             case let .offsetPastEnd(lineCount):
-                "File has only \(lineCount) lines."
+                "File has only \(lineCount) \(lineCount == 1 ? "line" : "lines")."
             }
         }
     }
