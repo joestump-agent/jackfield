@@ -330,6 +330,25 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(sut.isWaitingForAnswer)
     }
 
+    func test_transcriptRefresh_keepsAPresentedQuestionPresented() {
+        // Given: a waiting question whose sheet is open.
+        let sut = makeSUT(session: session)
+        let entries: [AgentTranscriptEntry] = [
+            .message(id: "u", role: .user, text: "Ask me"),
+            .tool(call),
+            .questionAsked(KagentTurnFixtures.singleRequest)
+        ]
+        sut.load(entries)
+        XCTAssertTrue(sut.isQuestionPresented)
+
+        // When
+        sut.load(entries)
+
+        // Then: the refresh does not lower it.
+        XCTAssertTrue(sut.isQuestionPresented)
+        XCTAssertTrue(sut.isWaitingForAnswer)
+    }
+
     func test_transcriptRefreshWhileActive_keepsADismissedQuestionLowered() {
         // Given
         let sut = makeSUT(session: session)
