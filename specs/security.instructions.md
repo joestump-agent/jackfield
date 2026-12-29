@@ -47,6 +47,14 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   restricted, marks its result ephemeral so persisted and synced transcripts store a masked placeholder instead of phone
   numbers and email addresses, and never logs contact data. Contact names, phone numbers, and email addresses are
   folded onto one line each, so a contact card cannot add lines to the result.
+- The desktop coding tools run only in the macOS `MACOS_DMG` build, which the DMG workflow builds without the App
+  Sandbox; the App Store build stays sandboxed and never registers them. They are advertised only after the user
+  chooses a coding folder. File tools resolve every path through `DesktopWorkspace` so a model-supplied path cannot
+  reach outside that folder, even through symlinks or `..`. `bash` is not confined to the folder: it runs with the
+  user's own access, defaults to `ask`, and the Tools screen tells the user so, along with the fact that the login
+  shell loads the user's shell profile and that command output goes to the configured chat server. Commands, file contents and command
+  output are validated tool input and untrusted tool output: never logged, never executed on the app's own
+  initiative, and marked as data for the model.
 - Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
   hides itself when access is denied or restricted, strips control characters and folds line breaks in list names,
   titles, and notes so each reminder stays on one line, and marks its result ephemeral so persisted and synced

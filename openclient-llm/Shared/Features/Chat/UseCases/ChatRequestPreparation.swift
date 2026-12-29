@@ -76,7 +76,7 @@ enum ChatRequestPreparation {
     ) -> String {
         let advertised = Set(advertisedTools.map(\.function.name))
         var toolDescriptions = ""
-        for tool in BuiltInTool.allCases where advertised.contains(tool.rawValue) {
+        for tool in BuiltInTool.supportedCases where advertised.contains(tool.rawValue) {
             toolDescriptions += tool.agentGuidance
         }
         toolDescriptions += """

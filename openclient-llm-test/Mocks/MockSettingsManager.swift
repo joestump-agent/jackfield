@@ -45,6 +45,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var isPrivacyScreenEnabled: Bool = true
     var hasEnoughConversationsForMemoryTip: Bool = false
     var disabledBuiltInTools: Set<BuiltInTool> = []
+    var desktopCodingWorkspacePath: String?
     var enabledMCPToolIds: [String] = []
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
@@ -312,6 +313,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         mcpAuthorizationScope = UUID().uuidString
         hasEnoughConversationsForMemoryTip = false
         disabledBuiltInTools = []
+        desktopCodingWorkspacePath = nil
         deleteAllCalled = true
         customHeaders = []
         chatIDHeaderName = nil
@@ -492,6 +494,14 @@ extension MockSettingsManager {
 
     func setBuiltInToolPermission(_ permission: MCPToolPermission, for tool: BuiltInTool) {
         setMCPToolPermissionRawValue(permission.rawValue, for: tool.permissionStorageKey)
+    }
+
+    func getDesktopCodingWorkspacePath() -> String? {
+        desktopCodingWorkspacePath
+    }
+
+    func setDesktopCodingWorkspacePath(_ path: String?) {
+        desktopCodingWorkspacePath = path
     }
 
     func setEnabledMCPToolIds(_ ids: [String]) {
