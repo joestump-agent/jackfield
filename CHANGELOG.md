@@ -33,6 +33,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - On launch, and whenever the sign-in changes, the app asks every saved agent for its contexts and gives each one a local conversation and binding, so a chat started on another device appears in Recents; agents that cannot be reached are skipped and logged, and no chat is removed as deleted while one of them could not be asked. Before, this ran only in tests.
 - A chat on an agent the app no longer holds a card for reads as signed out; before it read as signed in.
 - An agent chat whose reply stream closes while the agent is still working now ends that turn as interrupted, keeping the partial reply and catching up on the run, where before the turn was left reading as still working.
+- Choosing a model from the picker in an agent chat opens the model chat and loads it, where before the screen kept loading for good.
+- New Chat follows the last target chosen in the picker, where before opening an agent chat from Recents or rendering the chat view set the agent as the last target again, so New Chat kept reverting to the agent.
+- A switch between a model chat and an agent chat in the picker is one the drawer marks and reopening finds, where before the chat on screen was still the one switched away from.
 
 ## [1.10.0-build-155] - 2026-12-26
 

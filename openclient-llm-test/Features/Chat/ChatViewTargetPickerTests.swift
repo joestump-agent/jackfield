@@ -145,6 +145,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         XCTAssertEqual(loadedState.chatID, chatIDBefore)
         XCTAssertEqual(loadedState.messages.count, 1)
         XCTAssertNil(selection.pending)
+        XCTAssertNil(selection.opened)
     }
 
     func test_selectModel_inEmptyChat_justSetsTheTarget() throws {
@@ -264,6 +265,61 @@ final class ChatViewTargetPickerTests: XCTestCase {
         }
         XCTAssertEqual(modelSession.viewModel.pendingConversation?.modelId, model.id)
         XCTAssertNil(selection.pending)
+    }
+
+    func test_selectModel_fromAgentChat_namesTheModelChatTheRootOpens() throws {
+        // Given
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
+        let agentSession = AnyChatSession.agent(
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+        )
+
+        // When
+        let selection = ChatTargetSwitch.selectModel(from: agentSession, model)
+
+        // Then: the root opens a conversation the new model chat runs on, with no agent behind it.
+        let opened = try XCTUnwrap(selection.opened)
+        guard case .model(let modelSession) = selection.session else {
+            XCTFail("Expected a model session")
+            return
+        }
+        XCTAssertEqual(opened.conversation, modelSession.viewModel.pendingConversation)
+        XCTAssertEqual(opened.conversation.modelId, model.id)
+        XCTAssertNil(opened.agent)
+    }
+
+    // MARK: - Tests — The chat the root opens
+
+    func test_openedChat_forAnAgentChat_runsOnItsOwnConversationAndNamesTheAgent() throws {
+        // Given: the picker started an agent chat, which the owner of the open chats keeps.
+        let owner = A2AOpenChatsViewModel(conversationRepository: MockConversationRepository())
+        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), owner: owner)
+        let agentChat = try XCTUnwrap(session.agentSession)
+
+        // When
+        let opened = ChatTargetSwitch.openedChat(forAgentChat: agentChat)
+
+        // Then: it is an agent chat the drawer lists as one, on the chat's own conversation.
+        XCTAssertEqual(opened.agent, agent)
+        XCTAssertEqual(opened.conversation.id, agentChat.conversationID)
+        XCTAssertTrue(opened.conversation.isAgentChat)
+    }
+
+    func test_openedChat_reopensTheSameAgentChatThePickerStarted() throws {
+        // Given
+        let owner = A2AOpenChatsViewModel(conversationRepository: MockConversationRepository())
+        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), owner: owner)
+        let agentChat = try XCTUnwrap(session.agentSession)
+        let opened = ChatTargetSwitch.openedChat(forAgentChat: agentChat)
+
+        // When: the root opens the chat on the conversation it runs on.
+        let reopened = owner.chat(for: opened.conversation, agent: try XCTUnwrap(opened.agent))
+
+        // Then: the chat on screen is the one the picker built, not a second one on the agent.
+        XCTAssertTrue(reopened === agentChat)
+        XCTAssertEqual(owner.openChats.count, 1)
     }
 
     // MARK: - Tests — Private chat

@@ -47,6 +47,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - New Chat opens an empty chat with the last target used: an agent chat when the last one was with an agent, and a
   model chat otherwise, which picks up the saved model of its own. With exactly one project on in the drawer, the new
   chat is filed into that project on first save; with none or several on it stays unfiled.
+- Only a choice in the picker records the last target: opening a chat, from Recents or as a new one, records
+  nothing. A choice that changes the kind of chat is reported to the root, which opens the chat the picker
+  started, so the drawer, New Chat and reopening name the chat on screen. The `viewDisappeared` a shell sends
+  when it leaves the screen goes to the session its body rendered, never to the session the picker put on
+  screen after it: a model chat whose load that event cancels stays loading for good.
 
 ## History, Projects And Search
 

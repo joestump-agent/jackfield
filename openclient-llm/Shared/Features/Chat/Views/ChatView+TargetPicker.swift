@@ -138,6 +138,7 @@ extension ChatView {
         session = selection.session
         pendingModelSwitch = selection.pending
         ChatLastTargetStore.shared.save(.model)
+        if let opened = selection.opened { onTargetSwitched?(opened) }
     }
 
     /// Choosing an agent always starts a new chat; its A2A context is created by the first
@@ -146,6 +147,9 @@ extension ChatView {
         session = ChatTargetSwitch.selectAgent(agent, owner: agentChatsOwner)
         if case .a2a(let a2aAgent) = agent {
             ChatLastTargetStore.shared.save(.agent(A2AAgentSummary(a2a: a2aAgent)))
+        }
+        if let agentChat = session.agentSession {
+            onTargetSwitched?(ChatTargetSwitch.openedChat(forAgentChat: agentChat))
         }
     }
 
@@ -162,6 +166,22 @@ struct PendingModelSwitch {
     let model: LLMModel
 }
 
+/// The chat a switch to another kind of chat opened: the conversation it runs on, and its agent
+/// when it is an agent chat. The root opens it, so the chat on screen is the one the drawer, New
+/// Chat and the chat's identity name.
+struct ChatTargetSwitchOpenedChat: Equatable {
+    let conversation: Conversation
+    let agent: A2AAgentSummary?
+}
+
+/// What a model choice leaves the shell with: the session to render, the switch a chat awaiting
+/// its first model choice still confirms, and the chat a switch from an agent chat opened.
+struct ChatTargetSwitchSelection {
+    var session: AnyChatSession
+    var pending: PendingModelSwitch?
+    var opened: ChatTargetSwitchOpenedChat?
+}
+
 // MARK: - ChatTargetSwitch
 
 /// The picker's switching rules, decoupled from the view: what each choice does to the session
@@ -170,25 +190,41 @@ struct PendingModelSwitch {
 /// model from an agent chat also starts a new chat. In an empty chat, either choice just sets
 /// the target.
 enum ChatTargetSwitch {
-    /// The session to render after a model choice, and the pending switch when the chat is
-    /// awaiting its first model choice.
+    /// What a model choice leaves the shell with: the session to render, the pending switch when
+    /// the chat is awaiting its first model choice, and the chat a switch from an agent chat
+    /// opened.
     static func selectModel(
         from session: AnyChatSession, _ model: LLMModel
-    ) -> (session: AnyChatSession, pending: PendingModelSwitch?) {
+    ) -> ChatTargetSwitchSelection {
         switch session {
         case .model(let modelSession):
             if modelSession.isAwaitingModelSelection,
                case .loaded(let loadedState) = modelSession.viewModel.state {
-                return (session, PendingModelSwitch(chatID: loadedState.chatID, model: model))
+                return ChatTargetSwitchSelection(
+                    session: session, pending: PendingModelSwitch(chatID: loadedState.chatID, model: model)
+                )
             }
             modelSession.viewModel.send(.modelSelected(model))
-            return (session, nil)
+            return ChatTargetSwitchSelection(session: session)
         case .agent:
             let conversation = Conversation(modelId: model.id)
             let newSession: AnyChatSession = .model(ModelChatSession(ChatViewModel(conversation: conversation)))
             SaveSelectedModelUseCase().execute(modelId: model.id)
-            return (newSession, nil)
+            return ChatTargetSwitchSelection(
+                session: newSession, opened: ChatTargetSwitchOpenedChat(conversation: conversation, agent: nil)
+            )
         }
+    }
+
+    /// The chat an agent chat the picker opened runs on: its own conversation, whose reserved id
+    /// names the agent the way a saved agent chat's does.
+    static func openedChat(forAgentChat chat: AgentChatSession) -> ChatTargetSwitchOpenedChat {
+        ChatTargetSwitchOpenedChat(
+            conversation: Conversation(
+                id: chat.conversationID, modelId: Conversation.agentModelID(for: chat.agent.id)
+            ),
+            agent: chat.agent
+        )
     }
 
     /// Choosing an agent always starts a new chat; its A2A context is created by the first
