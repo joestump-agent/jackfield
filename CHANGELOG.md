@@ -12,8 +12,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Added
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
   as the next turn.
-- The direct-download Mac build runs without the App Sandbox, and Tools gains a Coding Folder setting that the
-  coding tools act in.
+- The direct-download Mac build runs without the App Sandbox.
+- Tools gains a Coding Folder setting that the coding tools act in.
 
 ### Changed
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
