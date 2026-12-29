@@ -51,7 +51,8 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   Sandbox; the App Store build stays sandboxed and never registers them. They are advertised only after the user
   chooses a coding folder. File tools resolve every path through `DesktopWorkspace` so a model-supplied path cannot
   reach outside that folder, even through symlinks or `..`. `bash` is not confined to the folder: it runs with the
-  user's own access, defaults to `ask`, and the Tools screen tells the user so. Commands, file contents and command
+  user's own access, defaults to `ask`, and the Tools screen tells the user so, along with the fact that the login
+  shell loads the user's shell profile and that command output goes to the configured chat server. Commands, file contents and command
   output are validated tool input and untrusted tool output: never logged, never executed on the app's own
   initiative, and marked as data for the model.
 - Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,

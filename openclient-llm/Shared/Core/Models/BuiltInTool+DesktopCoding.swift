@@ -35,10 +35,19 @@ extension BuiltInTool {
 
     /// Whether the current build can offer this tool at all.
     var isSupported: Bool {
-        !isDesktopCodingTool || DesktopCodingTools.isSupported
+        isSupported(codingToolsSupported: DesktopCodingTools.isSupported)
+    }
+
+    /// Whether the tool can be offered on a build where the coding tools are, or are not, available.
+    func isSupported(codingToolsSupported: Bool) -> Bool {
+        !isDesktopCodingTool || codingToolsSupported
     }
 
     static var supportedCases: [BuiltInTool] {
-        allCases.filter(\.isSupported)
+        supportedCases(codingToolsSupported: DesktopCodingTools.isSupported)
+    }
+
+    static func supportedCases(codingToolsSupported: Bool) -> [BuiltInTool] {
+        allCases.filter { $0.isSupported(codingToolsSupported: codingToolsSupported) }
     }
 }

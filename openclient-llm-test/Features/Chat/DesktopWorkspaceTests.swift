@@ -49,6 +49,26 @@ final class DesktopWorkspaceTests: XCTestCase {
         XCTAssertEqual(try workspace.resolve("  "), workspace.root)
     }
 
+    func test_resolve_relativePathWithLeadingSpace_isInsideWorkspace() throws {
+        // Given
+        let workspace = DesktopWorkspace(root: try XCTUnwrap(root))
+        let spaced = try XCTUnwrap(root).appending(path: " spaced.txt")
+        try Data("x".utf8).write(to: spaced)
+
+        // When / Then
+        XCTAssertEqual(try workspace.resolve(" spaced.txt").path, spaced.path)
+    }
+
+    func test_resolve_rootWorkspace_acceptsEveryPath() throws {
+        // Given
+        let workspace = DesktopWorkspace(root: URL(fileURLWithPath: "/", isDirectory: true))
+
+        // When / Then
+        XCTAssertEqual(try workspace.resolve(""), workspace.root)
+        XCTAssertEqual(try workspace.resolve("Users").path, "/Users")
+        XCTAssertNoThrow(try workspace.resolve("private/etc/hosts"))
+    }
+
     func test_resolve_absolutePathInsideWorkspace_isAccepted() throws {
         // Given
         let workspace = DesktopWorkspace(root: try XCTUnwrap(root))

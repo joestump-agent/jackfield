@@ -11,8 +11,10 @@ import Foundation
 extension ChatViewModel {
     /// Adds the coding tools, which exist only on supported builds and only once the user has
     /// chosen a coding folder.
-    func appendDesktopCodingTools(to tools: inout [any ChatToolProtocol]) {
-        guard let workspace = makeDesktopCodingWorkspace() else { return }
+    func appendDesktopCodingTools(
+        to tools: inout [any ChatToolProtocol], isSupported: Bool = DesktopCodingTools.isSupported
+    ) {
+        guard isSupported, let workspace = makeDesktopCodingWorkspace() else { return }
         registerCodingTools(into: &tools, workspace: workspace)
     }
 
@@ -21,7 +23,6 @@ extension ChatViewModel {
     }
 
     func makeDesktopCodingWorkspace() -> DesktopWorkspace? {
-        guard DesktopCodingTools.isSupported else { return nil }
-        return DesktopWorkspace.fromSavedPath(settingsManager.getDesktopCodingWorkspacePath())
+        DesktopWorkspace.fromSavedPath(settingsManager.getDesktopCodingWorkspacePath())
     }
 }

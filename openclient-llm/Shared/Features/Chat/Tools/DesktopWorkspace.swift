@@ -33,15 +33,15 @@ nonisolated struct DesktopWorkspace: Sendable, Equatable {
 
     /// Resolves an absolute or workspace-relative path. An empty path is the workspace root.
     func resolve(_ path: String) throws -> URL {
-        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.utf8.count <= Self.maxPathLength, !trimmed.contains("\0") else {
+        guard path.utf8.count <= Self.maxPathLength, !path.contains("\0") else {
             throw DesktopWorkspaceError.invalidPath
         }
-        let candidate = trimmed.hasPrefix("/")
-            ? URL(fileURLWithPath: trimmed)
-            : root.appending(path: trimmed)
+        // Whitespace is kept, so a file whose name starts with a space stays addressable.
+        let candidate = path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? root
+            : path.hasPrefix("/") ? URL(fileURLWithPath: path) : root.appending(path: path)
         let resolved = Self.resolvingSymlinksInExistingAncestor(of: candidate).standardizedFileURL
-        guard resolved.path == root.path || resolved.path.hasPrefix(root.path + "/") else {
+        guard resolved.path == root.path || resolved.path.hasPrefix(root.path == "/" ? "/" : root.path + "/") else {
             throw DesktopWorkspaceError.outsideWorkspace
         }
         return resolved

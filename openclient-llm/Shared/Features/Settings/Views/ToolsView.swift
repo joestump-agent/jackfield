@@ -110,8 +110,10 @@ private extension ToolsView {
         } footer: {
             Text(String(localized: """
                 Coding tools let the assistant run commands and edit files on this Mac. \
-                They are offered only while a folder is chosen. File tools stay inside this folder; \
-                bash runs commands with your account's access. Commands and file changes ask before they run.
+                They are offered only while a folder is chosen. File tools stay inside this folder. \
+                bash runs commands with your account's access in a login shell, so everything your shell profile \
+                makes available is available to a command, and whatever a command prints goes to the chat server. \
+                Commands and file changes ask before they run, unless you set the tool to Always Allow.
                 """))
             .lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
