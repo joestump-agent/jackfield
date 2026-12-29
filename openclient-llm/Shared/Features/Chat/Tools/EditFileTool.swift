@@ -13,6 +13,7 @@ import Foundation
 struct EditFileTool: ChatToolProtocol {
     nonisolated static let maxStringLength = 262_144
     nonisolated static let maxFileByteCount = 25 * 1_024 * 1_024
+    nonisolated static let maxArgumentsByteCount = 1_048_576 + 4_096
 
     let workspace: DesktopWorkspace
 
@@ -78,8 +79,9 @@ struct EditFileTool: ChatToolProtocol {
 
     /// Validates every argument before anything touches the file system.
     private static func parse(_ arguments: String) throws -> Input {
-        guard let data = arguments.data(using: .utf8),
-              let raw = try? JSONDecoder().decode([String: ArgumentValue].self, from: data) else {
+        let data = arguments.data(using: .utf8)
+        guard let data, data.count <= Self.maxArgumentsByteCount else { throw ExecutionError.argumentsTooLarge }
+        guard let raw = try? JSONDecoder().decode([String: ArgumentValue].self, from: data) else {
             throw ExecutionError.invalidArguments
         }
         let allowed: Set<String> = ["file_path", "old_string", "new_string", "replace_all"]
@@ -119,6 +121,10 @@ struct EditFileTool: ChatToolProtocol {
         let replacement = Self.normalized(newString, forCRLFFile: usesCRLF)
         let matches = Self.occurrences(of: old, in: text)
         let count = try Self.checkedCount(matches.count, replaceAll: replaceAll)
+        let growth = Int64(count) * Int64(replacement.utf8.count) - Int64(count) * Int64(old.utf8.count)
+        guard Int64(text.utf8.count) + growth <= Self.maxFileByteCount else {
+            throw ExecutionError.resultTooLarge
+        }
         let edited = Self.replacing(in: text, matches: matches, newString: replacement)
         let permissions = try fileManager.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
         try Data(edited.utf8).write(to: url, options: .atomic)
@@ -235,6 +241,8 @@ struct EditFileTool: ChatToolProtocol {
         case fileNotFound
         case isDirectory
         case fileTooLarge
+        case resultTooLarge
+        case argumentsTooLarge
         case notUTF8
         case noMatch
         case ambiguousMatch(count: Int)
@@ -258,6 +266,10 @@ struct EditFileTool: ChatToolProtocol {
                 "The path is a folder. Give the path of a file to edit."
             case .fileTooLarge:
                 "The file is larger than 25 MB and cannot be edited."
+            case .resultTooLarge:
+                "The edited file would be larger than 25 MB and cannot be written. Use `bash` for anything else."
+            case .argumentsTooLarge:
+                "The arguments are larger than \(EditFileTool.maxArgumentsByteCount) bytes. Shorten old_string and new_string."
             case .notUTF8:
                 "The file is not UTF-8 text and cannot be edited."
             case .noMatch:
