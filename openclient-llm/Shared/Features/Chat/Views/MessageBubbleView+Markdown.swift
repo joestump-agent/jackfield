@@ -26,7 +26,7 @@ private extension MessageBubbleView {
     var unformattedMessageTextView: some View {
         let text = Text(verbatim: message.content)
         let cursor = isStreaming
-            ? Text(" █").foregroundColor(.primary)
+            ? Text(verbatim: " █").foregroundColor(.primary)
             : Text("")
 
         return Text("\(text)\(cursor)")
