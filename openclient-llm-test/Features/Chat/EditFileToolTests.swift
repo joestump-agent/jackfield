@@ -205,6 +205,40 @@ final class EditFileToolTests: XCTestCase {
         XCTAssertEqual(size.intValue, EditFileTool.maxFileByteCount + 1)
     }
 
+    func test_execute_replaceAllWouldPass25MB_isRefusedUnchanged() async throws {
+        // Given
+        let replacement = String(repeating: "b", count: 200_000)
+        let url = try makeFile(contents: String(repeating: "a\n", count: 200))
+        let arguments = try XCTUnwrap(
+            String(data: JSONSerialization.data(
+                withJSONObject: ["file_path": url.lastPathComponent, "old_string": "a", "new_string": replacement, "replace_all": true]
+            ), encoding: .utf8)
+        )
+
+        // When / Then
+        try await assertThrows("would be larger than 25 MB") {
+            _ = try await self.tool.execute(arguments: arguments)
+        }
+        XCTAssertEqual(try contents(of: url), String(repeating: "a\n", count: 200))
+    }
+
+    func test_execute_argumentsOverByteCap_areRefused() async throws {
+        // Given
+        _ = try makeFile(contents: "a")
+        let arguments = try XCTUnwrap(
+            String(data: JSONSerialization.data(
+                withJSONObject: [
+                    "file_path": "a.swift", "old_string": "a", "new_string": String(repeating: "\u{1F600}", count: 262_144)
+                ]
+            ), encoding: .utf8)
+        )
+
+        // When / Then
+        try await assertThrows("arguments are larger than") {
+            _ = try await self.tool.execute(arguments: arguments)
+        }
+    }
+
     func test_execute_emptyFile_throwsReadHint() async throws {
         // Given
         _ = try makeFile(contents: "")
