@@ -27,6 +27,7 @@ extension ChatViewModel {
         tools.append(WriteFileTool(workspace: workspace))
         tools.append(EditFileTool(workspace: workspace))
         tools.append(ListDirectoryTool(workspace: workspace))
+        tools.append(GlobTool(workspace: workspace))
     }
 
     /// The folder attached to this chat, while it still exists. A folder moved or deleted since it

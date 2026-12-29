@@ -1,0 +1,380 @@
+//
+//  GlobToolTests.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 29/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import XCTest
+@testable import openclient_llm
+
+@MainActor
+final class GlobToolTests: XCTestCase {
+    private var root: URL!
+    private var outside: URL!
+    private let fileManager = FileManager.default
+
+    override func setUp() async throws {
+        try await super.setUp()
+        let base = fileManager.temporaryDirectory.appending(path: "GlobToolTests-" + UUID().uuidString)
+        root = base.appending(path: "root", directoryHint: .isDirectory)
+        outside = base.appending(path: "outside", directoryHint: .isDirectory)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: outside, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        if let root {
+            try? fileManager.removeItem(at: root.deletingLastPathComponent())
+        }
+        try await super.tearDown()
+    }
+
+    private func makeFolder(_ relativePath: String) throws {
+        try fileManager.createDirectory(
+            at: try XCTUnwrap(root).appending(path: relativePath), withIntermediateDirectories: true
+        )
+    }
+
+    private func makeFile(_ relativePath: String) throws {
+        let url = try XCTUnwrap(root).appending(path: relativePath)
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: url)
+    }
+
+    private func arguments(_ object: [String: String]) -> String {
+        let data = (try? JSONEncoder().encode(object)) ?? Data()
+        return String(bytes: data, encoding: .utf8) ?? ""
+    }
+
+    private func tool() throws -> GlobTool {
+        GlobTool(workspace: DesktopWorkspace(root: try XCTUnwrap(root)))
+    }
+
+    private func execute(_ arguments: String) async throws -> String {
+        try await tool().execute(arguments: arguments).text
+    }
+
+    private func executeError(_ arguments: String) async throws -> GlobTool.ExecutionError? {
+        do {
+            _ = try await execute(arguments)
+        } catch {
+            return error as? GlobTool.ExecutionError
+        }
+        return nil
+    }
+
+    // MARK: - GlobPattern
+
+    func test_matches_star_matchesWithinOneSegment() throws {
+        // Given
+        let pattern = try GlobPattern("*.swift")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "App.swift"))
+        XCTAssertTrue(pattern.matches(relativePath: "a.b.swift"))
+        XCTAssertFalse(pattern.matches(relativePath: "App.m"))
+    }
+
+    func test_matches_questionMarksMatchOneCharacter() throws {
+        // Given
+        let pattern = try GlobPattern("file?.txt")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "file1.txt"))
+        XCTAssertTrue(pattern.matches(relativePath: "filex.txt"))
+        XCTAssertFalse(pattern.matches(relativePath: "file.txt"))
+        XCTAssertFalse(pattern.matches(relativePath: "file12.txt"))
+    }
+
+    func test_matches_characterRange_matchesInsideRangeOnly() throws {
+        // Given
+        let pattern = try GlobPattern("[a-c].txt")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "a.txt"))
+        XCTAssertTrue(pattern.matches(relativePath: "c.txt"))
+        XCTAssertFalse(pattern.matches(relativePath: "d.txt"))
+        XCTAssertFalse(pattern.matches(relativePath: "A.txt"))
+    }
+
+    func test_matches_negatedCharacterClass_matchesOutsideClass() throws {
+        // Given
+        let pattern = try GlobPattern("[!x].txt")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "a.txt"))
+        XCTAssertFalse(pattern.matches(relativePath: "x.txt"))
+    }
+
+    func test_matches_characterList_matchesAnyMember() throws {
+        // Given
+        let pattern = try GlobPattern("[abc].txt")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "b.txt"))
+        XCTAssertFalse(pattern.matches(relativePath: "d.txt"))
+    }
+
+    func test_matches_doubleStar_matchesAtRootAndAnyDepth() throws {
+        // Given
+        let pattern = try GlobPattern("**/*.swift")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "a.swift"))
+        XCTAssertTrue(pattern.matches(relativePath: "x/y/a.swift"))
+        XCTAssertFalse(pattern.matches(relativePath: "x/y/a.m"))
+    }
+
+    func test_matches_doubleStarInsidePattern_matchesZeroOrMoreFolders() throws {
+        // Given
+        let pattern = try GlobPattern("src/**/*.swift")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "src/a.swift"))
+        XCTAssertTrue(pattern.matches(relativePath: "src/deep/er/a.swift"))
+        XCTAssertFalse(pattern.matches(relativePath: "a.swift"))
+        XCTAssertFalse(pattern.matches(relativePath: "tests/a.swift"))
+    }
+
+    func test_matches_patternWithoutSlash_matchesFileNameAtAnyDepth() throws {
+        // Given
+        let pattern = try GlobPattern("README.md")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "README.md"))
+        XCTAssertTrue(pattern.matches(relativePath: "docs/README.md"))
+        XCTAssertFalse(pattern.matches(relativePath: "docs/README.txt"))
+    }
+
+    func test_matches_leadingSlash_isAnchoredToTheRoot() throws {
+        // Given
+        let pattern = try GlobPattern("/README.md")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "README.md"))
+        XCTAssertFalse(pattern.matches(relativePath: "docs/README.md"))
+    }
+
+    func test_matches_literalSegments_doNotCrossFolderBoundaries() throws {
+        // Given
+        let pattern = try GlobPattern("src/*.swift")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "src/a.swift"))
+        XCTAssertFalse(pattern.matches(relativePath: "src/sub/a.swift"))
+    }
+
+    func test_matches_literalDots_areNotWildcards() throws {
+        // Given
+        let pattern = try GlobPattern("a.swift")
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: "a.swift"))
+        XCTAssertFalse(pattern.matches(relativePath: "aXswift"))
+    }
+
+    func test_init_emptyLongOrBackslashPattern_throws() {
+        // Given
+        let tooLong = String(repeating: "a", count: GlobPattern.maxLength + 1)
+
+        // When / Then
+        XCTAssertThrowsError(try GlobPattern("")) { error in
+            XCTAssertEqual(error as? GlobPattern.PatternError, .invalidPattern)
+        }
+        XCTAssertThrowsError(try GlobPattern(tooLong))
+        XCTAssertThrowsError(try GlobPattern("src\\*.swift"))
+    }
+
+    // MARK: - Definition
+
+    func test_definition_isGlobWithRequiredPatternOnly() throws {
+        // Given
+        let definition = try tool().definition
+
+        // When / Then
+        XCTAssertEqual(definition.function.name, BuiltInTool.glob.rawValue)
+        XCTAssertEqual(definition.function.parameters.type, "object")
+        XCTAssertEqual(definition.function.parameters.required, ["pattern"])
+        guard case .allowed(false)? = definition.function.parameters.additionalProperties else {
+            return XCTFail("additionalProperties must be false")
+        }
+        XCTAssertEqual(definition.function.parameters.properties["pattern"]?.type, "string")
+        XCTAssertEqual(definition.function.parameters.properties["path"]?.type, "string")
+    }
+
+    func test_builtInTool_glob_isAlwaysAllowedWithGuidance() {
+        // Given / When / Then
+        XCTAssertEqual(BuiltInTool(rawValue: "glob"), .glob)
+        XCTAssertEqual(BuiltInTool.glob.defaultPermission, .alwaysAllow)
+        XCTAssertTrue(BuiltInTool.glob.agentGuidance.contains("glob"))
+    }
+
+    // MARK: - Argument validation
+
+    func test_execute_unknownKey_throwsInvalidArguments() async throws {
+        // Given / When / Then
+        let error = try await executeError(arguments(["pattern": "*.swift", "limit": "5"]))
+
+        // Then
+        XCTAssertEqual(error, .invalidArguments)
+    }
+
+    func test_execute_nonStringOrNonObjectArguments_throwInvalidArguments() async throws {
+        // Given
+        let tool = try tool()
+
+        // When / Then
+        for arguments in ["[]", "42", "{", "{\"pattern\": 5}", "{\"path\": 3}"] {
+            do {
+                _ = try await tool.execute(arguments: arguments)
+                XCTFail("Expected \(arguments) to fail")
+            } catch {
+                XCTAssertEqual(error as? GlobTool.ExecutionError, .invalidArguments)
+            }
+        }
+    }
+
+    func test_execute_blankPatternOrPath_throwsInvalidArguments() async throws {
+        // Given / When
+        let blankPattern = try await executeError(arguments(["pattern": "  "]))
+        let blankPath = try await executeError(arguments(["pattern": "*.swift", "path": " "]))
+
+        // Then
+        XCTAssertEqual(blankPattern, .invalidArguments)
+        XCTAssertEqual(blankPath, .invalidArguments)
+    }
+
+    func test_execute_invalidPattern_throwsInvalidPattern() async throws {
+        // Given
+        let tool = try tool()
+
+        // When / Then
+        do {
+            _ = try await tool.execute(arguments: arguments(["pattern": "src\\*.swift"]))
+            XCTFail("Expected the pattern to fail")
+        } catch {
+            XCTAssertEqual(error as? GlobPattern.PatternError, .invalidPattern)
+        }
+    }
+
+    // MARK: - Search folder
+
+    func test_execute_pathOutsideWorkspace_throwsOutsideWorkspace() async throws {
+        // Given
+        let tool = try tool()
+
+        // When / Then
+        do {
+            _ = try await tool.execute(arguments: arguments(["pattern": "*", "path": "../outside"]))
+            XCTFail("Expected the path to fail")
+        } catch {
+            XCTAssertEqual(error as? DesktopWorkspaceError, .outsideWorkspace)
+        }
+    }
+
+    func test_execute_missingPath_throwsMissingFolder() async throws {
+        // Given / When
+        let error = try await executeError(arguments(["pattern": "*", "path": "nope"]))
+
+        // Then
+        XCTAssertEqual(error, .missingFolder("nope"))
+    }
+
+    func test_execute_pathIsFile_throwsNotAFolder() async throws {
+        // Given
+        try makeFile("file.txt")
+
+        // When
+        let error = try await executeError(arguments(["pattern": "*", "path": "file.txt"]))
+
+        // Then
+        XCTAssertEqual(error, .notAFolder("file.txt"))
+    }
+
+    // MARK: - Results
+
+    func test_execute_matchingTree_listsSortedPathsWithSlashOnFolders() async throws {
+        // Given
+        try makeFile("Sources/Zeta.swift")
+        try makeFile("Sources/alpha.swift")
+        try makeFile("Tests/Beta.swift")
+        try makeFile("README.md")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*.swift"]))
+
+        // Then
+        XCTAssertEqual(text, "Sources/alpha.swift\nSources/Zeta.swift\nTests/Beta.swift")
+    }
+
+    func test_execute_pathSearchesOnlyThatFolder() async throws {
+        // Given
+        try makeFile("Sources/a.swift")
+        try makeFile("Tests/b.swift")
+
+        // When
+        let text = try await execute(arguments(["pattern": "*.swift", "path": "Sources"]))
+
+        // Then
+        XCTAssertEqual(text, "a.swift")
+    }
+
+    func test_execute_folderPattern_endsFoldersWithASlash() async throws {
+        // Given
+        try makeFolder("Sources/App")
+        try makeFile("Sources/App/a.swift")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/App"]))
+
+        // Then
+        XCTAssertEqual(text, "Sources/App/")
+    }
+
+    func test_execute_gitFolderIsSkippedWhileHiddenFilesAreListed() async throws {
+        // Given
+        try makeFile(".git/config")
+        try makeFile(".git/objects/ab/cd")
+        try makeFile(".env")
+        try makeFolder(".hidden")
+        try makeFile("Sources/a.swift")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*"]))
+
+        // Then
+        XCTAssertTrue(text.hasSuffix(".env\n.hidden/\nSources/\nSources/a.swift"))
+        XCTAssertFalse(text.contains(".git"))
+    }
+
+    func test_execute_noMatches_returnsNoMatchesMessage() async throws {
+        // Given
+        try makeFile("README.md")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*.nope"]))
+
+        // Then
+        XCTAssertEqual(text, "No matches for **/*.nope.")
+    }
+
+    func test_execute_moreMatchesThanCap_endsWithMarkerWithinLimit() async throws {
+        // Given
+        for index in 0..<(GlobTool.maxMatches + 5) {
+            try makeFile(String(format: "f%03d.swift", index))
+        }
+
+        // When
+        let text = try await execute(arguments(["pattern": "*.swift"]))
+
+        // Then
+        let lines = text.split(separator: "\n")
+        XCTAssertEqual(lines.last, "[... more matches not shown ...]")
+        XCTAssertEqual(lines.count, GlobTool.maxMatches + 1)
+        XCTAssertLessThanOrEqual(text.count, DesktopCodingTools.resultCharacterLimit)
+        XCTAssertEqual(lines.first, "f000.swift")
+    }
+
+}

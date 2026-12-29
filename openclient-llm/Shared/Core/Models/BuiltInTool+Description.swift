@@ -110,6 +110,11 @@ extension BuiltInTool {
                 Lists the files and folders in a folder of the coding folder. Only in the direct-download Mac app, \
                 and only while a coding folder is chosen.
                 """)
+        case .glob:
+            String(localized: """
+                Finds files and folders in the coding folder that match a glob pattern. Only in the \
+                direct-download Mac app, and only while a coding folder is chosen.
+                """)
         }
     }
 }
