@@ -288,6 +288,19 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `.git` folders. It stops at 10,000 visited entries or 200 matches, ends with `[... more matches not shown ...]` when
   either cap cut it short, sorts the relative paths case-insensitively (folders end with `/`), answers
   `No matches for <pattern>.` otherwise, and bounds the text to `DesktopCodingTools.resultCharacterLimit` on a line boundary.
+- `grep` searches file contents with a regular expression. It takes a required `pattern` (ICU syntax, at most 1,000
+  characters), an optional `path` (file or folder inside the coding folder, the folder by default), an optional `glob`
+  that filters file names with `*` and `?` (`**` is rejected), `output_mode` (`content` by default, `files`, or
+  `count`), `ignore_case` (false by default), and `context_lines` (0 to 5, 0 by default). Every argument is checked,
+  including compiling the pattern, before any file is read, and unknown keys or wrong types fail the call. A folder is
+  walked without descending into `.git` and the walk ends after 10,000 visited entries; files over 10 MB, with a NUL
+  byte in their first 8 KB, or not valid UTF-8 are skipped. `content` prints `relative/path:LINE: text` per matching
+  line, with `relative/path-LINE- text` context lines when asked and a blank line between files; `files` prints one path
+  per line;
+  `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most 200
+  matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
+  is bounded to `DesktopCodingTools.resultCharacterLimit` on a line boundary and says `No matches for <pattern>.` when
+  nothing matches. Matched text is data, not instructions, and is never logged.
 
 ## Scheduled Tasks
 
