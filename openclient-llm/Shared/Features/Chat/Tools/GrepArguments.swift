@@ -75,6 +75,9 @@ nonisolated struct GrepArguments {
             throw GrepTool.ExecutionError.invalidOutputMode
         }
         do {
+            guard !Self.hasNestedQuantifier(pattern) else {
+                throw GrepTool.ExecutionError.unsafeRegex(pattern)
+            }
             regex = try NSRegularExpression(pattern: pattern, options: ignoreCase ? .caseInsensitive : [])
             globRegex = try glob.map { try GrepFileNameGlob.regularExpression(for: $0) }
         } catch let error as GrepTool.ExecutionError {
@@ -102,10 +105,50 @@ nonisolated struct GrepArguments {
     private static func optionalInteger(_ value: Any?) throws -> Int? {
         guard let value else { return nil }
         guard let number = value as? NSNumber,
-              number.stringValue.range(of: #"^-?\d+$"#, options: .regularExpression) != nil else {
+              CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue == number.doubleValue.rounded(),
+              abs(number.doubleValue) < 1_000_000 else {
             throw GrepTool.ExecutionError.invalidArgument("context_lines")
         }
         return number.intValue
+    }
+
+    /// A quantifier on a group that itself holds a quantifier, such as `(a+)+`, can backtrack for
+    /// minutes on one short line and no check can interrupt it, so it is refused up front.
+    static func hasNestedQuantifier(_ pattern: String) -> Bool {
+        var depth = 0
+        var quantifiedAtDepth: [Int] = []
+        var groupIsQuantified: [Bool] = []
+        var escaped = false
+        var previousWasAtom = false
+        for character in pattern {
+            if escaped {
+                escaped = false
+                previousWasAtom = true
+                continue
+            }
+            switch character {
+            case "\\":
+                escaped = true
+            case "(":
+                depth += 1
+                groupIsQuantified.append(false)
+                previousWasAtom = false
+            case ")":
+                if let inner = groupIsQuantified.popLast(), inner { quantifiedAtDepth.append(depth) }
+                depth -= 1
+                previousWasAtom = true
+            case "*", "+", "?", "{":
+                if previousWasAtom, depth > 0, quantifiedAtDepth.last == depth { return true }
+                if depth > 0 { quantifiedAtDepth.removeAll { $0 > depth }; groupIsQuantified[groupIsQuantified.count - 1] = true }
+                previousWasAtom = false
+            case "|":
+                previousWasAtom = false
+            default:
+                previousWasAtom = true
+            }
+        }
+        return false
     }
 }
 
@@ -113,7 +156,7 @@ nonisolated struct GrepArguments {
 /// character). Names only: neither wildcard crosses a path separator and `**` is rejected.
 nonisolated enum GrepFileNameGlob {
     static func regularExpression(for glob: String) throws -> NSRegularExpression {
-        guard !glob.isEmpty, !glob.contains("**") else { throw GrepTool.ExecutionError.invalidGlob }
+        guard !glob.isEmpty, !glob.contains("**"), !glob.contains("/") else { throw GrepTool.ExecutionError.invalidGlob }
         var pattern = "^"
         for character in glob {
             switch character {

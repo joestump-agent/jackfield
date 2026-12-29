@@ -120,7 +120,70 @@ final class GrepToolTests: XCTestCase {
         await assertError(.pathNotFound("nope/missing.txt"), arguments: #"{"pattern":"a","path":"nope/missing.txt"}"#)
     }
 
-    // MARK: - Content mode
+    // MARK: - Confinement and limits
+
+    func test_execute_symlinkToFileOutsideFolder_isNotSearched() async throws {
+        // Given
+        try Data("needle secret\n".utf8).write(to: outside.appending(path: "secret.txt"))
+        try fileManager.createSymbolicLink(
+            at: child("notes.txt"), withDestinationURL: outside.appending(path: "secret.txt")
+        )
+
+        // When
+        let text = try await run(#"{"pattern":"needle"}"#)
+
+        // Then
+        XCTAssertEqual(text, "No matches for needle.\n")
+    }
+
+    func test_execute_pathIsSymlinkToFile_throwsNothingAndFindsNoMatch() async throws {
+        // Given
+        try Data("needle secret\n".utf8).write(to: outside.appending(path: "secret.txt"))
+        try fileManager.createSymbolicLink(
+            at: child("notes.txt"), withDestinationURL: outside.appending(path: "secret.txt")
+        )
+
+        // When / Then
+        let text = try await run(#"{"pattern":"needle","path":"notes.txt"}"#)
+        XCTAssertEqual(text, "No matches for needle.\n")
+    }
+
+    func test_execute_nestedQuantifierPattern_isRefusedBeforeAnyFileIsRead() async {
+        // Given / When / Then
+        await assertError(.unsafeRegex("(a+)+$"), arguments: #"{"pattern":"(a+)+$"}"#)
+        await assertError(.unsafeRegex("(?:ab*){2,3}c"), arguments: #"{"pattern":"(?:ab*){2,3}c"}"#)
+    }
+
+    func test_execute_ordinaryPatterns_areAccepted() async throws {
+        // Given
+        try write("aaab\n", to: "a.txt")
+        try write("x(a+)+$ literal\n", to: "b.txt")
+
+        // When / Then
+        _ = try await run(#"{"pattern":"(a|b)+c?"}"#)
+        _ = try await run(#"{"pattern":"[a-z]+\d{2,4}"}"#)
+    }
+
+    func test_execute_globWithSlash_isRefused() async {
+        // Given / When / Then
+        await assertError(.invalidGlob, arguments: #"{"pattern":"a","glob":"src/*.swift"}"#)
+    }
+
+    func test_execute_contextLinesFractionOrBoolean_isWrongType() async {
+        // Given / When / Then
+        await assertError(.invalidArgument("context_lines"), arguments: #"{"pattern":"a","context_lines":2.0}"#)
+        await assertError(.invalidArgument("context_lines"), arguments: #"{"pattern":"a","context_lines":true}"#)
+    }
+
+    func test_execute_controlCharactersInMatchedLine_areEscaped() async throws {
+        // Given
+        try write("needle \u{1B}[31mred\u{1B}[0m\rnext\n", to: "ansi.txt")
+
+        // When / Then
+        let text = try await run(#"{"pattern":"needle"}"#)
+        XCTAssertEqual(text, "ansi.txt:1: needle \\x1B[31mred\\x1B[0m\\rnext\n")
+    }
+
 
     func test_execute_contentNestedFiles_reportsMatchesAndSkipsBinaryAndGit() async throws {
         // Given
@@ -275,7 +338,7 @@ final class GrepToolTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeTool() -> GrepTool {
-        GrepTool(workspace: DesktopWorkspace(root: root), fileManager: fileManager)
+        GrepTool(workspace: DesktopWorkspace(root: root))
     }
 
     private func child(_ path: String) -> URL {

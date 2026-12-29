@@ -11,7 +11,6 @@ import Foundation
 /// Searches files in the coding folder for a regular expression. Read-only: it never writes.
 struct GrepTool: ChatToolProtocol {
     let workspace: DesktopWorkspace
-    let fileManager: FileManager
 
     var definition: ToolDefinition {
         ToolDefinition(
@@ -62,20 +61,18 @@ struct GrepTool: ChatToolProtocol {
         )
     }
 
-    init(workspace: DesktopWorkspace, fileManager: FileManager = .default) {
+    init(workspace: DesktopWorkspace) {
         self.workspace = workspace
-        self.fileManager = fileManager
     }
 
     func execute(arguments: String) async throws -> ToolExecutionResult {
         try Task.checkCancellation()
         let parsed = try GrepArguments(arguments: arguments)
         let target = try workspace.resolve(parsed.path ?? "")
-        guard fileManager.fileExists(atPath: target.path) else {
+        guard FileManager.default.fileExists(atPath: target.path) else {
             throw ExecutionError.pathNotFound(parsed.path ?? "")
         }
-        let search = GrepSearch(root: workspace.root, fileManager: fileManager)
-        return ToolExecutionResult(text: search.run(parsed, at: target))
+        return ToolExecutionResult(text: try await GrepSearch(root: workspace.root).run(parsed, at: target))
     }
 
     enum ExecutionError: LocalizedError, Equatable {
@@ -85,6 +82,7 @@ struct GrepTool: ChatToolProtocol {
         case blankPattern
         case patternTooLong
         case invalidRegex(String)
+        case unsafeRegex(String)
         case invalidOutputMode
         case invalidContextLines
         case invalidGlob
@@ -106,13 +104,16 @@ struct GrepTool: ChatToolProtocol {
             case .invalidRegex(let pattern):
                 "The pattern `\(pattern)` is not a valid regular expression. " +
                     "Check the escaping and parentheses, then try again."
+            case .unsafeRegex(let pattern):
+                "The pattern `\(pattern)` repeats a group that already repeats, so it can run for minutes on " +
+                    "one line. Use a simpler pattern, such as `a+` instead of `(a+)+`."
             case .invalidOutputMode:
                 "The `output_mode` argument of `grep` must be `content`, `files`, or `count`."
             case .invalidContextLines:
                 "The `context_lines` argument of `grep` must be a whole number from 0 to 5."
             case .invalidGlob:
                 "The `glob` argument of `grep` must be a file name pattern such as `*.swift`. " +
-                    "Use `*` and `?`; `**` is not allowed here."
+                    "Use `*` and `?`; `**` and `/` are not allowed here, so use `path` to pick a folder."
             case .pathNotFound(let path):
                 "Nothing exists at `\(path)` in the coding folder. Check the path with `ls` or `glob`."
             }
