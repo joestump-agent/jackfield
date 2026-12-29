@@ -14,6 +14,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
   as the next turn.
 - The direct-download Mac build runs without the App Sandbox.
 - Tools gains a Coding Folder setting that the coding tools act in.
+- The direct-download Mac app offers a `bash` tool that runs shell commands in the coding folder, with a timeout and
+  bounded output.
 
 ### Changed
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
