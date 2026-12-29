@@ -179,7 +179,7 @@ protocol ChatSession: AnyObject {
     var selectedModel: LLMModel? { get }
     /// Whether the chat's model choice is still awaiting the user.
     var isAwaitingModelSelection: Bool { get }
-    /// Whether the picker is refused while the chat is busy.
+    /// Whether the picker is refused while the chat is busy, loading, or already has messages.
     var isPickerDisabled: Bool { get }
 
     // MARK: Options menu

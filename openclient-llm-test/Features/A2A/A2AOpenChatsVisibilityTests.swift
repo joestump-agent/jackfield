@@ -69,11 +69,12 @@ final class A2AOpenChatsVisibilityTests: XCTestCase, @unchecked Sendable {
             id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
         )
         viewModel.markVisible(viewModel.chat(for: conversation, agent: agent))
+        let currentSession = AnyChatSession.agent(viewModel.chat(for: conversation, agent: agent))
         let picked = ChatTargetSwitch.selectAgent(.a2a(A2AAgentRecord(
             cardURL: "https://agent.example.com/.well-known/agent-card.json",
             endpointURL: "https://agent.example.com/rpc", tenant: "", name: "Writer", description: "",
             skills: [], authentication: .none
-        )), owner: viewModel)
+        )), from: currentSession, owner: viewModel)
         let onScreen = try XCTUnwrap(picked.agentSession)
 
         // When: the home view renders again, still holding the first conversation.

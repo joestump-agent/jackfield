@@ -329,7 +329,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var isAwaitingModelSelection: Bool { false }
 
-    var isPickerDisabled: Bool { false }
+    var isPickerDisabled: Bool { engine.transcript == .loading || !isEmptyChat || isStreaming }
 
     // MARK: Options menu
 
