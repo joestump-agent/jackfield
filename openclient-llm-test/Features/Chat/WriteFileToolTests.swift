@@ -261,7 +261,7 @@ final class WriteFileToolTests: XCTestCase {
     // MARK: - Private
 
     private func makeTool() -> WriteFileTool {
-        WriteFileTool(workspace: DesktopWorkspace(root: root), fileManager: fileManager)
+        WriteFileTool(workspace: DesktopWorkspace(root: root))
     }
 
     private func arguments(filePath: String, content: String) -> String {

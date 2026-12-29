@@ -56,15 +56,10 @@ struct WriteFileTool: ChatToolProtocol {
 
     let workspace: DesktopWorkspace
 
-    /// Immutable after init, and Foundation documents that FileManager's methods can be called
-    /// safely from multiple threads, so it may cross into the concurrent write unguarded.
-    nonisolated(unsafe) let fileManager: FileManager
-
     // MARK: - Init
 
-    init(workspace: DesktopWorkspace, fileManager: FileManager = .default) {
+    init(workspace: DesktopWorkspace) {
         self.workspace = workspace
-        self.fileManager = fileManager
     }
 
     // MARK: - ChatToolProtocol
@@ -101,9 +96,7 @@ struct WriteFileTool: ChatToolProtocol {
         let input = try Self.arguments(from: arguments)
         let url = try workspace.resolve(input.filePath)
         let data = Data(input.content.utf8)
-        let relativePath = try await Self.write(
-            data, to: url, in: workspace.root, displayPath: input.filePath, fileManager: fileManager
-        )
+        let relativePath = try await Self.write(data, to: url, in: workspace.root, displayPath: input.filePath)
         return ToolExecutionResult(
             text: "Wrote \(relativePath) (\(data.count) bytes, \(Self.lineCount(of: input.content)) lines)."
         )
@@ -114,14 +107,15 @@ struct WriteFileTool: ChatToolProtocol {
     /// All file system work for one call, off the main actor. Returns the path to report to the model.
     @concurrent
     nonisolated private static func write(
-        _ data: Data, to url: URL, in root: URL, displayPath: String, fileManager: sending FileManager
+        _ data: Data, to url: URL, in root: URL, displayPath: String
     ) async throws -> String {
+        let fileManager = FileManager.default
         var isDirectory: ObjCBool = false
         if fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
             throw WriteFileToolError.isDirectory(path: displayPath)
         }
         let folder = url.deletingLastPathComponent()
-        if let fileAncestor = Self.fileAncestor(from: folder, to: root, fileManager: fileManager) {
+        if let fileAncestor = Self.fileAncestor(from: folder, to: root) {
             throw WriteFileToolError.parentIsFile(path: Self.relativePath(of: fileAncestor, in: root))
         }
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -135,12 +129,13 @@ struct WriteFileTool: ChatToolProtocol {
 
     /// The nearest existing ancestor of `folder`, searched up to the workspace root, that is not a directory.
     nonisolated private static func fileAncestor(
-        from folder: URL, to root: URL, fileManager: FileManager
+        from folder: URL, to root: URL
     ) -> URL? {
         var candidate = folder
         while candidate.path != root.path, candidate.path != "/" {
             var isDirectory: ObjCBool = false
-            if fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory), !isDirectory.boolValue {
+            if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+               !isDirectory.boolValue {
                 return candidate
             }
             candidate = candidate.deletingLastPathComponent()
