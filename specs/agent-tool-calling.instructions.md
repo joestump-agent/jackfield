@@ -268,6 +268,14 @@ description: "Use when changing automatic agent routing, tool registration, tool
   limit; an existing file keeps its permission bits across the atomic write. The edited text is written back
   atomically as UTF-8, and the result reads
   `Edited <relative path>: <N> replacement(s).` File text is never logged.
+- `ls` takes an optional `path` (relative to the coding folder unless absolute inside it; the folder itself when omitted) and
+  an optional `ignore_globs` array of at most 20 patterns of 256 characters or fewer. Arguments are validated before any file
+  access; a blank path, an unknown key, or a wrong type fails the call. A missing path or a file fails the call too (a file is
+  reported with a hint to use `read`). It lists direct children only, folders first and then files, each alphabetically
+  without regard to case. Patterns match entry names only, case-insensitively, with `*`, `?` and literal text. The first
+  line names the folder and its item count; each entry is one line, with a trailing `/` for folders and a human-readable
+  size (`1.2 KB`, `3 MB`) for files. At most 500 entries are listed, then `[... N more entries ...]`, and the result is bounded
+  to `DesktopCodingTools.resultCharacterLimit` on a line boundary with the same marker.
 
 ## Scheduled Tasks
 

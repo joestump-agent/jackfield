@@ -23,6 +23,7 @@ extension BuiltInTool {
         case .readFile: String(localized: "Reading a file...")
         case .writeFile: String(localized: "Writing a file...")
         case .editFile: String(localized: "Editing a file...")
+        case .listDirectory: String(localized: "Listing a folder...")
         }
     }
 
