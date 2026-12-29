@@ -219,6 +219,13 @@ description: "Use when changing automatic agent routing, tool registration, tool
   Command output is never logged. `ProcessShellCommandRunner` is covered by
   `.github/scripts/shell-runner-smoke/Smoke.swift`, which the macOS CI job compiles with `swiftc` and runs against
   real short commands; the unit test bundle is hosted by the iOS app and never compiles the runner.
+  Command output is never logged.
+- `read` takes a required `file_path` and optional `offset` (first line, 1-based) and `limit` (1 to 2000 lines). It
+  rejects unknown keys, wrong types, non-object JSON and arguments over 4 KB before touching the file system. It
+  refuses folders, missing files, files over 25 MB and binary files (a NUL byte in the first 8 KB). It returns the
+  path relative to the folder, then the lines numbered `cat -n` style, at most 2000 lines and 2000 characters per
+  line, bounded to `DesktopCodingTools.resultCharacterLimit`; when lines are left out it ends with
+  `[... N more lines ...]`. File contents are never logged.
 
 ## Scheduled Tasks
 

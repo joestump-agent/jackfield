@@ -20,6 +20,7 @@ extension BuiltInTool {
         case .listConversations, .searchConversations, .getConversation, .cronCreate, .cronList, .cronDelete:
             historyRunningStatus
         case .bash: String(localized: "Running a command...")
+        case .readFile: String(localized: "Reading a file...")
         }
     }
 
