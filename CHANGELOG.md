@@ -10,19 +10,23 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [Unreleased]
 
 ### Added
+- Agent chats group the tool calls a round makes with one tool into one row, and a file tool's row names the operation with its symbol and the file it touched.
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
   as the next turn.
 
 ### Changed
+- The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
 - The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
 
 ### Removed
+- The sparkle avatars beside chats in the drawer and beside assistant answers are gone; a pinned chat keeps a small pin at the row's end.
 - Removed the `KagentRepository` test-only seam from the agent chat engine (`A2ATurnEngine`), which now reaches an agent only through the A2A specification client's `A2ARepository`.
 - The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
 
 ### Fixed
+- The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - An agent chat that fails to reload a conversation, or to load its History sheet, reports the failure where the A2A client names one, such as a server that could not be reached, a missing task or a refused sign-in; each of those read "The agent returned a response that could not be read." before. Failures the client leaves unnamed still read "The agent request failed."
 - A conversation whose agent the app no longer holds a card for now opens as a model chat, so a message can be sent to a model in it; before it opened as an agent chat whose sends failed.
 - On launch, and whenever the sign-in changes, the app asks every saved agent for its contexts and gives each one a local conversation and binding, so a chat started on another device appears in Recents; agents that cannot be reached are skipped and logged, and no chat is removed as deleted while one of them could not be asked. Before, this ran only in tests.
