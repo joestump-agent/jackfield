@@ -77,6 +77,8 @@ final class ScriptedA2ARepository: A2ARepository, @unchecked Sendable {
     /// failure of a drop that came in that gap. The chat says it is streaming before the task runs.
     var unregisteredStreams = 0
     var earlyDrop: A2AError?
+    /// A release asked for in that same gap, which ends the stream once its task registers it.
+    var earlyRelease = false
     /// The context the server puts a new chat's first message in, which its first frame names.
     var namedContext: String?
     var subscribedTaskIDs: [String] = []
@@ -147,9 +149,18 @@ final class ScriptedA2ARepository: A2ARepository, @unchecked Sendable {
     func holdOpen(
         continuation: AsyncStream<A2ATurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
     ) {
-        let drop = lock.withLock {
+        let (drop, releaseNow) = lock.withLock { () -> (A2AError?, Bool) in
+            let drop = takeEarlyDrop()
+            // The release came before the task registered the stream: nothing was held to end,
+            // so it would have stayed open for the rest of the test.
+            if earlyRelease { earlyRelease = false; return (drop, true) }
             heldStreams.append(HeldStream(continuation: continuation, release: release))
-            return takeEarlyDrop()
+            return (drop, false)
+        }
+        if releaseNow {
+            continuation.finish()
+            release.finish()
+            return
         }
         if let drop { dropOpenStreams(failingWith: drop) }
     }
@@ -167,7 +178,11 @@ final class ScriptedA2ARepository: A2ARepository, @unchecked Sendable {
 
     /// Ends the stream held open most recently, as the wire stream a cancel closes does.
     func releaseHeldStream() {
-        let held = lock.withLock { heldStreams.popLast() }
+        let held = lock.withLock { () -> HeldStream? in
+            if let held = heldStreams.popLast() { return held }
+            if unregisteredStreams > 0 { earlyRelease = true }
+            return nil
+        }
         guard let held else { return }
         held.continuation.finish()
         held.release.finish()
