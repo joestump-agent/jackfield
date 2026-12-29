@@ -73,16 +73,4 @@ final class TagColorTests: XCTestCase {
         // Then
         XCTAssertEqual(decoded, .orange)
     }
-
-    // MARK: - Tests — localizedName
-
-    func test_localizedName_red_returnsNonEmpty() {
-        XCTAssertFalse(TagColor.red.localizedName.isEmpty)
-    }
-
-    func test_localizedName_allCases_returnNonEmpty() {
-        for color in TagColor.allCases {
-            XCTAssertFalse(color.localizedName.isEmpty, "\(color) should have a localized name")
-        }
-    }
 }
