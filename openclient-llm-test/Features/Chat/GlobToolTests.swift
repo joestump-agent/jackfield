@@ -226,7 +226,7 @@ final class GlobToolTests: XCTestCase {
         let tool = try tool()
 
         // When / Then
-        for arguments in ["[]", "42", "{", "{\"pattern\": 5}", "{\"path\": 3}"] {
+        for arguments in ["[]", "42", "{", "{\"pattern\": 5}", "{\"pattern\": \"*.txt\", \"path\": 3}", "{\"pattern\": \"*.txt\", \"path\": null}"] {
             do {
                 _ = try await tool.execute(arguments: arguments)
                 XCTFail("Expected \(arguments) to fail")
@@ -358,6 +358,49 @@ final class GlobToolTests: XCTestCase {
 
         // Then
         XCTAssertEqual(text, "No matches for **/*.nope.")
+    }
+
+    func test_execute_exactlyCapMatches_showsNoMarker() async throws {
+        // Given
+        for index in 0..<GlobTool.maxMatches {
+            try makeFile(String(format: "m%03d.swift", index))
+        }
+        try makeFile("unmatched.txt")
+
+        // When
+        let text = try await execute(arguments(["pattern": "*.swift"]))
+
+        // Then
+        XCTAssertEqual(text.split(separator: "\n").count, GlobTool.maxMatches)
+        XCTAssertFalse(text.contains("more matches"))
+
+        // Given
+        try makeFile("zzz-extra.swift")
+
+        // When / Then
+        XCTAssertTrue(try await execute(arguments(["pattern": "*.swift"])).hasSuffix("[... more matches not shown ...]"))
+    }
+
+    func test_execute_rootUnderSymlinkedAncestor_listsEntries() async throws {
+        // Given
+        try makeFile("top.txt")
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: try XCTUnwrap(root).path, isDirectory: &isDirectory) else {
+            return
+        }
+        let realRoot = try XCTUnwrap(root).path.withCString { pointer -> String? in
+            guard let resolved = realpath(pointer, nil) else { return nil }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
+        let workspace = DesktopWorkspace(root: URL(fileURLWithPath: realRoot, isDirectory: true))
+        let tool = GlobTool(workspace: workspace)
+
+        // When
+        let text = try await tool.execute(arguments: arguments(["pattern": "*.txt"])).text
+
+        // Then
+        XCTAssertEqual(text, "top.txt")
     }
 
     func test_execute_moreMatchesThanCap_endsWithMarkerWithinLimit() async throws {

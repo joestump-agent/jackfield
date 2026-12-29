@@ -15,15 +15,15 @@ struct GlobTool: ChatToolProtocol {
     static let maxVisitedEntries = 10_000
     /// Largest number of matches returned.
     static let maxMatches = 200
+    /// Largest number of entries visited after the match cap is reached while looking for one more match.
+    private nonisolated static let maxEntriesAfterCap = 1_000
     private nonisolated static let maxArgumentsBytes = 4_096
     private nonisolated static let moreMatchesMarker = "[... more matches not shown ...]"
 
     let workspace: DesktopWorkspace
-    let fileManager: FileManager
 
-    init(workspace: DesktopWorkspace, fileManager: FileManager = .default) {
+    init(workspace: DesktopWorkspace) {
         self.workspace = workspace
-        self.fileManager = fileManager
     }
 
     var definition: ToolDefinition {
@@ -60,45 +60,69 @@ struct GlobTool: ChatToolProtocol {
         let pattern = try GlobPattern(input.pattern)
         let root = try workspace.resolve(input.path ?? "")
         var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
+        guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
             throw ExecutionError.missingFolder(input.path ?? "")
         }
         guard isDirectory.boolValue else { throw ExecutionError.notAFolder(input.path ?? "") }
-        let matches = collect(pattern: pattern, root: root)
+        let matches = try await Self.collect(pattern: pattern, root: root)
         return ToolExecutionResult(text: Self.text(for: matches, pattern: input.pattern))
     }
 
-    private func collect(pattern: GlobPattern, root: URL) -> (paths: [String], isTruncated: Bool) {
-        guard let enumerator = fileManager.enumerator(
+    /// Walks the folder off the main actor. Once the match cap is reached the walk keeps going for a
+    /// bounded time, so the marker appears only when a further match really exists.
+    @concurrent
+    private static func collect(pattern: GlobPattern, root: URL) async throws -> (paths: [String], isTruncated: Bool) {
+        let realRoot = realPath(of: root)
+        guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [], errorHandler: nil
         ) else { return ([], false) }
         var paths: [String] = []
         var visited = 0
         var isTruncated = false
+        var afterCap = 0
         while let url = enumerator.nextObject() as? URL {
+            if visited % 64 == 0 { try Task.checkCancellation() }
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if url.lastPathComponent == ".git", isDirectory {
                 enumerator.skipDescendants()
                 continue
             }
-            guard paths.count < Self.maxMatches, visited < Self.maxVisitedEntries else {
+            guard let relativePath = Self.relativePath(of: url, realRoot: realRoot) else { continue }
+            guard pattern.matches(relativePath: relativePath) else {
+                if paths.count >= Self.maxMatches {
+                    afterCap += 1
+                    if afterCap >= Self.maxEntriesAfterCap { break }
+                }
+                continue
+            }
+            if paths.count >= Self.maxMatches {
                 isTruncated = true
                 break
             }
             visited += 1
-            try? Task.checkCancellation()
-            guard let relativePath = Self.relativePath(of: url, from: root) else { continue }
-            if pattern.matches(relativePath: relativePath) {
-                paths.append(isDirectory ? relativePath + "/" : relativePath)
+            paths.append(isDirectory ? relativePath + "/" : relativePath)
+            if visited >= Self.maxVisitedEntries {
+                isTruncated = true
+                break
             }
         }
         return (paths, isTruncated)
     }
 
-    private static func relativePath(of url: URL, from root: URL) -> String? {
-        let path = url.path
-        guard path.hasPrefix(root.path + "/") else { return nil }
-        return String(path.dropFirst(root.path.count + 1))
+    /// The path relative to the root, comparing real paths so a root under a symlinked ancestor
+    /// (`/var` versus `/private/var`) still matches the entries the enumerator returns.
+    private static func relativePath(of url: URL, realRoot: String) -> String? {
+        let path = realPath(of: url)
+        guard path.hasPrefix(realRoot + "/") else { return nil }
+        return String(path.dropFirst(realRoot.count + 1))
+    }
+
+    nonisolated private static func realPath(of url: URL) -> String {
+        url.path.withCString { pointer in
+            guard let resolved = realpath(pointer, nil) else { return url.path }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
     }
 
     private static func text(
@@ -136,7 +160,8 @@ struct GlobTool: ChatToolProtocol {
             }
             let pattern = rawPattern.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !pattern.isEmpty else { throw ExecutionError.invalidArguments }
-            if case .string(let rawPath)? = object["path"] {
+            if let value = object["path"] {
+                guard case .string(let rawPath) = value else { throw ExecutionError.invalidArguments }
                 let path = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !path.isEmpty else { throw ExecutionError.invalidArguments }
                 self.path = path
