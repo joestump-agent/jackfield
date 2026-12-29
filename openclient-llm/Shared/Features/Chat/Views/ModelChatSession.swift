@@ -278,8 +278,8 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var isPickerDisabled: Bool {
         guard case .loaded(let loadedState) = viewModel.state else { return true }
-        return loadedState.isStreaming || loadedState.isRecording || loadedState.isStartingRecording
-            || loadedState.isTranscribing
+        return !loadedState.messages.isEmpty || loadedState.isStreaming || loadedState.isRecording
+            || loadedState.isStartingRecording || loadedState.isTranscribing
     }
 
     // MARK: Options menu

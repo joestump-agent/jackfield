@@ -380,6 +380,20 @@ final class ModelChatSessionTests: XCTestCase {
         XCTAssertTrue(sut.isPickerDisabled)
     }
 
+    func test_isPickerDisabled_withMessages_isTrue() throws {
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.messages = [ChatMessage(role: .user, content: "Hi")]
+        let sut = try makeSession(state: .loaded(loadedState))
+
+        XCTAssertTrue(sut.isPickerDisabled)
+    }
+
+    func test_isPickerDisabled_inEmptyIdleChat_isFalse() throws {
+        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
+
+        XCTAssertFalse(sut.isPickerDisabled)
+    }
+
     func test_availableModels_reflectTheLoadedCatalog() async throws {
         // Given
         mockFetchModels.result = .success([LLMModel(id: "gpt-4"), LLMModel(id: "llama3")])
