@@ -211,7 +211,7 @@ extension A2ATurnEngine {
         // Nothing runs in a transcript just read, except the turn that waits for an answer.
         endOpenToolRows(before: pendingQuestion == nil ? nil : lastUserMessageIndex ?? 0)
         // A restored question opens automatically. Keep a question the user lowered lowered when
-        // a transcript refresh rebuilds the same waiting request, even while the turn is active.
+        // an idle transcript refresh rebuilds the same waiting request.
         let keepQuestionLowered = previousQuestionID != nil
             && previousQuestionID == pendingQuestion?.id
             && !wasQuestionPresented
