@@ -53,6 +53,10 @@ struct ChatView: View {
     /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
     /// the presentations that own no root, such as previews.
     var agentChatsOwner: A2AOpenChatsViewModel?
+    /// Tells the root that the picker moved this chat to another kind of chat, so the root opens
+    /// the chat the shell now shows. `nil` where the shell is the whole presentation, which keeps
+    /// the switch to itself.
+    var onTargetSwitched: ((ChatTargetSwitchOpenedChat) -> Void)?
     /// A drawer request waiting for this conversation's session to finish loading.
     var customizationRegenerationConversationID: UUID?
     var onCustomizationRegenerationConsumed: (() -> Void)?
@@ -85,17 +89,16 @@ struct ChatView: View {
         onOpenDrawer: (() -> Void)? = nil,
         onCustomizationSettingsTapped: (() -> Void)? = nil,
         agentChatsOwner: A2AOpenChatsViewModel? = nil,
+        onTargetSwitched: ((ChatTargetSwitchOpenedChat) -> Void)? = nil,
         customizationRegenerationConversationID: UUID? = nil,
         onCustomizationRegenerationConsumed: (() -> Void)? = nil
     ) {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
-            ChatLastTargetStore.shared.save(.agent(agentChat.agent))
         } else if let agent,
                   let engine = Self.agentEngine(for: agent, session: agentSession, conversation: conversation) {
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
             _session = State(initialValue: .agent(AgentChatSession(chat, engine: engine, agent: agent)))
-            ChatLastTargetStore.shared.save(.agent(agent))
         } else {
             let chat = viewModel ?? ChatViewModel(
                 conversation: conversation,
@@ -104,7 +107,6 @@ struct ChatView: View {
                 isPrivateChat: isPrivateChat
             )
             _session = State(initialValue: .model(ModelChatSession(chat)))
-            ChatLastTargetStore.shared.save(.model)
         }
         conversationInput = conversation.map(ChatConversationInput.init)
         self.shareItem = shareItem
@@ -118,6 +120,7 @@ struct ChatView: View {
         self.onOpenDrawer = onOpenDrawer
         self.onCustomizationSettingsTapped = onCustomizationSettingsTapped
         self.agentChatsOwner = agentChatsOwner
+        self.onTargetSwitched = onTargetSwitched
         self.customizationRegenerationConversationID = customizationRegenerationConversationID
         self.onCustomizationRegenerationConsumed = onCustomizationRegenerationConsumed
     }
@@ -287,7 +290,7 @@ private extension ChatView {
             pickerAgents.load(force: true)
         }
         .onAppear(perform: markConversationVisible)
-        .onDisappear(perform: handleViewDisappeared)
+        .onDisappear { handleViewDisappeared(session) }
     }
 #endif
 
@@ -352,7 +355,7 @@ private extension ChatView {
             }
         }
         .onAppear(perform: markConversationVisible)
-        .onDisappear(perform: handleViewDisappeared)
+        .onDisappear { handleViewDisappeared(session) }
         .imagePicker(isPresented: $showImagePicker) { images in
             session.modelViewModel?.send(.imagesSelected(images))
         }
@@ -436,7 +439,11 @@ private extension ChatView {
         ConversationVisibilityTracker.shared.markVisible(conversationID)
     }
 
-    func handleViewDisappeared() {
+    /// Tells the session this view rendered that it is gone off screen. That is the session the
+    /// body was built with, not the shell's current one: after the picker changes the kind of
+    /// chat, the view of the chat left behind disappears once the new chat's view is up, and its
+    /// `viewDisappeared` reaching the new chat would cancel the load and leave it spinning.
+    func handleViewDisappeared(_ session: some ChatSession) {
         if let conversationID = conversationInput?.conversation.id {
             ConversationVisibilityTracker.shared.markHidden(conversationID)
         }

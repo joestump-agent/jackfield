@@ -302,6 +302,7 @@ struct HomeView: View {
                 onOpenDrawer: openDrawerButton,
                 onCustomizationSettingsTapped: { openSettings(destination: .modelsCustomization) },
                 agentChatsOwner: agentChats,
+                onTargetSwitched: openSwitchedChat,
                 customizationRegenerationConversationID: customizationRegenerationConversationID,
                 onCustomizationRegenerationConsumed: { customizationRegenerationConversationID = nil }
             )
@@ -418,6 +419,16 @@ extension HomeView {
         newChatAgent = nil
         isPrivateChatActive = false
         selectedConversation = conversation
+    }
+
+    /// The target picker changed the kind of chat on screen. The root follows it, so the chat on
+    /// screen is the one the drawer marks, New Chat leaves behind and reopening from the drawer
+    /// finds; a model chat the picker started is opened on its own conversation, and an agent chat
+    /// on the one its open chat already runs on, so the same chat stays on screen.
+    func openSwitchedChat(_ opened: ChatTargetSwitchOpenedChat) {
+        newChatAgent = opened.agent
+        isPrivateChatActive = false
+        selectedConversation = opened.conversation
     }
 }
 
