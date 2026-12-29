@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: - ReminderSnapshot
 
-struct ReminderSnapshot: Equatable, Sendable {
+nonisolated struct ReminderSnapshot: Equatable, Sendable {
     let title: String
     let listName: String
     let dueDateComponents: DateComponents?
@@ -237,18 +237,21 @@ struct AppleRemindersProvider: RemindersProviding {
             withDueDateStarting: nil, ending: nil, calendars: selectedCalendars
         )
         let snapshots: [ReminderSnapshot] = try await withCheckedThrowingContinuation { continuation in
-            store.fetchReminders(matching: predicate) { fetched in
-                continuation.resume(returning: (fetched ?? []).map { reminder in
-                    ReminderSnapshot(
-                        title: reminder.title,
-                        listName: reminder.calendar?.title ?? "",
-                        dueDateComponents: reminder.dueDateComponents,
-                        notes: reminder.notes
-                    )
-                })
+            // EventKit runs this completion on its own queue, so nothing in it may be main-actor isolated.
+            store.fetchReminders(matching: predicate) { @Sendable fetched in
+                continuation.resume(returning: (fetched ?? []).map(Self.snapshot))
             }
         }
         return snapshots
+    }
+
+    nonisolated static func snapshot(of reminder: EKReminder) -> ReminderSnapshot {
+        ReminderSnapshot(
+            title: reminder.title,
+            listName: reminder.calendar?.title ?? "",
+            dueDateComponents: reminder.dueDateComponents,
+            notes: reminder.notes
+        )
     }
 }
 
