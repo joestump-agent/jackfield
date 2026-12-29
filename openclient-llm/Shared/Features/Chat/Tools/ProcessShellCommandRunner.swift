@@ -11,7 +11,8 @@ import Foundation
 import Synchronization
 
 /// Runs a `ShellCommand` with `Process`, capturing stdout and stderr as one interleaved stream of
-/// at most `outputLimitBytes` bytes. The timeout and the caller's cancellation both end the process.
+/// at most `outputLimitBytes` bytes. The timeout and the caller's cancellation both end the
+/// command's whole process tree, with SIGTERM first and SIGKILL after a grace period.
 nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
     func run(_ command: ShellCommand) async throws -> ShellCommandResult {
         let process = Process()
@@ -24,11 +25,10 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
         process.standardError = pipe
         let watcher = ProcessExitWatcher()
         process.terminationHandler = { finished in
-            let status = ProcessExitStatus(
+            watcher.record(ProcessExitStatus(
                 exitCode: finished.terminationReason == .exit ? finished.terminationStatus : nil,
                 terminationSignal: finished.terminationReason == .uncaughtSignal ? finished.terminationStatus : nil
-            )
-            watcher.record(status)
+            ))
         }
         do {
             try process.run()
@@ -39,90 +39,115 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
         // end reports end of file when the child and every process inheriting the pipe are gone.
         let fileDescriptor = pipe.fileHandleForReading.fileDescriptor
         let processIdentifier = process.processIdentifier
-        return try await withTaskCancellationHandler {
-            let (capture, didTimeOut) = try await Self.captureOutput(
+        defer { pipe.fileHandleForReading.closeFile() }
+        let outcome = await withTaskCancellationHandler {
+            await Self.captureOutput(
                 fileDescriptor: fileDescriptor,
-                timeout: command.timeout,
-                outputLimitBytes: command.outputLimitBytes
-            )
-            let status = await Self.finish(
                 processIdentifier: processIdentifier,
-                didTimeOut: didTimeOut,
+                timeout: command.timeout,
+                outputLimitBytes: command.outputLimitBytes,
                 watcher: watcher
             )
-            pipe.fileHandleForReading.closeFile()
-            try Task.checkCancellation()
-            return ShellCommandResult(
-                exitCode: status?.exitCode,
-                terminationSignal: status?.terminationSignal,
-                output: capture.text,
-                didTimeOut: didTimeOut,
-                truncatedOutputBytes: capture.droppedBytes
-            )
         } onCancel: {
-            _ = Darwin.kill(processIdentifier, SIGTERM)
+            Self.signalTree(processIdentifier, SIGTERM)
         }
+        let status = await Self.finish(
+            processIdentifier: processIdentifier,
+            terminate: outcome.didTimeOut || outcome.wasCancelled,
+            watcher: watcher
+        )
+        try Task.checkCancellation()
+        return ShellCommandResult(
+            exitCode: status?.exitCode,
+            terminationSignal: status?.terminationSignal,
+            output: outcome.capture.text,
+            didTimeOut: outcome.didTimeOut,
+            truncatedOutputBytes: outcome.capture.droppedBytes
+        )
     }
 
     // MARK: - Output
 
     private enum Step: Sendable {
         case outputClosed(OutputCapture)
+        case exited
+        /// The shell exited and the output pipe stayed open for `drainPeriod` afterwards, so a
+        /// background child holds it and the captured output is what there is.
+        case drained
         case timedOut
+        case cancelled
 
         var capture: OutputCapture? {
             switch self {
             case .outputClosed(let capture): capture
-            case .timedOut: nil
+            default: nil
             }
         }
 
         var isTimedOut: Bool {
             switch self {
-            case .outputClosed: false
             case .timedOut: true
+            default: false
+            }
+        }
+
+        var isCancelledStep: Bool {
+            switch self {
+            case .cancelled: true
+            default: false
             }
         }
     }
 
-    /// Reads the output pipe until end of file or the timeout, whichever comes first. The reader
-    /// polls a non-blocking descriptor so it stops promptly when the timeout task wins the race.
+    private struct Outcome: Sendable {
+        let capture: OutputCapture
+        let didTimeOut: Bool
+        let wasCancelled: Bool
+    }
+
+    /// Reads the output pipe until end of file, the timeout, or the caller's cancellation. The
+    /// shell's exit ends the read too, after a short drain for output still in flight, so a
+    /// command that leaves a background child holding the pipe does not wait for the timeout.
     private static func captureOutput(
         fileDescriptor: Int32,
+        processIdentifier: Int32,
         timeout: Duration,
-        outputLimitBytes: Int
-    ) async throws -> (capture: OutputCapture, didTimeOut: Bool) {
+        outputLimitBytes: Int,
+        watcher: ProcessExitWatcher
+    ) async -> Outcome {
         _ = fcntl(fileDescriptor, F_SETFL, fcntl(fileDescriptor, F_GETFL) | O_NONBLOCK)
-        return try await withThrowingTaskGroup(of: Step.self) { group in
+        return await withTaskGroup(of: Step.self) { group in
             group.addTask { .outputClosed(await readOutput(fileDescriptor, outputLimitBytes: outputLimitBytes)) }
             group.addTask {
-                try await Task.sleep(for: timeout)
-                return .timedOut
+                try? await Task.sleep(for: timeout)
+                return Task.isCancelled ? .cancelled : .timedOut
             }
-            let first = try await group.next()
-            let steps = try await remainingSteps(of: &group, after: first)
-            return (
-                steps.compactMap(\.capture).first ?? OutputCapture(outputLimitBytes: outputLimitBytes),
-                steps.contains { $0.isTimedOut }
+            group.addTask { await watcher.statusOnExit() == nil ? .cancelled : .exited }
+            var steps: [Step] = []
+            for await step in group {
+                steps.append(step)
+                switch step {
+                case .outputClosed, .drained, .cancelled:
+                    group.cancelAll()
+                case .exited:
+                    group.addTask {
+                        try? await Task.sleep(for: drainPeriod)
+                        return .drained
+                    }
+                case .timedOut:
+                    signalTree(processIdentifier, SIGTERM)
+                    group.cancelAll()
+                }
+            }
+            return Outcome(
+                capture: steps.compactMap(\.capture).first ?? OutputCapture(outputLimitBytes: outputLimitBytes),
+                didTimeOut: steps.contains { $0.isTimedOut },
+                wasCancelled: Task.isCancelled || steps.contains { $0.isCancelledStep }
             )
         }
     }
 
-    /// Cancels the losing task once the first has finished, then collects the rest.
-    private static func remainingSteps(
-        of group: inout ThrowingTaskGroup<Step, Error>, after first: Step?
-    ) async throws -> [Step] {
-        group.cancelAll()
-        var steps: [Step] = []
-        if let first {
-            steps.append(first)
-        }
-        for try await step in group {
-            steps.append(step)
-        }
-        return steps
-    }
-
+    /// The reader polls a non-blocking descriptor so it stops promptly when it is cancelled.
     private static func readOutput(_ fileDescriptor: Int32, outputLimitBytes: Int) async -> OutputCapture {
         var capture = OutputCapture(outputLimitBytes: outputLimitBytes)
         var buffer = [UInt8](repeating: 0, count: 65_536)
@@ -143,29 +168,50 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
 
     // MARK: - Termination
 
-    /// Waits for the process to exit. A process that was signalled is given `gracePeriod` to end
-    /// before it is killed, so a command that ignores SIGTERM cannot outlive its timeout.
+    /// Waits for the shell to exit. A command that met its timeout or was cancelled is sent SIGTERM
+    /// and then SIGKILL if it ignores that, so a command cannot outlive the call.
     private static func finish(
         processIdentifier: Int32,
-        didTimeOut: Bool,
+        terminate: Bool,
         watcher: ProcessExitWatcher
     ) async -> ProcessExitStatus? {
-        if didTimeOut {
-            _ = Darwin.kill(processIdentifier, SIGTERM)
-        }
-        if let status = await watcher.status(within: didTimeOut ? gracePeriod : exitWaitPeriod) {
+        if !terminate, let status = await watcher.status(within: exitWaitPeriod) {
             return status
         }
-        _ = Darwin.kill(processIdentifier, SIGTERM)
+        signalTree(processIdentifier, SIGTERM)
         if let status = await watcher.status(within: gracePeriod) {
             return status
         }
-        _ = Darwin.kill(processIdentifier, SIGKILL)
+        signalTree(processIdentifier, SIGKILL)
         return await watcher.status(within: gracePeriod)
     }
 
+    /// `Process` starts the shell in the app's own process group, so the shell and every process it
+    /// started are signalled by walking its descendants first, while the shell still has them.
+    static func signalTree(_ processIdentifier: Int32, _ signal: Int32) {
+        var descendants: [Int32] = []
+        collectDescendants(of: processIdentifier, depth: 0, into: &descendants)
+        for descendant in descendants {
+            _ = Darwin.kill(descendant, signal)
+        }
+        _ = Darwin.kill(processIdentifier, signal)
+    }
+
+    private static func collectDescendants(of processIdentifier: Int32, depth: Int, into pids: inout [Int32]) {
+        guard depth < maximumTreeDepth else { return }
+        var buffer = [pid_t](repeating: 0, count: 256)
+        let count = proc_listchildpids(processIdentifier, &buffer, Int32(MemoryLayout<pid_t>.size * buffer.count))
+        guard count > 0 else { return }
+        for child in buffer.prefix(Int(count)) where child > 0 {
+            pids.append(child)
+            collectDescendants(of: child, depth: depth + 1, into: &pids)
+        }
+    }
+
+    private static let drainPeriod = Duration.seconds(2)
     private static let gracePeriod = Duration.seconds(2)
     private static let exitWaitPeriod = Duration.seconds(5)
+    private static let maximumTreeDepth = 64
 }
 
 // MARK: - Supporting types
@@ -176,11 +222,14 @@ nonisolated struct ProcessExitStatus: Sendable {
 }
 
 /// Receives the process's exit status from `terminationHandler`, which runs on one of the
-/// system's threads, and lets one caller wait for it for a bounded time.
+/// system's threads, and lets callers wait for it. A bounded wait is timed with a dispatch timer
+/// rather than a task sleep, so it keeps its full length while the waiting task is cancelled and
+/// a SIGTERM still gets its grace period.
 private nonisolated final class ProcessExitWatcher: Sendable {
     private struct State: Sendable {
         var status: ProcessExitStatus?
-        var waiters: [CheckedContinuation<ProcessExitStatus?, Never>] = []
+        var waiters: [Int: CheckedContinuation<ProcessExitStatus?, Never>] = [:]
+        var nextWaiterID = 0
     }
 
     private let state = Mutex(State())
@@ -188,54 +237,71 @@ private nonisolated final class ProcessExitWatcher: Sendable {
     func record(_ status: ProcessExitStatus) {
         let waiters = state.withLock { current in
             current.status = status
-            let pending = current.waiters
-            current.waiters = []
+            let pending = current.waiters.values
+            current.waiters = [:]
             return pending
         }
         waiters.forEach { $0.resume(returning: status) }
     }
 
+    var recordedStatus: ProcessExitStatus? {
+        state.withLock(\.status)
+    }
+
     /// The recorded status, or nil when the process has not exited within `duration`.
     func status(within duration: Duration) async -> ProcessExitStatus? {
-        if let status = state.withLock(\.status) {
+        if let status = recordedStatus {
             return status
         }
-        return await withTaskGroup(of: ProcessExitStatus?.self) { group in
-            group.addTask { await self.waitForStatus() }
-            group.addTask {
-                try? await Task.sleep(for: duration)
-                return nil
+        return await withCheckedContinuation { (continuation: CheckedContinuation<ProcessExitStatus?, Never>) in
+            let waiterID: Int? = state.withLock { current in
+                if let status = current.status {
+                    continuation.resume(returning: status)
+                    return nil
+                }
+                current.nextWaiterID += 1
+                current.waiters[current.nextWaiterID] = continuation
+                return current.nextWaiterID
             }
-            let status = await group.next() ?? nil
-            group.cancelAll()
-            return status
+            guard let waiterID else { return }
+            let seconds = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds) { [self] in
+                resumeWaiter(waiterID, returning: nil)
+            }
         }
     }
 
-    /// Each waiter is resumed exactly once: `record` and cancellation both take the waiters out of
-    /// `state` under the lock before resuming them.
-    private func waitForStatus() async -> ProcessExitStatus? {
-        return await withTaskCancellationHandler {
-            let result: ProcessExitStatus? = await withCheckedContinuation { continuation in
+    /// The recorded status once the process exits, or nil when the waiting task is cancelled first.
+    func statusOnExit() async -> ProcessExitStatus? {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
                 state.withLock { current in
                     if let status = current.status {
                         continuation.resume(returning: status)
-                    } else if Task.isCancelled {
-                        continuation.resume(returning: nil)
                     } else {
-                        current.waiters.append(continuation)
+                        current.nextWaiterID += 1
+                        current.waiters[current.nextWaiterID] = continuation
                     }
                 }
             }
-            return result
         } onCancel: {
             let waiters = state.withLock { current in
-                let pending = current.waiters
-                current.waiters = []
+                let pending = current.waiters.values
+                current.waiters = [:]
                 return pending
             }
             waiters.forEach { $0.resume(returning: nil) }
         }
+    }
+
+    /// Each waiter is resumed exactly once: `record`, the timer and cancellation each take the
+    /// waiter out of `state` under the lock before resuming it.
+    private func resumeWaiter(_ waiterID: Int, returning status: ProcessExitStatus?) {
+        let waiter = state.withLock { current in
+            defer { current.waiters[waiterID] = nil }
+            return current.waiters[waiterID]
+        }
+        waiter?.resume(returning: status)
     }
 }
 

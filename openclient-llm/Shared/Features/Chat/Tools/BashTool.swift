@@ -194,7 +194,7 @@ struct BashTool: ChatToolProtocol {
         return bounded(text)
     }
 
-    /// Keeps the first 80% and the last 20% of an oversized result, with one line naming the gap.
+    /// Keeps the first 80% and the last 10% of an oversized result, with one line naming the gap.
     static func bounded(_ text: String) -> String {
         let limit = DesktopCodingTools.resultCharacterLimit
         guard text.utf8.count > limit, text.count > limit else { return text }

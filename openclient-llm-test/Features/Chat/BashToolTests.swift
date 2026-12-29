@@ -136,6 +136,16 @@ final class BashToolTests: XCTestCase {
         await assertThrows(BashTool.ExecutionError.argumentsTooLarge, from: #"{"description":"\#(padding)"}"#)
     }
 
+    func test_execute_descriptionOverLimit_throwsBeforeRunning() async throws {
+        // Given
+        let description = String(repeating: "c", count: BashTool.maximumDescriptionLength + 1)
+
+        let arguments = #"{"command":"ls","description":"\#(description)"}"#
+
+        // When / Then
+        await assertThrows(BashTool.ExecutionError.descriptionTooLong, from: arguments)
+    }
+
     func test_execute_cwdOutsideWorkspace_throwsBeforeRunning() async throws {
         // Given
         let outsidePath = try XCTUnwrap(outside).path
@@ -253,6 +263,8 @@ final class BashToolTests: XCTestCase {
             text.split(separator: "\n").filter { $0.contains("characters truncated") }.count,
             1
         )
+        XCTAssertTrue(text.hasSuffix(String(repeating: "z", count: limit / 10)), "The tail keeps the last 10%")
+        XCTAssertFalse(text.hasSuffix(String(repeating: "z", count: limit / 5)), "The tail is not 20% of the limit")
     }
 
     // MARK: - Built-in registration

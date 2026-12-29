@@ -123,7 +123,7 @@ jobs:
           echo "::endgroup::"
 
   build-macos:
-    name: Build (macOS)
+    name: Build & Test (macOS)
     needs: toolchain
     runs-on:
       - ${{ needs.toolchain.outputs.runner }}
@@ -164,3 +164,15 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             | xcpretty && exit ${PIPESTATUS[0]}
+
+      # The unit test bundle is hosted by the iOS app and never compiles the bash tool's process
+      # runner, so its behaviour is checked by compiling the runner with swiftc and running real
+      # short commands against it.
+      - name: Smoke-test the shell runner
+        run: |
+          xcrun swiftc -parse-as-library -swift-version 6 -default-isolation MainActor \
+            -o "$RUNNER_TEMP/shell-runner-smoke" \
+            openclient-llm/Shared/Features/Chat/Tools/ProcessShellCommandRunner.swift \
+            openclient-llm/Shared/Features/Chat/Tools/ShellCommand.swift \
+            .github/scripts/shell-runner-smoke/Smoke.swift
+          "$RUNNER_TEMP/shell-runner-smoke"
