@@ -228,7 +228,7 @@ final class EditFileToolTests: XCTestCase {
         let arguments = try XCTUnwrap(
             String(data: JSONSerialization.data(
                 withJSONObject: [
-                    "file_path": "a.swift", "old_string": "a", "new_string": String(repeating: "\u{1F600}", count: 262_144)
+                    "file_path": "a.swift", "old_string": "a", "new_string": String(repeating: "\u{1F600}", count: 270_000)
                 ]
             ), encoding: .utf8)
         )
