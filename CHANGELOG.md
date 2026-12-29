@@ -27,6 +27,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
+- A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.
 - An agent chat that fails to reload a conversation, or to load its History sheet, reports the failure where the A2A client names one, such as a server that could not be reached, a missing task or a refused sign-in; each of those read "The agent returned a response that could not be read." before. Failures the client leaves unnamed still read "The agent request failed."
 - A conversation whose agent the app no longer holds a card for now opens as a model chat, so a message can be sent to a model in it; before it opened as an agent chat whose sends failed.
 - On launch, and whenever the sign-in changes, the app asks every saved agent for its contexts and gives each one a local conversation and binding, so a chat started on another device appears in Recents; agents that cannot be reached are skipped and logged, and no chat is removed as deleted while one of them could not be asked. Before, this ran only in tests.
