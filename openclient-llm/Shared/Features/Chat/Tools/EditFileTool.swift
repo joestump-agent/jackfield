@@ -15,9 +15,6 @@ struct EditFileTool: ChatToolProtocol {
     nonisolated static let maxFileByteCount = 25 * 1_024 * 1_024
 
     let workspace: DesktopWorkspace
-    // FileManager documents its methods as safe to call from multiple threads, so the instance is
-    // shared with the off-main file work without extra synchronization.
-    nonisolated(unsafe) let fileManager: FileManager
 
     var definition: ToolDefinition {
         ToolDefinition(
@@ -54,9 +51,8 @@ struct EditFileTool: ChatToolProtocol {
         )
     }
 
-    init(workspace: DesktopWorkspace, fileManager: FileManager = .default) {
+    init(workspace: DesktopWorkspace) {
         self.workspace = workspace
-        self.fileManager = fileManager
     }
 
     func execute(arguments: String) async throws -> ToolExecutionResult {
@@ -65,7 +61,7 @@ struct EditFileTool: ChatToolProtocol {
         let url = try workspace.resolve(input.filePath)
         let count = try await Self.apply(
             to: url, oldString: input.oldString, newString: input.newString,
-            replaceAll: input.replaceAll, fileManager: fileManager
+            replaceAll: input.replaceAll
         )
         let noun = count == 1 ? "replacement" : "replacements"
         return ToolExecutionResult(text: "Edited \(Self.relativePath(of: url, in: workspace)): \(count) \(noun).")
@@ -114,9 +110,10 @@ struct EditFileTool: ChatToolProtocol {
     /// Reads, matches and writes the file off the main actor and reports how many replacements were made.
     @concurrent
     nonisolated static func apply(
-        to url: URL, oldString: String, newString: String, replaceAll: Bool, fileManager: FileManager
+        to url: URL, oldString: String, newString: String, replaceAll: Bool
     ) async throws -> Int {
-        let text = try loadText(at: url, fileManager: fileManager)
+        let fileManager = FileManager.default
+        let text = try loadText(at: url)
         let usesCRLF = text.contains("\r\n")
         let old = Self.normalized(oldString, forCRLFFile: usesCRLF)
         let replacement = Self.normalized(newString, forCRLFFile: usesCRLF)
@@ -131,9 +128,9 @@ struct EditFileTool: ChatToolProtocol {
         return count
     }
 
-    private nonisolated static func loadText(at url: URL, fileManager: FileManager) throws -> String {
+    private nonisolated static func loadText(at url: URL) throws -> String {
         var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
             throw ExecutionError.fileNotFound
         }
         guard !isDirectory.boolValue else { throw ExecutionError.isDirectory }
