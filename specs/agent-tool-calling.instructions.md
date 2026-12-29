@@ -274,7 +274,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
   reported with a hint to use `read`). It lists direct children only, folders first and then files, each alphabetically
   without regard to case. Patterns match entry names only, case-insensitively, with `*`, `?` and literal text. The first
   line names the folder and its item count; each entry is one line, with a trailing `/` for folders and a human-readable
-  size (`1.2 KB`, `3 MB`) for files. At most 500 entries are listed, then `[... N more entries ...]`, and the result is bounded
+  size (`1.2 KB`, `3 MB`) for files. Control characters in entry names (newline, carriage return, tab, ESC, other C0/C1)
+  are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`, so a name cannot forge extra result lines. At most
+  500 entries are listed, then `[... N more entries ...]`, and the result is bounded
   to `DesktopCodingTools.resultCharacterLimit` on a line boundary with the same marker.
 
 ## Scheduled Tasks

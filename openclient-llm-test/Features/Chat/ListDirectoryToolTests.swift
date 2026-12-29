@@ -213,6 +213,25 @@ final class ListDirectoryToolTests: XCTestCase {
         XCTAssertEqual(absolute, expected)
     }
 
+    func test_execute_nameWithControlCharacters_escapesThemIntoOneResultLine() async throws {
+        // Given
+        let root = try XCTUnwrap(root)
+        try Data("a".utf8).write(to: root.appending(path: "safe\nlog.txt"))
+        try Data().write(to: root.appending(path: "plain.txt"))
+        let tool = try makeTool()
+
+        // When
+        let text = try await tool.execute(arguments: "{}").text
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+
+        // Then
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(lines[0], "./  (2 items)")
+        XCTAssertEqual(lines[1], "plain.txt  (0 bytes)")
+        XCTAssertEqual(lines[2], #"safe\nlog.txt  (1 bytes)"#)
+        XCTAssertEqual(lines[3], "")
+    }
+
     func test_execute_folderWith505Entries_capsAt500LinesWithMarkerWithinLimit() async throws {
         // Given
         let root = try XCTUnwrap(root)

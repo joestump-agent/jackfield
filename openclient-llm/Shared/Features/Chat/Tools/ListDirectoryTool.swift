@@ -18,7 +18,10 @@ struct ListDirectoryTool: ChatToolProtocol {
     nonisolated private static let moreEntriesMarker = "[... %lld more entries ...]"
 
     let workspace: DesktopWorkspace
-    let fileManager: FileManager
+
+    /// FileManager documents its instances as thread-safe, so the reference crosses the main-actor
+    /// boundary into `listEntries` without races.
+    nonisolated(unsafe) let fileManager: FileManager
 
     init(workspace: DesktopWorkspace, fileManager: FileManager = .default) {
         self.workspace = workspace
@@ -65,18 +68,9 @@ struct ListDirectoryTool: ChatToolProtocol {
         let folder = try workspace.resolve(input.path)
         let relativePath = Self.relativePath(of: folder, in: workspace.root)
 
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory) else {
-            throw ExecutionError.notFound(relativePath)
-        }
-        guard isDirectory.boolValue else { throw ExecutionError.notAFolder(relativePath) }
-
-        let entries: [Entry]
-        do {
-            entries = try listEntries(in: folder, ignoring: input.ignoreGlobs)
-        } catch {
-            throw ExecutionError.unreadable(relativePath)
-        }
+        let entries = try await Self.listEntries(
+            in: folder, relativePath: relativePath, ignoring: input.ignoreGlobs, fileManager: fileManager
+        )
         return ToolExecutionResult(text: Self.render(entries, at: relativePath))
     }
 
@@ -106,10 +100,11 @@ struct ListDirectoryTool: ChatToolProtocol {
 
         var ignoreGlobs: [String] = []
         if let rawGlobs = object["ignore_globs"], !(rawGlobs is NSNull) {
-            guard let values = rawGlobs as? [Any], values.allSatisfy({ $0 is String }) else {
+            guard let rawValues = rawGlobs as? [Any] else {
                 throw ExecutionError.invalidArguments
             }
-            ignoreGlobs = values.map { $0 as? String ?? "" }
+            ignoreGlobs = rawValues.compactMap { $0 as? String }
+            guard ignoreGlobs.count == rawValues.count else { throw ExecutionError.invalidArguments }
             guard ignoreGlobs.count <= maxIgnoreGlobs else { throw ExecutionError.tooManyIgnoreGlobs }
             if ignoreGlobs.contains(where: { $0.count > maxIgnoreGlobLength }) {
                 throw ExecutionError.ignoreGlobTooLong
@@ -124,23 +119,37 @@ struct ListDirectoryTool: ChatToolProtocol {
 
     // MARK: - Listing
 
-    private func listEntries(in folder: URL, ignoring ignoreGlobs: [String]) throws -> [Entry] {
-        let children = try fileManager.contentsOfDirectory(
-            at: folder,
-            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
-            options: []
-        )
+    @concurrent
+    nonisolated private static func listEntries(
+        in folder: URL, relativePath: String, ignoring ignoreGlobs: [String], fileManager: FileManager
+    ) async throws -> [Entry] {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory) else {
+            throw ExecutionError.notFound(relativePath)
+        }
+        guard isDirectory.boolValue else { throw ExecutionError.notAFolder(relativePath) }
+
+        let children: [URL]
+        do {
+            children = try fileManager.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
+                options: []
+            )
+        } catch {
+            throw ExecutionError.unreadable(relativePath)
+        }
         let entries = children.compactMap { child -> Entry? in
-            guard let name = Self.cleanName(of: child),
-                  !ignoreGlobs.contains(where: { Self.matches($0, name: name) }) else { return nil }
+            guard let name = cleanName(of: child),
+                  !ignoreGlobs.contains(where: { matches($0, name: name) }) else { return nil }
             guard let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]) else { return nil }
             return Entry(name: name, isDirectory: values.isDirectory == true, size: values.fileSize.map(Int64.init))
         }
-        return Self.sorted(entries)
+        return sorted(entries)
     }
 
     /// Folder URLs for directories can end in a slash, which `lastPathComponent` would read as empty.
-    private static func cleanName(of url: URL) -> String? {
+    nonisolated private static func cleanName(of url: URL) -> String? {
         let name = url.hasDirectoryPath ? String(url.path.dropFirst(url.deletingLastPathComponent().path.count + 1)) :
             url.lastPathComponent
         return name.isEmpty ? nil : name
@@ -148,7 +157,7 @@ struct ListDirectoryTool: ChatToolProtocol {
 
     /// Folders first, then files, each alphabetically without regard to case. The index keeps the order stable
     /// for names that differ only in case.
-    private static func sorted(_ entries: [Entry]) -> [Entry] {
+    nonisolated private static func sorted(_ entries: [Entry]) -> [Entry] {
         entries.enumerated()
             .sorted { lhs, rhs in
                 if lhs.element.isDirectory != rhs.element.isDirectory { return lhs.element.isDirectory }
@@ -233,7 +242,8 @@ struct ListDirectoryTool: ChatToolProtocol {
         let size: Int64?
 
         var line: String {
-            isDirectory ? "\(name)/" : "\(name)  (\(size.map(humanReadableSize) ?? "0 bytes"))"
+            let escapedName = ToolOutputEscaping.escapingControls(in: name)
+            return isDirectory ? "\(escapedName)/" : "\(escapedName)  (\(size.map(humanReadableSize) ?? "0 bytes"))"
         }
     }
 
