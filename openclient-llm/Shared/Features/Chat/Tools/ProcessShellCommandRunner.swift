@@ -40,6 +40,7 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
         let fileDescriptor = pipe.fileHandleForReading.fileDescriptor
         let processIdentifier = process.processIdentifier
         defer { pipe.fileHandleForReading.closeFile() }
+        let deadline = ContinuousClock.now + command.timeout
         let outcome = await withTaskCancellationHandler {
             await Self.captureOutput(
                 fileDescriptor: fileDescriptor,
@@ -49,19 +50,22 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
                 watcher: watcher
             )
         } onCancel: {
-            Self.signalTree(processIdentifier, SIGTERM)
+            Self.signalTree(processIdentifier, SIGTERM, unlessExited: watcher)
         }
+        var didTimeOut = outcome.didTimeOut
         let status = await Self.finish(
             processIdentifier: processIdentifier,
-            terminate: outcome.didTimeOut || outcome.wasCancelled,
-            watcher: watcher
+            terminate: didTimeOut || Task.isCancelled,
+            deadline: deadline,
+            watcher: watcher,
+            didTimeOut: &didTimeOut
         )
         try Task.checkCancellation()
         return ShellCommandResult(
             exitCode: status?.exitCode,
             terminationSignal: status?.terminationSignal,
             output: outcome.capture.text,
-            didTimeOut: outcome.didTimeOut,
+            didTimeOut: didTimeOut,
             truncatedOutputBytes: outcome.capture.droppedBytes
         )
     }
@@ -75,7 +79,9 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
         /// background child holds it and the captured output is what there is.
         case drained
         case timedOut
-        case cancelled
+        /// A child stopped because the group was ended by another step, which says nothing about the
+        /// command.
+        case ignored
 
         var capture: OutputCapture? {
             switch self {
@@ -90,24 +96,18 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
             default: false
             }
         }
-
-        var isCancelledStep: Bool {
-            switch self {
-            case .cancelled: true
-            default: false
-            }
-        }
     }
 
     private struct Outcome: Sendable {
         let capture: OutputCapture
         let didTimeOut: Bool
-        let wasCancelled: Bool
     }
 
     /// Reads the output pipe until end of file, the timeout, or the caller's cancellation. The
     /// shell's exit ends the read too, after a short drain for output still in flight, so a
     /// command that leaves a background child holding the pipe does not wait for the timeout.
+    /// Ending the pipe early is not the end of the command: a shell that closed its output keeps
+    /// running until it exits or the deadline passes.
     private static func captureOutput(
         fileDescriptor: Int32,
         processIdentifier: Int32,
@@ -116,18 +116,19 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
         watcher: ProcessExitWatcher
     ) async -> Outcome {
         _ = fcntl(fileDescriptor, F_SETFL, fcntl(fileDescriptor, F_GETFL) | O_NONBLOCK)
+        let deadline = ContinuousClock.now + timeout
         return await withTaskGroup(of: Step.self) { group in
             group.addTask { .outputClosed(await readOutput(fileDescriptor, outputLimitBytes: outputLimitBytes)) }
             group.addTask {
                 try? await Task.sleep(for: timeout)
-                return Task.isCancelled ? .cancelled : .timedOut
+                return ContinuousClock.now >= deadline ? .timedOut : .ignored
             }
-            group.addTask { await watcher.statusOnExit() == nil ? .cancelled : .exited }
+            group.addTask { await watcher.statusOnExit() == nil ? .ignored : .exited }
             var steps: [Step] = []
             for await step in group {
                 steps.append(step)
                 switch step {
-                case .outputClosed, .drained, .cancelled:
+                case .outputClosed, .drained, .ignored:
                     group.cancelAll()
                 case .exited:
                     group.addTask {
@@ -135,14 +136,13 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
                         return .drained
                     }
                 case .timedOut:
-                    signalTree(processIdentifier, SIGTERM)
+                    signalTree(processIdentifier, SIGTERM, unlessExited: watcher)
                     group.cancelAll()
                 }
             }
             return Outcome(
                 capture: steps.compactMap(\.capture).first ?? OutputCapture(outputLimitBytes: outputLimitBytes),
-                didTimeOut: steps.contains { $0.isTimedOut },
-                wasCancelled: Task.isCancelled || steps.contains { $0.isCancelledStep }
+                didTimeOut: steps.contains { $0.isTimedOut }
             )
         }
     }
@@ -168,27 +168,38 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
 
     // MARK: - Termination
 
-    /// Waits for the shell to exit. A command that met its timeout or was cancelled is sent SIGTERM
-    /// and then SIGKILL if it ignores that, so a command cannot outlive the call.
+    /// Waits for the shell to exit, until `deadline` when the command was not ended early. A command
+    /// that met its timeout or was cancelled is sent SIGTERM and then SIGKILL if it ignores that, so
+    /// a command cannot outlive the call; one that reaches the deadline while still running is
+    /// reported as timed out.
     private static func finish(
         processIdentifier: Int32,
         terminate: Bool,
-        watcher: ProcessExitWatcher
+        deadline: ContinuousClock.Instant,
+        watcher: ProcessExitWatcher,
+        didTimeOut: inout Bool
     ) async -> ProcessExitStatus? {
-        if !terminate, let status = await watcher.status(within: exitWaitPeriod) {
-            return status
+        if !terminate {
+            if let status = await watcher.status(within: deadline - ContinuousClock.now) {
+                return status
+            }
+            guard !Task.isCancelled else { return nil }
+            didTimeOut = true
         }
-        signalTree(processIdentifier, SIGTERM)
+        signalTree(processIdentifier, SIGTERM, unlessExited: watcher)
         if let status = await watcher.status(within: gracePeriod) {
             return status
         }
-        signalTree(processIdentifier, SIGKILL)
+        signalTree(processIdentifier, SIGKILL, unlessExited: watcher)
         return await watcher.status(within: gracePeriod)
     }
 
-    /// `Process` starts the shell in the app's own process group, so the shell and every process it
-    /// started are signalled by walking its descendants first, while the shell still has them.
-    static func signalTree(_ processIdentifier: Int32, _ signal: Int32) {
+    /// `Process` starts the shell as the leader of its own process group, and the processes it
+    /// started inherit that group, so the whole tree is signalled by walking the shell's
+    /// descendants first, while the shell still has them. Nothing is sent once the shell has
+    /// exited and its pid may be reused.
+    fileprivate static func signalTree(_ processIdentifier: Int32, _ signal: Int32, unlessExited watcher: ProcessExitWatcher) {
+        guard watcher.recordedStatus == nil else { return }
         var descendants: [Int32] = []
         collectDescendants(of: processIdentifier, depth: 0, into: &descendants)
         for descendant in descendants {
@@ -210,7 +221,6 @@ nonisolated final class ProcessShellCommandRunner: ShellCommandRunning {
 
     private static let drainPeriod = Duration.seconds(2)
     private static let gracePeriod = Duration.seconds(2)
-    private static let exitWaitPeriod = Duration.seconds(5)
     private static let maximumTreeDepth = 64
 }
 

@@ -53,7 +53,9 @@ struct ShellRunnerSmoke {
             ("timeout ends background children", timeoutEndsBackgroundChildren),
             ("background child holding the pipe does not wait for the timeout", backgroundChildHoldingPipe),
             ("output over the limit is counted", outputOverTheLimit),
-            ("cancellation ends the process and throws", cancellationEndsProcess)
+            ("cancellation ends the process and throws", cancellationEndsProcess),
+            ("a command that closes its output runs until it exits", closedOutputRunsToExit),
+            ("a command that closes its output is timed out at its deadline", closedOutputTimesOut)
         ]
     }
 
@@ -144,6 +146,23 @@ struct ShellRunnerSmoke {
         try expect(!result.didTimeOut, "reported a timeout")
         try expect(result.output == "done\n", "output \(result.output.debugDescription)")
         try expect(ContinuousClock.now - started < .seconds(10), "waited for the background child")
+    }
+
+    static func closedOutputRunsToExit() async throws {
+        let started = ContinuousClock.now
+        let result = try await runner.run(shell("exec >/dev/null 2>&1; sleep 2; exit 7", timeout: 30))
+        try expect(result.exitCode == 7, "exit code \(String(describing: result.exitCode))")
+        try expect(result.terminationSignal == nil, "signal \(String(describing: result.terminationSignal))")
+        try expect(!result.didTimeOut, "reported a timeout")
+        try expect(ContinuousClock.now - started >= .seconds(2), "ended before the command did")
+    }
+
+    static func closedOutputTimesOut() async throws {
+        let started = ContinuousClock.now
+        let result = try await runner.run(shell("exec >/dev/null 2>&1; sleep 300", timeout: 1))
+        try expect(result.didTimeOut, "not reported as a timeout")
+        try expect(result.exitCode == nil, "exit code \(String(describing: result.exitCode))")
+        try expect(ContinuousClock.now - started < .seconds(10), "took too long")
     }
 
     static func outputOverTheLimit() async throws {
