@@ -232,8 +232,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   arguments before touching the file system: a non-object payload, an unknown key, a non-string value, a blank
   `file_path`, or `content` over 262,144 characters fails the call. The path goes through `DesktopWorkspace.resolve(_:)`,
   so a path outside the folder fails without writing anything. A path that is an existing folder is refused. Missing
-  parent folders are created, unless a parent path component is an existing file, which fails the call. The content is
-  written as UTF-8 atomically, replacing an existing file. The result is `Wrote <relative path> (<N> bytes, <M> lines).`
+  parent folders are created, and any existing parent path component that is a file fails the call. The content is
+  written as UTF-8 atomically, replacing an existing file, and an existing file keeps its permission bits across the
+  atomic write. Failure messages name paths relative to the coding folder. The result is
+  `Wrote <relative path> (<N> bytes, <M> lines).`
   with the UTF-8 byte count and a line count split on `\n` where a trailing newline adds no empty line. Content is
   never logged.
 

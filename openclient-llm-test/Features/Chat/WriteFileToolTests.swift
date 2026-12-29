@@ -176,13 +176,53 @@ final class WriteFileToolTests: XCTestCase {
         let tool = makeTool()
         let file = try XCTUnwrap(root).appending(path: "file.txt")
         try Data("keep".utf8).write(to: file)
-        let parent = try tool.workspace.resolve("file.txt/child.txt").deletingLastPathComponent()
 
         // When / Then
-        await assertThrows(WriteFileToolError.parentIsFile(path: parent.path)) {
+        await assertThrows(WriteFileToolError.parentIsFile(path: "file.txt")) {
             _ = try await tool.execute(arguments: arguments(filePath: "file.txt/child.txt", content: "x"))
         }
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "keep")
+    }
+
+    func test_execute_deepPathWithFileAncestor_throwsParentIsFileForNearestFileAncestor() async throws {
+        // Given
+        let tool = makeTool()
+        let file = try XCTUnwrap(root).appending(path: "a")
+        try Data("keep".utf8).write(to: file)
+
+        // When / Then
+        await assertThrows(WriteFileToolError.parentIsFile(path: "a")) {
+            _ = try await tool.execute(arguments: arguments(filePath: "a/b/c.txt", content: "x"))
+        }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "keep")
+    }
+
+    func test_execute_existingFile_keepsPermissionBitsAcrossAtomicWrite() async throws {
+        // Given
+        let tool = makeTool()
+        let file = try XCTUnwrap(root).appending(path: "script.sh")
+        try Data("old".utf8).write(to: file)
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+
+        // When
+        _ = try await tool.execute(arguments: arguments(filePath: "script.sh", content: "new"))
+
+        // Then
+        XCTAssertEqual(try posixPermissions(of: file), 0o755)
+    }
+
+    func test_execute_newFile_getsDefaultPermissions() async throws {
+        // Given
+        let tool = makeTool()
+        let control = try XCTUnwrap(root).appending(path: "control.txt")
+        try Data("control".utf8).write(to: control)
+
+        // When
+        _ = try await tool.execute(arguments: arguments(filePath: "fresh.txt", content: "new"))
+
+        // Then
+        let fresh = try XCTUnwrap(root).appending(path: "fresh.txt")
+        XCTAssertEqual(try posixPermissions(of: fresh), try posixPermissions(of: control))
     }
 
     func test_execute_multiLineContent_countsLinesWithoutTrailingNewline() async throws {
@@ -231,6 +271,12 @@ final class WriteFileToolTests: XCTestCase {
 
     private func contentsOfRoot() throws -> [String] {
         try fileManager.contentsOfDirectory(atPath: XCTUnwrap(root).path).sorted()
+    }
+
+    private func posixPermissions(of url: URL) throws -> Int {
+        let attributes = try fileManager.attributesOfItem(atPath: url.path)
+        let permissions = try XCTUnwrap(attributes[.posixPermissions] as? NSNumber)
+        return permissions.intValue
     }
 
     private func assertThrows(
