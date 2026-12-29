@@ -301,19 +301,14 @@ struct ChatDrawerView: View {
                 Button {
                     history.send(.tagFilterChanged(nil))
                 } label: {
-                    Label("All Tags", systemImage: "tag")
+                    Text("All Tags")
                 }
                 Divider()
                 ForEach(loaded.scopedTags, id: \.name) { tag in
                     Button {
                         history.send(.tagFilterChanged(loaded.activeTagFilter == tag.name ? nil : tag.name))
                     } label: {
-                        Label {
-                            Text(verbatim: tag.name)
-                        } icon: {
-                            Image(systemName: "tag.fill")
-                                .foregroundStyle(tag.color.displayColor)
-                        }
+                        Text(verbatim: "#\(tag.name)")
                     }
                 }
             } label: {

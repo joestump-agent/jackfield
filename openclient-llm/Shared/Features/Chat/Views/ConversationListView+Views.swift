@@ -197,24 +197,13 @@ extension ConversationListView {
         Button {
             onTagSearch?(tag)
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "tag.fill")
-                    .foregroundStyle(tag.color.displayColor)
-                Text(tag.name)
-                    .foregroundStyle(.primary)
-            }
-            .font(.caption2)
-            .fontWeight(.medium)
-            .lineLimit(1)
-            .frame(maxWidth: 180, alignment: .leading)
-            .frame(minHeight: 24, alignment: .leading)
-            .padding(.horizontal, 6)
-            .background(tag.color.displayColor.opacity(0.12), in: .capsule)
-            .contentShape(Rectangle())
+            ConversationTagLabel(name: tag.name)
+                .frame(minHeight: 24, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(tag.name), \(tag.color.localizedName)"))
+        .accessibilityLabel(Text(verbatim: "#\(tag.name)"))
         .accessibilityHint("Searches chats with this tag.")
     }
 
@@ -243,6 +232,22 @@ struct ConversationFolderCaption: View {
         .lineLimit(1)
         .frame(maxWidth: 180, alignment: .leading)
         .padding(.vertical, 2)
+    }
+}
+
+struct ConversationTagLabel: View {
+    let name: String
+
+    var body: some View {
+        Text(verbatim: "#\(name)")
+            .font(.caption2)
+            .fontWeight(.medium)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: 180, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.secondary.opacity(0.12), in: .capsule)
     }
 }
 

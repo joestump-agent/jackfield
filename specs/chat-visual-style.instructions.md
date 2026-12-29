@@ -92,6 +92,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   lifecycle. A run going on spins, a word instead under Reduce Motion, and a run waiting for the user is a word the
   whole time. Running state is asked only for the agents the history holds chats with, when the list loads and reloads,
   and a row's mark comes from the open agent chat when one holds that context. See `a2a.instructions.md`.
+- Tags appear as neutral `#tag-name` labels in conversation rows, the tag filter, the tag editor, and the tagged
+  conversations widget. The tag editor has no color picker. Stored tag colors remain unchanged for backup and sync
+  compatibility, but are not presented.
 - The drawer's search field filters the drawer's list in place by title and by the text of a chat's messages, within
   the projects on. A term that starts with `#` names a tag instead of text: `#work`, or `#"Interface review"` for a
   tag with spaces in its name. A chat matches when it carries every tag named and its title or messages match the
