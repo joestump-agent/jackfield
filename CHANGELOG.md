@@ -18,9 +18,11 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
 - The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
+- Conversation tags read as neutral `#tag-name` labels in the drawer's rows, the tag filter, the tag editor and the tagged conversations widget, where before each tag carried a colored tag icon.
 
 ### Removed
 - The sparkle avatars beside chats in the drawer and beside assistant answers are gone; a pinned chat keeps a small pin at the row's end.
+- The tag editor's color picker is gone. A tag's stored color is kept for backup and sync, but no longer shown.
 - Removed the `KagentRepository` test-only seam from the agent chat engine (`A2ATurnEngine`), which now reaches an agent only through the A2A specification client's `A2ARepository`.
 - The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
