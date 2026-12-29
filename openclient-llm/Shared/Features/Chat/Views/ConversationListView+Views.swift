@@ -19,8 +19,7 @@ extension ConversationListView {
     ) -> some View {
         let isSelecting = viewModel.moveSelection != nil
         let isSelected = viewModel.moveSelection?.contains(conversation.id) ?? (activeConversationId == conversation.id)
-        let rowSymbol: String? = isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle")
-            : (conversation.isPinned ? "pin.fill" : nil)
+        let rowSymbol: String? = isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle") : nil
 
         return Button { viewModel.activateRow(conversation) } label: {
             HStack(alignment: .top, spacing: 10) {
@@ -45,6 +44,15 @@ extension ConversationListView {
                    let session = viewModel.agentSession(for: conversation),
                    let mark = session.activityMark(for: rowActivity(conversation)) {
                     agentRowMark(mark)
+                        .padding(.top, 3)
+                }
+                // A pin is a trailing mark: in the leading slot it moved a pinned row's title
+                // beside the unpinned ones, which have no icon any more.
+                if conversation.isPinned, !isSelecting {
+                    Image(systemName: "pin.fill")
+                        .accessibilityHidden(true)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
                         .padding(.top, 3)
                 }
             }
