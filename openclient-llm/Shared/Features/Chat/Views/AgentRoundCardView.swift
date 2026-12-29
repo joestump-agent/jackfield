@@ -28,7 +28,7 @@ struct AgentRoundCardView: View {
                 debugFooter
             }
         }
-        .padding(.leading, ChatTranscriptLayout.avatarInset)
+        .padding(.leading, ChatTranscriptLayout.activityInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

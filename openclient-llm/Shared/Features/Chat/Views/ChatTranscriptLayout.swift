@@ -12,9 +12,9 @@ import SwiftUI
 enum ChatTranscriptLayout {
     /// The widest prose and the composer grow, so lines stay readable in wide windows.
     static let maxContentWidth: CGFloat = 800
-    /// The leading inset of rows that line up with an assistant's text, which starts after its 28 pt avatar and the
-    /// 10 pt gap beside it: thinking, round cards, and notices.
-    static let avatarInset: CGFloat = 38
+    /// The leading inset of the rows around an assistant's text: thinking, round cards, and notices. An assistant has
+    /// no avatar, so they share the leading edge of its text, which is the transcript column's own.
+    static let activityInset: CGFloat = 0
     /// The gap between unrelated items, such as two messages.
     static let messageSpacing: CGFloat = 16
 

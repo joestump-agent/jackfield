@@ -492,7 +492,7 @@ extension AgentChatSession {
                 .buttonStyle(.bordered)
             }
         }
-        .padding(.leading, ChatTranscriptLayout.avatarInset)
+        .padding(.leading, ChatTranscriptLayout.activityInset)
     }
 
     private var waitingRow: some View {
