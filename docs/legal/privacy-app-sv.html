@@ -133,6 +133,24 @@
       <p>Appen efterfrågar inte medvetet personuppgifter från barn under 13 år. Skicka inte ett barns personuppgifter via
         chattar, bilagor, tal eller sökningar om du inte är rättsligt behörig.</p>
 
+      <h2>Kodningsverktyg (nedladdning för Mac)</h2>
+      <p>Jackfield för Mac som du laddar ner från projektets GitHub-releaser (DMG-bygget) begränsas inte av macOS App
+        Sandbox. App Store-versionen behåller sandlådan och innehåller inte dessa verktyg.</p>
+      <p>Den versionen erbjuder kodningsverktyg för modeller: <code>bash</code>, <code>read</code>,
+        <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code> och <code>grep</code>. De låter
+        modellen köra shellkommandon och läsa, söka i och ändra filer på din Mac.</p>
+      <p>Verktygen erbjuds först efter att du väljer en mapp under Inställningar &rarr; Verktyg (”Coding folder”).
+        Filverktygen (<code>read</code>, <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code>,
+        <code>grep</code>) arbetar bara med filer i den mappen. <code>bash</code> kör kommandon med dina egna
+        rättigheter och är inte begränsad till mappen; du kan stänga av den separat.</p>
+      <p>Inget körs förrän modellen anropar ett verktyg. Kommandon och filändringar ber först om ditt godkännande, om
+        du inte ställer in verktyget på ”Always Allow”; verktyg som bara läser körs utan att fråga.</p>
+      <p>Verktygsresultaten (kommandoutdata, filinnehåll) skickas till chattservern du har konfigurerat som en del av
+        konversationen, på samma sätt som ett skrivet meddelande. Jackfield själv skickar dem inte någon
+        annanstans.</p>
+      <p>Du kan stänga av varje verktyg, eller ta bort kodningsmappen, under Inställningar &rarr; Verktyg. Jackfield
+        loggar inte kommandoutdata eller filinnehåll.</p>
+
       <h2>Ändringar i denna policy</h2>
       <p>Om denna policy uppdateras publiceras ändringarna på den här sidan med ett uppdaterat revisionsdatum.</p>
 
@@ -142,7 +160,7 @@
         inte inloggningsuppgifter, identifierare eller personuppgifter där.</p>
     </div>
 
-    <p class="legal-updated">Senast uppdaterad: 14 december 2026</p>
+    <p class="legal-updated">Senast uppdaterad: 29 december 2026</p>
   </div>
 </body>
 
