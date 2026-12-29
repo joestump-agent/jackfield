@@ -17,6 +17,7 @@ final class ToolsViewModel {
         case viewAppeared
         case toolToggled(BuiltInTool, enabled: Bool)
         case toolPermissionChanged(BuiltInTool, permission: MCPToolPermission)
+        case codingFolderSelected(URL?)
     }
 
     enum State: Equatable {
@@ -27,6 +28,8 @@ final class ToolsViewModel {
     struct LoadedState: Equatable {
         var enabledTools: Set<BuiltInTool>
         var toolPermissions: [BuiltInTool: MCPToolPermission] = [:]
+        var codingWorkspacePath: String?
+        var isCodingToolsSupported: Bool = DesktopCodingTools.isSupported
     }
 
     private(set) var state: State = .loading
@@ -63,15 +66,20 @@ final class ToolsViewModel {
         case .toolPermissionChanged(let tool, let permission):
             settingsManager.setBuiltInToolPermission(permission, for: tool)
             loadSettings()
+        case .codingFolderSelected(let url):
+            settingsManager.setDesktopCodingWorkspacePath(url?.path)
+            loadSettings()
         }
     }
 
     private func loadSettings() {
-        state = .loaded(LoadedState(enabledTools: Set(
-            BuiltInTool.allCases.filter { settingsManager.getIsBuiltInToolEnabled($0) }
-        ), toolPermissions: Dictionary(uniqueKeysWithValues: BuiltInTool.allCases.map {
-            ($0, settingsManager.getBuiltInToolPermission(for: $0))
-        })))
+        state = .loaded(LoadedState(
+            enabledTools: Set(BuiltInTool.supportedCases.filter { settingsManager.getIsBuiltInToolEnabled($0) }),
+            toolPermissions: Dictionary(uniqueKeysWithValues: BuiltInTool.supportedCases.map {
+                ($0, settingsManager.getBuiltInToolPermission(for: $0))
+            }),
+            codingWorkspacePath: settingsManager.getDesktopCodingWorkspacePath()
+        ))
         requestLocationPermissionIfNeeded()
         requestContactsPermissionIfNeeded()
         requestNotificationPermissionIfNeeded()

@@ -83,6 +83,8 @@ protocol SettingsManagerProtocol: Sendable {
     func setIsBuiltInToolEnabled(_ value: Bool, for tool: BuiltInTool)
     func getBuiltInToolPermission(for tool: BuiltInTool) -> MCPToolPermission
     func setBuiltInToolPermission(_ permission: MCPToolPermission, for tool: BuiltInTool)
+    func getDesktopCodingWorkspacePath() -> String?
+    func setDesktopCodingWorkspacePath(_ path: String?)
     func getEnabledMCPToolIds() -> [String]
     func setEnabledMCPToolIds(_ ids: [String])
     func getPersonalMCPServers() -> [MCPServerConfiguration]

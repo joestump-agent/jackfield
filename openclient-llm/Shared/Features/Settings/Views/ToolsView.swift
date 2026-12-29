@@ -49,7 +49,7 @@ struct ToolsView: View {
 
 private extension ToolsView {
     var sortedTools: [BuiltInTool] {
-        BuiltInTool.allCases.sorted {
+        BuiltInTool.supportedCases.sorted {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
     }
@@ -74,6 +74,47 @@ private extension ToolsView {
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             }
+            if state.isCodingToolsSupported {
+                codingFolderSection(state.codingWorkspacePath)
+            }
+        }
+    }
+
+    func codingFolderSection(_ workspacePath: String?) -> some View {
+        Section {
+            HStack {
+                Text(workspacePath ?? String(localized: "No folder chosen"))
+                    .font(.subheadline)
+                    .foregroundStyle(workspacePath == nil ? .secondary : .primary)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                Spacer()
+                Button(String(localized: "Choose...")) {
+#if os(macOS)
+                    Task {
+                        guard let url = await DesktopWorkspacePicker.chooseFolder() else { return }
+                        viewModel.send(.codingFolderSelected(url))
+                    }
+#endif
+                }
+                .accessibilityLabel(String(localized: "Choose coding folder"))
+                Button(String(localized: "Clear")) {
+                    viewModel.send(.codingFolderSelected(nil))
+                }
+                .disabled(workspacePath == nil)
+                .accessibilityLabel(String(localized: "Clear coding folder"))
+            }
+        } header: {
+            Text(String(localized: "Coding Folder"))
+        } footer: {
+            Text(String(localized: """
+                Coding tools let the assistant run commands and edit files on this Mac. \
+                They are offered only while a folder is chosen. File tools stay inside this folder; \
+                bash runs commands with your account's access. Commands and file changes ask before they run.
+                """))
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

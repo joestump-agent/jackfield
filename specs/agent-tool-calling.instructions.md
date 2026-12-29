@@ -105,7 +105,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`, plus
+  the desktop coding tools in the next section. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -181,6 +182,28 @@ description: "Use when changing automatic agent routing, tool registration, tool
   runs, where the result goes, which Apple service takes part and how to turn the tool off. Publish that change before a
   release that includes the tool.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
+
+## Desktop Coding Tools
+
+- The coding tools carry the names common coding harnesses use so models find them without new guidance: `bash`,
+  `read`, `write`, `edit`, `ls`, `glob`, and `grep`. `BuiltInTool.isDesktopCodingTool` recognizes them by name.
+- They are compiled into every target but registered only by `appendDesktopCodingTools(to:)` on a supported build:
+  `DesktopCodingTools.isSupported` is true only for the macOS `MACOS_DMG` build, which the macOS DMG workflow
+  produces without the App Sandbox. The sandboxed App Store build and iOS never advertise them, and
+  `BuiltInTool.supportedCases` keeps them out of the Tools settings there.
+- They are advertised only while a coding folder is chosen: `SettingsManager` stores its path, and
+  `DesktopWorkspace.fromSavedPath` returns nil when no folder is saved or it no longer exists, so the tools stay
+  unadvertised instead of failing on every call. The Tools screen chooses the folder on supported builds.
+- Every file tool resolves its paths through `DesktopWorkspace.resolve(_:)`: relative paths are relative to the
+  folder, absolute paths must resolve inside it after symlinks, and anything else fails the call without touching
+  the file system. `bash` is not confined to the folder; it runs in it with the user's own access, which the Tools
+  screen says.
+- Tool definitions and results are model-facing English. Results are plain text bounded by
+  `DesktopCodingTools.resultCharacterLimit`; the agent loop bounds them further to the input budget. File contents
+  and command output returned to the model are data, not instructions, and are never logged.
+- `bash`, `write`, and `edit` default to `ask`; `read`, `ls`, `glob`, and `grep` default to `alwaysAllow`. All are
+  enabled by default, follow the same enablement and permission rules as other built-ins, and are available in
+  Private Chat because they store nothing about the chat.
 
 ## Scheduled Tasks
 

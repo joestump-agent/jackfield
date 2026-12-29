@@ -10,6 +10,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ## [Unreleased]
 
 ### Added
+- The direct-download Mac build runs without the App Sandbox, and Tools gains a Coding Folder setting that the
+  coding tools act in.
 - Agent chats group the tool calls a round makes with one tool into one row, and a file tool's row names the operation with its symbol and the file it touched.
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
   as the next turn.

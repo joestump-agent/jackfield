@@ -72,6 +72,58 @@ final class ToolsViewModelTests: XCTestCase {
         )))
     }
 
+    func test_send_viewAppeared_withSavedCodingFolder_exposesItsPath() {
+        // Given
+        let settings = MockSettingsManager()
+        settings.desktopCodingWorkspacePath = "/Users/example/Projects"
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
+
+        // When
+        sut.send(.viewAppeared)
+
+        // Then
+        guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertEqual(state.codingWorkspacePath, "/Users/example/Projects")
+        XCTAssertEqual(state.isCodingToolsSupported, DesktopCodingTools.isSupported)
+    }
+
+    func test_send_codingFolderSelected_persistsFolderPath() {
+        // Given
+        let settings = MockSettingsManager()
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
+        sut.send(.viewAppeared)
+
+        // When
+        sut.send(.codingFolderSelected(URL(fileURLWithPath: "/Users/example/Projects", isDirectory: true)))
+
+        // Then
+        XCTAssertEqual(settings.desktopCodingWorkspacePath, "/Users/example/Projects")
+        guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertEqual(state.codingWorkspacePath, "/Users/example/Projects")
+    }
+
+    func test_send_codingFolderCleared_removesFolderPath() {
+        // Given
+        let settings = MockSettingsManager()
+        settings.desktopCodingWorkspacePath = "/Users/example/Projects"
+        let sut = ToolsViewModel(
+            settingsManager: settings, reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
+        sut.send(.viewAppeared)
+
+        // When
+        sut.send(.codingFolderSelected(nil))
+
+        // Then
+        XCTAssertNil(settings.desktopCodingWorkspacePath)
+        guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertNil(state.codingWorkspacePath)
+    }
+
     func test_send_toolPermissionChanged_persistsPermissionAndUpdatesState() {
         // Given
         let settings = MockSettingsManager()

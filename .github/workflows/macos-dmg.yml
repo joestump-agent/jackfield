@@ -182,11 +182,16 @@ jobs:
           with open(os.path.join(os.environ["RUNNER_TEMP"], "ExportOptions.plist"), "wb") as file:
               plistlib.dump(options, file)
 
+          # The direct-download app runs without the App Sandbox so its coding tools can start
+          # processes and reach the coding folder; the widget extension stays sandboxed.
           signing_config = f'''\
           SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) MACOS_DMG
           PROFILE_SPECIFIER_wtf_stump_jackfield = {os.environ["MACOS_APP_PROFILE_NAME"]}
           PROFILE_SPECIFIER_wtf_stump_jackfield_macos_widgets = {os.environ["MACOS_WIDGETS_PROFILE_NAME"]}
           PROVISIONING_PROFILE_SPECIFIER = $(PROFILE_SPECIFIER_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
+          ENABLE_APP_SANDBOX_openclient_llm_macOS = NO
+          ENABLE_APP_SANDBOX_WidgetsExtension_macOSExtension = YES
+          ENABLE_APP_SANDBOX = $(ENABLE_APP_SANDBOX_$(PRODUCT_NAME:identifier))
           '''
 
           with open(os.path.join(os.environ["RUNNER_TEMP"], "Signing.xcconfig"), "w") as file:

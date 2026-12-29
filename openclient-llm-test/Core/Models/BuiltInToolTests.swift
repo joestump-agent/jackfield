@@ -96,6 +96,34 @@ final class BuiltInToolTests: XCTestCase {
         }
     }
 
+    func test_isDesktopCodingTool_followsTheHarnessToolNames() {
+        // Given / When / Then
+        for tool in BuiltInTool.allCases {
+            XCTAssertEqual(tool.isDesktopCodingTool, DesktopCodingTools.names.contains(tool.rawValue))
+        }
+        XCTAssertEqual(DesktopCodingTools.names, ["bash", "read", "write", "edit", "ls", "glob", "grep"])
+        XCTAssertFalse(BuiltInTool.currentDatetime.isDesktopCodingTool)
+    }
+
+    func test_isSupported_unsupportedBuild_excludesCodingToolsOnly() {
+        // Given
+        guard !DesktopCodingTools.isSupported else { return }
+
+        // When / Then
+        for tool in BuiltInTool.allCases {
+            XCTAssertEqual(tool.isSupported, !tool.isDesktopCodingTool)
+        }
+        XCTAssertTrue(Set(BuiltInTool.supportedCases).isDisjoint(with: BuiltInTool.allCases.filter(\.isDesktopCodingTool)))
+    }
+
+    func test_isSupported_supportedBuild_includesEveryTool() {
+        // Given
+        guard DesktopCodingTools.isSupported else { return }
+
+        // When / Then
+        XCTAssertEqual(Set(BuiltInTool.supportedCases), Set(BuiltInTool.allCases))
+    }
+
     func test_guidance_everyTool_ownsModelFacingGuidance() {
         // Given / When / Then
         for tool in BuiltInTool.allCases {
