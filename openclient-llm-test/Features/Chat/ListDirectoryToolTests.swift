@@ -76,7 +76,10 @@ final class ListDirectoryToolTests: XCTestCase {
     func test_execute_tooManyOrTooLongIgnoreGlobs_throwsBeforeFileAccess() async throws {
         // Given
         let root = try XCTUnwrap(root)
-        let tool = ListDirectoryTool(workspace: DesktopWorkspace(root: root), fileManager: FailingFileManager())
+        let tool = ListDirectoryTool(
+            workspace: DesktopWorkspace(root: root),
+            listChildren: { _ in throw CocoaError(.fileReadNoPermission) }
+        )
 
         // When / Then
         let many = (0...20).map { "\"g\($0)\"" }.joined(separator: ",")
@@ -307,17 +310,5 @@ final class ListDirectoryToolTests: XCTestCase {
         } catch {
             check(error)
         }
-    }
-}
-
-/// Fails any directory listing, so a call that reaches the file system fails with `unreadable`.
-/// Safety: Overrides one method to always throw; the subclass adds no stored state.
-private final class FailingFileManager: FileManager, @unchecked Sendable {
-    override func contentsOfDirectory(
-        at url: URL,
-        includingPropertiesForKeys keys: [URLResourceKey]?,
-        options: FileManager.DirectoryEnumerationOptions
-    ) throws -> [URL] {
-        throw CocoaError(.fileReadNoPermission)
     }
 }

@@ -19,13 +19,23 @@ struct ListDirectoryTool: ChatToolProtocol {
 
     let workspace: DesktopWorkspace
 
-    /// FileManager documents its instances as thread-safe, so the reference crosses the main-actor
-    /// boundary into `listEntries` without races.
-    nonisolated(unsafe) let fileManager: FileManager
+    /// Lists a folder's children; tests substitute one that fails.
+    let listChildren: @Sendable (URL) throws -> [URL]
 
-    init(workspace: DesktopWorkspace, fileManager: FileManager = .default) {
+    init(
+        workspace: DesktopWorkspace,
+        listChildren: @escaping @Sendable (URL) throws -> [URL] = Self.defaultListChildren
+    ) {
         self.workspace = workspace
-        self.fileManager = fileManager
+        self.listChildren = listChildren
+    }
+
+    nonisolated private static let defaultListChildren: @Sendable (URL) throws -> [URL] = { folder in
+        try FileManager.default.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
+            options: []
+        )
     }
 
     var definition: ToolDefinition {
@@ -69,7 +79,7 @@ struct ListDirectoryTool: ChatToolProtocol {
         let relativePath = Self.relativePath(of: folder, in: workspace.root)
 
         let entries = try await Self.listEntries(
-            in: folder, relativePath: relativePath, ignoring: input.ignoreGlobs, fileManager: fileManager
+            in: folder, relativePath: relativePath, ignoring: input.ignoreGlobs, listChildren: listChildren
         )
         return ToolExecutionResult(text: Self.render(entries, at: relativePath))
     }
@@ -121,21 +131,20 @@ struct ListDirectoryTool: ChatToolProtocol {
 
     @concurrent
     nonisolated private static func listEntries(
-        in folder: URL, relativePath: String, ignoring ignoreGlobs: [String], fileManager: FileManager
+        in folder: URL,
+        relativePath: String,
+        ignoring ignoreGlobs: [String],
+        listChildren: @Sendable (URL) throws -> [URL]
     ) async throws -> [Entry] {
         var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory) else {
+        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) else {
             throw ExecutionError.notFound(relativePath)
         }
         guard isDirectory.boolValue else { throw ExecutionError.notAFolder(relativePath) }
 
         let children: [URL]
         do {
-            children = try fileManager.contentsOfDirectory(
-                at: folder,
-                includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
-                options: []
-            )
+            children = try listChildren(folder)
         } catch {
             throw ExecutionError.unreadable(relativePath)
         }
