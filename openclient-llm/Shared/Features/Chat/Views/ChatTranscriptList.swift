@@ -48,7 +48,7 @@ struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
             Label(text, systemImage: symbolName)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.leading, ChatTranscriptLayout.avatarInset)
+                .padding(.leading, ChatTranscriptLayout.activityInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -68,7 +68,7 @@ private struct ChatTranscriptThinkingRow: View {
 
     var body: some View {
         AgentThinkingRowView(reasoning: reasoning, isActive: isActive, isExpanded: $isExpanded)
-            .padding(.leading, ChatTranscriptLayout.avatarInset)
+            .padding(.leading, ChatTranscriptLayout.activityInset)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

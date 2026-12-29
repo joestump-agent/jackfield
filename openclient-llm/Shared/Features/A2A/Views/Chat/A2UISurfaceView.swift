@@ -35,7 +35,7 @@ struct A2UISurfaceView: View {
                 }
             }
         }
-        .padding(.leading, ChatTranscriptLayout.avatarInset)
+        .padding(.leading, ChatTranscriptLayout.activityInset)
     }
 }
 

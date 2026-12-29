@@ -45,7 +45,7 @@ struct AgentChatCheckpointView: View {
             .buttonStyle(.plain)
             .disabled(checkpoint.summary.isEmpty)
             .agentActivitySurface()
-            .padding(.leading, ChatTranscriptLayout.avatarInset)
+            .padding(.leading, ChatTranscriptLayout.activityInset)
             .accessibilityLabel(title)
             .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
             .accessibilityHint(String(localized: "Shows the summary the agent continues from."))

@@ -28,7 +28,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Every composer is built from `ChatComposerField`, `ChatComposerSendButton`, `ChatComposerStopButton`, and
   `chatComposerSurface()`. A provider adds only the controls its backend supports; it does not restyle the shared
   ones.
-- Take the readable text measure, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than
+- Take the readable text measure, the activity inset, and the message spacing from `ChatTranscriptLayout` rather than
   repeating their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
 
 ## Chat Shell
@@ -217,7 +217,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
   and completion.
 - Present an assistant message's thinking as a collapsible card above the message row, never inside it. Align it with the
-  agent round cards, and keep the waiting state in the message row until the answer starts.
+  agent round cards, and keep the waiting state in the message row until the answer starts. An assistant's text,
+  thinking, cards and notices run the transcript column's full width from its leading edge; only the user's bubbles sit
+  on the trailing side.
 - Finalization must remove transient streaming presentation and render the final assistant Markdown without losing content.
 - When a background task ends while generation is still active, retain the visible assistant message, including an empty
   placeholder, and mark it as interrupted. Present that status separately from model content and keep it when reopening a

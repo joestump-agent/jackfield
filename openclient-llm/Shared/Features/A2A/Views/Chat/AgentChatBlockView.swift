@@ -73,7 +73,7 @@ struct AgentChatToolGroupView: View {
 
     var body: some View {
         AgentToolGroupView(calls: rows.map(\.callState), roundIndex: 1, showsDebugDetails: false)
-            .padding(.leading, ChatTranscriptLayout.avatarInset)
+            .padding(.leading, ChatTranscriptLayout.activityInset)
     }
 }
 
