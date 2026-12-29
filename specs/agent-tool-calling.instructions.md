@@ -245,7 +245,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   then fails without writing when the file is missing, is a folder, is over 25 MB, or is not UTF-8. Matches are
   exact and literal, never a regular expression: `old_string` must occur exactly once unless `replace_all` is true;
   no occurrence fails with a message telling the model to `read` the file first, and more than one without
-  `replace_all` fails with the count. The edited text is written back atomically as UTF-8, and the result reads
+  `replace_all` fails with the count. The `old_string` and `new_string` line endings are converted to the file's
+  (CRLF or LF) before matching, so text copied from `read` matches; the file is read with a byte cap at the 25 MB
+  limit; an existing file keeps its permission bits across the atomic write. The edited text is written back
+  atomically as UTF-8, and the result reads
   `Edited <relative path>: <N> replacement(s).` File text is never logged.
 
 ## Scheduled Tasks

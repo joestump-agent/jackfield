@@ -295,6 +295,83 @@ final class EditFileToolTests: XCTestCase {
         XCTAssertTrue(result.text.hasSuffix(": 1 replacement."))
     }
 
+    // MARK: - Line endings
+
+    func test_execute_crlfFileWithLFOldString_replacesAndKeepsCRLEverywhere() async throws {
+        // Given
+        let url = try makeFile(contents: "line one\r\nline two\r\nline three\r\n")
+
+        // When
+        let result = try await tool.execute(
+            arguments: try makeArguments(
+                oldString: "line one\nline two",
+                newString: "first\nsecond"
+            )
+        )
+
+        // Then
+        XCTAssertEqual(try contents(of: url), "first\r\nsecond\r\nline three\r\n")
+        XCTAssertEqual(result.text, "Edited a.swift: 1 replacement.")
+    }
+
+    func test_execute_crlfFileWithReplaceAll_replacesEveryOccurrenceKeepingCRLF() async throws {
+        // Given
+        let url = try makeFile(contents: "count += 1\r\ncount += 1\r\n")
+
+        // When
+        let result = try await tool.execute(
+            arguments: try makeArguments(oldString: "count += 1", newString: "count += 2", replaceAll: true)
+        )
+
+        // Then
+        XCTAssertEqual(try contents(of: url), "count += 2\r\ncount += 2\r\n")
+        XCTAssertEqual(result.text, "Edited a.swift: 2 replacements.")
+    }
+
+    func test_execute_crlfFileWithCRLFStrings_matchesWithoutDoubleConversion() async throws {
+        // Given
+        let url = try makeFile(contents: "keep\r\nswap\r\n")
+
+        // When
+        _ = try await tool.execute(
+            arguments: try makeArguments(oldString: "keep\r\nswap", newString: "swap\r\nkeep")
+        )
+
+        // Then
+        XCTAssertEqual(try contents(of: url), "swap\r\nkeep\r\n")
+    }
+
+    func test_execute_lfFileWithCRLFStrings_convertsStringsToLF() async throws {
+        // Given
+        let url = try makeFile(contents: "let a = 1\nlet b = 2\n")
+
+        // When
+        _ = try await tool.execute(
+            arguments: try makeArguments(oldString: "let a = 1\r\nlet b = 2", newString: "let a = 10\r\nlet b = 20")
+        )
+
+        // Then
+        XCTAssertEqual(try contents(of: url), "let a = 10\nlet b = 20\n")
+    }
+
+    // MARK: - Permissions
+
+    func test_execute_existingFile_keepsPermissionBitsAcrossAtomicWrite() async throws {
+        // Given
+        let url = try makeFile(contents: "let a = 1\n")
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+
+        // When
+        _ = try await tool.execute(
+            arguments: try makeArguments(oldString: "let a = 1", newString: "let a = 2")
+        )
+
+        // Then
+        let attributes = try fileManager.attributesOfItem(atPath: url.path)
+        XCTAssertEqual(attributes[.posixPermissions] as? NSNumber, 0o755)
+        XCTAssertEqual(try contents(of: url), "let a = 2\n")
+    }
+
     // MARK: - BuiltInTool metadata
 
     func test_builtInTool_editRawValue_mapsToEditFileAndAsks() {
