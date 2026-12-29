@@ -31,8 +31,8 @@ final class ChatViewTargetPickerTests: XCTestCase {
     private let otherModel = LLMModel(id: "llama3")
 
     /// An empty model chat the picker can switch away from.
-    private var emptyModelSession: AnyChatSession {
-        AnyChatSession.model(ModelChatSession(ChatViewModel(conversation: Conversation(modelId: "gpt-4"))))
+    private func emptyModelSession() throws -> AnyChatSession {
+        AnyChatSession.model(ModelChatSession(try makeChatViewModel(state: .loaded(ChatViewModel.LoadedState()))))
     }
 
     private var mockFetchModels: MockFetchModelsUseCase!
@@ -312,7 +312,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
     func test_openedChat_forAnAgentChat_runsOnItsOwnConversationAndNamesTheAgent() throws {
         // Given: the picker started an agent chat, which the owner of the open chats keeps.
         let owner = A2AOpenChatsViewModel(conversationRepository: MockConversationRepository())
-        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: emptyModelSession, owner: owner)
+        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: try emptyModelSession(), owner: owner)
         let agentChat = try XCTUnwrap(session.agentSession)
 
         // When
@@ -327,7 +327,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
     func test_openedChat_reopensTheSameAgentChatThePickerStarted() throws {
         // Given
         let owner = A2AOpenChatsViewModel(conversationRepository: MockConversationRepository())
-        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: emptyModelSession, owner: owner)
+        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: try emptyModelSession(), owner: owner)
         let agentChat = try XCTUnwrap(session.agentSession)
         let opened = ChatTargetSwitch.openedChat(forAgentChat: agentChat)
 
