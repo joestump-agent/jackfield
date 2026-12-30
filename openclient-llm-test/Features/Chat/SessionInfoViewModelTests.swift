@@ -332,10 +332,10 @@ private final class SessionInfoCardFetchDouble: @unchecked Sendable {
     }
 
     func fetch() async throws -> A2AAgentCard {
-        lock.lock()
-        attempts += 1
-        let isFirst = attempts == 1
-        lock.unlock()
+        let isFirst = lock.withLock {
+            attempts += 1
+            return attempts == 1
+        }
         if isFirst { throw CocoaError(.fileReadUnknown) }
         return card
     }
