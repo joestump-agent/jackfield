@@ -32,6 +32,15 @@ struct ChatInputBarState: Equatable {
 
     let canAttachImages: Bool
     let showsServerTools: Bool
+    /// The folder attached to the chat for coding tools, with its full path.
+    let attachedWorkspacePath: String?
+    /// Whether the folder can still be attached, replaced or removed: the chat has no message yet.
+    let canChangeAttachedWorkspace: Bool
+    /// Whether the attached folder can no longer be found on this Mac.
+    let isAttachedWorkspaceMissing: Bool
+    /// Whether the attached folder's `AGENTS.md` is sent to the model.
+    let hasWorkspaceInstructions: Bool
+    let canAttachFolder: Bool
 
     var canUseChatActions: Bool {
         selectedModel?.mode != .imageGeneration
@@ -41,6 +50,11 @@ struct ChatInputBarState: Equatable {
         selectedModel = loadedState.selectedModel
         canAttachImages = loadedState.canAttachImages
         showsServerTools = !loadedState.awaitingModelSelection
+        attachedWorkspacePath = loadedState.attachedWorkspacePath
+        canChangeAttachedWorkspace = loadedState.canChangeAttachedWorkspace
+        isAttachedWorkspaceMissing = loadedState.attachedWorkspacePath != nil && loadedState.attachedWorkspace == nil
+        hasWorkspaceInstructions = loadedState.workspaceInstructions?.text != nil
+        canAttachFolder = DesktopCodingTools.isSupported && loadedState.canChangeAttachedWorkspace
         contextUsage = loadedState.contextUsage
         isStreaming = loadedState.isStreaming
         isRecording = loadedState.isRecording
