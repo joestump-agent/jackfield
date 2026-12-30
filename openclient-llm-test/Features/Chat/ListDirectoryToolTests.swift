@@ -127,6 +127,40 @@ final class ListDirectoryToolTests: XCTestCase {
         XCTAssertTrue(error.localizedDescription.contains("read"), "Expected the file error to suggest read.")
     }
 
+    func test_execute_parentTraversalAndSymlinkOutsideWorkspace_throwOutsideWorkspace() async throws {
+        // Given
+        let root = try XCTUnwrap(root)
+        try fileManager.createSymbolicLink(
+            at: root.appending(path: "escape"), withDestinationURL: try XCTUnwrap(outside)
+        )
+        let tool = try makeTool()
+
+        // When / Then
+        for path in ["../outside", "escape"] {
+            await assertThrows(tool, arguments: "{\"path\": \(json(path))}") { error in
+                XCTAssertEqual(error as? DesktopWorkspaceError, .outsideWorkspace)
+            }
+        }
+    }
+
+    func test_execute_folderNameWithControlCharacters_escapesHeaderPath() async throws {
+        // Given
+        let root = try XCTUnwrap(root)
+        try makeFolders(["bad\nfolder"], in: root)
+        try Data("x".utf8).write(to: root.appending(path: "bad\nfolder/main.swift"))
+        let tool = try makeTool()
+
+        // When
+        let text = try await tool.execute(arguments: "{\"path\": \(json("bad\nfolder"))}").text
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+
+        // Then
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertEqual(lines[0], #"bad\nfolder/  (1 items)"#)
+        XCTAssertEqual(lines[1], "main.swift  (1 bytes)")
+        XCTAssertEqual(lines[2], "")
+    }
+
     // MARK: - Listing
 
     func test_execute_defaultPath_listsRootFoldersFirstThenFilesAlphabetically() async throws {
