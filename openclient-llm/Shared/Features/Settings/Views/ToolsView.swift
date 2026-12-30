@@ -49,7 +49,7 @@ struct ToolsView: View {
 
 private extension ToolsView {
     var sortedTools: [BuiltInTool] {
-        BuiltInTool.allCases.sorted {
+        BuiltInTool.supportedCases.sorted {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
     }
@@ -74,6 +74,30 @@ private extension ToolsView {
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
             }
+            if state.isCodingToolsSupported {
+                codingToolsSection
+            }
+        }
+    }
+
+    var codingToolsSection: some View {
+        Section {
+            Text(String(localized: "Attach a folder to a chat before its first message to use the coding tools in it."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text(String(localized: "Coding Tools"))
+        } footer: {
+            Text(String(localized: """
+                Coding tools let the assistant run commands and edit files on this Mac. \
+                They are offered to a chat once a folder is attached to it, through the attachment menu in the chat's composer. \
+                File tools stay inside the attached folder. \
+                bash runs commands with your account's access in a login shell, so everything your shell profile \
+                makes available is available to a command, and whatever a command prints goes to the chat server. \
+                Commands and file changes ask before they run, unless you set the tool to Always Allow.
+                """))
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

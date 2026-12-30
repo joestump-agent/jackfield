@@ -63,16 +63,16 @@ nonisolated struct ConversationAgentBinding: Codable, Equatable, Sendable {
 // MARK: - Legacy kagent Target
 
 extension Conversation {
-    /// The kagent agent a pre-migration chat opens with. A2A targets deliberately do not use this
+    /// The agent a pre-migration chat opens with. A2A targets deliberately do not use this
     /// adapter: their id belongs to an agent added through `A2AAgentStore`.
-    var kagentChatTarget: KagentAgentSummary? {
-        guard let agentID = kagentAgentID else { return nil }
+    var a2aChatTarget: A2AAgentSummary? {
+        guard let agentID = legacyKagentAgentID else { return nil }
         guard let slash = agentID.firstIndex(of: "/"),
               !agentID[..<slash].isEmpty, !agentID[agentID.index(after: slash)...].isEmpty else {
-            return KagentAgentSummary(id: agentID, namespace: agentID, name: agentID)
+            return A2AAgentSummary(id: agentID, namespace: agentID, name: agentID)
         }
         let namespace = String(agentID[..<slash])
         let name = String(agentID[agentID.index(after: slash)...])
-        return KagentAgentSummary(id: agentID, namespace: namespace, name: name)
+        return A2AAgentSummary(id: agentID, namespace: namespace, name: name)
     }
 }

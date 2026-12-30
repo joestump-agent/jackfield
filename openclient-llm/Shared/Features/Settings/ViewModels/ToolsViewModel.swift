@@ -27,6 +27,7 @@ final class ToolsViewModel {
     struct LoadedState: Equatable {
         var enabledTools: Set<BuiltInTool>
         var toolPermissions: [BuiltInTool: MCPToolPermission] = [:]
+        var isCodingToolsSupported: Bool = DesktopCodingTools.isSupported
     }
 
     private(set) var state: State = .loading
@@ -67,11 +68,12 @@ final class ToolsViewModel {
     }
 
     private func loadSettings() {
-        state = .loaded(LoadedState(enabledTools: Set(
-            BuiltInTool.allCases.filter { settingsManager.getIsBuiltInToolEnabled($0) }
-        ), toolPermissions: Dictionary(uniqueKeysWithValues: BuiltInTool.allCases.map {
-            ($0, settingsManager.getBuiltInToolPermission(for: $0))
-        })))
+        state = .loaded(LoadedState(
+            enabledTools: Set(BuiltInTool.supportedCases.filter { settingsManager.getIsBuiltInToolEnabled($0) }),
+            toolPermissions: Dictionary(uniqueKeysWithValues: BuiltInTool.supportedCases.map {
+                ($0, settingsManager.getBuiltInToolPermission(for: $0))
+            })
+        ))
         requestLocationPermissionIfNeeded()
         requestContactsPermissionIfNeeded()
         requestNotificationPermissionIfNeeded()

@@ -71,6 +71,17 @@ import SwiftUI
     .padding()
 }
 
+#Preview("Assistant message, wide") {
+    MessageBubbleView(
+        message: ChatMessage(
+            role: .assistant,
+            content: "The response row uses the available window width, while this prose keeps a readable line length."
+        )
+    )
+    .padding(16)
+    .frame(width: 1200)
+}
+
 #Preview("Code block") {
     MessageBubbleView(
         message: ChatMessage(

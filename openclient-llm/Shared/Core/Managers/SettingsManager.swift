@@ -347,6 +347,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
         for tool in BuiltInTool.allCases {
             defaults.removeObject(forKey: Keys.builtInToolEnabledPrefix + tool.rawValue)
         }
+        defaults.removeObject(forKey: DesktopWorkspaceStore.defaultsKey)
         defaults.removeObject(forKey: Keys.enabledMCPToolIds)
         [Keys.enabledSkillIds, Keys.enabledSkillScope].forEach { defaults.removeObject(forKey: $0) }
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Keys.mcpToolPermissionPrefix) {

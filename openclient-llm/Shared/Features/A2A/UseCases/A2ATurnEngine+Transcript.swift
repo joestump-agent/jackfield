@@ -13,10 +13,11 @@ extension A2ATurnEngine {
     // MARK: - Stream events
 
     /// Adds what one event of the current turn brought to the transcript.
-    func apply(_ event: KagentTurnEvent) {
+    func apply(_ event: AgentTurnEvent) {
         switch event {
-        case .taskStarted(let id, _):
+        case .taskStarted(let id, let contextID):
             taskID = id
+            adoptServerContext(contextID)
         case .stateChanged:
             break
         case .statusTimestamp(let date):
@@ -49,11 +50,11 @@ extension A2ATurnEngine {
 
     /// Adds text to the row it belongs to: what the agent said, or what it thought. A thought goes
     /// by an id of its own, beside the reply, and grows as the stream carries more of it.
-    private func applyText(_ event: KagentTurnEvent) {
+    private func applyText(_ event: AgentTurnEvent) {
         switch event {
         case .textAppended(let id, let text):
             let blockID = scopedBlockID(id)
-            if id.hasSuffix("/thought") {
+            if isThoughtID(id) {
                 if case .thought(_, let existing)? = blocks.last(where: { $0.id == blockID }) {
                     setThought(id: blockID, text: existing + text)
                 } else {
@@ -66,7 +67,7 @@ extension A2ATurnEngine {
             }
         case .textReplaced(let id, let text):
             let blockID = scopedBlockID(id)
-            if id.hasSuffix("/thought") {
+            if isThoughtID(id) {
                 setThought(id: blockID, text: text)
             } else {
                 setAgentText(id: blockID, text: text)
@@ -117,13 +118,13 @@ extension A2ATurnEngine {
     /// the user typed into it. A snapshot that delivers a batch the turn already brought
     /// applies nothing and repeats no row; a resumed turn rebuilt its surfaces first, so what
     /// its stream brings again is new to the store.
-    func applyA2UI(_ batch: KagentA2UIBatch) {
+    func applyA2UI(_ batch: A2UIBatch) {
         let turn = userMessageCount
         // A snapshot delivers a batch the turn already brought: applying it again would be a
         // second `createSurface` for a surface the store holds.
         guard !appliedA2UIBatches.contains(where: { $0.turn == turn && $0.batch == batch }) else { return }
         let failures = surfaceStore.apply(batch: batch.messages)
-        appliedA2UIBatches.append(KagentA2UIAppliedBatch(turn: turn, batch: batch))
+        appliedA2UIBatches.append(A2UIAppliedBatch(turn: turn, batch: batch))
         dropSurfaces(batch.deletedSurfaceIDs)
         appendUnreadableSurfaceNotice(for: batch, failing: failures)
         // A surface whose messages did not apply is not in the store, so its row would be empty.
@@ -132,9 +133,9 @@ extension A2ATurnEngine {
         if let index = blocks.lastIndex(where: { $0.id == batch.id }), case .a2ui(let row) = blocks[index] {
             // The same part rewritten with another surface: the row shows both.
             let ids = row.surfaceIDs + shown.filter { !row.surfaceIDs.contains($0) }
-            blocks[index] = .a2ui(KagentA2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: ids))
+            blocks[index] = .a2ui(A2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: ids))
         } else if !blocks.contains(where: { $0.id == batch.id }) {
-            blocks.append(.a2ui(KagentA2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: shown)))
+            blocks.append(.a2ui(A2UIBatch(id: batch.id, messages: batch.messages, surfaceIDs: shown)))
         }
     }
 
@@ -147,7 +148,7 @@ extension A2ATurnEngine {
             if kept.isEmpty {
                 blocks.remove(at: index)
             } else if kept != row.surfaceIDs {
-                blocks[index] = .a2ui(KagentA2UIBatch(id: row.id, messages: row.messages, surfaceIDs: kept))
+                blocks[index] = .a2ui(A2UIBatch(id: row.id, messages: row.messages, surfaceIDs: kept))
             }
         }
     }
@@ -157,7 +158,7 @@ extension A2ATurnEngine {
     /// aimed at a surface the transcript never made says nothing, as there is nothing to show
     /// for it. One notice stands for a batch, under an id of its own, so a batch delivered again
     /// does not say it twice. The reason is the server's and is never shown.
-    private func appendUnreadableSurfaceNotice(for batch: KagentA2UIBatch, failing failures: [A2UIBatchError]) {
+    private func appendUnreadableSurfaceNotice(for batch: A2UIBatch, failing failures: [A2UIBatchError]) {
         let undecodable = failures.contains { $0.surfaceID == nil }
         let unmade = !batch.surfaceIDs.allSatisfy { surfaceStore.surface(id: $0) != nil }
         guard undecodable || unmade else { return }
@@ -167,7 +168,7 @@ extension A2ATurnEngine {
     }
 
     /// Adds a notice that a turn ended in this state, which is how an unfinished run reads.
-    func appendTurnEnded(_ state: KagentTurnState) {
+    func appendTurnEnded(_ state: AgentTurnState) {
         blocks.append(.notice(.turnEnded(id: UUID().uuidString, state: state)))
     }
 
@@ -180,8 +181,10 @@ extension A2ATurnEngine {
 
     /// Replaces the transcript with what the server stored for the session. A user message the
     /// server did not date is shown as read now.
-    func load(_ entries: [KagentTranscriptEntry]) {
+    func load(_ entries: [AgentTranscriptEntry]) {
         let loadedAt = Date()
+        let previousQuestionID = pendingQuestion?.id
+        let wasQuestionPresented = isQuestionPresented
         blocks = []
         // The transcript rebuilds its surfaces from its first A2UI message.
         resetSurfaces()
@@ -207,13 +210,19 @@ extension A2ATurnEngine {
         }
         // Nothing runs in a transcript just read, except the turn that waits for an answer.
         endOpenToolRows(before: pendingQuestion == nil ? nil : lastUserMessageIndex ?? 0)
+        // A restored question opens automatically. Keep a question the user lowered lowered when
+        // an idle transcript refresh rebuilds the same waiting request.
+        let keepQuestionLowered = previousQuestionID != nil
+            && previousQuestionID == pendingQuestion?.id
+            && !wasQuestionPresented
+        isQuestionPresented = isWaitingForAnswer && !keepQuestionLowered
         // As at a turn's end, a transcript with no rows writes nothing: a copy the device already
         // holds is not emptied by a load that came back bare.
         if !blocks.isEmpty { scheduleMirrorPersistence() }
     }
 
     /// Adds one stored message to the transcript: the user's row, or the agent's done writing.
-    private func appendLoadedMessage(_ entry: KagentTranscriptEntry, loadedAt: Date) {
+    private func appendLoadedMessage(_ entry: AgentTranscriptEntry, loadedAt: Date) {
         guard case .message(let id, let role, let text, let sentAt, let usage) = entry else { return }
         switch role {
         case .user:
@@ -268,6 +277,13 @@ extension A2ATurnEngine {
 
     // MARK: - Private
 
+    /// Whether a stream id names an artifact's thinking rather than its text. The kind is read
+    /// from the id's end, which says the same whether a task scoped it or not.
+    private func isThoughtID(_ id: String) -> Bool {
+        if case .thought = AgentTranscriptID(bare: id)?.kind { return true }
+        return false
+    }
+
     func setAgentText(id: String, text: String) {
         // Only the row being written streams: the one before it is done once another starts.
         if let previous = streamingBlockID, previous != id,
@@ -275,7 +291,7 @@ extension A2ATurnEngine {
            case .agentText(_, let finished, true, let sentAt, let usage) = blocks[index] {
             blocks[index] = .agentText(id: previous, text: finished, isStreaming: false, sentAt: sentAt, usage: usage)
         }
-        let block = KagentChatBlock.agentText(id: id, text: text, isStreaming: true)
+        let block = AgentChatBlock.agentText(id: id, text: text, isStreaming: true)
         if let index = blocks.lastIndex(where: { $0.id == id }) {
             blocks[index] = block
         } else {
@@ -294,7 +310,7 @@ extension A2ATurnEngine {
 
     /// Places a tool call or its result. A result joins the call it answers when the agent
     /// correlated them; an uncorrelated result is a row of its own.
-    private func mergeTool(_ activity: KagentToolActivity) {
+    private func mergeTool(_ activity: AgentToolActivity) {
         // A call or a result already placed is the same one delivered again: a task snapshot
         // repeats what its stream brought, and a resumed turn repeats the turn before it.
         if let index = toolRowIndex(where: { $0.id == activity.id || $0.resultID == activity.id }),
@@ -314,7 +330,7 @@ extension A2ATurnEngine {
         }
         if activity.response != nil {
             guard let index = waitingRow, case .tool(var row) = blocks[index] else {
-                blocks.append(.tool(KagentChatToolRow(id: activity.id, activity: activity)))
+                blocks.append(.tool(AgentChatToolRow(id: activity.id, activity: activity)))
                 return
             }
             row.activity.response = activity.response
@@ -328,7 +344,7 @@ extension A2ATurnEngine {
             blocks[index] = .tool(row)
             return
         }
-        blocks.append(.tool(KagentChatToolRow(id: activity.id, activity: activity)))
+        blocks.append(.tool(AgentChatToolRow(id: activity.id, activity: activity)))
     }
 
     /// How many turns the transcript holds, which is the turn a batch arrives in and the one
@@ -349,7 +365,7 @@ extension A2ATurnEngine {
     }
 
     /// The last tool row that matches.
-    private func toolRowIndex(where matches: (KagentChatToolRow) -> Bool) -> Int? {
+    private func toolRowIndex(where matches: (AgentChatToolRow) -> Bool) -> Int? {
         blocks.lastIndex { block in
             if case .tool(let row) = block { return matches(row) }
             return false
@@ -369,7 +385,7 @@ extension A2ATurnEngine {
         let index = questionAnswers.count
         let question = request.questions[index]
         return UserQuestion(
-            id: KagentChatBlockView.uuid(for: "\(request.id)/\(index)"),
+            id: questionMessageID(for: request.id, index: index),
             toolCallId: request.id,
             toolName: Self.askUserToolName,
             content: UserQuestionContent(
@@ -412,28 +428,7 @@ extension A2ATurnEngine {
         resetQuestion()
         endOpenToolRows()
         appendTurnEnded(.cancelled)
-        let taskID = request.taskID
-        let sessionID = session?.id ?? agentContextID ?? ""
-        let agentID = agentID
-        let generation = turnGeneration
-        Task { [weak self] in
-            do {
-                guard let self else { return }
-                if let a2aRepository = self.a2aRepository {
-                    _ = A2ATask.kagentState(from: try await a2aRepository.cancelTask(id: taskID).status.state)
-                } else {
-                    let repository = try await self.activeRepository()
-                    _ = try await repository.cancelTurn(
-                        sessionID: sessionID, agentID: agentID, taskID: taskID
-                    )
-                }
-            } catch KagentError.notFound, KagentError.failedPrecondition {
-                // The run had already ended: there is nothing left to stop.
-            } catch {
-                guard let self, self.turnGeneration == generation else { return }
-                self.appendFailure(String(localized: "The agent may still be running on the server."))
-            }
-        }
+        stopRun(request.taskID)
     }
 
     // MARK: - Private
@@ -452,31 +447,26 @@ extension A2ATurnEngine {
             .userMessage(id: UUID().uuidString, text: KagentQuestionAnswer.text(answers), sentAt: Date())
         )
         let generation = turnGeneration
-        let agentID = agentID
         let sessionID = session?.id ?? agentContextID ?? ""
         turnTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let turn: KagentTurnStream
-                if let a2aRepository = self.a2aRepository {
-                    var metadata = A2ATurnEngine.a2uiRendererMetadata()
-                    for (key, value) in KagentTurnEventMapper.answerMetadata(
-                        requestID: request.id, answers: answers.map(\.values)
-                    ) {
-                        metadata[key] = value
-                    }
-                    let message = A2AMessage(
-                        messageID: UUID().uuidString, contextID: sessionID, taskID: request.taskID,
-                        text: KagentQuestionAnswer.text(answers),
-                        metadata: metadata, extensions: [KagentTurnEventMapper.humanInputExtensionURI]
-                    )
-                    turn = try await A2ATask.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
-                } else {
-                    let repository = try await self.activeRepository()
-                    turn = try await repository.answerQuestion(
-                        sessionID: sessionID, agentID: agentID, request: request, answers: answers
-                    )
+                // The answer is a user message carrying the responses under kagent's
+                // human-in-the-loop extension, sent as the next turn of the task that asked.
+                var metadata = A2ATurnEngine.a2uiRendererMetadata()
+                for (key, value) in KagentTurnEventMapper.answerMetadata(
+                    requestID: request.id, answers: answers.map(\.values)
+                ) {
+                    metadata[key] = value
                 }
+                let message = A2AMessage(
+                    messageID: UUID().uuidString, contextID: sessionID, taskID: request.taskID,
+                    text: KagentQuestionAnswer.text(answers),
+                    metadata: metadata, extensions: [KagentTurnEventMapper.humanInputExtensionURI]
+                )
+                let turn = try await A2ATask.agentTurnStream(
+                    from: self.a2aRepository.startTurn(A2ASendRequest(message))
+                )
                 guard self.turnGeneration == generation else {
                     turn.cancel()
                     return
@@ -502,9 +492,9 @@ extension A2ATurnEngine {
 
     /// The A2UI batch a data part holds: its messages as JSON, and the surfaces they make or
     /// remove. A part whose data is not a list of messages holds no batch.
-    nonisolated static func a2uiBatch(id: String, part dataPart: A2ADataPart) -> KagentA2UIBatch {
+    nonisolated static func a2uiBatch(id: String, part dataPart: A2ADataPart) -> A2UIBatch {
         guard let messages = optionalArray(dataPart.data) else {
-            return KagentA2UIBatch(id: id, messages: [], surfaceIDs: [])
+            return A2UIBatch(id: id, messages: [], surfaceIDs: [])
         }
         let jsonMessages = messages.prefix(256).compactMap { message -> Data? in
             guard case .object = message else { return nil }
@@ -513,7 +503,7 @@ extension A2ATurnEngine {
         }
         let created = jsonMessages.compactMap { surfaceID(in: $0, named: "createSurface") }
         let deleted = jsonMessages.compactMap { surfaceID(in: $0, named: "deleteSurface") }
-        return KagentA2UIBatch(id: id, messages: jsonMessages, surfaceIDs: created, deletedSurfaceIDs: deleted)
+        return A2UIBatch(id: id, messages: jsonMessages, surfaceIDs: created, deletedSurfaceIDs: deleted)
     }
 
     nonisolated private static func optionalArray(_ value: A2AJSONValue) -> [A2AJSONValue]? {
@@ -533,7 +523,7 @@ extension A2ATurnEngine {
 
     /// The tool call or result a data part carries: a JSON object naming the tool, with its
     /// arguments and, once it arrived, its response.
-    nonisolated static func toolActivity(partID: String, dataPart: A2ADataPart) -> KagentToolActivity? {
+    nonisolated static func toolActivity(partID: String, dataPart: A2ADataPart) -> AgentToolActivity? {
         guard case .object(let fields) = dataPart.data,
               case .string(let name)? = fields["name"], !name.isEmpty else { return nil }
         let callID: String
@@ -544,12 +534,12 @@ extension A2ATurnEngine {
         }
         let arguments = jsonText(fields["args"]) ?? jsonText(fields["arguments"]) ?? ""
         if let response = fields["response"], !isJSONNull(response) {
-            return KagentToolActivity(
+            return AgentToolActivity(
                 id: partID, callID: callID, name: name, arguments: arguments,
                 response: jsonText(response) ?? "", usage: nil
             )
         }
-        return KagentToolActivity(
+        return AgentToolActivity(
             id: partID, callID: callID, name: name, arguments: arguments, response: nil, usage: nil
         )
     }

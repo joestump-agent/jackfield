@@ -327,6 +327,12 @@ final class ModelChatSessionTests: XCTestCase {
         let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
         mockGetConversationStarters.regenerateResult = replacements
         let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
+        let notificationReceived = expectation(description: "Conversation update notification")
+        let observer = NotificationCenter.default.addObserver(
+            forName: .conversationDidUpdate, object: nil, queue: nil) { _ in notificationReceived.fulfill() }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        var conversationUpdatedCount = 0
+        sut.viewModel.onConversationUpdated = { conversationUpdatedCount += 1 }
 
         // When
         sut.regenerateCustomization()
@@ -337,8 +343,10 @@ final class ModelChatSessionTests: XCTestCase {
         }
 
         // Then
+        await fulfillment(of: [notificationReceived], timeout: 2)
         XCTAssertEqual(mockUpdateMetadata.executeCallCount, 1)
         XCTAssertEqual(mockGetConversationStarters.regenerateCallCount, 1)
+        XCTAssertEqual(conversationUpdatedCount, 1)
         guard case .loaded(let state) = sut.viewModel.state else {
             return XCTFail("Expected loaded state")
         }
@@ -370,6 +378,20 @@ final class ModelChatSessionTests: XCTestCase {
 
         // Then
         XCTAssertTrue(sut.isPickerDisabled)
+    }
+
+    func test_isPickerDisabled_withMessages_isTrue() throws {
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.messages = [ChatMessage(role: .user, content: "Hi")]
+        let sut = try makeSession(state: .loaded(loadedState))
+
+        XCTAssertTrue(sut.isPickerDisabled)
+    }
+
+    func test_isPickerDisabled_inEmptyIdleChat_isFalse() throws {
+        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
+
+        XCTAssertFalse(sut.isPickerDisabled)
     }
 
     func test_availableModels_reflectTheLoadedCatalog() async throws {

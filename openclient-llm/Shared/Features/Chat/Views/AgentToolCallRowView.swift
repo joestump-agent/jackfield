@@ -36,7 +36,7 @@ struct AgentToolCallRowView: View {
                     symbolName: call.symbolName,
                     title: call.title,
                     titleFont: call.showsMonospacedTitle ? .system(.caption, design: .monospaced) : .caption,
-                    serverIconReference: call.serverIconReference,
+                    serverIconReference: rowServerIconReference,
                     isActive: call.outcome == .running,
                     isExpanded: isExpanded
                 ) {
@@ -96,11 +96,18 @@ struct AgentToolCallRowView: View {
 
     // MARK: - Private
 
-    /// The tool's name, followed for a shell call by what it ran, which the row shows instead. A todos
-    /// call's title already names the tool and its progress.
+    var rowServerIconReference: MCPServerIconReference? {
+        call.fileOperation == nil ? call.serverIconReference : nil
+    }
+
+    /// The tool's name, followed for a shell or file call by what it targeted, which the row shows instead.
+    /// A todos call's title already names the tool and its progress.
     var accessibilityName: String {
         if call.shellCommand != nil {
             return "\(call.displayName), \(call.title)"
+        }
+        if let fileOperation = call.fileOperation {
+            return "\(fileOperation.accessibilityName), \(call.title)"
         }
         if call.todosChecklist != nil {
             return call.title

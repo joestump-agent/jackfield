@@ -38,6 +38,7 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   ├── A2A/
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
+│   │   │   ├── Services/
 │   │   │   ├── UseCases/
 │   │   │   ├── ViewModels/
 │   │   │   └── Views/
@@ -45,12 +46,9 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   │   ├── Models/
 │   │   │   ├── Repositories/
 │   │   │   └── UseCases/
-│   │   ├── Kagent/                  # Plugin layer riding A2A turns (HITL, usage, tool calls, thinking, A2UI)
+│   │   ├── Kagent/                  # kagent extension wire formats riding A2A turns (HITL questions, usage, tool calls, thinking)
 │   │   │   ├── Models/
-│   │   │   ├── Repositories/
-│   │   │   ├── Services/
-│   │   │   ├── ViewModels/
-│   │   │   └── Views/
+│   │   │   └── Repositories/
 │   │   ├── Launch/
 │   │   │   ├── Models/
 │   │   │   ├── UseCases/
@@ -179,9 +177,10 @@ and sends each one only the credentials saved for it.
 - **`openclient-llm/`** (outside Shared) — iOS/iPadOS app entry point, app and scene delegates, and platform resources.
 - **`openclient-llm-macOS/`** — macOS-specific views, app entry point, macOS resources. No shared logic duplicated here.
 - **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It
-  skips App Store reviews.
+  skips App Store reviews and turns the App Sandbox off for the app, so that build alone offers the
+  desktop coding tools; the widget extension stays sandboxed.
 - **`ShareExtension/`** — The extension and app maintain compatible `ShareExtensionItem` and `ShareExtensionStore`
-  types independently. They exchange JSON and attachments through `group.wtf.stump.jackfield`; the extension
+  types independently. They exchange JSON and attachments through `group.wtf.stump.jackfield.shared`; the extension
   does not link `Shared/`.
 - **`WidgetsShared/`** — Seven widgets and a New Chat control compiled into the native iOS/iPadOS and macOS widget
   extensions. The widget UI does not link the shared feature layer; both extensions read snapshots from the App Group and
@@ -219,16 +218,16 @@ in `KeychainManager`. `A2ARepository` goes through `A2AAPIClient` (`Shared/Featu
 over HTTPS and streams Server-Sent Events (SSE).
 
 An agent chat is a local `Conversation` bound to an A2A context by a `ConversationAgentBinding` (using reserved target
-prefix `a2a:`). `KagentChatViewModel` mirrors the transcript into the conversation's messages when a turn ends, so
+prefix `a2a:`). `A2ATurnEngine` mirrors the transcript into the conversation's messages when a turn ends, so
 Recents, search, backups and iCloud sync carry agent chats as they do model chats. Reopening a chat loads its local
 transcript copy for offline reading and reloads tasks via `ListTasks(contextId)`; the agent stays the source of truth.
 `ConversationAgentBinding` participates in backups (backup version 3) and iCloud sync. Deleting an agent chat is
 local-only, leaving the agent's context on the server intact. `specs/a2a.instructions.md` holds the contract.
 
 The LiteLLM chat and an A2A agent chat are two chat providers behind one chat screen. The `ChatSession` protocol has two
-adapters — `ModelChatSession` over `ChatViewModel` and `KagentChatSession` over `KagentChatViewModel` — and `ChatView`
+adapters — `ModelChatSession` over `ChatViewModel` and `AgentChatSession` over `A2ATurnEngine` — and `ChatView`
 renders either through the same body, with a target picker that switches between them and remembers the last target
-New Chat opens with. `KagentChatViewModel` and the plugin layer (`Shared/Features/Kagent/`) process A2A turns,
+New Chat opens with. `A2ATurnEngine` and the kagent plugin layer (`Shared/Features/Kagent/`) process A2A turns,
 human-in-the-loop questions, token usage, tool calls, thinking, and A2UI. Each adapts its transcript into `ChatTranscriptItem`s
 and its scroll state into a `ChatScrollState.Snapshot`; the Chat feature's `ChatTranscriptScrollView`, `ChatTranscriptList`,
 `MessageBubbleView`, and `ChatComposerField` draw both.
@@ -303,7 +302,7 @@ Both paths populate the composer without sending a message.
 ```text
 ConversationRepository
     ├── Builds recent and pinned conversation snapshots plus a list of tag names
-    ├── AppGroupStore → group.wtf.stump.jackfield
+    ├── AppGroupStore → group.wtf.stump.jackfield.shared
     └── WidgetCenter.reloadTimelines(ofKind:)
 
 WidgetsExtension-iOS / WidgetsExtension-macOS

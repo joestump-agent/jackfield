@@ -111,15 +111,16 @@ private extension TaggedConversationsProvider {
 }
 
 private extension TaggedConversationsWidgetView {
+    var headerTitle: String {
+        entry.tag == String(localized: "All Tags") ? entry.tag : "#\(entry.tag)"
+    }
+
     var header: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "tag.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-            Text(entry.tag)
+        HStack {
+            Text(verbatim: headerTitle)
                 .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.primary)
+                .fontWeight(.medium)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .privacySensitive()
             Spacer()

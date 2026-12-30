@@ -76,19 +76,11 @@ extension A2ATurnEngine {
         guard keepsStreamWatchdog(for: generation) else { return false }
         // The watch can only attach to a task a frame named; a stream that dies before that is
         // caught up through the message the chat sent, as before.
-        guard let contextID = session?.id ?? self.agentContextID, let runningTaskID = taskID else { return true }
+        guard session?.id ?? agentContextID != nil, let runningTaskID = taskID else { return true }
         let after = streamStatusAt ?? latestActivityAt ?? .distantPast
-        let agentID = agentID
         let newest: Date?
         do {
-            if let a2aRepository = self.a2aRepository {
-                newest = try await a2aRepository.getTask(id: runningTaskID, historyLength: nil).status.timestamp
-            } else {
-                let repository = try await activeRepository()
-                newest = try await repository.latestTaskStatus(
-                    sessionID: contextID, agentID: agentID, after: after
-                )
-            }
+            newest = try await a2aRepository.getTask(id: runningTaskID, historyLength: nil).status.timestamp
         } catch {
             // A failed ask says nothing and blames nothing: the stream may be alive and slow. The
             // next beat asks again, and a watch no longer wanted stops by its own guards.

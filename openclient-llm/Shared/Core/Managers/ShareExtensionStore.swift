@@ -16,7 +16,7 @@ import Foundation
 enum ShareExtensionStore {
     // MARK: - Properties
 
-    nonisolated static let groupIdentifier = "group.wtf.stump.jackfield"
+    nonisolated static let groupIdentifier = "group.wtf.stump.jackfield.shared"
 
     private static let pendingItemFileName = "share_pending.json"
     private static let attachmentsFolderName = "SharePending"

@@ -1,6 +1,6 @@
 ---
 description: "Use when changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming turns, polling, the A2A error mapping, or the kagent plugin layer that rides A2A turns."
-applyTo: "openclient-llm/Shared/Features/A2A/**, openclient-llm/Shared/Features/Kagent/**, openclient-llm-test/Features/A2A/**, openclient-llm-test/Features/Kagent/**"
+applyTo: "openclient-llm/Shared/Features/A2A/**, openclient-llm/Shared/Features/Kagent/**, openclient-llm-test/Features/A2A/**"
 ---
 
 # A2A specification client
@@ -10,10 +10,11 @@ that knows the specification and nothing else. This spec is the contract for tha
 `architecture.instructions.md`, `security.instructions.md`, `concurrency.instructions.md`, and
 `testing.instructions.md`.
 
-Jackfield reaches its agents through this client. The kagent feature (`Shared/Features/Kagent/`) is the plugin layer
-that rides A2A turns: human-in-the-loop questions, token usage, tool calls, thinking, A2UI, and the agent chat view
-models that consume them. `KagentRepository` is a narrow compatibility seam for the pieces issue #192 renames; the live
-agent path is `A2ARepository`, built per saved agent card. See the kagent plugin layer section below.
+Jackfield reaches its agents through this client. The kagent plugin layer (`Shared/Features/Kagent/`) reads the kagent
+extension wire formats that ride A2A turns: human-in-the-loop questions, token usage, tool calls, thinking and A2UI.
+The agent chat engine and models that consume them (`A2ATurnEngine`, `AgentTurnEvent`, `AgentChatBlock`) live under
+`Shared/Features/A2A/`. The agent path is `A2ARepository`, built per saved agent card; the engine tests run over an
+`A2ARepository` double. See the kagent plugin layer section below.
 
 ## Binding decision
 
@@ -116,8 +117,9 @@ A2A-Version: 1.0
   carried by which field is set.
 - The `id` is chosen per request, and an answer whose `id` is not the request's, whose `jsonrpc` is not `"2.0"`, or
   whose result cannot be read as what the method returns, is `A2AError.invalidResponse`.
-- A failed answer carries the standard JSON-RPC error object. Only `error.code` is read; `error.message` and
-  `error.data` are the server's and are never stored, logged, or shown.
+- A failed answer carries the standard JSON-RPC error object. `error.code` is read, and of `error.data` only the
+  typed detail of a refused send (see Errors); `error.message` and the rest of `error.data` are the server's and are
+  never stored, logged, or shown.
 - Unary calls time out after 30 seconds. A stream has no deadline: its request gives up only after an hour without
   a byte, so a turn survives a slow tool call.
 
@@ -156,6 +158,15 @@ A2A-Version: 1.0
 | `-32003`, `-32007`, `-32008`, `-32601` | `unsupportedOperation` (operations this client does not offer) |
 | `-32006`, `-32600`, `-32700` | `invalidResponse` (nothing in the exchange can be relied on) |
 | any other | `unrecognisedError(code:)` |
+
+kagent refuses a message for a context whose previous task is still running, and does so in two ways, both under
+`-32004`:
+
+- a bare `-32004`, answered at once, which nothing tells apart from an operation the agent does not implement;
+- a `-32004` whose `error.data` holds a `google.rpc.ErrorInfo` of domain `a2a-protocol.org` with
+  `metadata.reason` `KAGENT_SEND_NOT_ACCEPTED`, answered after it held the message for ten seconds. It is
+  `sendNotAccepted(retryAfter:)`, with the pause of `metadata.retryAfterMs`. The detail is read from the array the
+  specification describes or from a single object; one that cannot be read leaves the error of the code.
 
 - An HTTP answer with no JSON-RPC error in its body maps by status: 401 is `authenticationRequired`, 403 is
   `permissionDenied`, 408, 429, and every 5xx are `transportFailure`, and any other status is `httpStatus(code:)`.
@@ -233,7 +244,7 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 
 - `A2ATurnStream` is one turn in progress, however its events arrive. Its `events` end after `finished` or
   `failed`, or when the stream is cancelled; a cancelled one ends without a word more, but it does end.
-- `A2ATurnEvent` follows the shape of `KagentTurnEvent`, which the agent chat's view models consume, so that chat
+- `A2ATurnEvent` follows the shape of `AgentTurnEvent`, which the agent chat's view models consume, so that chat
   can move onto this client (#191) without rewriting that logic: `taskStarted`, `stateChanged`, `statusTimestamp`,
   `textAppended` and `textReplaced` by artifact id, `part`, `message`, `finished`, and `failed`.
 - A stream's first event names the task once, and the context it runs in: `taskStarted` carries both, so a new chat
@@ -243,7 +254,9 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - A turn ends when the task reaches a terminal state or a waiting one (`input-required`, `auth-required`):
   `finished` names the state. The specification closes a stream on a terminal state; on a waiting one the server may
   hold it open, so the client closes it itself. A stream that ends with the task unsettled reports `finished` in the
-  state the task was last seen in, so the caller can tell a cut-off turn from a complete one. A direct reply names the
+  state the task was last seen in, so the caller can tell a cut-off turn from a complete one; the stream bridge
+  (`agentEvents(from:taskID:)`) reads that as `finished(.interrupted)`, so the chat keeps the partial reply and catches
+  up on the run instead of reading the turn as over. A direct reply names the
   context it answered in, then is `message` then `finished(.completed)`.
 - **`startTurn(_:)` picks the path from the card.** An agent whose card says `streaming` is true is sent
   `SendStreamingMessage`. One whose card says false, or says nothing, refuses both streaming operations with
@@ -255,12 +268,22 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - `subscribeToTask(id:)` attaches again to a task that is still going. Its first event is a snapshot of the task, so
   the events rebuild the reply so far before they continue it. A task that already ended, or an agent that does not
   stream, is refused with `unsupportedOperation`.
+- **Transcript ids.** A2A scopes artifact ids to a task, and agents commonly send `artifact-1` in every task, so a
+  transcript row's id names its task first. `AgentTranscriptID` is the one type that builds and reads them: the reply
+  of an artifact is `<taskID>/<artifactID>`, its thinking `<taskID>/<artifactID>/thought`, the tool call or result of
+  its part `i` `<taskID>/<artifactID>/<i>`, an A2UI batch of part `i` `<taskID>/<artifactID>/a2ui/<i>`, the status
+  message `<taskID>/status`, the end-of-turn notice `<taskID>/end`, and a user message the server gave no id
+  `<taskID>/history/<i>`. A user message keeps its A2A message id as it is, which is what a lost turn is found by.
+  The stream bridge (`agentEvents(from:taskID:)`) and the stored reader (`KagentTurnEventMapper`) build ids through
+  that type alone, so a stream and a reloaded task name a row the same and a task snapshot lands on the rows its
+  stream made. The bridge takes the task id from the stream's first `taskStarted` and scopes every id after it; an
+  id-carrying event that arrives before any task is known keeps the bare id the server gave.
 
 ## Open chats and contexts as chats
 
 An agent's chats are its A2A contexts. A context is the collection of interactions a message belongs to, and the chat list, the chat, and its transcript are all read through the context's tasks.
 
-- The agent chats that are open live in `KagentOpenChatsViewModel`'s successor, keyed by A2A context id. One chat is kept per context, plus one unsaved new chat per agent until its first message names a context; an agent's screen shows the chat of its current context. Leaving a chat, starting a new one, or opening another context from History leaves the previous chat as it is, still streaming; returning to it shows the same chat with nothing lost. Until the kagent feature is removed, this owner reuses the kagent machinery (`maximumStreamingChats`, `chats[conversation.id]`, the reconcile passes, and the stream cap).
+- The agent chats that are open live in `A2AOpenChatsViewModel`'s successor, keyed by A2A context id. One chat is kept per context, plus one unsaved new chat per agent until its first message names a context; an agent's screen shows the chat of its current context. Leaving a chat, starting a new one, or opening another context from History leaves the previous chat as it is, still streaming; returning to it shows the same chat with nothing lost. Until the kagent feature is removed, this owner reuses the kagent machinery (`maximumStreamingChats`, `chats[conversation.id]`, the reconcile passes, and the stream cap).
 - At most `maximumStreamingChats` (three) chats stream at once across the app. When the cap is reached the oldest stream is closed with `A2ATurnStream.cancel()`, which closes what feeds it but does not stop the agent's run on the server; its state then comes from the tasks' states below, and reopening the chat attaches to the run again through `subscribeToTask(id:)`.
 - The chat on screen is exempt from the cap and is never released; chats that are neither on screen nor streaming, and hold no unsent draft, are released when another agent chat takes the screen or the app goes to the background. `ChatView` reports the agent chat its session renders, on appearance and whenever the session changes, and reports none for a model chat. Looking a chat up with `chat(for:agent:)` has no effect on visibility: `HomeView` does it on every render, for the conversation it opened, which the target picker, New Chat, or an adopted conversation may already have left behind.
 - The running and waiting marks a chat-list row shows are derived per context from the contexts' tasks (`A2ATaskState.isRunning`, `isWaitingForUser`), so two contexts of one agent each read as running or waiting on their own. `A2AContextActivity.derive(contextID:from:)` names one context's mark, and the list reads every context through `listTasks` for the agents it holds chats with.
@@ -284,24 +307,26 @@ An agent's chats are its A2A contexts. A context is the collection of interactio
 
 ## kagent plugin layer
 
-The kagent feature lives in `openclient-llm/Shared/Features/Kagent/`, in `Models/`, `Repositories/`, `ViewModels/`,
-`Views/`, and `Services/`. It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets
-only. `KagentRepository` is a narrow compatibility seam for the pieces issue #192 renames; the live agent path is
-`A2ARepository`, built per saved agent card. The plugins below are organized so the extension framework of #215 can
+The kagent plugin layer lives in `openclient-llm/Shared/Features/Kagent/`, in `Models/` (the question types and
+`KagentHarnessMarker`) and `Repositories/` (`KagentTurnEventMapper`).
+It is compiled by the `openclient-llm` and `openclient-llm-macOS` app targets only. The agent path is `A2ARepository`,
+built per saved agent card. The turn event types below
+(`AgentTurnEvent`, `AgentTurnStream`, `AgentTurnState`, `AgentToolActivity`, `AgentTranscript`) and the agent chat
+models live in `openclient-llm/Shared/Features/A2A/Models/`. The plugins below are organized so the extension framework of #215 can
 slot them in.
 
 ### Turn events and the bridge
 
-- `KagentTurnEvent` is the event shape the agent chat's view models consume: `taskStarted`, `stateChanged`,
+- `AgentTurnEvent` is the event shape the agent chat's view models consume: `taskStarted`, `stateChanged`,
   `textAppended`, `textReplaced`, `thoughtAppended`, `thoughtReplaced`, `toolCall`, `toolResult`, `a2ui`,
-  `questionAsked`, `usageReported`, `statusTimestamp`, `finished`, and `failed`. `KagentTurnStream` is one turn in
+  `questionAsked`, `usageReported`, `statusTimestamp`, `finished`, and `failed`. `AgentTurnStream` is one turn in
   progress, however its events arrive.
-- `kagentTurnStream(from:)` bridges an `A2ATurnStream` to a `KagentTurnStream`, and `kagentEvents(from:)` maps each
-  `A2ATurnEvent` to the `KagentTurnEvent`s it carries: a data part whose metadata `part-type` is `function_call` or
+- `agentTurnStream(from:)` bridges an `A2ATurnStream` to a `AgentTurnStream`, and `agentEvents(from:)` maps each
+  `A2ATurnEvent` to the `AgentTurnEvent`s it carries: a data part whose metadata `part-type` is `function_call` or
   `function_response` becomes a tool call or its result, an A2UI part becomes an `a2ui` batch, and a message becomes a
   thought, text, question, or usage report as its metadata says. Tool calls are read by
   `KagentTurnEventMapper.toolActivity`, the same reading a reloaded task gets.
-- `KagentTurnEventMapper` maps the A2A feature models to kagent turn events and transcript entries. It is
+- `KagentTurnEventMapper` maps the A2A feature models to agent turn events and transcript entries. It is
   the one place that names the wire shapes of the kagent extensions.
 
 ### Plugins
@@ -309,8 +334,10 @@ slot them in.
 - **Human-in-the-loop** (#133): a question is an `ask_user` tool call under the extension
   `https://kagent.dev/extensions/hitl/v1`. A task whose status message carries a data part of that extension and type
   `ask_user_request` is a question; the answer is a user message with a data part of type `ask_user_response` whose
-  metadata maps each question to its answers. The chat shows the question, collects the answers, and sends them as the
-  next turn.
+  metadata maps each question to its answers. The chat shows the question automatically, including when a waiting
+  question is restored from a session, collects the answers, and sends them as the next turn. Dismissing or lowering
+  the sheet only hides it and leaves the question pending; the transcript's Answer row reopens it. Skip Question still
+  explicitly declines the question.
 - **Usage** (#218): token usage rides the task metadata under `https://kagent.dev/extensions/usage/v1` and the artifact
   metadata under `kagent.dev/a2a/usage`. A finished turn stamps its usage onto the last agent text block.
 - **Tool calls** (#216): a tool call is a data part whose metadata has `kagent.dev/a2a/part-type` `function_call`, and
@@ -336,36 +363,64 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
 | `https://kagent.dev/extensions/usage/v1` | Task token usage. |
 | `https://kagent.dev/extensions/hitl/v1` | Human-in-the-loop questions. |
 
-### Agent chat view models
+### Agent chat engine and models
 
-- `A2ATurnEngine` is one agent chat and its turn engine behind the `ChatTurnEngine` seam. `KagentChatViewModel` is a
-  typealias of it, the name the kagent views and tests still use; see A2A turn engine below.
-- `KagentOpenChatsViewModel` keeps the open agent chats keyed by conversation, enforces the cap of three streaming
+- `A2ATurnEngine` is one agent chat and its turn engine behind the `ChatTurnEngine` seam; see A2A turn engine below.
+- `A2AOpenChatsViewModel` keeps the open agent chats keyed by conversation, enforces the cap of three streaming
   chats, reconciles the agent's contexts into conversations, and forwards scene events. Its `+History` part covers the
-  reconciliation of the agent's contexts into conversations and bindings.
-- A chat's transcript is `KagentChatBlock`s — user and agent text, thought, a tool call and its result as one row, an
+  reconciliation of the agent's contexts into conversations and bindings. The reconciliation runs when the root comes
+  up and whenever the sign-in changes, asks every saved agent's server for its contexts one after another, in the
+  order the store lists them, and gives each context a local conversation and binding; an agent that cannot be asked
+  contributes no contexts and its failure is logged, and no conversation is removed as a deleted session's unless
+  every agent answered.
+- `ChatView` opens an agent chat only for an agent the agent store holds a card for, since the card is what the
+  repository is built from. A conversation bound to an agent the store no longer holds opens as a model chat.
+- A chat's transcript is `AgentChatBlock`s — user and agent text, thought, a tool call and its result as one row, an
   A2UI surface row, and a notice — rebuilt by `KagentChatTranscriptBuilder` from a task's history and artifacts.
-  `KagentChatCheckpoint` is the compaction checkpoint row that marks the point a transcript was compacted.
+  `AgentChatCheckpoint` is the compaction checkpoint row that marks the point a transcript was compacted.
 - The local mirror writes a finished turn into the conversation's messages: the user's text, the reply with its
-  reasoning and tool calls and results, and token usage. Message ids hash the kagent block ids, so the same block maps
-  to the same message across reloads.
+  reasoning and tool calls and results, and token usage. A row's id names its task (see Transcript ids). A mirrored
+  message carries that id in `agentSourceID` and keeps the UUID it was first written with
+  (`A2ATurnEngine.chatMessageID(forAgentTranscriptID:)`, which the views use for the `ChatMessage` they build), so
+  the same block maps to the same message across reloads and no agent-server id is hashed into a UUID. A tool
+  row's call message carries the row id with `/call`, its result the row id. A message written before the field
+  existed seeds its row by message UUID when the chat opens on the local copy alone. The mirror matches nothing of
+  it when the server's transcript is next loaded, so on that first reopen every such message of the chat is
+  written again under a new UUID, with the time the server gives its row or the current time; that one-time
+  re-keying of older messages is accepted here (`IMPROVEMENTS.md` holds the bridge that would avoid it).
 
 ### A2A turn engine
 
 `A2ATurnEngine` is `@MainActor`, conforms to `ChatTurnEngine`, and holds one chat's turn state: the agent, the context
-its turns run in, the task of the turn under way, and the transcript rows (`KagentChatBlock`). Its parts cover send,
-resume, transcript, mirror, input, lifecycle, watchdog, and history.
+its turns run in, the task of the turn under way, and the transcript rows (`AgentChatBlock`). Its parts (`A2ATurnEngine+*.swift`) cover send, stop, steer,
+resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog, and history.
 
 - **One repository.** The engine reads the server only through `A2ARepository`, given as `a2aRepository`. That is the
-  only path the app builds. `repository:` injects the `KagentRepository` compatibility seam for tests alone; nothing
-  resolves a repository at run time.
+  only path there is: nothing injects another repository, and nothing resolves one at run time. The engine test suites
+  run over an `A2ARepository` double (`ScriptedA2ARepository`) whose streams go through the real bridge.
 - **Send.** A turn is one stream from `startTurn(_:)`. The first message of a new chat is sent with an empty context
-  id and the server names the context; no call creates one. The message id is the chat's own, so a send the server
-  refuses is retried under the same id until its retry window is spent, and the draft then returns to the composer.
-- **Follow.** The stream is bridged by `kagentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
-  Thinking is its own row, under `<artifact id>/thought`, beside the reply.
+  id and the server names the context; no call creates one. The chat takes that context as soon as the task-start event
+  names it and writes its local conversation and binding then, so recents lists the chat from its first message, before
+  the reply lands, and the recents reconcile already finds the context bound. The message id is the chat's own, so a send the server
+  refuses is retried under the same id until its retry window is spent, and the draft then returns to the composer,
+  ahead of what was typed meanwhile. An `unsupportedOperation` is retried too, because that is how kagent answers a
+  context that is still busy; a chat that has no context yet has no earlier run, so there it fails at once. A task the
+  server named took its message, so no later failure of that turn is a refusal.
+- **Follow.** The stream is bridged by `agentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
+  Thinking is its own row, under the artifact's thought id (see Transcript ids), beside the reply.
 - **Stop.** `stopTurn` closes the stream and calls `cancelTask(id:)`. A turn parked on a question is stopped the same
-  way.
+  way. The chat is idle at once, but the next message leaves only when the server has answered the cancel
+  (`waitForStoppedRun()`), since the context refuses it before that; stopping such a held message sends nothing.
+  When no frame has named the task yet there is nothing to cancel, so the turn stays `cancelling` and its stream is
+  followed until a frame does, for `stopNamingWait` at most. A second Stop, or the background taking the stream,
+  closes it at once. A run left without a cancel is said to possibly still be running.
+- **Steer.** A message sent while a turn runs replaces that turn, as in a model chat. A2A has no operation that adds a
+  message to a working task, so `steer()` keeps the partial reply without a Stopped notice, cancels the task, and sends
+  the draft in the same context once the cancel is answered. A turn whose task no frame has named yet has no run to
+  cancel, and its message may not have left, so the draft waits in the composer until one does; a turn that ends
+  first, or that the user had already stopped, sends it then. Stop takes the waiting draft back, and a turn that fails
+  leaves it in the composer, as does a turn that loses its stream while the draft waits for its name. The composer shows Send while a turn runs and there is text to steer with, Stop
+  otherwise. A turn that waits for an answer cannot be steered.
 - **Resume.** A stream that closes while the run goes on sets `needsResume`. When the chat is next in front, or the
   app returns to the foreground, the transcript is read again and a task still running is attached to through
   `subscribeToTask(id:)`; its first frame, a snapshot, rebuilds the reply. A turn no frame ever named a task for is
@@ -375,15 +430,18 @@ resume, transcript, mirror, input, lifecycle, watchdog, and history.
 - **Transcript.** `loadTranscript` lists the context's tasks with artifacts and maps them with
   `KagentTurnEventMapper.entries(for:)`, which keeps thought parts out of the reply text. Returning to the chat asks
   `listTasks` for tasks dated after the newest status seen and reads the transcript again when there is one.
-- **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first. A chat with no
-  A2A repository lists nothing.
+- **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
+- `A2ATurnEngineStopTests` cover a message sent after a stop, a refusal as busy, and a stop before the task is named.
+  `A2ATurnEngineSteerTests` cover a message that replaces a running turn, one that waits for the task's name, for a
+  stop, or for the turn's end, and one Stop takes back.
 - `A2ATurnEngineA2APathTests` cover send, retry, stop, reopen, attach, and the activity check over `a2aRepository`.
-  The other engine suites inject `repository:`; a path the app takes must have a case there.
+  Every other engine suite runs over `ScriptedA2ARepository`, which turns the events a test scripts into the task,
+  artifact and status shapes the client maps them from; a path the app takes must have a case there.
 
 ### Generated clients
 
 The feature carries no checked-in generated clients: the legacy kagent Connect clients went with the kagent server
-API, and every wire shape is named by hand in `KagentTurnEventMapper` and the view models, in the app targets only.
+API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATurnEngine`, in the app targets only.
 
 ## Tests
 
@@ -399,8 +457,8 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and the vi
   bare `data` field. `A2ATurnEventMapperTests` cover the events of a snapshot, of each update, of a repeated
   snapshot, and of a stream that ends early.
 - `A2AAPIClientTests` and `A2AAPIClientTests+Stream` run the real client path over `MockA2ATransport` to cover the
-  headers and parameters of every operation, the tenant in every request, the card fetch, every error mapping, and
-  the streams.
+  headers and parameters of every operation, the tenant in every request, the card fetch, every error mapping, the
+  typed refusal of a send, and the streams.
 - `A2AClientRepositoryTests` and its `+Turn` part cover every operation in feature models, `ListTasks` paging, a
   turn streamed from the specification's own frames, stopping a turn with `cancelTask`, attaching again with
   `subscribeToTask`, and the polled path with an injected clock.
@@ -411,6 +469,11 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and the vi
   turn. `ConversationAgentBindingTests` cover two-device binding sync and an older conversation rewrite;
   `ConversationA2ABackupTests` and the retained legacy tests cover versions 3, 2, and 1.
   `ConversationAgentTargetMigrationTests` open and reopen the kagent-shape store and prove the migration is idempotent.
+- `AgentTranscriptIDTests` cover every id builder's round trip, the bare and scoped readings, and scoping a stream
+  id once. `A2ATurnEngineTranscriptIDTests` cover two tasks of one context reusing an artifact id, the ids of a
+  stored task's thinking, tool and A2UI rows, a snapshot landing on the rows its stream made, and the bridge before
+  and after the task started. `A2ATurnEngineMirrorIdentityTests` cover the mirror's UUIDs across passes and a
+  reload, and seeding rows by `agentSourceID`.
 - Fixtures in `A2AFixtures` are the specification's published examples, copied as it prints them, and bodies built
   in the same shape for what the examples leave out. None was captured from a live A2A server, and none may be
   replaced by a hand-edited capture without saying so here.

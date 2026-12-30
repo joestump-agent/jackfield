@@ -32,6 +32,7 @@ private struct ChatInputBarPreview: View {
             onWebSearchToggled: {},
             onMCPButtonTapped: {},
             onItemsPasted: { _ in },
+            onAttachFolder: {},
             showActions: $showActions,
             showImageFilePicker: .constant(false)
         )

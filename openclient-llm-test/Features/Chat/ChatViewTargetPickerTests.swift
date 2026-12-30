@@ -26,9 +26,14 @@ final class ChatViewTargetPickerTests: XCTestCase {
         skills: [],
         authentication: .none
     )
-    private var agent: KagentAgentSummary { KagentAgentSummary(a2a: a2aAgent) }
+    private var agent: A2AAgentSummary { A2AAgentSummary(a2a: a2aAgent) }
     private let model = LLMModel(id: "gpt-4")
     private let otherModel = LLMModel(id: "llama3")
+
+    /// An empty model chat the picker can switch away from.
+    private func emptyModelSession() throws -> AnyChatSession {
+        AnyChatSession.model(ModelChatSession(try makeChatViewModel(state: .loaded(ChatViewModel.LoadedState()))))
+    }
 
     private var mockFetchModels: MockFetchModelsUseCase!
     private var mockPrepareImageAttachment: MockPrepareImageAttachmentUseCase!
@@ -116,7 +121,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
 
     // MARK: - Tests — Model to model
 
-    func test_selectModel_fromModelChat_switchesInPlace() throws {
+    func test_selectModel_fromStartedModelChat_keepsCurrentTarget() throws {
         // Given
         var loadedState = ChatViewModel.LoadedState()
         loadedState.selectedModel = model
@@ -132,12 +137,12 @@ final class ChatViewTargetPickerTests: XCTestCase {
         // When
         let selection = ChatTargetSwitch.selectModel(from: session, otherModel)
 
-        // Then: the same chat keeps its identity and its messages, with the new model.
+        // Then: a started chat keeps its identity, messages, and target.
         guard case .model(let switchedSession) = selection.session else {
             XCTFail("Expected a model session")
             return
         }
-        XCTAssertEqual(switchedSession.selectedModel, otherModel)
+        XCTAssertEqual(switchedSession.selectedModel, model)
         guard case .loaded(let loadedState) = viewModel.state else {
             XCTFail("Expected loaded state")
             return
@@ -145,6 +150,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         XCTAssertEqual(loadedState.chatID, chatIDBefore)
         XCTAssertEqual(loadedState.messages.count, 1)
         XCTAssertNil(selection.pending)
+        XCTAssertNil(selection.opened)
     }
 
     func test_selectModel_inEmptyChat_justSetsTheTarget() throws {
@@ -221,16 +227,15 @@ final class ChatViewTargetPickerTests: XCTestCase {
 
     // MARK: - Tests — Model to agent
 
-    func test_selectAgent_fromModelChat_startsANewAgentChat() throws {
+    func test_selectAgent_fromEmptyModelChat_startsANewAgentChat() throws {
         // Given
         var loadedState = ChatViewModel.LoadedState()
         loadedState.selectedModel = model
-        loadedState.messages = [ChatMessage(role: .user, content: "Hi")]
         let viewModel = try makeChatViewModel(state: .loaded(loadedState))
         let session = AnyChatSession.model(ModelChatSession(viewModel))
 
         // When
-        let agentSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent))
+        let agentSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: session)
 
         // Then: the agent chat is new, empty, and carries the agent as its target.
         guard case .agent(let session) = agentSession else {
@@ -243,13 +248,28 @@ final class ChatViewTargetPickerTests: XCTestCase {
         XCTAssertNil(session.modelViewModel)
     }
 
+    func test_selectAgent_fromStartedModelChat_keepsCurrentSession() throws {
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.selectedModel = model
+        loadedState.messages = [ChatMessage(role: .user, content: "Hi")]
+        let viewModel = try makeChatViewModel(state: .loaded(loadedState))
+        let session = AnyChatSession.model(ModelChatSession(viewModel))
+
+        let selectedSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: session)
+
+        XCTAssertTrue(selectedSession.modelSession === session.modelSession)
+        XCTAssertEqual(selectedSession.chatTarget, .model(model))
+    }
+
     // MARK: - Tests — Agent to model
 
     func test_selectModel_fromAgentChat_startsANewModelChat() throws {
         // Given
-        let engine = A2ATurnEngine(agent: agent, conversationRepository: MockConversationRepository())
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
         let agentSession = AnyChatSession.agent(
-            KagentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
         )
 
         // When
@@ -262,6 +282,138 @@ final class ChatViewTargetPickerTests: XCTestCase {
         }
         XCTAssertEqual(modelSession.viewModel.pendingConversation?.modelId, model.id)
         XCTAssertNil(selection.pending)
+    }
+
+    func test_selectModel_fromAgentChat_namesTheModelChatTheRootOpens() throws {
+        // Given
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
+        let agentSession = AnyChatSession.agent(
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+        )
+
+        // When
+        let selection = ChatTargetSwitch.selectModel(from: agentSession, model)
+
+        // Then: the root opens a conversation the new model chat runs on, with no agent behind it.
+        let opened = try XCTUnwrap(selection.opened)
+        guard case .model(let modelSession) = selection.session else {
+            XCTFail("Expected a model session")
+            return
+        }
+        XCTAssertEqual(opened.conversation, modelSession.viewModel.pendingConversation)
+        XCTAssertEqual(opened.conversation.modelId, model.id)
+        XCTAssertNil(opened.agent)
+    }
+
+    // MARK: - Tests — The chat the root opens
+
+    func test_openedChat_forAnAgentChat_runsOnItsOwnConversationAndNamesTheAgent() throws {
+        // Given: the picker started an agent chat, which the owner of the open chats keeps.
+        let owner = A2AOpenChatsViewModel(conversationRepository: MockConversationRepository())
+        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: try emptyModelSession(), owner: owner)
+        let agentChat = try XCTUnwrap(session.agentSession)
+
+        // When
+        let opened = ChatTargetSwitch.openedChat(forAgentChat: agentChat)
+
+        // Then: it is an agent chat the drawer lists as one, on the chat's own conversation.
+        XCTAssertEqual(opened.agent, agent)
+        XCTAssertEqual(opened.conversation.id, agentChat.conversationID)
+        XCTAssertTrue(opened.conversation.isAgentChat)
+    }
+
+    func test_openedChat_reopensTheSameAgentChatThePickerStarted() throws {
+        // Given
+        let owner = A2AOpenChatsViewModel(conversationRepository: MockConversationRepository())
+        let session = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: try emptyModelSession(), owner: owner)
+        let agentChat = try XCTUnwrap(session.agentSession)
+        let opened = ChatTargetSwitch.openedChat(forAgentChat: agentChat)
+
+        // When: the root opens the chat on the conversation it runs on.
+        let reopened = owner.chat(for: opened.conversation, agent: try XCTUnwrap(opened.agent))
+
+        // Then: the chat on screen is the one the picker built, not a second one on the agent.
+        XCTAssertTrue(reopened === agentChat)
+        XCTAssertEqual(owner.openChats.count, 1)
+    }
+
+    // MARK: - Tests — A started or loading chat keeps its target
+
+    func test_selectModel_fromStartedAgentChat_keepsCurrentSession() throws {
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
+        engine.blocks = [.userMessage(id: "message", text: "Hi", sentAt: Date())]
+        let agentSession = AnyChatSession.agent(
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+        )
+        let selection = ChatTargetSwitch.selectModel(from: agentSession, model)
+
+        XCTAssertTrue(selection.session.agentSession === agentSession.agentSession)
+        XCTAssertEqual(selection.session.chatTarget, .agent(agent))
+        XCTAssertNil(selection.pending)
+        XCTAssertTrue(agentSession.isPickerDisabled)
+    }
+
+    func test_selectAgent_fromStartedAgentChat_keepsCurrentSession() throws {
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
+        engine.blocks = [.userMessage(id: "message", text: "Hi", sentAt: Date())]
+        let agentSession = AnyChatSession.agent(
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+        )
+
+        let selectedSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: agentSession)
+
+        XCTAssertTrue(selectedSession.agentSession === agentSession.agentSession)
+        XCTAssertEqual(selectedSession.chatTarget, .agent(agent))
+    }
+
+    func test_selectModel_fromLoadingModelChat_keepsCurrentSession() throws {
+        let viewModel = try makeChatViewModel(state: .loading)
+        let session = AnyChatSession.model(ModelChatSession(viewModel))
+
+        let selection = ChatTargetSwitch.selectModel(from: session, model)
+
+        XCTAssertTrue(selection.session.modelSession === session.modelSession)
+        XCTAssertNil(selection.pending)
+        XCTAssertTrue(session.isPickerDisabled)
+    }
+
+    func test_selectModel_fromLoadingAgentChat_keepsCurrentSession() {
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
+        engine.transcript = .loading
+        let agentSession = AnyChatSession.agent(
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+        )
+
+        let selection = ChatTargetSwitch.selectModel(from: agentSession, model)
+
+        XCTAssertTrue(selection.session.agentSession === agentSession.agentSession)
+        XCTAssertEqual(selection.session.chatTarget, .agent(agent))
+        XCTAssertNil(selection.pending)
+        XCTAssertTrue(agentSession.isPickerDisabled)
+    }
+
+    func test_selectAgent_fromLoadingAgentChat_keepsCurrentSession() {
+        let engine = A2ATurnEngine(
+            agent: agent, a2aRepository: ScriptedA2ARepository(), conversationRepository: MockConversationRepository()
+        )
+        engine.transcript = .loading
+        let agentSession = AnyChatSession.agent(
+            AgentChatSession(ChatViewModel(turnEngine: engine), engine: engine, agent: agent)
+        )
+
+        let selectedSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: agentSession)
+
+        XCTAssertTrue(selectedSession.agentSession === agentSession.agentSession)
+        XCTAssertEqual(selectedSession.chatTarget, .agent(agent))
+        XCTAssertTrue(agentSession.isPickerDisabled)
     }
 
     // MARK: - Tests — Private chat
@@ -279,7 +431,7 @@ final class ChatViewTargetPickerTests: XCTestCase {
         XCTAssertTrue(modelSession.isPrivateChat)
 
         // When
-        let agentSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent))
+        let agentSession = ChatTargetSwitch.selectAgent(.a2a(a2aAgent), from: session)
 
         // Then: the agent chat has no private state, so the chat is no longer private.
         guard case .agent(let agentChat) = agentSession else {

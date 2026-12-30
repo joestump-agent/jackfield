@@ -21,6 +21,25 @@ extension A2ATurnEngine {
         }
     }
 
+    /// A new chat's first task names the context the server put its message in. The chat takes
+    /// that context as soon as the task starts, and writes its conversation and binding then, so
+    /// recents lists the chat from the moment the server took the message and the list's reconcile
+    /// already finds the context bound. A chat on a context, or one with a session, keeps its own.
+    func adoptServerContext(_ contextID: String, updatedAt: Date? = nil) {
+        guard agentContextID == nil, session == nil, !contextID.isEmpty else { return }
+        agentContextID = contextID
+        session = A2AContextSummary(
+            id: contextID,
+            agentID: agentID,
+            name: derivedMirrorTitle(),
+            state: .ready,
+            updatedAt: updatedAt,
+            failureMessage: nil
+        )
+        onTargetChanged?()
+        scheduleMirrorPersistence()
+    }
+
     /// Takes over another conversation of the same session, which the history reconcile keeps in
     /// place of the one this chat wrote. The next write puts the whole transcript into it.
     func adoptMirroredConversation(_ conversation: Conversation) {
@@ -47,11 +66,10 @@ extension A2ATurnEngine {
         guard !Task.isCancelled else { return }
         // The session and the transcript are read before the first wait: a sign-out that lands
         // while the save is in flight must not write a binding without its session.
-        let sessionID = session?.id
         let lastTaskID = taskID ?? settledTaskID
         let messages = mirroredMessages()
         guard await saveMirrorRecord(messages: messages) != nil else { return }
-        await writeMirrorBinding(sessionID: sessionID, lastTaskID: lastTaskID)
+        await writeMirrorBinding(lastTaskID: lastTaskID)
         NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
         let currentID = conversationID
         Task {
@@ -87,9 +105,7 @@ extension A2ATurnEngine {
         var record = mirroredConversation ?? Conversation(
             id: conversationID,
             title: derivedMirrorTitle(),
-            modelId: a2aRepository == nil
-                ? Conversation.kagentAgentModelID(for: agentID)
-                : Conversation.agentModelID(for: agentID),
+            modelId: Conversation.agentModelID(for: agentID),
             messages: messages
         )
         applyMirror(to: &record, messages: messages)
@@ -101,7 +117,7 @@ extension A2ATurnEngine {
             // Another writer changed the conversation since this chat's base, or the store refused
             // the write. What the store holds becomes the base and the transcript is written over
             // it once more. A conversation the store no longer holds is not brought back.
-            LogManager.error("Kagent chat mirror persistence failed category=chat")
+            LogManager.error("Agent chat mirror persistence failed category=chat")
             let stored = try? await conversationRepository.loadLocal()
             guard !Task.isCancelled,
                   let current = stored?.first(where: { $0.id == conversationID }) else { return nil }
@@ -111,7 +127,7 @@ extension A2ATurnEngine {
             do {
                 saved = try await conversationRepository.save(record, expectedBase: current)
             } catch {
-                LogManager.error("Kagent chat mirror persistence retry failed category=chat")
+                LogManager.error("Agent chat mirror persistence retry failed category=chat")
                 return nil
             }
         }
@@ -122,20 +138,20 @@ extension A2ATurnEngine {
         return saved
     }
 
-    /// The binding that ties the conversation to the agent, its session, and the context the
-    /// chat's turns run in. The card URL lets another device find this agent even while its
-    /// store gave the agent a different id.
-    private func writeMirrorBinding(sessionID: String?, lastTaskID: String?) async {
+    /// The binding that ties the conversation to the agent and the context the chat's turns
+    /// run in. It names no session: an A2A context is the session. The card URL lets another
+    /// device find this agent even while its store gave the agent a different id.
+    private func writeMirrorBinding(lastTaskID: String?) async {
         let existingContextID = (try? await conversationRepository.loadAgentBindings())?
             .first { $0.conversationId == conversationID }?.contextID
-        let contextID = agentContextID ?? existingContextID ?? sessionID
+        let contextID = agentContextID ?? existingContextID ?? session?.id
         let cardURL = A2AAgentStore.shared.listAgents().record(named: agent.id)?.cardURL
         do {
             try await conversationRepository.saveAgentBinding(
                 ConversationAgentBinding(
                     conversationId: conversationID,
                     agentID: agentID,
-                    sessionID: a2aRepository == nil ? sessionID : nil,
+                    sessionID: nil,
                     contextID: contextID,
                     lastTaskID: lastTaskID,
                     cardURL: cardURL
@@ -174,43 +190,67 @@ extension A2ATurnEngine {
         return String(firstUserText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
     }
 
+    /// The `ChatMessage` UUID of an agent transcript id: the one the mirrored conversation
+    /// already holds for it, otherwise a fresh one the chat remembers, so the same row is the
+    /// same message across writes and reloads and in the rows the views build for it. No id the
+    /// agent server gave is hashed into a UUID.
+    func chatMessageID(forAgentTranscriptID id: String) -> UUID {
+        if let persisted = mirroredConversation?.messages.first(where: { $0.agentSourceID == id })?.id {
+            return persisted
+        }
+        if let remembered = agentMessageIDs[id] { return remembered }
+        let created = UUID()
+        agentMessageIDs[id] = created
+        return created
+    }
+
+    /// The `UserQuestion` identity of one question of a request, which the question sheet keeps
+    /// state by. It is remembered the way a message's is, and is never a persisted message.
+    func questionMessageID(for requestID: String, index: Int) -> UUID {
+        let key = "question/\(requestID)/\(index)"
+        if let remembered = agentMessageIDs[key] { return remembered }
+        let created = UUID()
+        agentMessageIDs[key] = created
+        return created
+    }
+
     /// The transcript as `ChatMessage`s: the user's text, the replies with their reasoning and
-    /// token usage, and the tool calls with their results. Message ids hash the block ids,
-    /// so the same block maps to the same message across reloads, and a message keeps the time it
-    /// was first written with, so writing the same transcript again leaves the conversation as it
-    /// is.
+    /// token usage, and the tool calls with their results. A message carries the agent transcript
+    /// id it was written from in `agentSourceID` and the UUID the mirrored conversation first
+    /// wrote it with, so the same block maps to the same message across reloads, and it keeps the
+    /// time it was first written with, so writing the same transcript again leaves the
+    /// conversation as it is.
     func mirroredMessages() -> [ChatMessage] {
         var messages: [ChatMessage] = []
         var reasoningByArtifactID: [String: String] = [:]
-        let writtenTimes = Dictionary(
-            (mirroredConversation?.messages ?? []).map { ($0.id, $0.timestamp) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        func timestamp(of id: UUID, sentAt: Date?) -> Date {
-            sentAt ?? writtenTimes[id] ?? Date()
+        let writtenTimes = mirrorWrittenTimes()
+        func timestamp(of sourceID: String, sentAt: Date?) -> Date {
+            sentAt ?? writtenTimes[sourceID] ?? Date()
         }
         for block in blocks {
             switch block {
             case .userMessage(let id, let text, let sentAt):
-                let messageID = KagentChatBlockView.uuid(for: id)
                 messages.append(ChatMessage(
-                    id: messageID,
+                    id: chatMessageID(forAgentTranscriptID: id),
                     role: .user,
                     content: text,
-                    timestamp: timestamp(of: messageID, sentAt: sentAt)
+                    timestamp: timestamp(of: id, sentAt: sentAt),
+                    agentSourceID: id
                 ))
             case .thought(let id, let text):
-                let artifactID = id.hasSuffix("/thought") ? String(id.dropLast("/thought".count)) : id
-                reasoningByArtifactID[artifactID] = text
+                if let artifactID = AgentTranscriptID(bare: id)?.artifactID {
+                    reasoningByArtifactID[artifactID] = text
+                }
             case .agentText(let id, let text, _, let sentAt, let usage):
-                let messageID = KagentChatBlockView.uuid(for: id)
+                let artifactID = AgentTranscriptID(bare: id)?.artifactID ?? id
                 messages.append(ChatMessage(
-                    id: messageID,
+                    id: chatMessageID(forAgentTranscriptID: id),
                     role: .assistant,
                     content: text,
-                    reasoningContent: reasoningByArtifactID[id],
-                    timestamp: timestamp(of: messageID, sentAt: sentAt),
-                    tokenUsage: usage
+                    reasoningContent: reasoningByArtifactID[artifactID],
+                    timestamp: timestamp(of: id, sentAt: sentAt),
+                    tokenUsage: usage,
+                    agentSourceID: id
                 ))
             case .tool(let row):
                 messages.append(contentsOf: toolRowMessages(for: row, keepingTimes: writtenTimes))
@@ -222,86 +262,103 @@ extension A2ATurnEngine {
         return messages
     }
 
-    /// The messages one stored tool row writes: the call, and its result once it arrived.
+    /// The messages one stored tool row writes: the call, and its result once it arrived. Both
+    /// carry the row's transcript id: the result as it is, and the call with the suffix
+    /// `AgentChatToolRow.callSourceIDSuffix`, which no transcript id ends in.
     private func toolRowMessages(
-        for row: KagentChatToolRow, keepingTimes writtenTimes: [UUID: Date]
+        for row: AgentChatToolRow, keepingTimes writtenTimes: [String: Date]
     ) -> [ChatMessage] {
         let pairingKey = row.activity.pairingKey
-        let callID = KagentChatBlockView.uuid(for: "\(row.id)/call")
-        let resultID = KagentChatBlockView.uuid(for: row.id)
-        func timestamp(of id: UUID, sentAt: Date?) -> Date {
-            sentAt ?? writtenTimes[id] ?? Date()
+        let callSourceID = row.callSourceID
+        let resultSourceID = row.id
+        func timestamp(of sourceID: String) -> Date {
+            writtenTimes[sourceID] ?? Date()
         }
         return [
             ChatMessage(
-                id: callID,
+                id: chatMessageID(forAgentTranscriptID: callSourceID),
                 role: .assistant,
                 content: "",
-                timestamp: timestamp(of: callID, sentAt: nil),
+                timestamp: timestamp(of: callSourceID),
                 toolCalls: [ToolCall(
                     id: pairingKey,
                     type: "function",
                     function: ToolCallFunction(name: row.activity.name, arguments: row.activity.arguments)
-                )]
+                )],
+                agentSourceID: callSourceID
             ),
             ChatMessage(
-                id: resultID,
+                id: chatMessageID(forAgentTranscriptID: resultSourceID),
                 role: .tool,
                 content: row.activity.response
-                    ?? (row.endedWithoutResult ? KagentChatToolRow.endedWithoutResultText : ""),
-                timestamp: timestamp(of: resultID, sentAt: nil),
+                    ?? (row.endedWithoutResult ? AgentChatToolRow.endedWithoutResultText : ""),
+                timestamp: timestamp(of: resultSourceID),
                 toolCallId: pairingKey,
-                toolName: row.activity.name
+                toolName: row.activity.name,
+                agentSourceID: resultSourceID
             )
         ]
     }
 
+    /// When each row of the mirrored conversation was first written, by the agent transcript id
+    /// it was written from. A message written before the field existed is kept by its UUID, so
+    /// its time is not lost while it stays in the conversation.
+    private func mirrorWrittenTimes() -> [String: Date] {
+        Dictionary(
+            (mirroredConversation?.messages ?? []).map { ($0.agentSourceID ?? $0.id.uuidString, $0.timestamp) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
     /// Rebuilds the visible rows from the local mirror for a chat that opens before the server
     /// answers: the rows an offline chat reads, and the rows a failed load leaves behind. A
-    /// transcript the server holds replaces them when a load succeeds.
+    /// transcript the server holds replaces them when a load succeeds. A message written from an
+    /// agent transcript id seeds its row under that id, so the server's load replaces the row one
+    /// for one; one written before the field existed seeds under the message's UUID.
     func seedBlocksFromMirror() {
         guard blocks.isEmpty, let messages = mirroredConversation?.messages, !messages.isEmpty else { return }
-        var seeded: [KagentChatBlock] = []
+        var seeded: [AgentChatBlock] = []
         // Consecutive tool calls of one response share a round; a user message or the reply that
         // ends the turn starts the next.
         var roundArtifactID: String?
         var roundIndex = 0
         var awaitingResultIndex: Int?
         for message in messages {
+            let sourceID = message.agentSourceID
             switch message.role {
             case .user:
                 roundArtifactID = nil
                 awaitingResultIndex = nil
-                seeded.append(.userMessage(id: message.id.uuidString, text: message.content, sentAt: message.timestamp))
+                seeded.append(.userMessage(
+                    id: sourceID ?? message.id.uuidString, text: message.content, sentAt: message.timestamp
+                ))
             case .assistant:
                 if let reasoning = message.reasoningContent?.trimmingCharacters(in: .whitespacesAndNewlines),
                    !reasoning.isEmpty {
-                    seeded.append(.thought(id: "\(message.id.uuidString)/thought", text: reasoning))
+                    let thoughtID = sourceID.flatMap(AgentTranscriptID.thought(of:))
+                        ?? "\(message.id.uuidString)/thought"
+                    seeded.append(.thought(id: thoughtID, text: reasoning))
                 }
                 if let toolCall = message.toolCalls?.first {
-                    let artifactID = roundArtifactID ?? "seeded/\(message.id.uuidString)"
-                    roundArtifactID = artifactID
+                    let row = seededToolRow(
+                        for: message, call: toolCall, roundArtifactID: roundArtifactID, roundIndex: roundIndex
+                    )
+                    roundArtifactID = row.artifactID
                     roundIndex += 1
-                    seeded.append(.tool(KagentChatToolRow(
-                        id: "\(artifactID)/\(roundIndex)",
-                        activity: KagentToolActivity(
-                            id: "\(artifactID)/\(roundIndex)", callID: toolCall.id, name: toolCall.function.name,
-                            arguments: toolCall.function.arguments, response: nil, usage: nil
-                        )
-                    )))
+                    seeded.append(.tool(row))
                     awaitingResultIndex = seeded.count - 1
                 } else {
                     roundArtifactID = nil
                     awaitingResultIndex = nil
                     seeded.append(.agentText(
-                        id: message.id.uuidString, text: message.content, isStreaming: false,
+                        id: sourceID ?? message.id.uuidString, text: message.content, isStreaming: false,
                         sentAt: message.timestamp, usage: message.tokenUsage
                     ))
                 }
             case .tool:
                 guard let index = awaitingResultIndex, case .tool(var row) = seeded[index] else { continue }
                 row.activity.response = message.content
-                row.resultID = message.id.uuidString
+                row.resultID = sourceID ?? message.id.uuidString
                 seeded[index] = .tool(row)
             case .system:
                 break
@@ -311,6 +368,23 @@ extension A2ATurnEngine {
         // The mirror holds a transcript whose turn is over, so a call without a result is one
         // whose turn ended before it returned.
         endOpenToolRows()
+    }
+
+    /// The tool row a mirrored call message seeds. A message written from an agent transcript id
+    /// seeds the row it names; one written before the field existed seeds a row under the round's
+    /// artifact and its place in it.
+    private func seededToolRow(
+        for message: ChatMessage, call: ToolCall, roundArtifactID: String?, roundIndex: Int
+    ) -> AgentChatToolRow {
+        let rowID = message.agentSourceID.flatMap(AgentChatToolRow.rowID(ofCallSourceID:))
+            ?? "\(roundArtifactID ?? "seeded/\(message.id.uuidString)")/\(roundIndex + 1)"
+        return AgentChatToolRow(
+            id: rowID,
+            activity: AgentToolActivity(
+                id: rowID, callID: call.id, name: call.function.name,
+                arguments: call.function.arguments, response: nil, usage: nil
+            )
+        )
     }
 
     /// Runs the manual starter-pool and metadata regeneration for this agent context.
@@ -326,6 +400,7 @@ extension A2ATurnEngine {
                 isAutomaticRun: false
             ) {
                 self.mirroredConversation = updated
+                NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
             }
             if let replacements = try? await self.getConversationStartersUseCase.regenerate(
                 context: .agent(id: self.agent.id)
@@ -346,15 +421,14 @@ private extension A2ATurnEngine {
     /// do not move.
     func applyMirror(to record: inout Conversation, messages: [ChatMessage]) {
         let before = record
-        record.modelId = a2aRepository == nil
-            ? Conversation.kagentAgentModelID(for: agentID)
-            : Conversation.agentModelID(for: agentID)
+        record.modelId = Conversation.agentModelID(for: agentID)
         record.messages = messages
         if record.title.isEmpty { record.title = derivedMirrorTitle() }
         // A reopen reads the server's transcript back over the local copy. When the server holds
         // nothing new, the conversation is left as it is: bumping the revision on every reopen
         // would let this device's copy win newest-wins sync over a richer one another device
-        // holds. The message ids hash the block ids, so the same transcript reads back equal.
+        // holds. A row keeps the message UUID it was first written with, so the same transcript
+        // reads back equal.
         if record != before {
             record.updatedAt = Date()
         }

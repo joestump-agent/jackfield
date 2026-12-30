@@ -11,7 +11,7 @@ import OrderedJSON
 import XCTest
 @testable import openclient_llm
 
-/// How a kagent chat keeps the A2UI surfaces of its transcript: a surface is a row where its
+/// How an agent chat keeps the A2UI surfaces of its transcript: a surface is a row where its
 /// data part arrived, is changed in place by the batches that follow, leaves when it is deleted,
 /// says so when the agent's messages cannot be read, and is rebuilt when the chat attaches to
 /// its turn again.
@@ -20,8 +20,8 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Dashboards", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -31,7 +31,6 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: session)
     }
 
     override func tearDown() async throws {
@@ -48,7 +47,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         sut.apply(.textReplaced(id: "a", text: "Here it is."))
         let surface = try XCTUnwrap(sut.surfaceStore.surface(id: "orders"))
         let rows = sut.blocks
-        let feed = KagentChatFeed.transcriptItems(for: sut.blocks, isTurnActive: true, showsDebugDetails: false)
+        let feed = AgentChatFeed.transcriptItems(for: sut.blocks, isTurnActive: true, showsDebugDetails: false)
 
         // When: the agent streams components and data into it.
         sut.apply(.a2ui(updateComponents(text: "3 orders")))
@@ -61,7 +60,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         XCTAssertEqual(surface.dataModel.get("/title"), .string("Orders"))
         XCTAssertEqual(sut.blocks, rows)
         XCTAssertEqual(
-            KagentChatFeed.transcriptItems(for: sut.blocks, isTurnActive: true, showsDebugDetails: false).map(\.id),
+            AgentChatFeed.transcriptItems(for: sut.blocks, isTurnActive: true, showsDebugDetails: false).map(\.id),
             feed.map(\.id)
         )
     }
@@ -127,7 +126,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         ]
         XCTAssertEqual(events, [
             .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.sessionID),
-            .a2ui(KagentA2UIBatch(
+            .a2ui(A2UIBatch(
                 id: "artifact-1/a2ui/0", messages: messages, surfaceIDs: ["fresh"], deletedSurfaceIDs: ["stale"]
             ))
         ])
@@ -137,7 +136,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
 
     func test_messagesThatCannotBeRead_showOneNotice_andNoEmptyRow() throws {
         // Given: a batch whose messages name no version this build reads.
-        let unreadable = KagentA2UIBatch(
+        let unreadable = A2UIBatch(
             id: "artifact-1/a2ui/0",
             messages: [KagentTurnFixtures.a2uiJSON(Self.unreadableCreateSurface("broken"))],
             surfaceIDs: ["broken"]
@@ -146,7 +145,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         sut.apply(.a2ui(create))
 
         // When: it arrives, in a batch with a message that reads.
-        let mixed = KagentA2UIBatch(
+        let mixed = A2UIBatch(
             id: unreadable.id,
             messages: unreadable.messages + [KagentTurnFixtures.a2uiJSON(Self.deleteSurface("orders"))],
             surfaceIDs: ["broken"],
@@ -182,7 +181,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
 
     func test_load_rebuildsTheSurfaceFromTheStoredBatches() async throws {
         // Given: a stored turn whose surface was updated and then changed again.
-        let stored: [KagentTranscriptEntry] = [
+        let stored: [AgentTranscriptEntry] = [
             .message(id: "u", role: .user, text: "Show my orders"),
             .a2ui(create), .a2ui(updateComponents(text: "2 orders")), .a2ui(updateDataModel)
         ]
@@ -236,10 +235,10 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
 
     func test_feedItem_ofASurfaceRow_isAMessageBlock() {
         // Given
-        let blocks: [KagentChatBlock] = [.a2ui(create)]
+        let blocks: [AgentChatBlock] = [.a2ui(create)]
 
         // When
-        let items = KagentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: false)
+        let items = AgentChatFeed.transcriptItems(for: blocks, isTurnActive: false, showsDebugDetails: false)
 
         // Then
         XCTAssertEqual(
@@ -252,8 +251,8 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
     private static let sentAt = Date(timeIntervalSince1970: 1_797_363_424)
     private static let expectedNoticeText = String(localized: "The agent sent an interface that could not be shown.")
 
-    private var create: KagentA2UIBatch {
-        KagentA2UIBatch(
+    private var create: A2UIBatch {
+        A2UIBatch(
             id: "artifact-1/a2ui/0",
             messages: [
                 KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.createSurface("orders")),
@@ -263,16 +262,16 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         )
     }
 
-    private func updateComponents(text: String) -> KagentA2UIBatch {
-        KagentA2UIBatch(
+    private func updateComponents(text: String) -> A2UIBatch {
+        A2UIBatch(
             id: "artifact-2/a2ui/0",
             messages: [KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.updateComponents("orders", text: text))],
             surfaceIDs: []
         )
     }
 
-    private var updateDataModel: KagentA2UIBatch {
-        KagentA2UIBatch(
+    private var updateDataModel: A2UIBatch {
+        A2UIBatch(
             id: "artifact-3/a2ui/0",
             messages: [KagentTurnFixtures.a2uiJSON(
                 #"{"version": "1.0", "updateDataModel": {"surfaceId": "orders", "value": {"title": "Orders"}}}"#
@@ -281,8 +280,8 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         )
     }
 
-    private var delete: KagentA2UIBatch {
-        KagentA2UIBatch(
+    private var delete: A2UIBatch {
+        A2UIBatch(
             id: "artifact-4/a2ui/0",
             messages: [KagentTurnFixtures.a2uiJSON(Self.deleteSurface("orders"))],
             surfaceIDs: [],
@@ -300,9 +299,9 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
         return #"{"version": "0.1", "createSurface": {"surfaceId": "\#(surfaceID)", "catalogId": "\#(catalogID)"}}"#
     }
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         let sut = A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -326,7 +325,7 @@ final class A2ATurnEngineA2UISurfaceTests: XCTestCase {
 
 private extension A2ATurnEngineA2UISurfaceTests {
     /// The notice text of a block, for a test to compare with.
-    func noticeText(_ block: KagentChatBlock?) -> String? {
+    func noticeText(_ block: AgentChatBlock?) -> String? {
         if case .notice(let notice)? = block { return notice.text }
         return nil
     }

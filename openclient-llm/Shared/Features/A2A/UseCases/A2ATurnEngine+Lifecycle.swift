@@ -16,7 +16,7 @@ extension A2ATurnEngine {
     /// The engine stays alive for as long as the turn streams; Stop, leaving the turn, and a turn
     /// that ends release it.
     func follow(
-        _ turn: KagentTurnStream, for generation: Int,
+        _ turn: AgentTurnStream, for generation: Int,
         into continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async {
         guard turnGeneration == generation, !Task.isCancelled else {
@@ -25,13 +25,17 @@ extension A2ATurnEngine {
             return
         }
         activeTurn = turn
-        phase = .streaming
+        // A turn being stopped is followed only until a frame names the task to stop.
+        if !isCancelRequested { phase = .streaming }
         onTurnBeganStreaming?()
         startStreamWatchdog(for: generation)
         for await event in turn.events {
             guard turnGeneration == generation else { break }
             rebuildReplyIfFirst(event)
             apply(event)
+            stopRunOnceNamed()
+            steerOnceNamed()
+            guard turnGeneration == generation else { break }
             streamFrameCount += 1
             if case .statusTimestamp(let stamped) = event { streamStatusAt = stamped }
             if let phase = Self.backgroundPhase(for: event) { backgroundUseCase.update(phase) }
@@ -41,7 +45,7 @@ extension A2ATurnEngine {
     }
 
     /// What one event of the turn's stream says to the chat, as the events a turn streams.
-    private func agentEvents(for event: KagentTurnEvent) -> [AgentEvent] {
+    private func agentEvents(for event: AgentTurnEvent) -> [AgentEvent] {
         switch event {
         case .taskStarted:
             return []
@@ -109,11 +113,12 @@ extension A2ATurnEngine {
         return [.responseDiscarded, .token(text)]
     }
 
-    /// The block id an artifact or message id is shown under: scoped to the task, so two tasks of
-    /// one context that reuse an artifact id do not collide.
+    /// The block id an artifact or message id is shown under: scoped to the task through
+    /// `AgentTranscriptID`, so two tasks of one context that reuse an artifact id do not collide.
+    /// The stream bridge scopes what it maps already, and an id that names the task stays as it
+    /// is; an event that names none keeps the bare id.
     func scopedBlockID(_ id: String) -> String {
-        guard let taskID, !taskID.isEmpty else { return id }
-        return "\(taskID):\(id)"
+        AgentTranscriptID.scoped(id, to: taskID)
     }
 
 }
