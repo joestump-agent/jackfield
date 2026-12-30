@@ -102,8 +102,8 @@ extension BuiltInTool {
                 """)
         case .editFile:
             String(localized: """
-                Replaces exact text in a file in the coding folder. Only in the direct-download Mac app, \
-                and only while a coding folder is chosen.
+                Replaces exact text in a file in the folder attached to the chat. Only in the direct-download Mac app, \
+                and only while a folder is attached.
                 """)
         }
     }

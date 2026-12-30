@@ -21,7 +21,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `read` tool that returns a text file from the attached folder with line numbers.
 - The direct-download Mac app offers a `write` tool that creates or replaces a file in the attached folder.
 - Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
-- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the coding folder.
+- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
 
 ### Changed
 - A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
