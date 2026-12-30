@@ -65,7 +65,7 @@ final class ModelChatSession: @MainActor ChatSession {
         guard let firstUserMessage = loadedState.messages.first(where: { $0.role == .user }) else {
             return ""
         }
-        return String(firstUserMessage.content.prefix(50))
+        return String(firstUserMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
     }
 
     var navigationSubtitle: String? { nil }
