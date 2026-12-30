@@ -148,9 +148,9 @@ nonisolated extension A2AToolError {
     }
 }
 
-// MARK: - A2AAgentSummary
+// MARK: - A2AToolAgentSummary
 /// One agent as `list_a2a_agents` reports it.
-nonisolated struct A2AAgentSummary: Codable, Equatable, Sendable {
+nonisolated struct A2AToolAgentSummary: Codable, Equatable, Sendable {
     let id: String
     let name: String
     let description: String
@@ -159,7 +159,7 @@ nonisolated struct A2AAgentSummary: Codable, Equatable, Sendable {
     let permission: MCPToolPermission
 }
 
-nonisolated extension A2AAgentSummary {
+nonisolated extension A2AToolAgentSummary {
     /// Maps a catalog entry onto the summary, with the permission set for the agent.
     init(entry: A2AAgentCatalogEntry, permission: MCPToolPermission) {
         id = entry.id
@@ -174,7 +174,7 @@ nonisolated extension A2AAgentSummary {
 // MARK: - A2AAgentsListOutput
 /// The payload of `list_a2a_agents`.
 nonisolated struct A2AAgentsListOutput: Codable, Equatable, Sendable {
-    let agents: [A2AAgentSummary]
+    let agents: [A2AToolAgentSummary]
 }
 
 // MARK: - A2ACallAgentInput
@@ -293,7 +293,7 @@ nonisolated struct A2AToolA2UIBatch: Codable, Equatable, Sendable {
 
 nonisolated extension A2AToolA2UIBatch {
     /// Maps an A2UI batch onto the tool's batch.
-    init(batch: KagentA2UIBatch) {
+    init(batch: A2UIBatch) {
         id = batch.id
         messages = batch.messages.map { String(bytes: $0, encoding: .utf8) ?? "" }
         surfaceIDs = batch.surfaceIDs

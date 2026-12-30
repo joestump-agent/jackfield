@@ -45,7 +45,7 @@ nonisolated struct A2AToolResolver: Sendable {
     /// The payload of `list_a2a_agents`: every saved agent with its skills and its permission.
     func agentsList() -> A2AAgentsListOutput {
         A2AAgentsListOutput(agents: agents.map { record in
-            A2AAgentSummary(
+            A2AToolAgentSummary(
                 entry: A2AAgentCatalogEntry(id: record.id, record: record),
                 permission: permissionFor(record.id)
             )
