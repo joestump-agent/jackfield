@@ -229,8 +229,8 @@ nonisolated struct A2AAPIClient: Sendable {
 
     private func failure(status: Int, body: Data) -> A2AError {
         if let envelope = try? JSONDecoder().decode(A2AWire.Response<A2AJSONValue>.self, from: body),
-           let code = envelope.error?.code {
-            return A2AError(jsonRPCCode: code)
+           let failure = envelope.error {
+            return failure.error
         }
         return (200..<300).contains(status) ? .invalidResponse : .http(status: status)
     }
@@ -257,7 +257,7 @@ nonisolated struct A2AAPIClient: Sendable {
         } catch {
             throw A2AError.invalidResponse
         }
-        if let failure = envelope.error { throw A2AError(jsonRPCCode: failure.code) }
+        if let failure = envelope.error { throw failure.error }
         guard envelope.jsonrpc == "2.0", envelope.id == .string(requestID), let result = envelope.result else {
             throw A2AError.invalidResponse
         }
@@ -268,8 +268,8 @@ nonisolated struct A2AAPIClient: Sendable {
         let bytes = Data(data.utf8)
         let decoded: A2AWire.StreamResult? = try? decodeResult(bytes, requestID: requestID)
         guard let result = decoded else {
-            let code = (try? JSONDecoder().decode(A2AWire.Response<A2AJSONValue>.self, from: bytes))?.error?.code
-            return .failure(code.map(A2AError.init(jsonRPCCode:)) ?? .invalidResponse)
+            let failure = (try? JSONDecoder().decode(A2AWire.Response<A2AJSONValue>.self, from: bytes))?.error
+            return .failure(failure?.error ?? .invalidResponse)
         }
         let isEmpty = result.task == nil && result.message == nil
             && result.statusUpdate == nil && result.artifactUpdate == nil

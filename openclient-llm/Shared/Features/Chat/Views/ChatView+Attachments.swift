@@ -85,6 +85,63 @@ func attachmentThumbnail(_ attachment: ChatMessage.Attachment, onRemove: @escapi
     .glassEffect(.regular, in: .rect(cornerRadius: 16))
 }
 
+/// The folder a chat attached for coding tools: its name, its full path as help, a mark when the
+/// folder's `AGENTS.md` is sent to the model, and a warning when the folder has gone missing.
+/// Before the chat's first message the chip can be removed; after that it is read-only.
+func attachedWorkspaceChip(
+    path: String,
+    isLocked: Bool,
+    isMissing: Bool,
+    hasInstructions: Bool,
+    onRemove: @escaping () -> Void
+) -> some View {
+    let name = URL(fileURLWithPath: path, isDirectory: true).lastPathComponent
+    return HStack(spacing: 6) {
+        Image(systemName: isMissing ? "exclamationmark.triangle.fill" : "folder.fill")
+            .font(.caption)
+            .foregroundStyle(isMissing ? .orange : .secondary)
+            .accessibilityHidden(true)
+
+        Text(name)
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: 180)
+            .foregroundStyle(.primary)
+
+        if hasInstructions {
+            Image(systemName: "doc.text")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(String(localized: "Project instructions included"))
+        }
+
+        if !isLocked {
+            Button {
+                onRemove()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+#if os(iOS)
+                    .frame(width: 44, height: 44)
+#else
+                    .frame(width: 28, height: 28)
+#endif
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Remove folder \(name)"))
+        }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 6)
+    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    .help(isMissing ? String(localized: "The folder \(path) can no longer be found on this Mac.") : path)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(String(localized: "Folder \(name)"))
+}
+
 #Preview("Pending Images") {
     attachmentPreview([
         ChatMessage.Attachment(

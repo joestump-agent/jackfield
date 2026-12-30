@@ -8,7 +8,9 @@
 
 import SwiftUI
 import TipKit
-#if os(macOS)
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
 import AppKit
 #endif
 
@@ -29,6 +31,8 @@ struct ChatInputBarView: View {
     let onWebSearchToggled: () -> Void
     let onMCPButtonTapped: () -> Void
     let onItemsPasted: ([ChatViewModel.AttachmentInput]) -> Void
+    /// Asks for the folder the coding tools work in, on builds that offer them.
+    let onAttachFolder: () -> Void
 
     @State private var isPulsing = false
     @FocusState private var isInputFocused: Bool
@@ -110,6 +114,23 @@ struct ChatInputBarView: View {
 // MARK: - Private
 
 private extension ChatInputBarView {
+    /// Hands a paste of attachments to the composer on iOS, which the text view alone could not insert; macOS reads
+    /// the pasteboard itself through its key monitor.
+    var pasteHandler: ((Bool) -> Bool)? {
+#if os(iOS)
+        {
+            let handler = ChatComposerPasteHandler(
+                canAttachImages: state.canAttachImages,
+                canAttachDocuments: state.canUseChatActions,
+                onItems: onItemsPasted,
+                onText: { inputText.append($0) }
+            )
+            return $0 ? handler.handlePaste(on: .general) != nil : handler.claimsPaste(on: .general)
+        }
+#else
+        nil
+#endif
+    }
     var activeToolStatus: String? {
         let activeToolNames = state.activeToolNamesById.values
         guard !activeToolNames.isEmpty else { return nil }
@@ -160,7 +181,12 @@ private extension ChatInputBarView {
             .fixedSize()
 
             HStack(alignment: .bottom, spacing: 8) {
-                ChatComposerField(text: $inputText, isFocused: $isInputFocused, onSubmit: onSend)
+                ChatComposerField(
+                    text: $inputText,
+                    isFocused: $isInputFocused,
+                    onPaste: pasteHandler,
+                    onSubmit: onSend
+                )
 #if os(macOS)
                     .modifier(ChatPasteKeyMonitor(
                         isActive: isInputFocused && appearsActive,
@@ -282,6 +308,15 @@ private extension ChatInputBarView {
                     showDocumentPicker = true
                 } label: {
                     Label(String(localized: "Document"), systemImage: "doc")
+                }
+            }
+
+            if state.canAttachFolder {
+                Button {
+                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
+                    onAttachFolder()
+                } label: {
+                    Label(String(localized: "Folder"), systemImage: "folder.badge.plus")
                 }
             }
 

@@ -61,7 +61,7 @@ extension AgentStreamUseCase {
             ) > available { continue }
             definitions.append(tool)
             selected.append(name)
-            if selected.count == Self.maxToolCallsPerIteration { break }
+            if selected.count == context.loopBudget.maxToolCallsPerIteration { break }
         }
         return selected
     }

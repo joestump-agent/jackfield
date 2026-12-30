@@ -14,7 +14,12 @@ import Foundation
 extension ScriptedA2ARepository {
     // MARK: - Turns
 
-    /// The events the next `startTurn` delivers, and whether its stream then stays open.
+    /// The agent the repository serves, which sent turns and answers are recorded under.
+    func willServe(agentID: String) {
+        lock.withLock { self.agentID = agentID }
+    }
+    /// The events the next `startTurn` delivers, as the client maps a stream to them, and
+    /// whether its stream then stays open.
     func willStream(events: [A2ATurnEvent], keepingStreamOpen: Bool = false) {
         lock.withLock {
             nextTurn = TurnScript(events: events, keepsStreamOpen: keepingStreamOpen)
@@ -28,10 +33,45 @@ extension ScriptedA2ARepository {
         lock.withLock { turnScripts = events.map { TurnScript(events: $0) } }
     }
 
-    /// The events of the next `subscribeToTask`, and whether its stream then stays open. Each call
-    /// takes the next script; the last one answers every later call.
+    /// The events of the next sends, each stream but the last staying open: a run a later message
+    /// has to stop first.
+    func willStreamTurnsHeldOpenUntilTheLast(events: [[A2ATurnEvent]]) {
+        lock.withLock {
+            turnScripts = events.enumerated().map { index, script in
+                TurnScript(events: script, keepsStreamOpen: index < events.count - 1)
+            }
+        }
+    }
+
+    /// Delivers one more event on the stream held open most recently, once it is registered: the
+    /// chat says it is streaming before then, and an event sent in that gap would be lost.
+    func deliver(_ event: A2ATurnEvent) async {
+        while lock.withLock({ unregisteredStreams > 0 }) { await Task.yield() }
+        lock.withLock { heldStreams.last }?.continuation.yield(event)
+    }
+
+    /// The events the next `subscribeToTask` delivers, and whether its stream then stays open.
+    /// Each call takes the next script; the last one answers every later call.
     func willSubscribe(events: [A2ATurnEvent], keepingStreamOpen: Bool = false) {
         lock.withLock { subscriptions.append(TurnScript(events: events, keepsStreamOpen: keepingStreamOpen)) }
+    }
+    /// The events the next `startTurn` delivers as the chat reads them, and whether its stream
+    /// then stays open. The double maps them to what the client would have delivered them from.
+    func willStream(agentEvents: [AgentTurnEvent], keepingStreamOpen: Bool = false) {
+        lock.withLock {
+            nextTurn = TurnScript(agentEvents: agentEvents, keepsStreamOpen: keepingStreamOpen)
+            turnScripts = []
+        }
+    }
+    /// The events of the next sends as the chat reads them, one script per `startTurn` call.
+    func willStreamTurns(agentEvents: [[AgentTurnEvent]]) {
+        lock.withLock { turnScripts = agentEvents.map { TurnScript(agentEvents: $0) } }
+    }
+    /// The events the next `subscribeToTask` delivers as the chat reads them.
+    func willSubscribe(agentEvents: [AgentTurnEvent], keepingStreamOpen: Bool = false) {
+        lock.withLock {
+            subscriptions.append(TurnScript(agentEvents: agentEvents, keepsStreamOpen: keepingStreamOpen))
+        }
     }
 
     /// Fails every stream still open, as a network that drops does.
@@ -46,20 +86,27 @@ extension ScriptedA2ARepository {
             stream.continuation.finish()
             stream.release.finish()
         }
-        let kagentHeld = lock.withLock {
-            defer { heldKagentStreams = [] }
-            return heldKagentStreams
-        }
-        for heldStream in kagentHeld {
-            if let result = KagentTurnFixtures.result(for: .failed(Self.kagentError(from: error))) {
-                heldStream.continuation.yield(result)
-            }
-            heldStream.continuation.finish()
-            heldStream.release.finish()
-        }
     }
 
-    // MARK: - Transcripts and listings
+    // MARK: - Contexts and transcripts
+
+    /// The context the server puts a new chat's first message in, which the first frame of the
+    /// turn names. Unscripted, each script's own `taskStarted` says it.
+    func willNameContext(_ contextID: String) {
+        lock.withLock { namedContext = contextID }
+    }
+
+    /// The transcript `listTasks` answers with for one context, which is what a reopened session
+    /// reads, and the newest activity the server holds for it. The entries become the tasks the
+    /// stored transcript is read from. A failure scripted with `willFailTranscript(with:)` stands
+    /// until `willLoadTranscriptAgain()`.
+    func willLoad(transcript: [AgentTranscriptEntry], for sessionID: String, lastActivityAt: Date? = nil) {
+        lock.withLock {
+            taskTranscripts[sessionID] = ScriptedA2AFixtures.tasks(
+                for: transcript, contextID: sessionID, lastActivityAt: lastActivityAt
+            )
+        }
+    }
 
     /// The tasks `listTasks` answers with for one context, which is the transcript a reopened
     /// session reads.
@@ -67,34 +114,17 @@ extension ScriptedA2ARepository {
         lock.withLock { taskTranscripts[contextID] = tasks }
     }
 
-    /// The transcript `loadTranscript` answers with for one session, and the newest activity the
-    /// server holds for it.
-    func willLoad(
-        transcript: [KagentTranscriptEntry], for sessionID: String,
-        lastActivityAt: Date? = nil
-    ) {
+    /// The contexts a listing answers with, which become the tasks they are grouped from.
+    func willList(sessions: [A2AContextSummary]) {
         lock.withLock {
-            entryTranscripts[sessionID] = transcript
-            transcriptActivity[sessionID] = lastActivityAt
+            listedTasks = ScriptedA2AFixtures.tasks(for: sessions)
+            listTasksError = nil
         }
     }
 
     /// The tasks a listing that narrows to no context answers with.
     func willList(tasks: [A2ATask]) {
         lock.withLock { listedTasks = tasks }
-    }
-
-    /// The sessions `listSessions` answers with.
-    func willList(sessions: [KagentSessionSummary]) {
-        lock.withLock {
-            self.sessions = sessions
-            listSessionsError = nil
-        }
-    }
-
-    /// The agents `listAgents` answers with. Unscripted, it answers none.
-    func willList(agents: [KagentAgentSummary]) {
-        lock.withLock { listedAgents = agents }
     }
 
     /// What the next activity check answers: the newest status timestamp it found, or `nil` when
@@ -108,10 +138,10 @@ extension ScriptedA2ARepository {
     }
 
     func willFailLoad(with error: A2AError) {
-        lock.withLock { transcriptError = Self.kagentError(from: error) }
+        lock.withLock { transcriptError = error }
     }
 
-    func willFailTranscript(with error: KagentError) {
+    func willFailTranscript(with error: A2AError) {
         lock.withLock { transcriptError = error }
     }
 
@@ -123,7 +153,7 @@ extension ScriptedA2ARepository {
         lock.withLock { transcriptError = nil }
     }
 
-    func willFailCancel(with error: KagentError) {
+    func willFailCancel(with error: A2AError) {
         lock.withLock { cancelError = error }
     }
 
@@ -147,78 +177,54 @@ extension ScriptedA2ARepository {
         }
     }
 
-    // MARK: - Sessions and agents
+    // MARK: - Listings
 
-    /// The session `createSession` returns; `nil` makes it fail.
-    func willCreate(session: KagentSessionSummary?) {
-        lock.withLock { sessionToCreate = session }
-    }
-
-    /// Keeps the next `createSession` in flight until the caller is cancelled, as a slow call is.
-    func willHoldCreateSession() {
-        lock.withLock { createGate = AsyncStream<Void> { _ in } }
-    }
-
-    /// Keeps the next `listSessions` in flight until `releaseListSessions()` or its caller's
+    /// Keeps the next task listing in flight until `releaseListTasks()` or its caller's
     /// cancellation, as a slow server is. One that ends by cancellation is counted in
-    /// `recordedCancelledListSessions`.
-    func willHoldListSessions() {
-        lock.withLock { listSessionsGate = ListSessionsGate() }
+    /// `recordedCancelledListTasks`.
+    func willHoldListTasks() {
+        lock.withLock { listTasksGate = ListTasksGate() }
     }
 
-    func releaseListSessions() {
+    func releaseListTasks() {
         let gate = lock.withLock {
-            let held = listSessionsGate ?? heldListSessionsGate
-            listSessionsGate = nil
-            heldListSessionsGate = nil
+            let held = listTasksGate ?? heldListTasksGate
+            listTasksGate = nil
+            heldListTasksGate = nil
             return held
         }
         Task { await gate?.release() }
     }
 
-    func willFailListSessions(with error: KagentError) {
-        lock.withLock { listSessionsError = error }
+    func willFailListTasks(with error: A2AError) {
+        lock.withLock { listTasksError = error }
+    }
+}
+
+extension A2AOpenChatsViewModel.AgentRepository {
+    /// The open chats owner's handle on a scripted repository, which is told the agent it
+    /// serves so a sent turn is recorded under it.
+    @MainActor
+    static func scripted(_ repository: ScriptedA2ARepository, agentID: String) -> Self {
+        repository.willServe(agentID: agentID)
+        return Self(agentID: agentID, repository: repository)
+    }
+}
+
+/// Lets a test hold a task listing until it is released or its caller is cancelled.
+actor ListTasksGate {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isReleased = false
+
+    func wait() async {
+        guard !isReleased else { return }
+        await withCheckedContinuation { waiters.append($0) }
     }
 
-    func willFailDeleteSession(with error: KagentError) {
-        lock.withLock { deleteError = error }
+    func release() {
+        guard !isReleased else { return }
+        isReleased = true
+        waiters.forEach { $0.resume() }
+        waiters = []
     }
-
-    /// What `getSession` throws for any id; `nil` answers `notFound`, as a server that holds
-    /// no session does.
-    func willFailGetSession(with error: KagentError?) {
-        lock.withLock { getSessionError = error }
-    }
-
-    /// What `activeSessions` answers for one agent. Unscripted, it answers none.
-    func willReport(activeSessions: [KagentActiveSession], for agentID: String) {
-        lock.withLock {
-            activeSessionsScript[agentID] = activeSessions
-            activeSessionsErrors[agentID] = nil
-        }
-    }
-
-    /// Fails `activeSessions` for one agent, or for every agent when none is named.
-    func willFailActiveSessions(agentID: String? = nil, with error: KagentError) {
-        let key = agentID ?? Self.everyAgent
-        lock.withLock { activeSessionsErrors[key] = error }
-    }
-
-    /// Holds every `activeSessions` read until `releaseActiveSessions()`, as a slow server does.
-    func willHoldActiveSessions() {
-        lock.withLock { activeSessionsGate = ActiveSessionsGate() }
-    }
-
-    /// Ends the holding after the reads already in flight, which stay held.
-    func willHoldOnlyActiveSessionsInFlight() {
-        lock.withLock { activeSessionsGate = nil }
-    }
-
-    func releaseActiveSessions() async {
-        let gate = lock.withLock { activeSessionsGate }
-        await gate?.release()
-    }
-
-    /// The agent key `willFailActiveSessions` uses to fail a read of any agent.
-    static let everyAgent = "*"
 }

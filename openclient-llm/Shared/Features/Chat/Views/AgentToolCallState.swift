@@ -8,6 +8,10 @@
 
 import Foundation
 
+enum AgentFileOperationKind: Equatable {
+    case read, write, edit, delete, list, search
+}
+
 struct AgentToolCallState: Equatable, Identifiable {
     // MARK: - Properties
 
@@ -33,6 +37,8 @@ struct AgentToolCallState: Equatable, Identifiable {
     let result: String?
     /// The command a call to a shell tool ran, or `nil` for any other call.
     let shellCommand: AgentShellCommand?
+    /// The recognized file operation and its target path, or `nil` for any other call.
+    let fileOperation: FileOperation?
     /// The brand icon of the MCP server the tool belongs to, or `nil` for built-ins and unknown tools.
     let serverIconReference: MCPServerIconReference?
 
@@ -55,15 +61,17 @@ struct AgentToolCallState: Equatable, Identifiable {
         self.arguments = arguments
         self.result = result
         shellCommand = AgentShellCommand(toolName: name, arguments: arguments)
+        fileOperation = FileOperation(toolName: name, arguments: arguments)
     }
 
     var outcome: Outcome {
         Self.outcome(forResult: result)
     }
 
-    /// The collapsed row's title: what a shell call ran, the todos progress, otherwise the tool's display name.
+    /// The collapsed row's title: a shell command, file path, todos progress, or the tool's display name.
     var title: String {
         if let shellCommand { return shellCommand.title }
+        if let fileOperation { return fileOperation.path }
         if let todos = todosChecklist {
             let completed = todos.filter { $0.status == .completed }.count
             return String(localized: "\(displayName) · \(completed)/\(todos.count)")
@@ -82,9 +90,10 @@ struct AgentToolCallState: Equatable, Identifiable {
         return todos
     }
 
-    /// Whether `title` is a raw identifier or a command line, which is shown in a monospaced font.
+    /// Whether `title` is a raw identifier, command line, or file path, shown in a monospaced font.
     var showsMonospacedTitle: Bool {
-        shellCommand.map(\.titleIsCommand) ?? showsMonospacedName
+        if fileOperation != nil { return true }
+        return shellCommand.map(\.titleIsCommand) ?? showsMonospacedName
     }
 
     /// Pretty-printed, sorted argument JSON for display.
@@ -136,6 +145,9 @@ struct AgentToolCallState: Equatable, Identifiable {
         if shellCommand != nil {
             return "terminal"
         }
+        if let fileOperation {
+            return fileOperation.symbolName
+        }
         if let builtIn = BuiltInTool(rawValue: name) {
             return builtIn.symbolName
         }
@@ -143,6 +155,82 @@ struct AgentToolCallState: Equatable, Identifiable {
             return "magnifyingglass"
         }
         return "hammer"
+    }
+
+    // MARK: - File Operation
+
+    /// A common file tool's operation and sanitized target path. Calls without a path stay generic.
+    struct FileOperation: Equatable {
+        private static let kinds: [String: AgentFileOperationKind] = [
+            "read": .read, "readfile": .read, "fileread": .read,
+            "getfile": .read, "getfilecontents": .read,
+            "write": .write, "writefile": .write, "filewrite": .write, "createfile": .write,
+            "edit": .edit, "editfile": .edit, "strreplaceeditor": .edit,
+            "strreplace": .edit, "replaceinfile": .edit, "applypatch": .edit,
+            "delete": .delete, "deletefile": .delete, "removefile": .delete,
+            "list": .list, "listfiles": .list, "listdirectory": .list, "ls": .list,
+            "search": .search, "searchfiles": .search, "grep": .search, "glob": .search
+        ]
+        private static let pathKeys = [
+            "path", "file_path", "filePath", "filename", "file_name", "directory", "dir"
+        ]
+        private static let titleLength = 160
+
+        let kind: AgentFileOperationKind
+        let path: String
+
+        init?(toolName: String, arguments: String) {
+            guard let kind = Self.kinds[Self.normalizedToolName(toolName)],
+                  let data = arguments.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let path = Self.path(from: object) else {
+                return nil
+            }
+            self.kind = kind
+            self.path = path
+        }
+
+        var symbolName: String {
+            switch kind {
+            case .read: "doc.text"
+            case .write: "square.and.pencil"
+            case .edit: "pencil"
+            case .delete: "trash"
+            case .list: "folder"
+            case .search: "magnifyingglass"
+            }
+        }
+
+        var accessibilityName: String {
+            switch kind {
+            case .read: String(localized: "Read File")
+            case .write: String(localized: "Write File")
+            case .edit: String(localized: "Edit File")
+            case .delete: String(localized: "Delete File")
+            case .list: String(localized: "List Directory")
+            case .search: String(localized: "Search Files")
+            }
+        }
+
+        private static func normalizedToolName(_ name: String) -> String {
+            var base = Substring(name.lowercased())
+            if let range = base.range(of: "__", options: .backwards) {
+                base = base[range.upperBound...]
+            }
+            if let index = base.lastIndex(where: { $0 == "." || $0 == "/" }) {
+                base = base[base.index(after: index)...]
+            }
+            return String(base.filter { $0.isLetter || $0.isNumber })
+        }
+
+        private static func path(from object: [String: Any]) -> String? {
+            for key in pathKeys {
+                guard let value = object[key] as? String else { continue }
+                let path = MCPDisplayText.sanitize(value, fallback: "", maximumLength: titleLength)
+                if !path.isEmpty { return path }
+            }
+            return nil
+        }
     }
 
     // MARK: - Outcome

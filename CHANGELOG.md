@@ -7,11 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [Unreleased]
+
+### Added
+- Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
+  as the next turn.
+- The direct-download Mac build runs without the App Sandbox.
+- A chat in the direct-download Mac app attaches a folder for the coding tools, through the composer's attachment menu
+  or by dropping the folder on the chat, before its first message; the chat remembers that folder on that Mac, and the
+  folder's `AGENTS.md` is sent to the model as project instructions with every turn.
+- The direct-download Mac app offers a `bash` tool that runs shell commands in the attached folder, with a timeout and
+  bounded output.
+- The direct-download Mac app offers a `read` tool that returns a text file from the attached folder with line numbers.
+- The direct-download Mac app offers a `write` tool that creates or replaces a file in the attached folder.
+- Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
+
+### Changed
+- A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
+  cut off after 15 rounds or 20 tool calls.
+- The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
+- The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
+- Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
+- Conversation tags read as neutral `#tag-name` labels in the drawer's rows, the tag filter, the tag editor and the tagged conversations widget, where before each tag carried a colored tag icon.
+- The target picker is disabled once a chat has a message or is still loading, so a started chat keeps its model or its agent; before, a model chat's model could still be changed after the first message.
+
+### Removed
+- The sparkle avatars beside chats in the drawer and beside assistant answers are gone; a pinned chat keeps a small pin at the row's end.
+- The tag editor's color picker is gone. A tag's stored color is kept for backup and sync, but no longer shown.
+- Removed the `KagentRepository` test-only seam from the agent chat engine (`A2ATurnEngine`), which now reaches an agent only through the A2A specification client's `A2ARepository`.
+- The drawer's chat context menu no longer offers a separate Update Metadata item; Regenerate Customization covers it.
+- Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
+
+### Fixed
+- Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
+- The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
+- A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.
+- An agent chat that fails to reload a conversation, or to load its History sheet, reports the failure where the A2A client names one, such as a server that could not be reached, a missing task or a refused sign-in; each of those read "The agent returned a response that could not be read." before. Failures the client leaves unnamed still read "The agent request failed."
+- A conversation whose agent the app no longer holds a card for now opens as a model chat, so a message can be sent to a model in it; before it opened as an agent chat whose sends failed.
+- On launch, and whenever the sign-in changes, the app asks every saved agent for its contexts and gives each one a local conversation and binding, so a chat started on another device appears in Recents; agents that cannot be reached are skipped and logged, and no chat is removed as deleted while one of them could not be asked. Before, this ran only in tests.
+- A chat on an agent the app no longer holds a card for reads as signed out; before it read as signed in.
+- An agent chat whose reply stream closes while the agent is still working now ends that turn as interrupted, keeping the partial reply and catching up on the run, where before the turn was left reading as still working.
+- Choosing a model from the picker in an agent chat opens the model chat and loads it, where before the screen kept loading for good.
+- New Chat follows the last target chosen in the picker, where before opening an agent chat from Recents or rendering the chat view set the agent as the last target again, so New Chat kept reverting to the agent.
+- A switch between a model chat and an agent chat in the picker is one the drawer marks and reopening finds, where before the chat on screen was still the one switched away from.
+
 ## [1.10.0-build-155] - 2026-12-26
 
 ### Changed
 - The app has one root on iPhone, iPad and Mac: the chat. The tab bar, the Settings and Agents tabs and the Mac sidebar destinations are gone; everything else is in a drawer, a panel over the chat's leading edge on iPhone and the sidebar on iPad and Mac, holding Pinned, the Projects toggles, Recents, and a bar with Settings, search and New Chat.
 - Folders are Projects: several can be on at once and Recents shows their chats, with every chat when none is on. Search filters the list in place and carries the tag filter, replacing the separate search screen.
+- Tapping a tag on a chat puts `#tag` in the drawer's search and lists the chats that carry it; a typed `#tag` term searches the same way.
+- The iPhone drawer slides out over more of the screen, and New Chat in its bar is an accent glass button that stands out by default.
 - Agent chats are reached from the chat's target picker and from Recents; each open agent chat keeps streaming while you are elsewhere in the app.
 - OpenID Connect discovery fetches the URL the agent card's security scheme declares as it is, because that URL is already the discovery document's, and validates the document's issuer against the URL it was fetched from per OpenID Connect Discovery §4.3.
 - A card's `security` requirement list is read as alternatives: empty entries are skipped and the first non-empty requirement is the one satisfied; a requirement that names several schemes at once is refused because the agent record carries one credential, and an empty requirement allows anonymous access.
@@ -40,6 +86,10 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - An empty chat with no customization model shows a short notice in place of session starters, with a button that opens Settings > Personalization.
 
 ### Fixed
+- A new agent chat is in the drawer as soon as the server takes its first message, while the reply is still streaming, instead of only once the turn ends.
+- The drawer's chat list no longer shows a Recents header over the day groups: it sat out of line with the Pinned and day headers, so a new chat under it read as filed under Pinned. The list shows Results instead only while a search or a tag filter is on.
+- The last chat row in each drawer section no longer draws a separator under itself, which doubled the line the next section header draws.
+- A title and tags generated by Regenerate Customization now reach the drawer's list and other open surfaces without a manual refresh.
 - An agent chat's Send button enables as soon as a message is typed: the A2A turn engine is observable again, so the composer sees the draft.
 - The chat target picker marks one choice across Models and Agents: the chat's current target, including an agent.
 - The chat target picker and the Agents page offer Sign In only to an agent that is not signed in, and an agent chat whose agent is signed out says so in place of the composer.

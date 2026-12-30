@@ -34,8 +34,8 @@ extension ConversationStorage {
         let hasLegacyBinding = legacyBindings.contains {
             $0.sessionID != nil || $0.signInID != nil
         }
-        guard conversations.contains(where: \.isKagentChat)
-                || pending.values.contains(where: \.isKagentChat)
+        guard conversations.contains(where: \.isLegacyKagentChat)
+                || pending.values.contains(where: \.isLegacyKagentChat)
                 || hasLegacyBinding else {
             try writeMigrationMarker(to: markerURL)
             return
@@ -77,7 +77,7 @@ extension ConversationStorage {
     ) throws -> Set<UUID> {
         var migratedIDs: Set<UUID> = []
         for original in conversations {
-            guard let legacyID = original.kagentAgentID else { continue }
+            guard let legacyID = original.legacyKagentAgentID else { continue }
             var migrated = original
             migrated.modelId = Conversation.agentModelID(for: legacyID)
             migrated.serverId = nil

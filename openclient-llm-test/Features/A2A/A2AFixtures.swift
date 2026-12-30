@@ -195,6 +195,29 @@ nonisolated enum A2AFixtures {
         """
     }
 
+    /// kagent's refusal of a message for a context that is still busy: the code of an unsupported
+    /// operation, with the reason in the metadata of an `ErrorInfo` detail. Written from kagent
+    /// v1.0.2's source, not captured.
+    /// - parameter isDetailInArray: Whether `error.data` is the list of details the specification
+    ///   describes, or the one detail an older server puts there.
+    static func sendNotAccepted(retryAfterMs: String, isDetailInArray: Bool = true) -> String {
+        let detail = """
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "UNSUPPORTED_OPERATION",
+          "domain": "a2a-protocol.org",
+          "metadata": {"reason": "KAGENT_SEND_NOT_ACCEPTED", "retryAfterMs": "\(retryAfterMs)"}
+        }
+        """
+        let data = isDetailInArray ? "[\(detail)]" : detail
+        return """
+        {
+          "jsonrpc": "2.0", "id": "@@ID@@",
+          "error": {"code": -32004, "message": "private server detail", "data": \(data)}
+        }
+        """
+    }
+
     // MARK: Tasks
 
     /// The specification's stream frames (section 6.2), each as the `result` of a JSON-RPC event.

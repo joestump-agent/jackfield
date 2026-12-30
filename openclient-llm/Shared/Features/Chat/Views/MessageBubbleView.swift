@@ -41,7 +41,6 @@ struct MessageBubbleView: View {
     var onFavouriteTapped: (() -> Void)?
     var onImageReattached: ((UUID) -> Void)?
     var onLayoutChanged: (() -> Void)?
-    @State var cursorVisible: Bool = false
     @State var renderedMarkdown = RenderedMarkdown.empty
     @State private var reasoningDisclosureState = ReasoningDisclosureState()
 #if os(iOS)
@@ -75,6 +74,7 @@ private extension MessageBubbleView {
                 }
                 if !message.content.isEmpty {
                     markdownContent
+                        .frame(maxWidth: ChatTranscriptLayout.maxContentWidth, alignment: .leading)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
                         .foregroundStyle(.white)
@@ -99,7 +99,7 @@ private extension MessageBubbleView {
         VStack(alignment: .leading, spacing: 16) {
             if let reasoning = message.reasoningContent, !reasoning.isEmpty {
                 thinkingDisclosureView(reasoning)
-                    .padding(.leading, ChatTranscriptLayout.avatarInset)
+                    .padding(.leading, ChatTranscriptLayout.activityInset)
             }
             if showsAssistantRow {
                 assistantRow
@@ -130,7 +130,6 @@ private extension MessageBubbleView {
         }
         .task(id: isStreaming) {
             guard isStreaming else {
-                cursorVisible = false
                 withAnimation(.easeInOut(duration: 0.4)) {
                     reasoningDisclosureState.streamingEnded()
                 }
@@ -142,54 +141,34 @@ private extension MessageBubbleView {
                 hasAnswer: !message.content.isEmpty
             )
         }
-        .task(id: shouldBlinkStreamingIndicator) {
-            guard shouldBlinkStreamingIndicator else {
-                cursorVisible = false
-                return
-            }
-            while !Task.isCancelled {
-                cursorVisible.toggle()
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
     }
 
     var assistantRow: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.appAccent)
-                .frame(width: 28, height: 28)
-                .glassEffect(.regular, in: .circle)
-
-            VStack(alignment: .leading, spacing: 6) {
-                if !message.attachments.isEmpty {
-                    attachmentsView
-                }
-
-                if showsThinkingIndicator {
-                    thinkingIndicator
-                } else if !message.content.isEmpty {
-                    markdownContent
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if !message.content.isEmpty || !message.attachments.isEmpty {
-                    assistantMessageFooter
-                }
-                if message.isInterruptedResponse, !isStreaming {
-                    interruptionNotice
-                }
-
-                if let results = message.webSearchResults, !results.isEmpty, !isStreaming {
-                    WebSearchSourcesView(results: results)
-                        .padding(.vertical, 10)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            if !message.attachments.isEmpty {
+                attachmentsView
             }
-            .frame(minHeight: 28, alignment: .center)
 
-            Spacer(minLength: 0)
+            if showsThinkingIndicator {
+                thinkingIndicator
+            } else if !message.content.isEmpty {
+                markdownContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !message.content.isEmpty || !message.attachments.isEmpty {
+                assistantMessageFooter
+            }
+            if message.isInterruptedResponse, !isStreaming {
+                interruptionNotice
+            }
+
+            if let results = message.webSearchResults, !results.isEmpty, !isStreaming {
+                WebSearchSourcesView(results: results)
+                    .padding(.vertical, 10)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Attachments
@@ -424,10 +403,6 @@ private extension MessageBubbleView {
 
     var isActivelyReasoning: Bool {
         reasoningDisclosureState.phase == .reasoning
-    }
-
-    var shouldBlinkStreamingIndicator: Bool {
-        isStreaming && (!message.content.isEmpty || !(message.reasoningContent ?? "").isEmpty)
     }
 
     func tokenUsageLabel(_ usage: TokenUsage) -> some View {
