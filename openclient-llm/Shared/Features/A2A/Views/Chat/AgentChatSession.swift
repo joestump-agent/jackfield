@@ -75,7 +75,11 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var chatTarget: ChatTarget? { .agent(agent) }
 
-    var navigationTitle: String { agent.name }
+    var navigationTitle: String {
+        if let title = engine.mirroredConversation?.title, !title.isEmpty { return title }
+        let derivedTitle = engine.derivedMirrorTitle()
+        return derivedTitle.isEmpty ? agent.name : derivedTitle
+    }
 
     var navigationSubtitle: String? { agent.id }
 
@@ -335,8 +339,24 @@ final class AgentChatSession: @MainActor ChatSession {
 
     // MARK: Options menu
 
+    var sessionInfo: SessionInfo? {
+        let record = A2AAgentStore.shared.listAgents().record(named: agent.id)
+        let conversation = engine.mirroredConversation
+        return SessionInfoProjection.agent(input: AgentSessionInfoInput(
+            localID: engine.conversationID,
+            conversation: conversation,
+            messages: conversation?.messages ?? [],
+            agent: agent,
+            record: record,
+            contextID: engine.agentContextID ?? engine.session?.id,
+            taskID: engine.taskID ?? engine.settledTaskID,
+            currentTokenUsage: engine.turnUsage,
+            showsTokenUsage: engine.showsTokenUsage
+        ))
+    }
+
     func optionsMenuActions() -> [ChatView.MenuAction] {
-        var actions: [ChatView.MenuAction] = [.newChat]
+        var actions: [ChatView.MenuAction] = [.info, .newChat]
         actions.append(.regenerateCustomization)
         return actions.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }

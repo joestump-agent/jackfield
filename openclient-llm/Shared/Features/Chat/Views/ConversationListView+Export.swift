@@ -24,20 +24,11 @@ extension ConversationListView {
         return String(localized: "New Chat")
     }
 
-    func exportURL(for conversation: Conversation) -> URL? {
-        // An agent chat's session binding goes with it, as the history list last read it.
-        let bindings = viewModel.agentBindings[conversation.id].map { [$0] } ?? []
-        guard let data = try? ExportConversationUseCase().execute(conversation, agentBindings: bindings) else {
-            return nil
-        }
-        let raw = conversationTitle(conversation)
-        let sanitized = raw
-            .replacingOccurrences(of: "[\\\\/:*?\"<>|]", with: "_", options: .regularExpression)
-            .prefix(50)
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent(String(sanitized))
-            .appendingPathExtension("json")
-        try? data.write(to: url)
-        return url
+    func exportFile(for conversation: Conversation) -> ConversationExportFile {
+        ConversationExportFile(
+            conversation: conversation,
+            agentBindings: viewModel.agentBindings[conversation.id].map { [$0] } ?? [],
+            title: conversationTitle(conversation)
+        )
     }
 }

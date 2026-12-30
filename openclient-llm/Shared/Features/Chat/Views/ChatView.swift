@@ -21,6 +21,7 @@ struct ChatView: View {
     @State var session: AnyChatSession
     @Environment(\.scenePhase) var scenePhase
     @State var showSystemPromptSheet: Bool = false
+    @State var showSessionInfoSheet: Bool = false
     @State var showModelParametersSheet: Bool = false
     @State var showFavouritesSheet: Bool = false
     @State var showMediaGallery: Bool = false
@@ -161,6 +162,11 @@ struct ChatView: View {
             }
             .onChange(of: session.chatTarget) { _, _ in
                 session.modelSession?.reevaluateStarters()
+            }
+            .sheet(isPresented: $showSessionInfoSheet) {
+                if let info = session.sessionInfo {
+                    SessionInfoView(info: info)
+                }
             }
     }
 

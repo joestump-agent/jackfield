@@ -37,11 +37,17 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   scroll snapshot, composer state, send and stop, pending question, title, target, and the capabilities the toolbar
   and composer read. `ModelChatSession` wraps `ChatViewModel` and `AgentChatSession` wraps
   `A2ATurnEngine`; neither view model knows about the other's provider.
-- The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
-  from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The picker is disabled once
-  the chat has a message or its transcript is still loading, so neither model nor agent can change after the chat has
-  started. In an empty chat, model to model switches in place, with the confirmation a chat awaiting its first model
-  choice asks for; choosing an agent starts a new chat, and choosing a model from an agent chat also starts a new chat.
+- The target picker sits in the chat's title area while the chat is empty: one menu with a Models section and an Agents
+  section. Agents come from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The
+  picker is disabled while its transcript is still loading. Once the chat has a message, the picker is replaced by a
+  non-interactive session-title label with tail truncation, so neither model nor agent can change after the chat has
+  started and no disabled menu or chevron is shown. In an empty chat, model to model switches in place, with the
+  confirmation a chat awaiting its first model choice asks for; choosing an agent starts a new chat, and choosing a
+  model from an agent chat also starts a new chat.
+- The ellipsis menu includes **Info** for model and agent chats. It opens one shared read-only sheet with local session,
+  target, conversation, model, agent, and current-card metadata. Credentials, prompts, attachments, raw payloads, and
+  OAuth metadata stay out of the sheet; token usage follows the existing preference. Model chats keep Info available
+  while streaming when the other menu actions are suppressed.
 - The private toggle sits in the toolbar of an empty chat and locks once the first message is sent, when the chat is
   no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
   picking an agent turns private off.
@@ -156,6 +162,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+  On the Mac build with coding tools, a dropped folder becomes the chat's attached folder the same way.
 - On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
   supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
   Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
@@ -216,6 +223,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   call that clears the list, or whose accepted list cannot be read, removes it. An unfinished checklist stays across
   turns and reopening; a finished one stays for the rest of its turn and goes with the next user message.
 - Preserve draft content and pending attachments across incidental layout or focus changes.
+- On the Mac build with coding tools, the attachment menu offers `Folder` while the chat has no message, and the
+  attached folder shows as a glass chip above the pending attachments: the folder's name, its full path as help, a mark
+  when its `AGENTS.md` is sent to the model, and a warning icon when the folder can no longer be found. The chip can be
+  removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from
