@@ -186,6 +186,11 @@ final class ModelChatSession: @MainActor ChatSession {
         return loadedState.errorMessage
     }
 
+    var todoList: ChatTodoList? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        return ChatTodoList.current(messages: loadedState.messages, liveCalls: loadedState.liveAgentToolCalls)
+    }
+
     @ViewBuilder
     func composerControls(
         showImagePicker: Binding<Bool>,

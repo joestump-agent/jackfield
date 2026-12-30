@@ -149,7 +149,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   that break a rule come back to the model as a failed tool message, and a call the tool refused shows its arguments
   and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
-  current checklist.
+  current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
