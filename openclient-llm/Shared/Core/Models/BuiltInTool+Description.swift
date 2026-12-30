@@ -105,6 +105,11 @@ extension BuiltInTool {
                 Replaces exact text in a file in the folder attached to the chat. Only in the direct-download Mac app, \
                 and only while a folder is attached.
                 """)
+        case .listDirectory:
+            String(localized: """
+                Lists the files and folders in a folder of the coding folder. Only in the direct-download Mac app, \
+                and only while a coding folder is chosen.
+                """)
         }
     }
 }
