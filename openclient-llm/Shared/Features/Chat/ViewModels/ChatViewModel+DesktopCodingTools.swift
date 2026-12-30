@@ -58,9 +58,15 @@ extension ChatViewModel {
         )
     }
 
-    /// Whether a coding tool is advertised to this chat's model right now.
-    func advertisesDesktopCodingTools(for loadedState: LoadedState) -> Bool {
-        makeDesktopCodingWorkspace(for: loadedState) != nil && DesktopCodingTools.isSupported
+    /// Whether a coding tool is advertised to this chat's model right now: the build offers them, the
+    /// model can call tools, the folder exists, and at least one coding tool is turned on.
+    func advertisesDesktopCodingTools(
+        for loadedState: LoadedState, isSupported: Bool = DesktopCodingTools.isSupported
+    ) -> Bool {
+        isSupported
+            && loadedState.selectedModel?.capabilities.contains(.functionCalling) == true
+            && BuiltInTool.allCases.contains { $0.isDesktopCodingTool && settingsManager.getIsBuiltInToolEnabled($0) }
+            && makeDesktopCodingWorkspace(for: loadedState) != nil
     }
 
     func setAttachedWorkspacePath(_ path: String?, in loadedState: inout LoadedState) {

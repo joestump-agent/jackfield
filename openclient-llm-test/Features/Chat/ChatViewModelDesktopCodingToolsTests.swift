@@ -174,6 +174,52 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
         XCTAssertEqual(loadedState.workspaceInstructions?.text, "Rules\n")
     }
 
+    func test_publishInitialState_savedChatWithFolder_restoresItWithItsInstructions() throws {
+        // Given — the chat's view appears, so the chat is rebuilt once the model catalog arrives
+        try writeInstructions("Rules\n")
+        let conversation = Conversation(modelId: "gpt-4", messages: [ChatMessage(role: .user, content: "Hello")])
+        store.setWorkspacePath(folder.path, for: conversation.id)
+        let sut = makeViewModel()
+        sut.pendingConversation = conversation
+
+        // When
+        sut.publishInitialState(models: [LLMModel(id: "gpt-4", capabilities: [.functionCalling])])
+
+        // Then
+        let loadedState = try XCTUnwrap(sut.state.loadedState)
+        XCTAssertEqual(loadedState.chatID, conversation.id)
+        XCTAssertEqual(loadedState.attachedWorkspacePath, folder.path)
+        XCTAssertEqual(loadedState.workspaceInstructions?.text, "Rules\n")
+    }
+
+    func test_advertisesDesktopCodingTools_modelWithToolsAndFolder_isTrue() {
+        // Given
+        let loadedState = makeLoadedState(attachedTo: folder)
+
+        // When / Then
+        XCTAssertTrue(makeViewModel().advertisesDesktopCodingTools(for: loadedState, isSupported: true))
+    }
+
+    func test_advertisesDesktopCodingTools_modelWithoutToolCalling_isFalse() {
+        // Given
+        var loadedState = makeLoadedState(attachedTo: folder)
+        loadedState.selectedModel = LLMModel(id: "plain", capabilities: [])
+
+        // When / Then
+        XCTAssertFalse(makeViewModel().advertisesDesktopCodingTools(for: loadedState, isSupported: true))
+    }
+
+    func test_advertisesDesktopCodingTools_everyCodingToolTurnedOff_isFalse() {
+        // Given
+        let settings = MockSettingsManager()
+        settings.disabledBuiltInTools = Set(BuiltInTool.allCases.filter(\.isDesktopCodingTool))
+        let loadedState = makeLoadedState(attachedTo: folder)
+        let sut = ChatViewModel(workspaceStore: store, state: .loaded(loadedState), settingsManager: settings)
+
+        // When / Then
+        XCTAssertFalse(sut.advertisesDesktopCodingTools(for: loadedState, isSupported: true))
+    }
+
     func test_conversationLoaded_chatWithoutFolder_clearsThePreviousChatsFolder() throws {
         // Given
         let sut = makeViewModel(loadedState: makeLoadedState(attachedTo: folder))
