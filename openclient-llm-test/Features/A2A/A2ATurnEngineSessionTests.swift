@@ -123,6 +123,23 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         XCTAssertEqual(sut.navigationSubtitle, "kagent/coder")
     }
 
+    func test_navigationTitle_withMirroredConversation_usesItsTitle() {
+        let conversation = Conversation(
+            title: "Renamed agent session",
+            modelId: Conversation.agentModelID(for: agent.id)
+        )
+        let sut = makeSession(conversation: conversation)
+
+        XCTAssertEqual(sut.navigationTitle, "Renamed agent session")
+    }
+
+    func test_navigationTitle_withFirstMessage_usesDerivedSessionTitle() {
+        let sut = makeSession()
+        sut.engine.blocks = [.userMessage(id: "message", text: "First agent message", sentAt: Date())]
+
+        XCTAssertEqual(sut.navigationTitle, "First agent message")
+    }
+
     func test_isScreenLoading_forAnAgentChat_isFalse() {
         // Given
         let sut = makeSession()
@@ -344,7 +361,7 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         let sut = makeSession()
 
         // Then
-        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
+        XCTAssertEqual(sut.optionsMenuActions(), [.info, .newChat, .regenerateCustomization])
         XCTAssertNil(sut.menuExportedData)
         XCTAssertFalse(sut.showsOptionsMenuTip)
     }
@@ -394,7 +411,7 @@ final class A2ATurnEngineSessionTests: XCTestCase {
 
         // When / Then
         XCTAssertFalse(sut.isEmptyChat)
-        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
+        XCTAssertEqual(sut.optionsMenuActions(), [.info, .newChat, .regenerateCustomization])
     }
 
     func test_startNewChatInPlace_emptiesTheChat() async throws {
