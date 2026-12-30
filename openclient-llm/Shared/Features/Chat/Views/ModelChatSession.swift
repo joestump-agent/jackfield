@@ -193,6 +193,20 @@ final class ModelChatSession: @MainActor ChatSession {
         isFocused: FocusState<Bool>.Binding
     ) -> some View {
         if case .loaded(let loadedState) = viewModel.state {
+            if let path = loadedState.attachedWorkspacePath {
+                HStack {
+                    attachedWorkspaceChip(
+                        path: path,
+                        isLocked: !loadedState.canChangeAttachedWorkspace,
+                        isMissing: loadedState.attachedWorkspace == nil,
+                        hasInstructions: loadedState.workspaceInstructions?.text != nil,
+                        onRemove: { self.viewModel.send(.codingFolderAttached(nil)) }
+                    )
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
             attachmentPreview(loadedState.pendingAttachments, send: { self.viewModel.send($0) })
             ChatInputBarView(
                 showImagePicker: showImagePicker,
@@ -221,10 +235,22 @@ final class ModelChatSession: @MainActor ChatSession {
                     AppTips.chatAttachments.invalidate(reason: .actionPerformed)
                     self.viewModel.send(.itemsPasted($0))
                 },
+                onAttachFolder: { self.chooseAttachedFolder() },
                 showActions: showActions,
                 showImageFilePicker: showImageFilePicker
             )
         }
+    }
+
+    /// Asks for the folder the chat's coding tools work in. Only the direct-download Mac app has the
+    /// picker, and there the chat takes the chosen folder unless the user cancels.
+    private func chooseAttachedFolder() {
+#if os(macOS)
+        Task {
+            guard let url = await DesktopWorkspacePicker.chooseFolder() else { return }
+            viewModel.send(.codingFolderAttached(url))
+        }
+#endif
     }
 
     // MARK: Questions

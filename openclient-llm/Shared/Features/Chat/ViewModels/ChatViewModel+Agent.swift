@@ -146,7 +146,7 @@ extension ChatViewModel {
             }
             appendImageTools(from: loadedState, messages: messages, to: &tools)
         }
-        appendDesktopCodingTools(to: &tools)
+        appendDesktopCodingTools(to: &tools, loadedState: state)
         tools = tools.map { ConfiguredBuiltInTool(tool: $0, settingsManager: settingsManager) }
         if let loadedState = state, !loadedState.awaitingModelSelection {
             appendMCPTools(from: loadedState, to: &tools)

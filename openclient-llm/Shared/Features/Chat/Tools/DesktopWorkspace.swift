@@ -8,7 +8,7 @@
 
 import Foundation
 
-/// The folder the user chose for coding tools. Every file tool resolves its path through
+/// The folder the user attached to a chat for coding tools. Every file tool resolves its path through
 /// `resolve(_:)`, which keeps the result inside the folder.
 nonisolated struct DesktopWorkspace: Sendable, Equatable {
     static let maxPathLength = 4_096
@@ -19,7 +19,7 @@ nonisolated struct DesktopWorkspace: Sendable, Equatable {
         self.root = root.resolvingSymlinksInPath().standardizedFileURL
     }
 
-    /// Builds the workspace from the saved folder path. Returns nil when no folder is saved or the
+    /// Builds the workspace from an attached folder path. Returns nil when no folder is attached or the
     /// folder no longer exists, so the tools stay unadvertised instead of failing on every call.
     static func fromSavedPath(_ path: String?, fileManager: FileManager = .default) -> DesktopWorkspace? {
         guard let path, !path.isEmpty else { return nil }
@@ -71,7 +71,7 @@ nonisolated enum DesktopWorkspaceError: LocalizedError {
         case .invalidPath:
             "The path is not a valid file path."
         case .outsideWorkspace:
-            "The path is outside the coding folder. Use a path inside the folder chosen in Jackfield settings."
+            "The path is outside the coding folder. Use a path inside the folder attached to the chat."
         }
     }
 }

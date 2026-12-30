@@ -13,14 +13,19 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
   as the next turn.
 - The direct-download Mac build runs without the App Sandbox.
-- Tools gains a Coding Folder setting that the coding tools act in.
-- The direct-download Mac app offers a `bash` tool that runs shell commands in the coding folder, with a timeout and
+- A chat in the direct-download Mac app attaches a folder for the coding tools, through the composer's attachment menu
+  or by dropping the folder on the chat, before its first message; the chat remembers that folder on that Mac, and the
+  folder's `AGENTS.md` is sent to the model as project instructions with every turn.
+- The direct-download Mac app offers a `bash` tool that runs shell commands in the attached folder, with a timeout and
   bounded output.
-- The direct-download Mac app offers a `read` tool that returns a text file from the coding folder with line numbers.
-- The direct-download Mac app offers a `write` tool that creates or replaces a file in the coding folder.
+- The direct-download Mac app offers a `read` tool that returns a text file from the attached folder with line numbers.
+- The direct-download Mac app offers a `write` tool that creates or replaces a file in the attached folder.
 - Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
+- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
 
 ### Changed
+- A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
+  cut off after 15 rounds or 20 tool calls.
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
 - The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
@@ -36,6 +41,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 - Editing a chat's system prompt saves it when the typing pauses or the editor closes, where before every character saved the whole chat and reloaded the history.
+- Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
+- Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.

@@ -196,10 +196,8 @@ private extension ConversationListView {
             Label(regenerateAction.title, systemImage: regenerateAction.systemImage)
         }
 
-        if let url = exportURL(for: conversation) {
-            ShareLink(item: url) {
-                Label(String(localized: "Export"), systemImage: "square.and.arrow.up")
-            }
+        ShareLink(item: exportFile(for: conversation), preview: SharePreview(conversationTitle(conversation))) {
+            Label(String(localized: "Export"), systemImage: "square.and.arrow.up")
         }
 
         Divider()

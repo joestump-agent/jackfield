@@ -28,7 +28,7 @@ nonisolated enum DesktopCodingTools {
 
 extension BuiltInTool {
     /// Whether the tool acts on the user's coding folder. These tools are advertised only on supported
-    /// builds and only after the user chooses that folder.
+    /// builds and only after the user attaches that folder to the chat.
     var isDesktopCodingTool: Bool {
         DesktopCodingTools.names.contains(rawValue)
     }

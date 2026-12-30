@@ -27,6 +27,8 @@ final class ChatViewModel {
     /// the first message decides whether the chat was saved or withheld.
     private(set) var isPrivateChat: Bool
     let draftStore: ChatDraftStore
+    /// The folders saved chats attached for coding tools, on this Mac only.
+    let workspaceStore: DesktopWorkspaceStore
     var editingText: String?
     @ObservationIgnored var pendingDrafts: [UUID: PendingDraft] = [:]
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
@@ -122,6 +124,7 @@ final class ChatViewModel {
         initialFolderID: UUID? = nil,
         isPrivateChat: Bool = false,
         draftStore: ChatDraftStore = .shared,
+        workspaceStore: DesktopWorkspaceStore = .shared,
         state: State = .loading,
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
         prepareImageAttachmentUseCase: PrepareImageAttachmentUseCaseProtocol = PrepareImageAttachmentUseCase(),
@@ -167,6 +170,7 @@ final class ChatViewModel {
         if case .loaded(let loaded) = state, let existing = loaded.conversation { self.persistenceBase = existing }
         self.isPrivateChat = isPrivateChat
         self.draftStore = draftStore
+        self.workspaceStore = workspaceStore
         self.fetchModelsUseCase = fetchModelsUseCase
         self.prepareImageAttachmentUseCase = prepareImageAttachmentUseCase
         self.attachmentRepository = attachmentRepository
@@ -317,6 +321,8 @@ extension ChatViewModel {
             handleUserQuestionEvent(event)
         case .regenerateCustomizationTapped:
             regenerateCustomization()
+        case .codingFolderAttached(let url):
+            attachWorkspace(url)
         case .viewDisappeared, .viewAppeared, .conversationLoaded, .inputChanged, .sendTapped, .stopStreamingTapped,
              .imagesSelected, .itemsDropped, .itemsPasted, .imageReattached:
             return
@@ -385,6 +391,8 @@ extension ChatViewModel {
             initialFolderID = folderIDBeforePrivateChat
             folderIDBeforePrivateChat = nil
         }
+        // A chat turned private forgets its attached folder on disk, and one turned back keeps it again.
+        if case .loaded(let loadedState) = state { persistAttachedWorkspaceBinding(for: loadedState) }
     }
 }
 
