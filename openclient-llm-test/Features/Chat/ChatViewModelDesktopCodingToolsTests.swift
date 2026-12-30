@@ -276,6 +276,25 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
     ) -> ChatViewModel.LoadedState {
         var loadedState = ChatViewModel.LoadedState(
             selectedModel: LLMModel(id: "gpt-4", capabilities: [.functionCalling], maxInputTokens: 100_000),
+    func test_appendDesktopCodingTools_existingFolder_appendsTheToolsInRegistrationOrder() throws {
+        // Given
+        settings.desktopCodingWorkspacePath = try XCTUnwrap(folder).path
+        var tools: [any ChatToolProtocol] = []
+
+        // When
+        try makeViewModel().appendDesktopCodingTools(to: &tools, isSupported: true)
+
+        // Then
+        XCTAssertEqual(
+            tools.map(\.name),
+            ["bash", "read", "write", "edit", "ls", "glob", "grep"]
+        )
+    }
+
+    private func makeViewModel() throws -> ChatViewModel {
+        let model = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
+        let loadedState = ChatViewModel.LoadedState(
+            selectedModel: model,
             availableMCPTools: [],
             failedMCPServerIds: [],
             enabledMCPToolIds: [],
