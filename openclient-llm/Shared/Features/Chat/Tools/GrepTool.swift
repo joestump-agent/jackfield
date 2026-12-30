@@ -52,6 +52,11 @@ struct GrepTool: ChatToolProtocol {
                             type: "integer",
                             description: "Lines of context to show before and after a match. From 0 to 5, " +
                                 "defaults to 0."
+                        ),
+                        "include_ignored": ToolParameterProperty(
+                            type: "boolean",
+                            description: "Also search folders normally skipped, such as `.build`, `node_modules`, " +
+                                "and files hidden by `.gitignore` files. Defaults to false."
                         )
                     ],
                     required: ["pattern"],
@@ -92,9 +97,10 @@ struct GrepTool: ChatToolProtocol {
             switch self {
             case .invalidArguments:
                 "Provide a JSON object with a `pattern` string and valid optional arguments: `path`, `glob`, " +
-                    "`output_mode`, `ignore_case`, and `context_lines`."
+                    "`output_mode`, `ignore_case`, `context_lines`, and `include_ignored`."
             case .unknownArgument:
-                "`grep` accepts only `pattern`, `path`, `glob`, `output_mode`, `ignore_case`, and `context_lines`."
+                "`grep` accepts only `pattern`, `path`, `glob`, `output_mode`, `ignore_case`, `context_lines`, " +
+                    "and `include_ignored`."
             case .invalidArgument(let name):
                 "The `\(name)` argument of `grep` has the wrong type."
             case .blankPattern:

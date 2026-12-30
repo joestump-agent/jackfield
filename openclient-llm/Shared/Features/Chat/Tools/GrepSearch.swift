@@ -37,17 +37,24 @@ nonisolated struct GrepSearch {
     let root: URL
 
     /// Runs the search off the main actor. Throws when the caller cancels; a search that runs out of
-    /// its time budget ends early and says so with the truncation marker.
+    /// its time budget ends early and says so with the truncation marker. A walk cut short by the
+    /// visited cap also reports truncation, so a search that reached no match yet warns instead of
+    /// claiming there are none.
     @concurrent
     func run(_ arguments: GrepArguments, at target: URL) async throws -> String {
         let realRoot = Self.realPath(of: root)
-        let collector = FileCollector(realRoot: realRoot, globRegex: arguments.globRegex)
+        let collector = FileCollector(
+            realRoot: realRoot,
+            globRegex: arguments.globRegex,
+            walk: CodeSearchWalk(includeIgnored: arguments.includeIgnored, root: root)
+        )
         var scanner = FileScanner(arguments: arguments, realRoot: realRoot, deadline: ContinuousClock.now + GrepSearch.timeBudget)
-        for file in collector.collect(from: target) where !scanner.isFull {
+        let collected = collector.collect(from: target)
+        for file in collected.files where !scanner.isFull {
             try Task.checkCancellation()
             scanner.scan(file)
         }
-        let isTruncated = scanner.isTruncated
+        let isTruncated = scanner.isTruncated || collected.isTruncated
         return ResultFormatter(arguments: arguments).format(
             scanner.results,
             isTruncated: isTruncated
@@ -61,6 +68,16 @@ nonisolated struct GrepSearch {
 
         func format(_ results: [FileResult], isTruncated: Bool) -> String {
             let shown = Array(results.prefix(GrepSearch.maxReportedFiles))
+            guard !shown.isEmpty else {
+                // The walk or scan stopped early, so "No matches" would claim more than the
+                // search saw; warn about the partial coverage instead.
+                let escapedPattern = ToolOutputEscaping.escapingControls(in: arguments.pattern)
+                let text = isTruncated
+                    ? "The search stopped before visiting every file, so matches for \(escapedPattern) " +
+                        "may exist in files it did not reach."
+                    : "No matches for \(escapedPattern)."
+                return Self.bounded(text).text + "\n"
+            }
             let body: String
             switch arguments.outputMode {
             case .content: body = content(shown)
@@ -68,8 +85,7 @@ nonisolated struct GrepSearch {
                 .joined(separator: "\n")
             case .count: body = counts(shown)
             }
-            let noMatches = "No matches for \(ToolOutputEscaping.escapingControls(in: arguments.pattern))."
-            let bounded = Self.bounded(shown.isEmpty ? noMatches : body)
+            let bounded = Self.bounded(body)
             guard isTruncated || bounded.wasCut else { return bounded.text + "\n" }
             let separator = bounded.text.isEmpty ? "" : "\n\n"
             return bounded.text + separator + GrepSearch.truncatedMarker + "\n"
@@ -130,30 +146,38 @@ nonisolated struct GrepSearch {
     private struct FileCollector {
         let realRoot: String
         let globRegex: NSRegularExpression?
+        let walk: CodeSearchWalk
 
-        /// Files to search, in path order. A file target is searched on its own; a folder is
-        /// walked without descending into `.git`.
         /// Files to search, in path order, skipping every symbolic link: a link to a file outside
         /// the folder would otherwise be read and returned, with no approval, because `grep` is
-        /// always allowed.
-        func collect(from target: URL) -> [URL] {
-            if !isDirectory(target) { return isSymbolicLink(target) ? [] : [target] }
+        /// always allowed. A folder is walked without descending into the generated trees or the
+        /// `.gitignore`-ignored folders. `isTruncated` reports the visited cap cutting the walk
+        /// short, so the result can say the search is partial instead of complete.
+        func collect(from target: URL) -> (files: [URL], isTruncated: Bool) {
+            if !isDirectory(target) { return (isSymbolicLink(target) ? [] : [target], false) }
             guard let enumerator = FileManager.default.enumerator(
                 at: target, includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey], options: []
-            ) else { return [] }
+            ) else { return ([], false) }
             var urls: [URL] = []
             var visited = 0
+            var isTruncated = false
+            var gitIgnoreCache: [String: GitIgnoreFile?] = [:]
             for case let url as URL in enumerator {
                 visited += 1
-                if visited > GrepSearch.maxVisitedEntries { break }
+                if visited > GrepSearch.maxVisitedEntries {
+                    isTruncated = true
+                    break
+                }
                 if isSymbolicLink(url) { continue }
-                if isDirectory(url) {
-                    if url.lastPathComponent == ".git" { enumerator.skipDescendants() }
+                let entryIsDirectory = isDirectory(url)
+                if walk.skipsEntry(
+                    url, isDirectory: entryIsDirectory, enumerator: enumerator, gitIgnoreCache: &gitIgnoreCache
+                ) {
                     continue
                 }
-                if matchesName(url.lastPathComponent) { urls.append(url) }
+                if !entryIsDirectory, matchesName(url.lastPathComponent) { urls.append(url) }
             }
-            return sorted(urls)
+            return (sorted(urls), isTruncated)
         }
 
         private func sorted(_ urls: [URL]) -> [URL] {

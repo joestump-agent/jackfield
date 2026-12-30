@@ -9,7 +9,8 @@
 import Foundation
 
 /// Finds files and folders in the coding folder whose relative path matches a glob pattern.
-/// Read-only: it never skips hidden files, never descends into `.git`, and never follows symlinks.
+/// Read-only: it never skips hidden files, skips the generated trees and `.gitignore`-ignored
+/// entries by default, and never follows symlinks.
 struct GlobTool: ChatToolProtocol {
     /// Largest number of entries the walk visits before it stops.
     nonisolated static let maxVisitedEntries = 10_000
@@ -45,6 +46,11 @@ struct GlobTool: ChatToolProtocol {
                             type: "string",
                             description: "Folder to search, relative to the coding folder unless absolute inside it. " +
                                 "Defaults to the coding folder."
+                        ),
+                        "include_ignored": ToolParameterProperty(
+                            type: "boolean",
+                            description: "Also list folders normally skipped, such as `.build`, `node_modules`, and " +
+                                "entries hidden by `.gitignore` files. Defaults to false."
                         )
                     ],
                     required: ["pattern"],
@@ -64,14 +70,21 @@ struct GlobTool: ChatToolProtocol {
             throw ExecutionError.missingFolder(input.path ?? "")
         }
         guard isDirectory.boolValue else { throw ExecutionError.notAFolder(input.path ?? "") }
-        let matches = try await Self.collect(pattern: pattern, root: root)
+        let matches = try await Self.collect(
+            pattern: pattern, root: root,
+            walk: CodeSearchWalk(includeIgnored: input.includeIgnored, root: workspace.root)
+        )
         return ToolExecutionResult(text: Self.text(for: matches, pattern: input.pattern))
     }
 
-    /// Walks the folder off the main actor. Once the match cap is reached the walk keeps going for a
-    /// bounded time, so the marker appears only when a further match really exists.
+    /// Walks the folder off the main actor. The visited cap bounds the whole walk, not only the
+    /// matches, so a folder with many entries still stops at the cap. Once the match cap is reached
+    /// the walk keeps going for a bounded time, so the marker appears only when a further match
+    /// really exists.
     @concurrent
-    private static func collect(pattern: GlobPattern, root: URL) async throws -> (paths: [String], isTruncated: Bool) {
+    private static func collect(
+        pattern: GlobPattern, root: URL, walk: CodeSearchWalk
+    ) async throws -> (paths: [String], isTruncated: Bool) {
         let realRoot = realPath(of: root)
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [], errorHandler: nil
@@ -80,6 +93,7 @@ struct GlobTool: ChatToolProtocol {
         var visited = 0
         var isTruncated = false
         var afterCap = 0
+        var gitIgnoreCache: [String: GitIgnoreFile?] = [:]
         while let url = enumerator.nextObject() as? URL {
             if visited % 64 == 0 { try Task.checkCancellation() }
             visited += 1
@@ -88,8 +102,7 @@ struct GlobTool: ChatToolProtocol {
                 break
             }
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            if url.lastPathComponent == ".git", isDirectory {
-                enumerator.skipDescendants()
+            if walk.skipsEntry(url, isDirectory: isDirectory, enumerator: enumerator, gitIgnoreCache: &gitIgnoreCache) {
                 continue
             }
             guard let relativePath = Self.relativePath(of: url, realRoot: realRoot) else { continue }
@@ -154,11 +167,12 @@ struct GlobTool: ChatToolProtocol {
     private nonisolated struct Input {
         let pattern: String
         let path: String?
+        let includeIgnored: Bool
 
         init(arguments: String) throws {
             guard arguments.utf8.count <= GlobTool.maxArgumentsBytes,
                   let object = try? JSONDecoder().decode([String: ArgumentValue].self, from: Data(arguments.utf8)),
-                  object.keys.allSatisfy({ $0 == "pattern" || $0 == "path" }),
+                  object.keys.allSatisfy({ $0 == "pattern" || $0 == "path" || $0 == "include_ignored" }),
                   case .string(let rawPattern)? = object["pattern"] else {
                 throw ExecutionError.invalidArguments
             }
@@ -172,19 +186,30 @@ struct GlobTool: ChatToolProtocol {
             } else {
                 path = nil
             }
+            if let value = object["include_ignored"] {
+                guard case .boolean(let flag) = value else { throw ExecutionError.invalidArguments }
+                self.includeIgnored = flag
+            } else {
+                includeIgnored = false
+            }
             self.pattern = pattern
         }
     }
 
-    /// A tool argument that keeps only strings and treats every other JSON value as invalid.
+    /// A tool argument that keeps strings and booleans and treats every other JSON value as invalid.
     private nonisolated enum ArgumentValue: Decodable {
         case string(String)
+        case boolean(Bool)
         case other
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.singleValueContainer()
             if let string = try? container.decode(String.self) {
                 self = .string(string)
+            } else if let flag = try? container.decode(Bool.self) {
+                // `JSONDecoder` accepts only a real JSON boolean here: a number such as `1`
+                // fails to decode, so it falls through to `.other` and the argument is invalid.
+                self = .boolean(flag)
             } else {
                 self = .other
             }
@@ -199,7 +224,8 @@ struct GlobTool: ChatToolProtocol {
         var errorDescription: String? {
             switch self {
             case .invalidArguments:
-                "Provide a JSON object with a required string `pattern` and an optional string `path`."
+                "Provide a JSON object with a required string `pattern`, an optional string `path`, " +
+                    "and an optional boolean `include_ignored`."
             case .missingFolder(let path):
                 "The folder \"\(ToolOutputEscaping.escapingControls(in: path))\" does not exist in the coding folder."
             case .notAFolder(let path):

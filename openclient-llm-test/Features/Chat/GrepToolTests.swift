@@ -46,10 +46,12 @@ final class GrepToolTests: XCTestCase {
         XCTAssertEqual(function.parameters.type, "object")
         XCTAssertEqual(function.parameters.required, ["pattern"])
         XCTAssertEqual(Set(function.parameters.properties.keys),
-                       ["pattern", "path", "glob", "output_mode", "ignore_case", "context_lines"])
+                       ["pattern", "path", "glob", "output_mode", "ignore_case", "context_lines",
+                        "include_ignored"])
         XCTAssertEqual(function.parameters.properties["pattern"]?.type, "string")
         XCTAssertEqual(function.parameters.properties["context_lines"]?.type, "integer")
         XCTAssertEqual(function.parameters.properties["ignore_case"]?.type, "boolean")
+        XCTAssertEqual(function.parameters.properties["include_ignored"]?.type, "boolean")
         XCTAssertEqual(function.parameters.properties["output_mode"]?.enum, ["content", "files", "count"])
         guard case .allowed(false)? = function.parameters.additionalProperties else {
             return XCTFail("grep must not allow additional properties")
@@ -387,6 +389,96 @@ final class GrepToolTests: XCTestCase {
         XCTAssertEqual(printed.last, "many.txt:200: hit 200")
         XCTAssertTrue(text.hasSuffix(GrepSearch.truncatedMarker + "\n"))
         XCTAssertLessThan(text.count, DesktopCodingTools.resultCharacterLimit)
+    }
+
+    // MARK: - Generated trees, .gitignore, and truncation
+
+    func test_execute_generatedFoldersAreSkippedByDefault() async throws {
+        // Given
+        try write("needle in sources\n", to: "Sources/App.swift")
+        try write("needle in build\n", to: ".build/checkouts/Package.swift")
+        try write("needle in node_modules\n", to: "node_modules/pkg/index.js")
+        try write("needle in venv\n", to: ".venv/lib/site.py")
+        try write("needle in pycache\n", to: "__pycache__/mod.py")
+        try write("needle in target\n", to: "target/debug/bin.rs")
+        try write("needle in git\n", to: ".git/config")
+        try write("needle in worktrees\n", to: ".worktrees/other/file.md")
+        try write("needle in swiftpm\n", to: ".swiftpm/package.swift")
+        try write("needle in claude worktrees\n", to: ".claude/worktrees/nested/file.md")
+        try write("needle in derived data\n", to: "DerivedData/Build/Products/main.swift")
+
+        // When
+        let text = try await run(#"{"pattern":"needle"}"#)
+
+        // Then
+        XCTAssertEqual(text, "Sources/App.swift:1: needle in sources\n")
+    }
+
+    func test_execute_includeIgnored_searchesGeneratedFolders() async throws {
+        // Given
+        try write("needle in sources\n", to: "Sources/App.swift")
+        try write("needle in build\n", to: ".build/checkouts/Package.swift")
+        try write("needle in node_modules\n", to: "node_modules/pkg/index.js")
+
+        // When
+        let text = try await run(#"{"pattern":"needle","include_ignored":true}"#)
+
+        // Then
+        XCTAssertEqual(text, ".build/checkouts/Package.swift:1: needle in build\n" +
+            "\nSources/App.swift:1: needle in sources\n" +
+            "\nnode_modules/pkg/index.js:1: needle in node_modules\n")
+    }
+
+    func test_execute_gitignoreSkipsIgnoredFilesAndReincludesNegated() async throws {
+        // Given
+        try write("needle kept\n", to: "keep.swift")
+        try write("needle ignored\n", to: "build/output.o")
+        try write("needle ignored\n", to: "logs/app.log")
+        try write("needle re-included\n", to: "important.log")
+        try Data("build/\n*.log\n!important.log\n".utf8).write(to: child(".gitignore"))
+
+        // When
+        let text = try await run(#"{"pattern":"needle"}"#)
+
+        // Then
+        XCTAssertEqual(text, "important.log:1: needle re-included\n\nkeep.swift:1: needle kept\n")
+    }
+
+    func test_execute_includeIgnoredWrongType_throwsInvalidArgument() async {
+        // Given / When / Then
+        await assertError(.invalidArgument("include_ignored"), arguments: #"{"pattern":"a","include_ignored":"yes"}"#)
+    }
+
+    func test_execute_moreFilesThanVisitedCap_propagatesCollectorTruncation() async throws {
+        // Given: one match and more files than the visited cap, so the walk stops at the cap.
+        try write("needle found\n", to: "needle.txt")
+        for index in 0..<10_400 {
+            try write("no match \(index)\n", to: String(format: "bulk_%05d.txt", index))
+        }
+
+        // When
+        let text = try await run(#"{"pattern":"needle"}"#)
+
+        // Then
+        XCTAssertTrue(text.contains("needle.txt:1: needle found"))
+        XCTAssertTrue(text.hasSuffix(GrepSearch.truncatedMarker + "\n"))
+    }
+
+    func test_execute_collectorTruncationWithNoMatches_warnsInsteadOfNoMatches() async throws {
+        // Given
+        for index in 0..<10_400 {
+            try write("no match \(index)\n", to: String(format: "bulk_%05d.txt", index))
+        }
+
+        // When
+        let text = try await run(#"{"pattern":"needle"}"#)
+
+        // Then
+        XCTAssertEqual(
+            text,
+            "The search stopped before visiting every file, so matches for needle " +
+            "may exist in files it did not reach.\n"
+        )
     }
 
     // MARK: - Built-in metadata

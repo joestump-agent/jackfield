@@ -22,7 +22,7 @@ nonisolated struct GrepArguments {
 
     private static let maxArgumentsLength = 8_000
     private static let allowedKeys: Set<String> = [
-        "pattern", "path", "glob", "output_mode", "ignore_case", "context_lines"
+        "pattern", "path", "glob", "output_mode", "ignore_case", "context_lines", "include_ignored"
     ]
 
     let pattern: String
@@ -31,6 +31,7 @@ nonisolated struct GrepArguments {
     let outputMode: OutputMode
     let ignoreCase: Bool
     let contextLines: Int
+    let includeIgnored: Bool
     let regex: NSRegularExpression
     let globRegex: NSRegularExpression?
 
@@ -55,8 +56,9 @@ nonisolated struct GrepArguments {
         self.pattern = pattern
         path = try Self.optionalString(object["path"], "path")
         glob = try Self.optionalString(object["glob"], "glob")
-        ignoreCase = try Self.optionalBoolean(object["ignore_case"]) ?? false
+        ignoreCase = try Self.optionalBoolean(object["ignore_case"], "ignore_case") ?? false
         contextLines = try Self.optionalInteger(object["context_lines"]) ?? 0
+        includeIgnored = try Self.optionalBoolean(object["include_ignored"], "include_ignored") ?? false
         guard !pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw GrepTool.ExecutionError.blankPattern
         }
@@ -93,10 +95,10 @@ nonisolated struct GrepArguments {
         return string
     }
 
-    private static func optionalBoolean(_ value: Any?) throws -> Bool? {
+    private static func optionalBoolean(_ value: Any?, _ name: String) throws -> Bool? {
         guard let value else { return nil }
         guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
-            throw GrepTool.ExecutionError.invalidArgument("ignore_case")
+            throw GrepTool.ExecutionError.invalidArgument(name)
         }
         return number.boolValue
     }
