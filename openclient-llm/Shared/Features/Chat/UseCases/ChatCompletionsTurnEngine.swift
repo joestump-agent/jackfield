@@ -31,6 +31,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
     private let getMemoryContextUseCase: (any GetMemoryContextUseCaseProtocol)?
     private let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
     private let userQuestionCoordinator: UserQuestionCoordinator
+    private let loadedMCPToolStore: MCPLoadedToolStore
 
     // MARK: - Init
 
@@ -44,7 +45,8 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         getUserProfileContextUseCase: (any GetUserProfileContextUseCaseProtocol)? = nil,
         getMemoryContextUseCase: (any GetMemoryContextUseCaseProtocol)? = nil,
         mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator,
-        userQuestionCoordinator: UserQuestionCoordinator
+        userQuestionCoordinator: UserQuestionCoordinator,
+        loadedMCPToolStore: MCPLoadedToolStore = MCPLoadedToolStore()
     ) {
         self.agentStreamUseCase = agentStreamUseCase
         self.streamMessageUseCase = streamMessageUseCase
@@ -59,6 +61,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         self.getMemoryContextUseCase = getMemoryContextUseCase
         self.mcpAuthorizationCoordinator = mcpAuthorizationCoordinator
         self.userQuestionCoordinator = userQuestionCoordinator
+        self.loadedMCPToolStore = loadedMCPToolStore
     }
 
     // MARK: - ChatTurnEngine
@@ -230,7 +233,9 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
             toolRegistry: request.toolRegistry,
             additionalExecutionTime: (generatesImages || hasSkills) ? .seconds(600) : .zero,
             isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
-            userQuestionResponder: userQuestionCoordinator
+            userQuestionResponder: userQuestionCoordinator,
+            conversationID: request.chatID,
+            loadedMCPToolStore: loadedMCPToolStore
         )
     }
 

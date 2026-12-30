@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 14/08/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -42,28 +43,86 @@ extension AgentStreamUseCase {
     func selectMCPTools(
         _ results: [ToolCallResult], previous: [String], context: AgentLoopContext,
         transcript: [ChatMessage], budget: Int?
-    ) -> [String] {
-        let searches = results.map(\.executionResult.mcpMatches).filter { !$0.isEmpty }
-        // Interleave parallel searches so one broad query cannot consume all available slots.
-        var candidates: [String] = []
-        for rank in 0..<(searches.map(\.count).max() ?? 0) {
-            for matches in searches where rank < matches.count { candidates.append(matches[rank]) }
-        }
+    ) async -> [String] {
+        let candidates = interleavedMCPCandidates(from: results)
         let builder = ContextWindowBuilder()
         let available = budget.map { $0 - builder.estimatedInputTokens(messages: transcript, systemPrompt: "") }
         var definitions = context.toolRegistry.definitions
         var selected: [String] = []
-        var seen = Set<String>()
-        for name in candidates + previous where seen.insert(name).inserted {
-            guard let tool = context.toolRegistry.mcpDefinition(named: name) else { continue }
-            if let available, builder.estimatedInputTokens(
-                messages: [], systemPrompt: "", tools: definitions + [tool]
-            ) > available { continue }
-            definitions.append(tool)
-            selected.append(name)
-            if selected.count == Self.maxToolCallsPerIteration { break }
+        // Admit new matches first, then retain older choices. The store evicts by recency without reordering survivors.
+        for name in candidates.prefix(MCPLoadedToolStore.capacity) {
+            admitMCPTool(
+                name, definitions: &definitions, selected: &selected, available: available, context: context
+            )
         }
-        return selected
+        for name in previous where !selected.contains(name) {
+            admitMCPTool(
+                name, definitions: &definitions, selected: &selected, available: available, context: context
+            )
+        }
+        let stableSelection = previous.filter { selected.contains($0) }
+            + selected.filter { !previous.contains($0) }
+        let used = candidates + results.map(\.toolName)
+        var loaded = await context.loadedMCPToolStore.update(
+            selected: stableSelection, used: used, for: context.mcpConversationKey
+        )
+        if let available {
+            let fitting = fittingMCPTools(
+                loaded, definitions: context.toolRegistry.definitions, builder: builder, available: available,
+                context: context
+            )
+            if fitting.count != loaded.count {
+                loaded = await context.loadedMCPToolStore.update(
+                    selected: fitting, used: [], for: context.mcpConversationKey
+                )
+            }
+        }
+        return loaded
+    }
+
+    private func interleavedMCPCandidates(from results: [ToolCallResult]) -> [String] {
+        let searches = results.map(\.executionResult.mcpMatches).filter { !$0.isEmpty }
+        // Interleave parallel searches so one broad query cannot consume all available slots.
+        var candidates: [String] = []
+        var seen = Set<String>()
+        for rank in 0..<(searches.map(\.count).max() ?? 0) {
+            for matches in searches where rank < matches.count {
+                let name = matches[rank]
+                if seen.insert(name).inserted { candidates.append(name) }
+            }
+        }
+        return candidates
+    }
+
+    private func admitMCPTool(
+        _ name: String, definitions: inout [ToolDefinition], selected: inout [String],
+        available: Int?, context: AgentLoopContext
+    ) {
+        guard !selected.contains(name), let tool = context.toolRegistry.mcpDefinition(named: name) else { return }
+        let builder = ContextWindowBuilder()
+        if let available, builder.estimatedInputTokens(
+            messages: [], systemPrompt: "", tools: definitions + [tool]
+        ) > available { return }
+        definitions.append(tool)
+        selected.append(name)
+    }
+
+    private func fittingMCPTools(
+        _ names: [String], definitions: [ToolDefinition], builder: ContextWindowBuilder, available: Int,
+        context: AgentLoopContext
+    ) -> [String] {
+        var fitting: [String] = []
+        var fittingDefinitions = definitions
+        for name in names {
+            guard let tool = context.toolRegistry.mcpDefinition(named: name) else { continue }
+            let candidate = fittingDefinitions + [tool]
+            guard builder.estimatedInputTokens(messages: [], systemPrompt: "", tools: candidate) <= available else {
+                continue
+            }
+            fitting.append(name)
+            fittingDefinitions = candidate
+        }
+        return fitting
     }
 
     func updateSearchResults(
