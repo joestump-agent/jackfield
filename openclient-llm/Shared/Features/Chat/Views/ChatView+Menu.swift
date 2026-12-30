@@ -14,6 +14,7 @@ import TipKit
 
 extension ChatView {
     enum MenuAction: Identifiable {
+        case info
         case export
         case favourites
         case mediaFiles
@@ -26,6 +27,7 @@ extension ChatView {
 
         var title: String {
             switch self {
+            case .info:                return String(localized: "Info")
             case .export:              return String(localized: "Export")
             case .favourites:          return String(localized: "Favourites")
             case .mediaFiles:          return String(localized: "Media & Files")
@@ -38,6 +40,7 @@ extension ChatView {
 
         var systemImage: String {
             switch self {
+            case .info:                return "info.circle"
             case .export:              return "square.and.arrow.up"
             case .favourites:          return "star"
             case .mediaFiles:          return "photo.on.rectangle"
@@ -137,7 +140,7 @@ extension ChatView {
         switch action {
         case .export:
             exportMenuItem(session, action: action, exportedData: exportedData)
-        case .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .regenerateCustomization:
+        case .info, .favourites, .mediaFiles, .modelParameters, .systemPrompt, .newChat, .regenerateCustomization:
             standardMenuItem(session, action: action)
         }
     }
@@ -187,6 +190,9 @@ extension ChatView {
 
     private func handleMenuAction<S: ChatSession>(_ session: S, action: ChatView.MenuAction) {
         switch action {
+        case .info:
+            AppTips.chatOptions.invalidate(reason: .actionPerformed)
+            showSessionInfoSheet = true
         case .favourites:
             AppTips.chatOptions.invalidate(reason: .actionPerformed)
             showFavouritesSheet = true
