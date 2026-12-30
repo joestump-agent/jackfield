@@ -226,7 +226,8 @@ final class GlobToolTests: XCTestCase {
         let tool = try tool()
 
         // When / Then
-        for arguments in ["[]", "42", "{", "{\"pattern\": 5}", "{\"pattern\": \"*.txt\", \"path\": 3}", "{\"pattern\": \"*.txt\", \"path\": null}"] {
+        let invalid = ["[]", "42", "{", "{\"pattern\": 5}", "{\"pattern\": \"*.txt\", \"path\": 3}"]
+        for arguments in invalid + ["{\"pattern\": \"*.txt\", \"path\": null}"] {
             do {
                 _ = try await tool.execute(arguments: arguments)
                 XCTFail("Expected \(arguments) to fail")
@@ -378,7 +379,8 @@ final class GlobToolTests: XCTestCase {
         try makeFile("zzz-extra.swift")
 
         // When / Then
-        XCTAssertTrue(try await execute(arguments(["pattern": "*.swift"])).hasSuffix("[... more matches not shown ...]"))
+        let extended = try await execute(arguments(["pattern": "*.swift"]))
+        XCTAssertTrue(extended.hasSuffix("[... more matches not shown ...]"))
     }
 
     func test_execute_rootUnderSymlinkedAncestor_listsEntries() async throws {
@@ -388,11 +390,11 @@ final class GlobToolTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: try XCTUnwrap(root).path, isDirectory: &isDirectory) else {
             return
         }
-        let realRoot = try XCTUnwrap(root).path.withCString { pointer -> String? in
+        let realRoot = try XCTUnwrap(try XCTUnwrap(root).path.withCString { pointer -> String? in
             guard let resolved = realpath(pointer, nil) else { return nil }
             defer { free(resolved) }
             return String(cString: resolved)
-        }
+        })
         let workspace = DesktopWorkspace(root: URL(fileURLWithPath: realRoot, isDirectory: true))
         let tool = GlobTool(workspace: workspace)
 

@@ -12,9 +12,9 @@ import Foundation
 /// Read-only: it never skips hidden files, never descends into `.git`, and never follows symlinks.
 struct GlobTool: ChatToolProtocol {
     /// Largest number of entries the walk visits before it stops.
-    static let maxVisitedEntries = 10_000
+    nonisolated static let maxVisitedEntries = 10_000
     /// Largest number of matches returned.
-    static let maxMatches = 200
+    nonisolated static let maxMatches = 200
     /// Largest number of entries visited after the match cap is reached while looking for one more match.
     private nonisolated static let maxEntriesAfterCap = 1_000
     private nonisolated static let maxArgumentsBytes = 4_096
@@ -111,7 +111,7 @@ struct GlobTool: ChatToolProtocol {
 
     /// The path relative to the root, comparing real paths so a root under a symlinked ancestor
     /// (`/var` versus `/private/var`) still matches the entries the enumerator returns.
-    private static func relativePath(of url: URL, realRoot: String) -> String? {
+    private nonisolated static func relativePath(of url: URL, realRoot: String) -> String? {
         let path = realPath(of: url)
         guard path.hasPrefix(realRoot + "/") else { return nil }
         return String(path.dropFirst(realRoot.count + 1))
