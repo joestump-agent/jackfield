@@ -204,6 +204,21 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - `bash`, `write`, and `edit` default to `ask`; `read`, `ls`, `glob`, and `grep` default to `alwaysAllow`. All are
   enabled by default, follow the same enablement and permission rules as other built-ins, and are available in
   Private Chat because they store nothing about the chat.
+- `bash` takes a required `command` string and optional `cwd`, `timeout` and `description`. Arguments over 64 KB,
+  unknown keys, wrong types, an empty or blank `command`, a `command` over 20,000 characters, a `timeout` outside
+  1 to 600 and a `description` over 1,024 characters fail the call before anything runs, as does a `cwd` that
+  `resolve` rejects. It runs the command through the login shell as `/bin/zsh -lc <command>` in the resolved `cwd`
+  (the folder itself by default) with stdin closed. `timeout` defaults to 120 seconds and is enforced by sending
+  SIGTERM to the shell and every process it started when it expires, then SIGKILL if the shell ignores it; cancelling
+  the call ends the command the same way. A shell that exits while a background child still holds the output pipe
+  returns its own result after two seconds of draining output, so such a command neither waits for the timeout nor
+  is reported as one.
+  Stdout and stderr share one pipe, so the output is interleaved, and at most 1 MB is kept while the rest is only
+  counted. The result starts with `Exit code: N`, `Terminated by signal N` when a signal ended the process, or
+  `Command timed out after N seconds.`, followed by the output, and is bounded to `DesktopCodingTools.resultCharacterLimit`.
+  Command output is never logged. `ProcessShellCommandRunner` is covered by
+  `.github/scripts/shell-runner-smoke/Smoke.swift`, which the macOS CI job compiles with `swiftc` and runs against
+  real short commands; the unit test bundle is hosted by the iOS app and never compiles the runner.
 
 ## Scheduled Tasks
 

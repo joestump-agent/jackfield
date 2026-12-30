@@ -85,6 +85,11 @@ extension BuiltInTool {
             String(localized: "Lists scheduled tasks with their next run times.")
         case .cronDelete:
             String(localized: "Removes a scheduled task.")
+        case .bash:
+            String(localized: """
+                Runs a shell command on this Mac with your account's access. Only in the direct-download Mac app, \
+                and only while a coding folder is chosen.
+                """)
         }
     }
 }

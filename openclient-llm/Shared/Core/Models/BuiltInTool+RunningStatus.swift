@@ -19,6 +19,7 @@ extension BuiltInTool {
             imageRunningStatus(modelName: modelName)
         case .listConversations, .searchConversations, .getConversation, .cronCreate, .cronList, .cronDelete:
             historyRunningStatus
+        case .bash: String(localized: "Running a command...")
         }
     }
 
