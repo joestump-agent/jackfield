@@ -8,14 +8,14 @@
 
 import Foundation
 
-protocol ExportConversationsUseCaseProtocol: Sendable {
+nonisolated protocol ExportConversationsUseCaseProtocol: Sendable {
     func execute(
         _ conversations: [Conversation], organization: ConversationFolderSnapshot?,
         agentBindings: [ConversationAgentBinding]?
     ) throws -> Data
 }
 
-struct ExportConversationsUseCase: ExportConversationsUseCaseProtocol {
+nonisolated struct ExportConversationsUseCase: ExportConversationsUseCaseProtocol {
     // MARK: - Properties
 
     private let attachmentRepository: AttachmentRepositoryProtocol
