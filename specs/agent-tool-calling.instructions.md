@@ -87,6 +87,13 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Cap an execution at 15 completion rounds, 20 accepted tool calls in total, and 8 accepted calls in one round.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
   result to the remaining input budget. Typed images and search-source metadata must survive text truncation.
+- Micro-compact in-loop before each completion request of a long turn. Once estimated input reaches 75% of the context
+  window, replace tool results from rounds older than the last 4 rounds with a compact stub naming the tool and its
+  short arguments so the model can re-run the call to recover the full result. Masking is idempotent, rewrites only past
+  tool-result messages, and keeps the system message and tool definitions stable for prompt caching.
+- When masking cannot fit the request, compact the oldest messages through the compaction use case and carry the
+  structured running summary — goals, decisions, files, state and errors, and next steps — into every later request of
+  the turn. The summary budget is 2,000 output tokens.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.

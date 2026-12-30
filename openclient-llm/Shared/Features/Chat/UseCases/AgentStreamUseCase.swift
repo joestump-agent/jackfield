@@ -64,6 +64,7 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
     private static let maxToolCalls = 20
     static let maxToolCallsPerIteration = 8
     let repository: ChatRepositoryProtocol
+    let compactionUseCase: (any CompactConversationUseCaseProtocol)?
     private let timeout: Duration
     private let chunkDelay: Duration
 
@@ -71,10 +72,12 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
 
     init(
         repository: ChatRepositoryProtocol = ChatRepository(),
+        compactionUseCase: (any CompactConversationUseCaseProtocol)? = nil,
         timeout: Duration = .seconds(300),
         chunkDelay: Duration = .milliseconds(20)
     ) {
         self.repository = repository
+        self.compactionUseCase = compactionUseCase
         self.timeout = timeout
         self.chunkDelay = chunkDelay
     }
@@ -151,20 +154,43 @@ private nonisolated struct AgentRoundContext: Sendable {
 // MARK: - Private
 
 private extension AgentStreamUseCase {
+    /// Prunes the conversation for a long turn and rebudgets it, updating the transcript and the
+    /// running summary in place. Returns the messages to send to the next completion request.
+    func preparedRound(
+        _ conversationMessages: inout [ChatMessage],
+        summary: inout String?,
+        context: AgentLoopContext,
+        tools: [ToolDefinition]
+    ) async throws -> [ChatMessage] {
+        let pruned = try await prunedLoopContext(
+            conversationMessages,
+            contextWindowTokens: context.contextWindowTokens,
+            tools: tools,
+            model: context.model,
+            existingSummary: summary
+        )
+        conversationMessages = pruned.messages
+        summary = pruned.summary
+        return try rebudgetedMessages(
+            conversationMessages, contextWindowTokens: context.contextWindowTokens, tools: tools,
+            summary: summary
+        )
+    }
+
     func runAgentLoop(messages: [ChatMessage], context: AgentLoopContext) async throws {
         var conversationMessages = messages
         var toolCallCount = 0
         var aggregateUsage = TokenUsage()
         var forceFinalResponse = false
         var loadedMCP: [String] = []
+        var inLoopSummary: String?
 
         for iteration in 1...Self.maxIterations {
             try Task.checkCancellation()
             LogManager.debug("agentLoop iteration=\(iteration) messages=\(conversationMessages.count)")
             let tools = forceFinalResponse ? [] : context.toolRegistry.definitions(loadingMCP: loadedMCP)
-            let requestMessages = try rebudgetedMessages(
-                conversationMessages, contextWindowTokens: context.contextWindowTokens, tools: tools
-            )
+            let requestMessages = try await preparedRound(
+                &conversationMessages, summary: &inLoopSummary, context: context, tools: tools)
             let guided = MCPToolSearchTool.guidedMessages(requestMessages, tools: tools)
             let round = try await request(context: context, messages: guided, tools: tools)
             let response = round.response
@@ -457,25 +483,5 @@ private extension AgentStreamUseCase {
     ) {
         guard let files, !files.isEmpty else { return }
         continuation.yield(.skillGeneratedFiles(files))
-    }
-
-    func rebudgetedMessages(
-        _ messages: [ChatMessage],
-        contextWindowTokens: Int?,
-        tools: [ToolDefinition]
-    ) throws -> [ChatMessage] {
-        guard let contextWindowTokens, contextWindowTokens > 0 else { return messages }
-        let systemPrompt = messages.first(where: { $0.role == .system })?.content ?? ""
-        let conversation = messages.filter { $0.role != .system }
-        let context = ContextWindowBuilder(checksTokenizedPrompt: repository.checksTokenizedPrompt).build(
-            messages: conversation,
-            systemPrompt: systemPrompt,
-            summary: nil,
-            model: LLMModel(id: "agent", maxInputTokens: contextWindowTokens),
-            tools: tools
-        )
-        guard !context.isLatestTurnOverBudget else { throw ChatContextError.latestTurnExceedsContextWindow }
-        if systemPrompt.isEmpty { return context.messages }
-        return [ChatMessage(role: .system, content: systemPrompt)] + context.messages
     }
 }
