@@ -32,20 +32,28 @@ nonisolated struct GlobPattern: Sendable {
 
     func matches(relativePath: String) -> Bool {
         let pathSegments = relativePath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        return Self.matches(segments, patternIndex: 0, pathSegments, pathIndex: 0)
-    }
+        var memo: [Int: Bool] = [:]
 
-    private static func matches(
-        _ pattern: [Segment], patternIndex: Int, _ path: [String], pathIndex: Int
-    ) -> Bool {
-        guard patternIndex < pattern.count else { return pathIndex == path.count }
-        if case .anyDepth = pattern[patternIndex] {
-            return matches(pattern, patternIndex: patternIndex + 1, path, pathIndex: pathIndex)
-                || (pathIndex < path.count
-                    && matches(pattern, patternIndex: patternIndex, path, pathIndex: pathIndex + 1))
+        // Memoized so a pattern with many `**` segments matches each (pattern, path) pair once.
+        func isMatch(_ patternIndex: Int, _ pathIndex: Int) -> Bool {
+            let key = patternIndex * (pathSegments.count + 1) + pathIndex
+            if let cached = memo[key] { return cached }
+            let result: Bool
+            if patternIndex >= segments.count {
+                result = pathIndex == pathSegments.count
+            } else if case .anyDepth = segments[patternIndex] {
+                result = isMatch(patternIndex + 1, pathIndex)
+                    || (pathIndex < pathSegments.count && isMatch(patternIndex, pathIndex + 1))
+            } else if pathIndex < pathSegments.count, segments[patternIndex].matches(pathSegments[pathIndex]) {
+                result = isMatch(patternIndex + 1, pathIndex + 1)
+            } else {
+                result = false
+            }
+            memo[key] = result
+            return result
         }
-        guard pathIndex < path.count, pattern[patternIndex].matches(path[pathIndex]) else { return false }
-        return matches(pattern, patternIndex: patternIndex + 1, path, pathIndex: pathIndex + 1)
+
+        return isMatch(0, 0)
     }
 
     // MARK: - Segments

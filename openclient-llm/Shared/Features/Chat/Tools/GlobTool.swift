@@ -82,6 +82,11 @@ struct GlobTool: ChatToolProtocol {
         var afterCap = 0
         while let url = enumerator.nextObject() as? URL {
             if visited % 64 == 0 { try Task.checkCancellation() }
+            visited += 1
+            if visited > Self.maxVisitedEntries {
+                isTruncated = true
+                break
+            }
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
             if url.lastPathComponent == ".git", isDirectory {
                 enumerator.skipDescendants()
@@ -99,12 +104,7 @@ struct GlobTool: ChatToolProtocol {
                 isTruncated = true
                 break
             }
-            visited += 1
             paths.append(isDirectory ? relativePath + "/" : relativePath)
-            if visited >= Self.maxVisitedEntries {
-                isTruncated = true
-                break
-            }
         }
         return (paths, isTruncated)
     }
@@ -128,14 +128,18 @@ struct GlobTool: ChatToolProtocol {
     private static func text(
         for result: (paths: [String], isTruncated: Bool), pattern: String
     ) -> String {
-        var lines = result.paths.sorted { $0.compare($1, options: .caseInsensitive) == .orderedAscending }
+        var lines = result.paths
+            .sorted { $0.compare($1, options: .caseInsensitive) == .orderedAscending }
+            .map { ToolOutputEscaping.escapingControls(in: $0) }
         var showsMarker = result.isTruncated
         while !lines.isEmpty, !fits(lines, showsMarker: showsMarker) {
             lines.removeLast()
             showsMarker = true
         }
         if showsMarker { lines.append(moreMatchesMarker) }
-        guard !lines.isEmpty else { return "No matches for \(pattern)." }
+        guard !lines.isEmpty else {
+            return "No matches for \(ToolOutputEscaping.escapingControls(in: pattern))."
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -197,9 +201,10 @@ struct GlobTool: ChatToolProtocol {
             case .invalidArguments:
                 "Provide a JSON object with a required string `pattern` and an optional string `path`."
             case .missingFolder(let path):
-                "The folder \"\(path)\" does not exist in the coding folder."
+                "The folder \"\(ToolOutputEscaping.escapingControls(in: path))\" does not exist in the coding folder."
             case .notAFolder(let path):
-                "The path \"\(path)\" is a file, not a folder. Search a folder instead."
+                "The path \"\(ToolOutputEscaping.escapingControls(in: path))\" is a file, not a folder. " +
+                    "Search a folder instead."
             }
         }
     }

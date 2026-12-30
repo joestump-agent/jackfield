@@ -290,8 +290,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   segment matches zero or more whole segments; a pattern without a slash matches file names at any depth; a leading slash
   anchors the pattern to the search folder and is dropped. The walk never follows symlinks, lists hidden files, and skips
   `.git` folders. It stops at 10,000 visited entries or 200 matches, ends with `[... more matches not shown ...]` when
-  either cap cut it short, sorts the relative paths case-insensitively (folders end with `/`), answers
-  `No matches for <pattern>.` otherwise, and bounds the text to `DesktopCodingTools.resultCharacterLimit` on a line boundary.
+  either cap cut it short, sorts the relative paths case-insensitively (folders end with `/`), and bounds the text to
+  `DesktopCodingTools.resultCharacterLimit` on a line boundary. Control characters in matched paths, in the echoed pattern
+  of `No matches for <pattern>.`, and in error paths are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`,
+  as for `ls`, so a file name cannot forge extra result lines.
 
 ## Scheduled Tasks
 
