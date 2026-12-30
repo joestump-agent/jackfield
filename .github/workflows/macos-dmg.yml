@@ -189,7 +189,10 @@ jobs:
           PROFILE_SPECIFIER_wtf_stump_jackfield = {os.environ["MACOS_APP_PROFILE_NAME"]}
           PROFILE_SPECIFIER_wtf_stump_jackfield_macos_widgets = {os.environ["MACOS_WIDGETS_PROFILE_NAME"]}
           PROVISIONING_PROFILE_SPECIFIER = $(PROFILE_SPECIFIER_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
-
+          APP_SANDBOX_wtf_stump_jackfield = NO
+          APP_SANDBOX_wtf_stump_jackfield_macos_widgets = YES
+          ENABLE_APP_SANDBOX = $(APP_SANDBOX_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
+          '''
 
           with open(os.path.join(os.environ["RUNNER_TEMP"], "Signing.xcconfig"), "w") as file:
               file.write(signing_config)

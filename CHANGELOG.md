@@ -22,6 +22,8 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `write` tool that creates or replaces a file in the attached folder.
 - Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
 - The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
+- The ellipsis menu in model and agent chats includes Info, opening a read-only sheet of session, target, conversation, model, agent, and current-agent-card metadata; credentials, prompts, attachments and raw payloads stay out, token usage follows the existing preference, and model chats keep Info while streaming.
+- The agent's task list is pinned above the composer in model and agent chats, expands and collapses, and updates as the agent works through it.
 - The direct-download Mac app offers a `read` tool that returns a text file from the coding folder with line numbers.
 - The direct-download Mac app offers a `write` tool that creates or replaces a file in the coding folder.
 - The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the coding folder.
@@ -36,7 +38,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
 - Conversation tags read as neutral `#tag-name` labels in the drawer's rows, the tag filter, the tag editor and the tagged conversations widget, where before each tag carried a colored tag icon.
-- The target picker is disabled once a chat has a message or is still loading, so a started chat keeps its model or its agent; before, a model chat's model could still be changed after the first message.
+- Once a chat has a message, its title area shows the session's title in place of the target picker, and the picker is disabled while the transcript is still loading, so a started chat keeps its model or its agent; before, a model chat's model could still be changed after the first message.
 
 ### Removed
 - The sparkle avatars beside chats in the drawer and beside assistant answers are gone; a pinned chat keeps a small pin at the row's end.
@@ -47,6 +49,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 - Editing a chat's system prompt saves it when the typing pauses or the editor closes, where before every character saved the whole chat and reloaded the history.
+- Truncating an oversized tool result no longer ate the tool's own tail: the cut fell on a blind byte slice, so read footers and bash tails disappeared; results are now cut on line boundaries, coding turns keep a 36,000-character result cap, and oversized `bash` output is saved to a temporary file named in the truncation notice.
 - Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
 - Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.

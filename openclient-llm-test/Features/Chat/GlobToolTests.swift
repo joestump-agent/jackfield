@@ -405,6 +405,99 @@ final class GlobToolTests: XCTestCase {
         XCTAssertEqual(text, "top.txt")
     }
 
+    func test_matches_manyDoubleStarSegments_finishesWithoutExponentialBacktracking() throws {
+        // Given
+        let pattern = try GlobPattern(String(repeating: "**/", count: 200) + "*.swift")
+        let deepPath = String(repeating: "a/", count: 60) + "x.swift"
+
+        // When / Then
+        XCTAssertTrue(pattern.matches(relativePath: deepPath))
+        XCTAssertFalse(pattern.matches(relativePath: deepPath + ".m"))
+    }
+
+    // MARK: - Escaping and bounds
+
+    func test_execute_nameWithControlCharacters_escapesThemIntoOneResultLine() async throws {
+        // Given
+        try makeFile("bad\nname.swift")
+        try makeFile("plain.swift")
+
+        // When
+        let text = try await execute(arguments(["pattern": "*.swift"]))
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+
+        // Then
+        XCTAssertEqual(lines.map(String.init), ["bad\\nname.swift", "plain.swift"])
+    }
+
+    func test_execute_noMatchesWithControlCharacters_escapesThePattern() async throws {
+        // Given / When
+        let text = try await execute(arguments(["pattern": "nope\nforged"]))
+
+        // Then
+        XCTAssertEqual(text, "No matches for nope\\nforged.")
+        XCTAssertFalse(text.contains("\n"))
+    }
+
+    func test_execute_missingPathWithControlCharacters_escapesPathInError() async throws {
+        // When
+        let error = try await executeError(arguments(["pattern": "*", "path": "bad\nfolder"]))
+
+        // Then
+        XCTAssertEqual(error, .missingFolder("bad\nfolder"))
+        XCTAssertEqual(
+            error?.errorDescription,
+            "The folder \"bad\\nfolder\" does not exist in the coding folder."
+        )
+    }
+
+    func test_execute_symlinkOutsideWorkspace_isNotListed() async throws {
+        // Given
+        try Data("x".utf8).write(to: try XCTUnwrap(outside).appending(path: "secret.swift"))
+        try fileManager.createSymbolicLink(
+            at: try XCTUnwrap(root).appending(path: "escape"),
+            withDestinationURL: try XCTUnwrap(outside)
+        )
+        try fileManager.createSymbolicLink(
+            at: try XCTUnwrap(root).appending(path: "secret-link.swift"),
+            withDestinationURL: try XCTUnwrap(outside).appending(path: "secret.swift")
+        )
+        try makeFile("inside.swift")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*"]))
+
+        // Then
+        XCTAssertEqual(text, "inside.swift")
+    }
+
+    func test_execute_patternWithParentSegments_cannotMatchOutsideWorkspace() async throws {
+        // Given
+        try Data("x".utf8).write(to: try XCTUnwrap(outside).appending(path: "secret.swift"))
+        try makeFile("inside.swift")
+
+        // When
+        let relative = try await execute(arguments(["pattern": "../outside/*.swift"]))
+        let deep = try await execute(arguments(["pattern": "../../**/*.swift"]))
+
+        // Then
+        XCTAssertEqual(relative, "No matches for ../outside/*.swift.")
+        XCTAssertEqual(deep, "No matches for ../../**/*.swift.")
+    }
+
+    func test_execute_walkStopsAtVisitedEntryCap() async throws {
+        // Given
+        for index in 0...GlobTool.maxVisitedEntries {
+            try Data().write(to: try XCTUnwrap(root).appending(path: String(format: "f%05d.txt", index)))
+        }
+
+        // When
+        let text = try await execute(arguments(["pattern": "*.swift"]))
+
+        // Then
+        XCTAssertEqual(text, "[... more matches not shown ...]")
+    }
+
     func test_execute_moreMatchesThanCap_endsWithMarkerWithinLimit() async throws {
         // Given
         for index in 0..<(GlobTool.maxMatches + 5) {

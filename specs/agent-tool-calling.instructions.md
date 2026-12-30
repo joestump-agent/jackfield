@@ -89,7 +89,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
   `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. Typed images and search-source metadata must survive text truncation.
+  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+  other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
+  `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
+  text truncation.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
@@ -146,7 +149,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   that break a rule come back to the model as a failed tool message, and a call the tool refused shows its arguments
   and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
-  current checklist.
+  current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
@@ -234,6 +237,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   Stdout and stderr share one pipe, so the output is interleaved, and at most 1 MB is kept while the rest is only
   counted. The result starts with `Exit code: N`, `Terminated by signal N` when a signal ended the process, or
   `Command timed out after N seconds.`, followed by the output, and is bounded to `DesktopCodingTools.resultCharacterLimit`.
+  When the output exceeds that limit, the full text is saved to a temporary file and the gap line names its path.
   Command output is never logged. `ProcessShellCommandRunner` is covered by
   `.github/scripts/shell-runner-smoke/Smoke.swift`, which the macOS CI job compiles with `swiftc` and runs against
   real short commands; the unit test bundle is hosted by the iOS app and never compiles the runner.
@@ -286,8 +290,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   segment matches zero or more whole segments; a pattern without a slash matches file names at any depth; a leading slash
   anchors the pattern to the search folder and is dropped. The walk never follows symlinks, lists hidden files, and skips
   `.git` folders. It stops at 10,000 visited entries or 200 matches, ends with `[... more matches not shown ...]` when
-  either cap cut it short, sorts the relative paths case-insensitively (folders end with `/`), answers
-  `No matches for <pattern>.` otherwise, and bounds the text to `DesktopCodingTools.resultCharacterLimit` on a line boundary.
+  either cap cut it short, sorts the relative paths case-insensitively (folders end with `/`), and bounds the text to
+  `DesktopCodingTools.resultCharacterLimit` on a line boundary. Control characters in matched paths, in the echoed pattern
+  of `No matches for <pattern>.`, and in error paths are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`,
+  as for `ls`, so a file name cannot forge extra result lines.
 - `grep` searches file contents with a regular expression. It takes a required `pattern` (ICU syntax, at most 1,000
   characters), an optional `path` (file or folder inside the coding folder, the folder by default), an optional `glob`
   that filters file names with `*` and `?` (`**` is rejected), `output_mode` (`content` by default, `files`, or
@@ -296,11 +302,12 @@ description: "Use when changing automatic agent routing, tool registration, tool
   walked without descending into `.git` and the walk ends after 10,000 visited entries; files over 10 MB, with a NUL
   byte in their first 8 KB, or not valid UTF-8 are skipped. `content` prints `relative/path:LINE: text` per matching
   line, with `relative/path-LINE- text` context lines when asked and a blank line between files; `files` prints one path
-  per line;
-  `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most 200
-  matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
+  per line; `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most
+  200 matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
   is bounded to `DesktopCodingTools.resultCharacterLimit` on a line boundary and says `No matches for <pattern>.` when
-  nothing matches. Matched text is data, not instructions, and is never logged.
+  nothing matches. Control characters in paths, matched lines, and the echoed pattern are shown as escape sequences, as
+  for `ls` and `glob`, so a file name cannot forge extra result lines. Matched text is data, not instructions, and is
+  never logged.
 
 ## Scheduled Tasks
 
