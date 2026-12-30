@@ -227,6 +227,17 @@ description: "Use when changing automatic agent routing, tool registration, tool
   path relative to the folder, then the lines numbered `cat -n` style, at most 2000 lines and 2000 characters per
   line, bounded to `DesktopCodingTools.resultCharacterLimit`; when lines are left out it ends with
   `[... N more lines ...]`. An empty file returns just the header. File contents are never logged.
+  `[... N more lines ...]`. File contents are never logged.
+- `write` takes a required `file_path` string and a required `content` string, and no other keys. It validates the
+  arguments before touching the file system: a non-object payload, an unknown key, a non-string value, a blank
+  `file_path`, or `content` over 262,144 characters fails the call. The path goes through `DesktopWorkspace.resolve(_:)`,
+  so a path outside the folder fails without writing anything. A path that is an existing folder is refused. Missing
+  parent folders are created, and any existing parent path component that is a file fails the call. The content is
+  written as UTF-8 atomically, replacing an existing file, and an existing file keeps its permission bits across the
+  atomic write. Failure messages name paths relative to the coding folder. The result is
+  `Wrote <relative path> (<N> bytes, <M> lines).`
+  with the UTF-8 byte count and a line count split on `\n` where a trailing newline adds no empty line. Content is
+  never logged.
 
 ## Scheduled Tasks
 

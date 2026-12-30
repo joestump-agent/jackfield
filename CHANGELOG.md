@@ -17,6 +17,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `bash` tool that runs shell commands in the coding folder, with a timeout and
   bounded output.
 - The direct-download Mac app offers a `read` tool that returns a text file from the coding folder with line numbers.
+- The direct-download Mac app offers a `write` tool that creates or replaces a file in the coding folder.
 
 ### Changed
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.

@@ -95,6 +95,11 @@ extension BuiltInTool {
                 Reads a text file from the coding folder. Only in the direct-download Mac app, and only while a \
                 coding folder is chosen.
                 """)
+        case .writeFile:
+            String(localized: """
+                Creates or replaces a file in the coding folder. Only in the direct-download Mac app, and only \
+                while a coding folder is chosen.
+                """)
         }
     }
 }

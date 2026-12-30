@@ -22,6 +22,7 @@ extension ChatViewModel {
     func registerCodingTools(into tools: inout [any ChatToolProtocol], workspace: DesktopWorkspace) {
         tools.append(BashTool(workspace: workspace))
         tools.append(ReadFileTool(workspace: workspace))
+        tools.append(WriteFileTool(workspace: workspace))
     }
 
     func makeDesktopCodingWorkspace() -> DesktopWorkspace? {
