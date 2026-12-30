@@ -61,7 +61,11 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var navigationTitle: String {
         guard case .loaded(let loadedState) = viewModel.state else { return "" }
-        return loadedState.conversation?.title ?? ""
+        if let title = loadedState.conversation?.title, !title.isEmpty { return title }
+        guard let firstUserMessage = loadedState.messages.first(where: { $0.role == .user }) else {
+            return ""
+        }
+        return String(firstUserMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
     }
 
     var navigationSubtitle: String? { nil }

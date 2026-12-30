@@ -75,7 +75,11 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var chatTarget: ChatTarget? { .agent(agent) }
 
-    var navigationTitle: String { agent.name }
+    var navigationTitle: String {
+        if let title = engine.mirroredConversation?.title, !title.isEmpty { return title }
+        let derivedTitle = engine.derivedMirrorTitle()
+        return derivedTitle.isEmpty ? agent.name : derivedTitle
+    }
 
     var navigationSubtitle: String? { agent.id }
 
