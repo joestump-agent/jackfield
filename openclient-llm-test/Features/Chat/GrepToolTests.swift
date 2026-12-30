@@ -188,6 +188,68 @@ final class GrepToolTests: XCTestCase {
         XCTAssertEqual(text, "ansi.txt:1: needle \\x1B[31mred\\x1B[0m\\rnext\n")
     }
 
+    func test_execute_filesModeWithControlCharacters_escapesPaths() async throws {
+        // Given
+        try write("match\n", to: "bad\nname.txt")
+        try write("match\n", to: "plain.txt")
+
+        // When
+        let text = try await run(#"{"pattern":"match","output_mode":"files"}"#)
+
+        // Then
+        XCTAssertEqual(text, "bad\\nname.txt\nplain.txt\n")
+    }
+
+    func test_execute_countModeWithControlCharacters_escapesPaths() async throws {
+        // Given
+        try write("a\na\n", to: "bad\nname.txt")
+        try write("a\n", to: "plain.txt")
+
+        // When
+        let text = try await run(#"{"pattern":"a","output_mode":"count"}"#)
+
+        // Then
+        XCTAssertEqual(text, "bad\\nname.txt:2\nplain.txt:1\n")
+    }
+
+    func test_execute_noMatchesWithControlCharacters_escapesThePattern() async throws {
+        // When
+        let text = try await run(#"{"pattern":"nope\nforged"}"#)
+
+        // Then
+        XCTAssertEqual(text, "No matches for nope\\nforged.\n")
+    }
+
+    func test_execute_missingPathWithControlCharacters_escapesPathInError() async throws {
+        // When
+        do {
+            _ = try await makeTool().execute(arguments: #"{"pattern":"a","path":"bad\nfolder"}"#)
+            XCTFail("Expected pathNotFound")
+        } catch let error as GrepTool.ExecutionError {
+            // Then
+            XCTAssertEqual(error, .pathNotFound("bad\nfolder"))
+            XCTAssertEqual(
+                error.errorDescription,
+                "Nothing exists at `bad\\nfolder` in the coding folder. Check the path with `ls` or `glob`."
+            )
+        }
+    }
+
+    func test_execute_invalidRegexWithControlCharacters_escapesPatternInError() async throws {
+        // When
+        do {
+            _ = try await makeTool().execute(arguments: #"{"pattern":"(\n"}"#)
+            XCTFail("Expected invalidRegex")
+        } catch let error as GrepTool.ExecutionError {
+            // Then
+            XCTAssertEqual(error, .invalidRegex("(\n"))
+            XCTAssertEqual(
+                error.errorDescription,
+                "The pattern `(\\n` is not a valid regular expression. Check the escaping and parentheses, " +
+                    "then try again."
+            )
+        }
+    }
 
     func test_execute_contentNestedFiles_reportsMatchesAndSkipsBinaryAndGit() async throws {
         // Given
