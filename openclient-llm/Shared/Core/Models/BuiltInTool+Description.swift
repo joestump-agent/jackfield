@@ -115,6 +115,11 @@ extension BuiltInTool {
                 Finds files and folders in the coding folder that match a glob pattern. Only in the \
                 direct-download Mac app, and only while a coding folder is chosen.
                 """)
+        case .grep:
+            String(localized: """
+                Searches files in the coding folder for a regular expression. Only in the direct-download Mac app, \
+                and only while a coding folder is chosen.
+                """)
         }
     }
 }
