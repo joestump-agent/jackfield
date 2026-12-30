@@ -72,6 +72,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 |---|---|
 | `specs/agent-tool-calling.instructions.md` | Implementing tool calling, tool UI, or the agent loop. |
 | `specs/a2a.instructions.md` | Changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming or polled turns, the A2A error mapping, or the kagent plugin layer (human-in-the-loop questions, token usage, tool calls, thinking, A2UI). |
+| `specs/a2a-tools.instructions.md` | Exposing saved A2A agents to model chats as tools, or changing the tool contracts, permissions, or task lifecycle. |
 | `specs/architecture.instructions.md` | Creating Swift files, features, targets, or changing layer boundaries. |
 | `specs/brand-voice.instructions.md` | Writing or editing text that people read: onboarding, README, guides, website, or release notes. |
 | `specs/changelog.instructions.md` | Updating `CHANGELOG.md`. |
