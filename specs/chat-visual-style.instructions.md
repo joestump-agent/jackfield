@@ -37,11 +37,13 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   scroll snapshot, composer state, send and stop, pending question, title, target, and the capabilities the toolbar
   and composer read. `ModelChatSession` wraps `ChatViewModel` and `AgentChatSession` wraps
   `A2ATurnEngine`; neither view model knows about the other's provider.
-- The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
-  from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The picker is disabled once
-  the chat has a message or its transcript is still loading, so neither model nor agent can change after the chat has
-  started. In an empty chat, model to model switches in place, with the confirmation a chat awaiting its first model
-  choice asks for; choosing an agent starts a new chat, and choosing a model from an agent chat also starts a new chat.
+- The target picker sits in the chat's title area while the chat is empty: one menu with a Models section and an Agents
+  section. Agents come from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The
+  picker is disabled while its transcript is still loading. Once the chat has a message, the picker is replaced by a
+  non-interactive session-title label with tail truncation, so neither model nor agent can change after the chat has
+  started and no disabled menu or chevron is shown. In an empty chat, model to model switches in place, with the
+  confirmation a chat awaiting its first model choice asks for; choosing an agent starts a new chat, and choosing a
+  model from an agent chat also starts a new chat.
 - The ellipsis menu includes **Info** for model and agent chats. It opens one shared read-only sheet with local session,
   target, conversation, model, agent, and current-card metadata. Credentials, prompts, attachments, raw payloads, and
   OAuth metadata stay out of the sheet; token usage follows the existing preference. Model chats keep Info available
@@ -160,10 +162,19 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+  On the Mac build with coding tools, a dropped folder becomes the chat's attached folder the same way.
 - On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
   supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
   Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
   capability, and every paste the composer does not attach falls through to the text field unchanged.
+- On iOS, the composer's text entry is a text view that claims a Paste the text view alone could not insert, and offers
+  Paste for such a clipboard in the first place. A claimed paste offers file URLs, or image or PDF data without any text,
+  within the model's image and document capability; any other paste is the text view's own and inserts text. The claimed
+  providers feed the same decision and queue as macOS. A copied file is readable only during its load and arrives without
+  its name, so it is copied to a temporary file: under the provider's suggested name when that names a supported image or
+  PDF, otherwise under "Pasted Image" / "Pasted Document" with an extension its bytes justify; other bytes attach nothing.
+  A claimed paste that attaches nothing appends any text it carried to the draft. Only the active ViewModel applies the
+  prepared results.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image
@@ -202,6 +213,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Present the server-tools control on its own regular glass pill above the composer, with 8 pt of separation.
   Tint the enabled control with the accent color and let server names wrap.
 - Preserve draft content and pending attachments across incidental layout or focus changes.
+- On the Mac build with coding tools, the attachment menu offers `Folder` while the chat has no message, and the
+  attached folder shows as a glass chip above the pending attachments: the folder's name, its full path as help, a mark
+  when its `AGENTS.md` is sent to the model, and a warning icon when the folder can no longer be found. The chip can be
+  removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from

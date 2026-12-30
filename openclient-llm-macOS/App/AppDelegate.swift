@@ -22,6 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBarManager.setUp()
         conversationCloudObserver.start()
+        let launch = Date()
+        Task(priority: .utility) { await ConversationExportFileRepository().removeLeftovers(from: launch) }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

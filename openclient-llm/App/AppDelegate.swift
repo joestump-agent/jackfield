@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ]
 
         conversationCloudObserver.start()
+        let launch = Date()
+        Task(priority: .utility) { await ConversationExportFileRepository().removeLeftovers(from: launch) }
 
         return true
     }

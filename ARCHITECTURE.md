@@ -177,7 +177,8 @@ and sends each one only the credentials saved for it.
 - **`openclient-llm/`** (outside Shared) — iOS/iPadOS app entry point, app and scene delegates, and platform resources.
 - **`openclient-llm-macOS/`** — macOS-specific views, app entry point, macOS resources. No shared logic duplicated here.
 - **`MACOS_DMG`** — The GitHub workflow builds the same macOS target for direct distribution. It
-  skips App Store reviews.
+  skips App Store reviews and turns the App Sandbox off for the app, so that build alone offers the
+  desktop coding tools; the widget extension stays sandboxed.
 - **`ShareExtension/`** — The extension and app maintain compatible `ShareExtensionItem` and `ShareExtensionStore`
   types independently. They exchange JSON and attachments through `group.wtf.stump.jackfield.shared`; the extension
   does not link `Shared/`.

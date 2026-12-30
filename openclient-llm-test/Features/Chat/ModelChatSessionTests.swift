@@ -172,6 +172,14 @@ final class ModelChatSessionTests: XCTestCase {
         XCTAssertNil(sut.navigationSubtitle)
     }
 
+    func test_navigationTitle_withoutConversation_usesFirstUserMessage() throws {
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.messages = [ChatMessage(role: .user, content: "A private session title")]
+        let sut = try makeSession(isPrivateChat: true, state: .loaded(loadedState))
+
+        XCTAssertEqual(sut.navigationTitle, "A private session title")
+    }
+
     func test_isScreenLoading_whileStateIsLoading_isTrue() throws {
         // Given
         let sut = try makeSession()

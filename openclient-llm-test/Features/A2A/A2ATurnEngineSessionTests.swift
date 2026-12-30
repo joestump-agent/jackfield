@@ -123,6 +123,23 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         XCTAssertEqual(sut.navigationSubtitle, "kagent/coder")
     }
 
+    func test_navigationTitle_withMirroredConversation_usesItsTitle() {
+        let conversation = Conversation(
+            title: "Renamed agent session",
+            modelId: Conversation.agentModelID(for: agent.id)
+        )
+        let sut = makeSession(conversation: conversation)
+
+        XCTAssertEqual(sut.navigationTitle, "Renamed agent session")
+    }
+
+    func test_navigationTitle_withFirstMessage_usesDerivedSessionTitle() {
+        let sut = makeSession()
+        sut.engine.blocks = [.userMessage(id: "message", text: "First agent message", sentAt: Date())]
+
+        XCTAssertEqual(sut.navigationTitle, "First agent message")
+    }
+
     func test_isScreenLoading_forAnAgentChat_isFalse() {
         // Given
         let sut = makeSession()

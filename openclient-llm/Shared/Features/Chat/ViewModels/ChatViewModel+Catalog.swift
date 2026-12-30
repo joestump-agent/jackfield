@@ -69,6 +69,7 @@ extension ChatViewModel {
         )
         pendingConversation = nil
         restoreDraft(in: &current)
+        restoreAttachedWorkspace(in: &current)
         state = .loaded(current)
         if error != nil { scheduleErrorDismiss() }
         onChatLoaded?()
