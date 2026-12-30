@@ -44,8 +44,8 @@ historical releases and unrelated version numbers remain unchanged.
 
 ## Publishing
 
-Pushing to `main` runs `release.yml` and `macos-dmg.yml`. Both read the newest section of `CHANGELOG.md` through
-`.github/scripts/release_info.py`.
+Pushing to `main` runs `release.yml`, `macos-dmg.yml` and `testflight.yml`. All three read the newest section of
+`CHANGELOG.md` through `.github/scripts/release_info.py`.
 
 - A dated header publishes `v<version>` with the section as release notes, and `v<version>-macos` with the notarized DMG.
 - An `Unreleased` header publishes nothing, so `develop` can be merged into `main` without making a release.
@@ -55,6 +55,15 @@ Pushing to `main` runs `release.yml` and `macos-dmg.yml`. Both read the newest s
   `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` (an App Store Connect API key for notarization), and
   `MACOS_PROVISIONING_PROFILE_BASE64` and `MACOS_WIDGETS_PROVISIONING_PROFILE_BASE64` (Developer ID profiles for the
   app and its widgets). If any is missing, the workflow stops before building and names it.
+- A dated header also uploads the iOS and Mac apps to TestFlight as that version and build. A platform that already has
+  the build is skipped. The Mac app on TestFlight keeps the App Sandbox; only the DMG runs without it.
+- To upload a build between releases, run the TestFlight workflow by hand on any branch. It is numbered
+  `<last released build>.<run number>`, such as `155.7`, which sorts before the next release.
+- TestFlight uses the same variable and secrets as the DMG. Apple holds the App Store certificate and signs through the
+  API key, which needs the Admin role.
+- The uploads run on the self-hosted Mac, like the CI jobs, so it has to be on and online.
+- The workflow does not send `TestFlight/*.txt` to App Store Connect. Paste them in by hand, within Apple's
+  4,000-character limit.
 
 ## Values That Must Remain Stable
 
