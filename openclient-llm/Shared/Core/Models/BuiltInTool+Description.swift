@@ -95,6 +95,11 @@ extension BuiltInTool {
                 Reads a text file from the folder attached to the chat. Only in the direct-download Mac app, and \
                 only while a folder is attached.
                 """)
+        case .writeFile:
+            String(localized: """
+                Creates or replaces a file in the coding folder. Only in the direct-download Mac app, and only \
+                while a coding folder is chosen.
+                """)
         }
     }
 }

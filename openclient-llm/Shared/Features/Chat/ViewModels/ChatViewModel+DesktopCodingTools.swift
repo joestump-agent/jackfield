@@ -24,6 +24,7 @@ extension ChatViewModel {
     func registerCodingTools(into tools: inout [any ChatToolProtocol], workspace: DesktopWorkspace) {
         tools.append(BashTool(workspace: workspace))
         tools.append(ReadFileTool(workspace: workspace))
+        tools.append(WriteFileTool(workspace: workspace))
     }
 
     /// The folder attached to this chat, while it still exists. A folder moved or deleted since it

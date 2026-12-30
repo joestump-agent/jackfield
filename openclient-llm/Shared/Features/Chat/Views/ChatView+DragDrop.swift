@@ -72,9 +72,9 @@ struct ChatDropModifier: ViewModifier {
     }
 }
 
-// MARK: - Private
+// MARK: - Loaders
 
-private extension ChatDropModifier {
+extension ChatDropModifier {
     // MARK: Dispatch
 
     static func load(_ provider: NSItemProvider) async -> ChatViewModel.AttachmentInputValue? {

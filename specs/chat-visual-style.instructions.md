@@ -161,6 +161,14 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
   Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
   capability, and every paste the composer does not attach falls through to the text field unchanged.
+- On iOS, the composer's text entry is a text view that claims a Paste the text view alone could not insert, and offers
+  Paste for such a clipboard in the first place. A claimed paste offers file URLs, or image or PDF data without any text,
+  within the model's image and document capability; any other paste is the text view's own and inserts text. The claimed
+  providers feed the same decision and queue as macOS. A copied file is readable only during its load and arrives without
+  its name, so it is copied to a temporary file: under the provider's suggested name when that names a supported image or
+  PDF, otherwise under "Pasted Image" / "Pasted Document" with an extension its bytes justify; other bytes attach nothing.
+  A claimed paste that attaches nothing appends any text it carried to the draft. Only the active ViewModel applies the
+  prepared results.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image

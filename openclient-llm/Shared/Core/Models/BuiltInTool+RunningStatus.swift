@@ -21,6 +21,7 @@ extension BuiltInTool {
             historyRunningStatus
         case .bash: String(localized: "Running a command...")
         case .readFile: String(localized: "Reading a file...")
+        case .writeFile: String(localized: "Writing a file...")
         }
     }
 
