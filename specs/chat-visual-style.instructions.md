@@ -37,11 +37,13 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   scroll snapshot, composer state, send and stop, pending question, title, target, and the capabilities the toolbar
   and composer read. `ModelChatSession` wraps `ChatViewModel` and `AgentChatSession` wraps
   `A2ATurnEngine`; neither view model knows about the other's provider.
-- The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
-  from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The picker is disabled once
-  the chat has a message or its transcript is still loading, so neither model nor agent can change after the chat has
-  started. In an empty chat, model to model switches in place, with the confirmation a chat awaiting its first model
-  choice asks for; choosing an agent starts a new chat, and choosing a model from an agent chat also starts a new chat.
+- The target picker sits in the chat's title area while the chat is empty: one menu with a Models section and an Agents
+  section. Agents come from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The
+  picker is disabled while its transcript is still loading. Once the chat has a message, the picker is replaced by a
+  non-interactive session-title label with tail truncation, so neither model nor agent can change after the chat has
+  started and no disabled menu or chevron is shown. In an empty chat, model to model switches in place, with the
+  confirmation a chat awaiting its first model choice asks for; choosing an agent starts a new chat, and choosing a
+  model from an agent chat also starts a new chat.
 - The private toggle sits in the toolbar of an empty chat and locks once the first message is sent, when the chat is
   no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
   picking an agent turns private off.

@@ -11,28 +11,36 @@ import TipKit
 
 // MARK: - Target Picker
 
-/// The menu in the chat's title area: one picker with a Models section and an Agents section.
-/// The picker is disabled once the chat has a message or is still loading. In an empty chat,
-/// model-to-model switches in place, with the `PendingModelSwitch` confirmation; choosing an agent
-/// starts a new chat, and choosing a model from an agent chat also starts a new chat. Models and
-/// agents are one single-choice list: the one checkmark is on the chat's target, whichever kind it is.
+/// The menu in the chat's title area while the chat is empty: one picker with Models and Agents
+/// sections. Once the chat has a message, the title area becomes a non-interactive session title.
+/// In an empty chat, model-to-model switches in place, with the `PendingModelSwitch` confirmation;
+/// choosing an agent starts a new chat, and choosing a model from an agent chat also starts a new
+/// chat. Models and agents are one single-choice list: the one checkmark is on the chat's target,
+/// whichever kind it is.
 extension ChatView {
     @ViewBuilder
     func targetPicker() -> some View {
-        Menu {
-            Section(String(localized: "Models")) {
-                modelChoices
-            }
-            if pickerAgents.isSectionVisible {
-                Section(String(localized: "Agents")) {
-                    agentChoices
+        if !session.isEmptyChat {
+            let title = session.navigationTitle.isEmpty
+                ? session.chatTarget?.displayName ?? String(localized: "No Model")
+                : session.navigationTitle
+            LockedSessionTitleView(title: title)
+        } else {
+            Menu {
+                Section(String(localized: "Models")) {
+                    modelChoices
                 }
+                if pickerAgents.isSectionVisible {
+                    Section(String(localized: "Agents")) {
+                        agentChoices
+                    }
+                }
+            } label: {
+                pickerLabel
             }
-        } label: {
-            pickerLabel
+            .disabled(session.isPickerDisabled)
+            .popoverTip(session.availableModels.count > 1 ? AppTips.modelSelector : nil)
         }
-        .disabled(session.isPickerDisabled)
-        .popoverTip(session.availableModels.count > 1 ? AppTips.modelSelector : nil)
     }
 
     var pickerLabel: some View {
@@ -158,6 +166,26 @@ extension ChatView {
     func confirmModelSwitch(_ pending: PendingModelSwitch) {
         ChatTargetSwitch.confirmModelSwitch(pending, in: session)
     }
+}
+
+struct LockedSessionTitleView: View {
+    let title: String
+
+    var body: some View {
+        Text(verbatim: title)
+            .font(.poppins(.semiBold, size: 17, relativeTo: .headline))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: 200, alignment: .leading)
+            .accessibilityLabel(title)
+    }
+}
+
+#Preview("Locked session title") {
+    LockedSessionTitleView(
+        title: "A session title that is too long to fit in the available toolbar space"
+    )
+    .frame(width: 200)
 }
 
 // MARK: - PendingModelSwitch
