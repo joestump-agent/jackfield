@@ -41,6 +41,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 
 ### Fixed
 - Editing a chat's system prompt saves it when the typing pauses or the editor closes, where before every character saved the whole chat and reloaded the history.
+- Truncating an oversized tool result no longer ate the tool's own tail: the cut fell on a blind byte slice, so read footers and bash tails disappeared; results are now cut on line boundaries, coding turns keep a 36,000-character result cap, and oversized `bash` output is saved to a temporary file named in the truncation notice.
 - Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
 - Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
