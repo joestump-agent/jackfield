@@ -1,6 +1,6 @@
 ---
 description: "Use when changing Jackfield chat messages, attachments, composer, streaming presentation, Markdown, actions, or scrolling, for any chat provider."
-applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/Kagent/Views/Chat/**/*.swift,openclient-llm/Shared/Features/Home/Views/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
+applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/Features/A2A/Views/Chat/**/*.swift,openclient-llm/Shared/Features/Home/Views/*.swift,openclient-llm/Shared/Core/Utils/Markdown*.swift,openclient-llm/Shared/Core/Utils/RenderedMarkdown.swift,openclient-llm-macOS/Views/MenuBarChatView.swift}"
 ---
 
 # Jackfield Chat Visual Style
@@ -21,32 +21,38 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `ChatTranscriptItem`s (messages, round cards, thinking that stands on its own, and notices); `ChatTranscriptList`
   lays them out and draws all but the messages, which the provider draws with `MessageBubbleView` and the message
   actions it supports. The LiteLLM chat's adapter is `ChatMessageListState.items`; kagent's is
-  `KagentChatFeed.transcriptItems`.
+  `AgentChatFeed.transcriptItems`.
 - Every transcript sits in `ChatTranscriptScrollView`, which applies Scroll Follow. A provider drives it with a
   `ChatScrollState.Snapshot`: which transcript it is, its last item, a revision that advances when a response starts,
   one that advances as content streams, and whether a response is under way.
 - Every composer is built from `ChatComposerField`, `ChatComposerSendButton`, `ChatComposerStopButton`, and
   `chatComposerSurface()`. A provider adds only the controls its backend supports; it does not restyle the shared
   ones.
-- Take the column width, the avatar inset, and the message spacing from `ChatTranscriptLayout` rather than repeating
-  their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
+- Take the readable text measure, the activity inset, and the message spacing from `ChatTranscriptLayout` rather than
+  repeating their values, and give a new kind of row a `ChatTranscriptItem` case rather than a provider-only layout.
 
 ## Chat Shell
 
 - One chat screen renders every provider. The `ChatSession` protocol is what the shell renders: transcript items,
   scroll snapshot, composer state, send and stop, pending question, title, target, and the capabilities the toolbar
-  and composer read. `ModelChatSession` wraps `ChatViewModel` and `KagentChatSession` wraps
-  `KagentChatViewModel`; neither view model knows about the other's provider.
+  and composer read. `ModelChatSession` wraps `ChatViewModel` and `AgentChatSession` wraps
+  `A2ATurnEngine`; neither view model knows about the other's provider.
 - The target picker sits in the chat's title area: one menu with a Models section and an Agents section. Agents come
-  from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. Model to model switches in
-  place, with the confirmation a chat awaiting its first model choice asks for; choosing an agent always starts a new chat;
-  choosing a model from an agent chat also starts a new chat. In an empty chat, either choice just sets the target.
+  from saved A2A agent cards in Settings; with no A2A agents saved, the section is hidden. The picker is disabled once
+  the chat has a message or its transcript is still loading, so neither model nor agent can change after the chat has
+  started. In an empty chat, model to model switches in place, with the confirmation a chat awaiting its first model
+  choice asks for; choosing an agent starts a new chat, and choosing a model from an agent chat also starts a new chat.
 - The private toggle sits in the toolbar of an empty chat and locks once the first message is sent, when the chat is
   no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
   picking an agent turns private off.
 - New Chat opens an empty chat with the last target used: an agent chat when the last one was with an agent, and a
   model chat otherwise, which picks up the saved model of its own. With exactly one project on in the drawer, the new
   chat is filed into that project on first save; with none or several on it stays unfiled.
+- Only a choice in the picker records the last target: opening a chat, from Recents or as a new one, records
+  nothing. A choice that changes the kind of chat is reported to the root, which opens the chat the picker
+  started, so the drawer, New Chat and reopening name the chat on screen. The `viewDisappeared` a shell sends
+  when it leaves the screen goes to the session its body rendered, never to the session the picker put on
+  screen after it: a model chat whose load that event cancels stays loading for good.
 
 ## History, Projects And Search
 
@@ -58,9 +64,12 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   swipe from the leading edge, and closed by its Close button, by tapping the scrim, with an accessibility escape, or by
   choosing a chat. On iPad at regular width and on Mac it is the `NavigationSplitView` sidebar, in the balanced style,
   260 to 420 points wide and collapsible. The chat's leading button is not shown on Mac, where the window's own sidebar
-  toggle serves. While the drawer is open over a chat, the chat is disabled and hidden from accessibility.
+  toggle serves. While the drawer is open over a chat, the chat is disabled and hidden from accessibility. The
+  compact drawer takes most of the width: 360 points, or 86% of the width when that is wider, narrowed to leave 28
+  points on a smaller screen, so only a strip of the chat shows beside it.
 - Top to bottom the drawer holds: a header, Chats, with a More menu and, when compact, the Close button; the Projects
-  as toggle chips; the list; and a bottom bar with the Settings gear, the search field, and New Chat.
+  as toggle chips; the list; and a bottom bar with the Settings gear, the search field, and New Chat, which is an
+  accent-tinted glass circle so it stands out as the drawer's one primary action.
 - The More menu offers Select Chats to Move, Export Backup and Import Conversations, and on macOS Refresh, which stands
   in for the pull the list cannot take there. Refresh shows progress in place and ignores repeated requests until the
   manual sync and history reload finish. Automatic sync and background retries do not activate its spinner.
@@ -68,19 +77,31 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   one or several on, it shows their union. Pinned is never filtered. The plus button creates a project, and a chip's
   context menu offers Rename Project and Delete Project. On macOS the chips are drop targets for dragged chats, beside
   an Unfiled chip that files a dropped chat nowhere.
-- The list shows a Pinned section, then a Recents header over the Today, Yesterday, This Week and Earlier groups. While
-  a search or a tag filter narrows the list, the header reads Results. Pull to refresh on iPhone and iPad reads the
-  history again.
+- The list shows a Pinned section, then the Today, Yesterday, This Week and Earlier groups, each under its own header and with
+  no header over the groups as a whole: a header that is not aligned with the ones below it reads as a section of its own,
+  and the chats under it look filed elsewhere. While a search or a tag filter narrows the list, a Results header stands over
+  its groups. Pull to refresh on iPhone and iPad reads the history again.
+- Rows have no leading icon outside selection, where every row shows its selection circle. A pinned row carries a small pin at its
+  trailing end, so titles share one leading edge.
+- The last conversation row in each section omits its bottom separator, which would otherwise double the line the
+  next section header draws.
 - With no project on, a row names its project after the model or agent line, as secondary metadata. Omit it for unfiled
   chats and once projects are on, because the rows are then already narrowed to them.
-- Every row shows the title, then one secondary line with the model or agent name and the date, then its tags; the
-  last-message preview is gone, and search still matches message text. A2A agent rows name the agent from the added
+- Every row shows the title, then one secondary line with the model or agent name and the date, then its tags, each a
+  button that searches for that tag; the last-message preview is gone, and search still matches message text. A2A agent rows name the agent from the added
   agent's card, carry the running and waiting marks, and do not show lifecycle badges because A2A has no session
   lifecycle. A run going on spins, a word instead under Reduce Motion, and a run waiting for the user is a word the
   whole time. Running state is asked only for the agents the history holds chats with, when the list loads and reloads,
   and a row's mark comes from the open agent chat when one holds that context. See `a2a.instructions.md`.
+- Tags appear as neutral `#tag-name` labels in conversation rows, the tag filter, the tag editor, and the tagged
+  conversations widget. The tag editor has no color picker. Stored tag colors remain unchanged for backup and sync
+  compatibility, but are not presented.
 - The drawer's search field filters the drawer's list in place by title and by the text of a chat's messages, within
-  the projects on. There is no separate Search screen, no iPad sidebar search field, and no Mac toolbar search: never
+  the projects on. A term that starts with `#` names a tag instead of text: `#work`, or `#"Interface review"` for a
+  tag with spaces in its name. A chat matches when it carries every tag named and its title or messages match the
+  remaining text. Tapping a tag on a row puts that tag's term in the field in place of what it held, and the list
+  narrows to the chats that carry it. There is no separate Search screen, no iPad sidebar search field, and no Mac
+  toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
   Shortcuts Search action opens the drawer and focuses its field.
 - The tag filter is a menu on the search field, offered while the field is focused, holds text, or a tag already
@@ -104,8 +125,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 
 ## Conversation Layout
 
-- Keep messages in an adaptable readable column: use available compact width without allowing lines to become excessively
-  long in wide windows.
+- Let transcript rows, including tool-call activity and assistant response rows and their content, use the available width
+  in wide windows. Keep the composer within the readable measure; short user bubbles stay sized to their content.
 - Distinguish roles through stable composition rather than duplicated decoration.
 - Present user messages on the trailing side in accent-tinted glass with legible foreground content.
 - Present assistant messages on the leading side without a message bubble; rendered content sits directly in the
@@ -135,10 +156,19 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+  On the Mac build with coding tools, a dropped folder becomes the chat's attached folder the same way.
 - On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
   supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
   Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
   capability, and every paste the composer does not attach falls through to the text field unchanged.
+- On iOS, the composer's text entry is a text view that claims a Paste the text view alone could not insert, and offers
+  Paste for such a clipboard in the first place. A claimed paste offers file URLs, or image or PDF data without any text,
+  within the model's image and document capability; any other paste is the text view's own and inserts text. The claimed
+  providers feed the same decision and queue as macOS. A copied file is readable only during its load and arrives without
+  its name, so it is copied to a temporary file: under the provider's suggested name when that names a supported image or
+  PDF, otherwise under "Pasted Image" / "Pasted Document" with an extension its bytes justify; other bytes attach nothing.
+  A claimed paste that attaches nothing appends any text it carried to the draft. Only the active ViewModel applies the
+  prepared results.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image
@@ -177,6 +207,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Present the server-tools control on its own regular glass pill above the composer, with 8 pt of separation.
   Tint the enabled control with the accent color and let server names wrap.
 - Preserve draft content and pending attachments across incidental layout or focus changes.
+- On the Mac build with coding tools, the attachment menu offers `Folder` while the chat has no message, and the
+  attached folder shows as a glass chip above the pending attachments: the folder's name, its full path as help, a mark
+  when its `AGENTS.md` is sent to the model, and a warning icon when the folder can no longer be found. The chip can be
+  removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from
@@ -200,10 +234,14 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Group streamed UI updates rather than publishing every token independently; the exact debounce interval is an
   implementation detail. Do not add per-token container animations, repeated Markdown layout, or lazy-row behavior that
   destabilizes scrolling.
+- Use one stable streaming cursor for model and agent responses, separated from the last character by a space; do not
+  blink or animate it.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
   and completion.
 - Present an assistant message's thinking as a collapsible card above the message row, never inside it. Align it with the
-  agent round cards, and keep the waiting state in the message row until the answer starts.
+  agent round cards, and keep the waiting state in the message row until the answer starts. An assistant's text,
+  thinking, cards and notices run the transcript column's full width from its leading edge; only the user's bubbles sit
+  on the trailing side.
 - Finalization must remove transient streaming presentation and render the final assistant Markdown without losing content.
 - When a background task ends while generation is still active, retain the visible assistant message, including an empty
   placeholder, and mark it as interrupted. Present that status separately from model content and keep it when reopening a
@@ -224,14 +262,15 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Present each persisted assistant tool-call message as a collapsed round card in the assistant content column, in
   transcript order between the user message and the final answer. Never render the round's model-facing `content` or its
   `role: "tool"` messages as ordinary bubbles.
-- A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row per
-  tool call in call order. A row shows a tool symbol, the localized built-in name or the sanitized MCP display name, a
-  status symbol, and a chevron. An MCP tool is named by the title its server publishes, when that differs from the tool
-  name; otherwise by its raw tool name in a monospaced font. The sanitized MCP description is the row's tooltip and
-  accessibility hint. Expanding a row shows the pretty-printed, key-sorted Arguments and the stored Result, pretty-printed
-  when it is a JSON object or array with its key order kept, as verbatim monospaced selectable text in scrollable fields;
-  never render them as Markdown. Every such field, including those in Inspect and MCP approval, aligns short text to the
-  leading edge and stays visible in light and dark mode.
+- A round card contains an optional Thinking chip, using the final message's thinking disclosure, and one collapsed row
+  per tool call or group of consecutive calls to the same tool, in call order. A row shows a tool symbol, the localized
+  built-in name or the sanitized MCP display name, a status symbol, and a chevron. An MCP tool is named by the title its
+  server publishes, when that differs from the tool name; otherwise by its raw tool name in a monospaced font. The
+  sanitized MCP description is the row's tooltip and accessibility hint. Expanding a row shows the pretty-printed,
+  key-sorted Arguments and the stored Result, pretty-printed when it is a JSON object or array with its key order kept,
+  as verbatim monospaced selectable text in scrollable fields; never render them as Markdown. Every such field,
+  including those in Inspect and MCP approval, aligns short text to the leading edge and stays visible in light and dark
+  mode.
 - A call to a shell tool is a shell row. A tool is a shell tool when its name, lowercased and without a `server__`,
   `namespace.`, or `path/` prefix, is one of `AgentShellCommand.toolNames` (`bash`, `shell`, `run_shell_command`,
   `execute_command`, `exec_command`, `run_terminal_cmd`, and similar), and its arguments carry the command as a string
@@ -243,16 +282,23 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   `stdout`/`stderr`, `text`, or MCP text `content` wrapper, with terminal escape sequences removed and pretty-printed when it is
   a JSON object or array. A result that is none of these is shown whole. Its menu copies the command and the output,
   with control characters escaped like the fields that show them.
+- A call to a recognized common file tool (`Read`, `Write`, `Edit`, delete, list, or search variants) with a nonblank
+  `path`, `file_path`, `filePath`, `filename`, `file_name`, `directory`, or `dir` argument is a file row. Its title is
+  the sanitized path in a monospaced font, its symbol identifies the operation, and its accessibility label names the
+  localized operation before the path. A recognized file row uses the operation symbol instead of an MCP server brand
+  icon. Calls without a usable path and all other MCP or generic calls keep their existing rows. File rows keep the
+  standard Arguments and Result fields and any MCP description tooltip.
 - A call to the built-in `todos` tool that the tool accepted is a checklist row. Its collapsed title is the tool's
   display name followed by the completed and total item counts, and its accessibility label includes that progress.
   Expanding it shows the checklist the call carries: one row per item with a status symbol for `pending`, `in_progress`,
   and `completed`, completed items struck through, above the stored Result. The checklist comes from the validated
   arguments, so a live round updates as the call completes and a reopened conversation rebuilds it identically. A call
   the tool refused keeps the generic row with its arguments and error result.
-- A run of consecutive tool calls may be folded into one tool group row (`AgentToolGroupView`) with the row
-  presentation: a terminal symbol and "N commands" when every call is a shell call, otherwise "N tool calls", and the
-  group's status: running while any call runs, else the outcome all calls share, else failed when any failed, else
-  completed. Expanding it shows a row per call, indented by the row padding. Round cards do not fold their calls.
+- Within a round card, a run of two or more consecutive calls to the same tool is folded into one tool group row
+  (`AgentToolGroupView`) with the row presentation: a terminal symbol and "N commands" when every call is a shell call,
+  otherwise "N tool calls", and the group's status: running while any call runs, else the outcome all calls share, else
+  failed when any failed, else completed. Calls to different tools remain separate rows, and the original call order is
+  retained. Expanding a group shows a row per call, indented by the row padding, with each call expandable on its own.
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.

@@ -31,6 +31,9 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
     private let getMemoryContextUseCase: (any GetMemoryContextUseCaseProtocol)?
     private let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
     private let userQuestionCoordinator: UserQuestionCoordinator
+    /// Active time a coding turn gets on top of the loop's base timeout: builds and tests are slow.
+    static let codingExecutionTime = Duration.seconds(3_600)
+
     private let loadedMCPToolStore: MCPLoadedToolStore
 
     // MARK: - Init
@@ -220,18 +223,27 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         )
     }
 
-    private func agentToolContext(for request: ChatTurnRequest) -> AgentToolContext {
+    func agentToolContext(for request: ChatTurnRequest) -> AgentToolContext {
         let scope = settingsManager.getMCPAuthorizationScope()
+        let definitions = request.toolRegistry.definitions
         let generatesImages = request.model.supportsNativeImageGeneration
-            || request.toolRegistry.definitions.contains {
+            || definitions.contains {
                 BuiltInTool(rawValue: $0.function.name)?.isImageGenerationTool == true
             }
         // Skill-enabled rounds buffer one completion while LiteLLM runs the sandbox loop
         // server-side, so they get the same generous execution budget as image generation.
         let hasSkills = !settingsManager.getEnabledSkillIds().isEmpty
+        // A coding turn reads, edits and verifies across many rounds, and its commands include
+        // builds and tests, so it runs on the coding loop budget with an hour of active time.
+        let hasCodingTools = definitions.contains {
+            BuiltInTool(rawValue: $0.function.name)?.isDesktopCodingTool == true
+        }
         return AgentToolContext(
             toolRegistry: request.toolRegistry,
-            additionalExecutionTime: (generatesImages || hasSkills) ? .seconds(600) : .zero,
+            additionalExecutionTime: hasCodingTools
+                ? Self.codingExecutionTime
+                : (generatesImages || hasSkills) ? .seconds(600) : .zero,
+            loopBudget: hasCodingTools ? .coding : .standard,
             isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
             userQuestionResponder: userQuestionCoordinator,
             conversationID: request.chatID,
@@ -281,6 +293,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         let effectiveSystemPrompt = ChatRequestPreparation.effectiveSystemPrompt(
             profileContext: profileContext,
             memoryContext: memoryContext,
+            workspaceContext: request.workspaceContext,
             conversationSystemPrompt: systemPrompt
         )
         let partition = ChatRequestPreparation.partition(
@@ -316,6 +329,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
             systemPrompt: ChatRequestPreparation.effectiveSystemPrompt(
                 profileContext: request.isPrivateChat ? "" : getUserProfileContextUseCase?.execute() ?? "",
                 memoryContext: request.isPrivateChat ? "" : getMemoryContextUseCase?.execute() ?? "",
+                workspaceContext: request.workspaceContext,
                 conversationSystemPrompt: systemPrompt
             ),
             tools: tools

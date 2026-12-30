@@ -18,7 +18,6 @@ struct ConversationTagsView: View {
 
     @State private var tags: [ConversationTag]
     @State private var newTagText: String = ""
-    @State private var newTagColor: TagColor = .orange
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isFieldFocused: Bool
 
@@ -51,35 +50,21 @@ struct ConversationTagsView: View {
                             .textInputAutocapitalization(.never)
 #endif
                             .onSubmit { addTag() }
-                            .onChange(of: newTagText) { _, _ in
-                                if let existingTag {
-                                    newTagColor = existingTag.color
-                                }
-                            }
 
                         Button(String(localized: "Add")) {
                             addTag()
                         }
                         .disabled(newTagText.trimmingCharacters(in: .whitespaces).isEmpty || tags.count >= 3)
                     }
-                    colorPicker
                 } header: {
                     Text(String(localized: "New Tag"))
-                } footer: {
-                    if existingTag != nil {
-                        Text(String(localized: "Existing tags keep their assigned color."))
-                    }
                 }
 
                 if !tags.isEmpty {
                     Section {
                         ForEach(tags, id: \.self) { tag in
                             HStack {
-                                Image(systemName: "tag.fill")
-                                    .foregroundStyle(tag.color.displayColor)
-                                    .accessibilityHidden(true)
-                                Text(tag.name)
-                                    .accessibilityValue(tag.color.localizedName)
+                                ConversationTagLabel(name: tag.name)
                                 Spacer()
 #if os(macOS)
                                 Button(role: .destructive) {
@@ -146,34 +131,11 @@ private extension ConversationTagsView {
         return availableTags.first { $0.name == name }
     }
 
-    @ViewBuilder
-    var colorPicker: some View {
-        Picker(String(localized: "Color"), selection: $newTagColor) {
-            ForEach(TagColor.allCases) { color in
-                Label {
-                    Text(color.localizedName)
-                } icon: {
-                    Image(systemName: "tag.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(color.displayColor)
-                }
-                .tag(color)
-            }
-        }
-#if os(iOS)
-        .pickerStyle(.navigationLink)
-#else
-        .pickerStyle(.radioGroup)
-#endif
-        .disabled(existingTag != nil)
-    }
-
     func addTag() {
         let name = newTagText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, !tags.contains(where: { $0.name == name }), tags.count < 3 else { return }
-        tags.append(existingTag ?? ConversationTag(name: name, color: newTagColor))
+        tags.append(existingTag ?? ConversationTag(name: name, color: .orange))
         newTagText = ""
-        newTagColor = .orange
     }
 }
 

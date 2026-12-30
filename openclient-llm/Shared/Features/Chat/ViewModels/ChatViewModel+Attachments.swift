@@ -19,6 +19,8 @@ extension ChatViewModel {
     enum AttachmentInputValue {
         case text(String)
         case file(Data, String, ChatMessage.AttachmentType)
+        /// A dropped folder, which becomes the chat's attached folder for coding tools.
+        case folder(URL)
     }
 
     struct AttachmentInput {
@@ -28,6 +30,7 @@ extension ChatViewModel {
     private enum PreparedInput {
         case text(String)
         case file(Data, String, ChatMessage.AttachmentType, String)
+        case folder(URL)
     }
 
     func addAttachment(data: Data, fileName: String, type: ChatMessage.AttachmentType) {
@@ -151,6 +154,8 @@ private extension ChatViewModel {
         case .file(let data, let fileName, .image):
             let image = try await useCase.execute(data: data, fileName: fileName)
             return .file(image.data, image.fileName, .image, image.mimeType)
+        case .folder(let url):
+            return .folder(url)
         }
     }
 
@@ -160,6 +165,8 @@ private extension ChatViewModel {
             if !text.isEmpty { send(.inputChanged(text)) }
         case .file(let data, let fileName, let type, let mimeType):
             storeAttachment(data: data, fileName: fileName, type: type, mimeType: mimeType, fromShare: fromShare)
+        case .folder(let url):
+            attachWorkspace(url)
         }
     }
 

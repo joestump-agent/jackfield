@@ -1,5 +1,5 @@
 //
-//  KagentChatMirrorTests.swift
+//  A2ATurnEngineMirrorTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 21/12/2026.
@@ -16,18 +16,17 @@ import XCTest
 @MainActor
 /// Safety: the mocks are written by `setUp` on the main actor before any test runs and read only on
 /// the main actor afterwards.
-final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
+final class A2ATurnEngineMirrorTests: XCTestCase, @unchecked Sendable {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
-    private var transport: MockA2ATransport!
     private var conversationsRepository: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: "ctx-1", agentID: "kagent/coder", name: "Coder", state: .ready,
         updatedAt: nil, failureMessage: nil
     )
-    private let otherSession = KagentSessionSummary(
+    private let otherSession = A2AContextSummary(
         id: "8A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D", agentID: "kagent/coder", name: "Earlier", state: .ready,
         updatedAt: nil, failureMessage: nil
     )
@@ -37,14 +36,12 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: session)
-        transport = MockA2ATransport(baseURL: URL(string: "https://kagent-mirror.test")!)
+        repository.willNameContext(session.id)
         conversationsRepository = MockConversationRepository()
     }
 
     override func tearDown() async throws {
         repository = nil
-        transport = nil
         conversationsRepository = nil
         try await super.tearDown()
     }
@@ -53,13 +50,13 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
 
     func test_mirroredMessages_mapsTheBlocksIntoTheTranscript() async throws {
         // Given: a transcript with a user message, a thought, a reply with usage, and a tool row.
-        let viewModel = makeViewModel(a2a: false)
+        let viewModel = makeViewModel()
         viewModel.blocks = [
             .userMessage(id: "m1", text: "Hello", sentAt: Date(timeIntervalSince1970: 100)),
             .thought(id: "art-1/thought", text: "Weighing the options"),
-            .tool(KagentChatToolRow(
+            .tool(AgentChatToolRow(
                 id: "art-1/0",
-                activity: KagentToolActivity(
+                activity: AgentToolActivity(
                     id: "art-1/0", callID: "call-1", name: "get_weather",
                     arguments: #"{"city":"Paris"}"#, response: #"{"temp":18}"#
                 )
@@ -109,7 +106,7 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
                 ChatMessage(role: .assistant, content: "It is 18°.", timestamp: Date(timeIntervalSince1970: 103)),
             ]
         )
-        let viewModel = makeViewModel(a2a: false, conversation: conversation)
+        let viewModel = makeViewModel(conversation: conversation)
 
         // When
         viewModel.seedBlocksFromMirror()
@@ -125,7 +122,7 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
 
     func test_adoptMirroredConversation_movesTheChatOntoTheKeptConversation() async throws {
         // Given
-        let viewModel = makeViewModel(a2a: false)
+        let viewModel = makeViewModel()
         let kept = Conversation(id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder"))
         var targetsChanged = 0
         viewModel.onTargetChanged = { targetsChanged += 1 }
@@ -143,8 +140,7 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
 
     func test_persistMirror_savesTheConversationAndTheBinding() async throws {
         // Given: a chat on the A2A path with a session and a settled turn.
-        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("completed"))))
-        let viewModel = makeViewModel(a2a: true)
+        let viewModel = makeViewModel()
         viewModel.blocks = [
             .userMessage(id: "m1", text: "Hello", sentAt: Date(timeIntervalSince1970: 100)),
             .agentText(id: "art-1", text: "Hi.", isStreaming: false),
@@ -172,7 +168,7 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
         // Given: a chat with a session, and two conversations bound to the same context under
         // different agents — one device's conversation for the chat's own agent beside another
         // agent's.
-        let viewModel = makeViewModel(a2a: true)
+        let viewModel = makeViewModel()
         let ownConversation = Conversation(
             id: UUID(), title: "", modelId: Conversation.agentModelID(for: "kagent/coder")
         )
@@ -197,8 +193,10 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
     }
 
     func test_persistMirror_onTheDirectPath_namesTheSessionInTheBinding() async throws {
-        // Given: a chat on the direct kagent path, which has no A2A context of its own.
-        let viewModel = makeViewModel(a2a: false)
+        // Given: a chat with a session. Every chat is reached through the A2A repository now:
+        // there is no direct kagent path, and a context is the session, so the binding names the
+        // context and no session.
+        let viewModel = makeViewModel()
         viewModel.blocks = [
             .userMessage(id: "m1", text: "Hello", sentAt: Date(timeIntervalSince1970: 100)),
         ]
@@ -208,15 +206,15 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
 
         // Then
         let saved = try XCTUnwrap(conversationsRepository.conversations.first)
-        XCTAssertEqual(saved.modelId, Conversation.kagentAgentModelID(for: "kagent/coder"))
+        XCTAssertEqual(saved.modelId, Conversation.agentModelID(for: "kagent/coder"))
         let binding = try XCTUnwrap(conversationsRepository.agentBindings.first)
-        XCTAssertEqual(binding.sessionID, "ctx-1")
+        XCTAssertEqual(binding.contextID, "ctx-1")
+        XCTAssertNil(binding.sessionID)
     }
 
     func test_persistMirror_reopenWithNothingNew_keepsTheRevision() async throws {
         // Given: a chat whose settled turn is mirrored once.
-        transport.respond(to: "GetTask", with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("completed"))))
-        let viewModel = makeViewModel(a2a: true)
+        let viewModel = makeViewModel()
         viewModel.blocks = [
             .userMessage(id: "m1", text: "Hello", sentAt: Date(timeIntervalSince1970: 100)),
             .agentText(id: "art-1", text: "Hi.", isStreaming: false),
@@ -237,43 +235,19 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(), conversationRepository: conversationsRepository,
             isSignedIn: { true }
         )
     }
 
-    /// A chat the Chats history opened: the row's conversation, and no session until its binding says one.
-    private func makeRecentsChat(
-        on conversation: Conversation,
-        repository: any KagentRepository,
-        session: KagentSessionSummary? = nil
-    ) -> A2ATurnEngine {
+    private func makeViewModel(conversation: Conversation? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, conversation: conversation, repository: repository,
+            agent: agent, session: session, conversation: conversation, a2aRepository: repository,
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: conversationsRepository, isSignedIn: { true }
-        )
-    }
-
-    private func makeViewModel(a2a: Bool, conversation: Conversation? = nil) -> KagentChatViewModel {
-        let endpoint = A2AAgentEndpoint(
-            url: transport.baseURL.appendingPathComponent("a2a/v1"), tenant: "kagent", supportsStreaming: true
-        )
-        let client = A2AAPIClient(endpoint: endpoint.url, tenant: endpoint.tenant, transport: transport)
-        let clock = A2ATestClock()
-        let clientRepository = A2AClientRepository(
-            endpoint: endpoint, apiClient: client, pause: clock.pause(for:), now: { clock.now }
-        )
-        return KagentChatViewModel(
-            agent: agent,
-            session: session,
-            conversation: conversation,
-            repository: nil,
-            a2aRepository: a2a ? clientRepository : nil,
-            conversationRepository: conversationsRepository
         )
     }
 
@@ -286,61 +260,5 @@ final class KagentChatMirrorTests: XCTestCase, @unchecked Sendable {
             await Task.yield()
         }
         XCTAssertTrue(condition(), "The view model did not reach the expected state", file: file, line: line)
-    }
-}
-
-/// A repository double whose `getSession` answers with a scripted session, for the chat that
-/// adopts the session its conversation is bound to.
-private final class SessionResolvingKagentRepository: KagentRepository, @unchecked Sendable {
-    private let inner: ScriptedA2ARepository
-    private let session: KagentSessionSummary
-    /// Whether `getSession` answers. A test clears it for a server that cannot be reached.
-    var answers = true
-
-    init(inner: ScriptedA2ARepository, session: KagentSessionSummary) {
-        self.inner = inner
-        self.session = session
-    }
-
-    func currentUser() async throws -> KagentUser { try await inner.currentUser() }
-    func listAgents(namespace: String?) async throws -> [KagentAgentSummary] {
-        try await inner.listAgents(namespace: namespace)
-    }
-    func getAgent(id: String) async throws -> KagentAgentDetail { try await inner.getAgent(id: id) }
-    func listSessions(agentID: String?) async throws -> [KagentSessionSummary] {
-        try await inner.listSessions(agentID: agentID)
-    }
-    func getSession(id: String) async throws -> KagentSessionSummary {
-        guard answers else { throw KagentError.unavailable }
-        return session
-    }
-    func deleteSession(id: String) async throws { try await inner.deleteSession(id: id) }
-    func createSession(agentID: String, name: String) async throws -> KagentSessionSummary {
-        try await inner.createSession(agentID: agentID, name: name)
-    }
-    func streamTurn(sessionID: String, agentID: String, text: String, messageID: String) async throws
-        -> KagentTurnStream {
-        try await inner.streamTurn(sessionID: sessionID, agentID: agentID, text: text, messageID: messageID)
-    }
-    func answerQuestion(
-        sessionID: String, agentID: String, request: KagentQuestionRequest, answers: [KagentQuestionAnswer]
-    ) async throws -> KagentTurnStream {
-        try await inner.answerQuestion(sessionID: sessionID, agentID: agentID, request: request, answers: answers)
-    }
-    func subscribeToTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnStream {
-        try await inner.subscribeToTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
-    }
-    @discardableResult
-    func cancelTurn(sessionID: String, agentID: String, taskID: String) async throws -> KagentTurnState {
-        try await inner.cancelTurn(sessionID: sessionID, agentID: agentID, taskID: taskID)
-    }
-    func loadTranscript(sessionID: String, agentID: String) async throws -> KagentTranscript {
-        try await inner.loadTranscript(sessionID: sessionID, agentID: agentID)
-    }
-    func latestTaskStatus(sessionID: String, agentID: String, after: Date) async throws -> Date? {
-        try await inner.latestTaskStatus(sessionID: sessionID, agentID: agentID, after: after)
-    }
-    func activeSessions(agentID: String) async throws -> [KagentActiveSession] {
-        try await inner.activeSessions(agentID: agentID)
     }
 }

@@ -61,9 +61,6 @@ extension AgentStreamUseCaseProtocol {
 struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
     // MARK: - Properties
 
-    private static let maxIterations = 15
-    private static let maxToolCalls = 20
-    static let maxToolCallsPerIteration = 8
     let repository: ChatRepositoryProtocol
     private let timeout: Duration
     private let chunkDelay: Duration
@@ -100,6 +97,7 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
                 parameters: parameters,
                 contextWindowTokens: contextWindowTokens,
                 toolRegistry: toolContext.toolRegistry,
+                loopBudget: toolContext.loopBudget,
                 isConfigurationCurrent: toolContext.isConfigurationCurrent,
                 userQuestionResponder: toolContext.userQuestionResponder,
                 conversationID: toolContext.conversationID,
@@ -139,6 +137,7 @@ nonisolated struct AgentLoopContext: Sendable {
     let parameters: ModelParameters
     let contextWindowTokens: Int?
     let toolRegistry: ToolRegistry
+    let loopBudget: AgentLoopBudget
     let isConfigurationCurrent: @MainActor @Sendable () -> Bool
     let userQuestionResponder: (any UserQuestionResponding)?
     let conversationID: UUID?
@@ -170,7 +169,7 @@ private extension AgentStreamUseCase {
         var forceFinalResponse = false
         var loadedMCP = await context.loadedMCPToolStore.loadedTools(for: context.mcpConversationKey)
 
-        for iteration in 1...Self.maxIterations {
+        for iteration in 1...context.loopBudget.maxIterations {
             try Task.checkCancellation()
             LogManager.debug("agentLoop iteration=\(iteration) messages=\(conversationMessages.count)")
             let tools = forceFinalResponse ? [] : context.toolRegistry.definitions(loadingMCP: loadedMCP)
@@ -201,7 +200,7 @@ private extension AgentStreamUseCase {
                     loadedMCP: &loadedMCP,
                     context: AgentRoundContext(
                         requestMessages: requestMessages, promptTokens: response.usage?.promptTokens,
-                        advertised: tools, nextIsFinal: iteration + 1 == Self.maxIterations, loop: context
+                        advertised: tools, nextIsFinal: iteration + 1 == context.loopBudget.maxIterations, loop: context
                     )
                 )
             } else if try await handleFinalChoice(choice, continuation: context.continuation,
@@ -242,24 +241,25 @@ private extension AgentStreamUseCase {
         guard try yieldNativeImages(choice, continuation: context.loop.continuation) else {
             throw CancellationError()
         }
-        let remaining = max(0, Self.maxToolCalls - toolCallCount)
-        let executableCount = min(toolCalls.count, min(Self.maxToolCallsPerIteration, remaining))
+        let budget = context.loop.loopBudget
+        let remaining = max(0, budget.maxToolCalls - toolCallCount)
+        let executableCount = min(toolCalls.count, min(budget.maxToolCallsPerIteration, remaining))
         let executable = Array(toolCalls.prefix(executableCount))
         let rejected = Array(toolCalls.dropFirst(executableCount))
         toolCallCount += executable.count
         let assistant = transcriptAssistantMessage(for: choice.message, toolCalls: toolCalls)
-        let willForceFinal = context.nextIsFinal || toolCallCount >= Self.maxToolCalls || !rejected.isEmpty
+        let willForceFinal = context.nextIsFinal || toolCallCount >= budget.maxToolCalls || !rejected.isEmpty
         let nextTools = willForceFinal ? [] : context.loop.toolRegistry.definitions
         let toolPlaceholders = toolCalls.map {
             ChatMessage(role: .tool, content: "", toolCallId: $0.id, toolName: $0.function.name)
         }
-        let budget = toolRoundBudget(
+        let toolBudget = toolRoundBudget(
             requestMessages: context.requestMessages, promptTokens: context.promptTokens,
             contextWindowTokens: context.loop.contextWindowTokens,
             tools: nextTools
         )
         let resultLimit = try toolResultCharacterLimit(
-            budget: budget, transcript: [assistant] + toolPlaceholders, tools: nextTools, resultCount: toolCalls.count
+            budget: toolBudget, transcript: [assistant] + toolPlaceholders, tools: nextTools, resultCount: toolCalls.count
         )
         let executedResults = try await authorizedToolResults(
             executable,
@@ -279,7 +279,7 @@ private extension AgentStreamUseCase {
         if !loadedMCP.isEmpty || results.contains(where: { !$0.executionResult.mcpMatches.isEmpty }) {
             // Forced-final requests advertise no tools but leave the conversation's saved selection untouched.
             loadedMCP = willForceFinal ? [] : await selectMCPTools(
-                results, previous: loadedMCP, context: context.loop, transcript: transcript, budget: budget
+                results, previous: loadedMCP, context: context.loop, transcript: transcript, budget: toolBudget
             )
             updateSearchResults(in: &transcript, results: results, loaded: loadedMCP, maximumBytes: resultLimit)
         }

@@ -32,29 +32,4 @@ nonisolated enum TagColor: String, CaseIterable, Codable, Identifiable, Sendable
         var container = encoder.singleValueContainer()
         try container.encode(rawValue)
     }
-
-    var localizedName: String {
-        switch self {
-        case .red:
-            String(localized: "Red")
-        case .orange:
-            String(localized: "Orange")
-        case .yellow:
-            String(localized: "Yellow")
-        case .green:
-            String(localized: "Green")
-        case .mint:
-            String(localized: "Mint")
-        case .teal:
-            String(localized: "Teal")
-        case .cyan:
-            String(localized: "Cyan")
-        case .blue:
-            String(localized: "Blue")
-        case .indigo:
-            String(localized: "Indigo")
-        case .purple:
-            String(localized: "Purple")
-        }
-    }
 }

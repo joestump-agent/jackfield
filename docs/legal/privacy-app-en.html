@@ -130,6 +130,23 @@
       <p>The app does not knowingly solicit personal information from children under 13. Do not submit a child's
         personal data through chats, attachments, speech, or searches unless legally authorized.</p>
 
+      <h2>Coding Tools (Mac Download)</h2>
+      <p>Jackfield for the Mac that you download from the project's GitHub releases (the DMG build) is not limited by
+        the macOS App Sandbox. The App Store version keeps the sandbox and does not include these tools.</p>
+      <p>That version offers coding tools for models: <code>bash</code>, <code>read</code>, <code>write</code>,
+        <code>edit</code>, <code>ls</code>, <code>glob</code> and <code>grep</code>. They let the model run shell
+        commands and read, search and change files on your Mac.</p>
+      <p>The tools are offered only after you choose a folder under Settings &rarr; Tools (the "Coding folder"). The
+        file tools (<code>read</code>, <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code>,
+        <code>grep</code>) act only on files inside that folder. <code>bash</code> runs commands with your own
+        privileges and is not restricted to the folder; you can turn it off separately.</p>
+      <p>Nothing runs until the model calls a tool. Commands and file changes ask for your approval first, unless you
+        set the tool to Always Allow; read-only tools run without asking.</p>
+      <p>The tool results (command output, file contents) are sent to the chat server you configured as part of the
+        conversation, the same as a typed message. Jackfield itself does not send them anywhere else.</p>
+      <p>You can turn each tool off, or remove the coding folder, under Settings &rarr; Tools. Jackfield does not log
+        command output or file contents.</p>
+
       <h2>Changes to This Policy</h2>
       <p>If this policy is updated, the changes will be published on this page with an updated revision date.</p>
 
@@ -139,7 +156,7 @@
         so do not post credentials, identifiers, or personal data there.</p>
     </div>
 
-    <p class="legal-updated">Last updated: December 14, 2026</p>
+    <p class="legal-updated">Last updated: December 29, 2026</p>
   </div>
 </body>
 
