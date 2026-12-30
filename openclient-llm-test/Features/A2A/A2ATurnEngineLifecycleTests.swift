@@ -16,14 +16,13 @@ final class A2ATurnEngineLifecycleTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
 
     // MARK: - Setup
 
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: summary(state: .ready))
     }
 
     override func tearDown() async throws {
@@ -126,7 +125,7 @@ final class A2ATurnEngineLifecycleTests: XCTestCase {
         let reason = try XCTUnwrap(sut.sessionLifecycleNotice?.failureReason)
 
         // Then: bounded to the limit plus the app's own three periods, one plain line.
-        XCTAssertEqual(reason.count, KagentSessionSummary.failureMessageLimit + 3)
+        XCTAssertEqual(reason.count, A2AContextSummary.failureMessageLimit + 3)
         XCTAssertTrue(reason.hasSuffix("..."))
         XCTAssertFalse(reason.contains("\u{0000}"))
         XCTAssertFalse(reason.contains("\u{202E}"))
@@ -191,18 +190,18 @@ final class A2ATurnEngineLifecycleTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
     }
 
     private func summary(
-        state: KagentSessionState, operation: KagentSessionOperation = .noOperation, failureMessage: String? = nil
-    ) -> KagentSessionSummary {
-        KagentSessionSummary(
+        state: A2AContextState, operation: A2AContextOperation = .noOperation, failureMessage: String? = nil
+    ) -> A2AContextSummary {
+        A2AContextSummary(
             id: "s-1", agentID: agent.id, name: "Drafting", state: state, operation: operation,
             updatedAt: nil, failureMessage: failureMessage
         )

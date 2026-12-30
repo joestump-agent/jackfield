@@ -104,23 +104,24 @@ extension ConversationListAgentChatTests {
         let sut = makeSUT(a2aRepository: a2a)
         sut.updateLoadedState(ConversationListViewModel.LoadedState(conversations: [agentChat]))
 
-        // When: the list reads the agent, and while it does, the chat's first turn binds the
-        // second context to its open conversation.
         sut.reloadAgentChatsState()
         await waitUntil { a2a.listTasksCallCount > 0 }
-        let bound = Conversation(
-            title: "Bound during the read", modelId: Conversation.agentModelID(for: "agent-coder")
+        let firstTurn = A2ATurnEngine(
+            agent: A2AAgentSummary(id: "agent-coder", namespace: "kagent", name: "coder"),
+            a2aRepository: a2a,
+            conversationRepository: conversationsRepository
         )
-        _ = try await conversationsRepository.save(bound)
-        try await conversationsRepository.saveAgentBinding(
-            ConversationAgentBinding(conversationId: bound.id, agentID: "agent-coder", contextID: "ctx-1")
-        )
+        firstTurn.blocks.append(.userMessage(id: "message-1", text: "Hello", sentAt: Date()))
+        firstTurn.apply(.taskStarted(id: "t2", contextID: "ctx-1"))
+        await waitUntil {
+            conversationsRepository.agentBindings.contains {
+                $0.agentID == "agent-coder" && $0.contextID == "ctx-1"
+            }
+        }
         await gate.open()
         await settle()
 
-        // Then: the reconcile read the bindings again after the slow read, so the context the
-        // binding now names is skipped instead of getting a second conversation.
-        XCTAssertEqual(conversationsRepository.savedConversations.map(\.id), [bound.id])
+        XCTAssertEqual(conversationsRepository.savedConversations.map(\.id), [firstTurn.conversationID])
         XCTAssertEqual(sut.agentBindings[agentChat.id]?.contextID, "ctx-0")
     }
 

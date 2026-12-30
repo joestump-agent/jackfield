@@ -182,12 +182,14 @@ jobs:
           with open(os.path.join(os.environ["RUNNER_TEMP"], "ExportOptions.plist"), "wb") as file:
               plistlib.dump(options, file)
 
+          # The direct-download app runs without the App Sandbox so its coding tools can start
+          # processes and reach the coding folder; the widget extension stays sandboxed.
           signing_config = f'''\
           SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) MACOS_DMG
           PROFILE_SPECIFIER_wtf_stump_jackfield = {os.environ["MACOS_APP_PROFILE_NAME"]}
           PROFILE_SPECIFIER_wtf_stump_jackfield_macos_widgets = {os.environ["MACOS_WIDGETS_PROFILE_NAME"]}
           PROVISIONING_PROFILE_SPECIFIER = $(PROFILE_SPECIFIER_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
-          '''
+
 
           with open(os.path.join(os.environ["RUNNER_TEMP"], "Signing.xcconfig"), "w") as file:
               file.write(signing_config)
@@ -235,6 +237,25 @@ jobs:
             -exportPath "$RUNNER_TEMP/export" \
             2>&1 | xcpretty && exit ${PIPESTATUS[0]}
 
+      # @joestump-agent 12/29/2026 - The sandbox override was silently empty for a while, so the
+      # exported signature is what decides: the app must not be sandboxed, its widget must be.
+      - name: Verify the sandbox flags in the exported signature
+        run: |
+          APP_PATH=$(find "$RUNNER_TEMP/export" -name "*.app" -maxdepth 1 | head -1)
+          APP_ENTITLEMENTS=$(codesign -d --entitlements :- "$APP_PATH" 2>/dev/null)
+          echo "$APP_ENTITLEMENTS"
+          if echo "$APP_ENTITLEMENTS" | grep -q 'com.apple.security.app-sandbox'; then
+            echo "::error::The exported app is sandboxed, so its coding tools cannot run"
+            exit 1
+          fi
+          for APPEX in "$APP_PATH"/Contents/PlugIns/*.appex; do
+            APPEX_ENTITLEMENTS=$(codesign -d --entitlements :- "$APPEX" 2>/dev/null)
+            echo "$APPEX_ENTITLEMENTS"
+            if ! echo "$APPEX_ENTITLEMENTS" | grep -q 'com.apple.security.app-sandbox'; then
+              echo "::error::$APPEX is not sandboxed"
+              exit 1
+            fi
+          done
       - name: Create DMG
         run: |
           APP_PATH=$(find "$RUNNER_TEMP/export" -name "*.app" -maxdepth 1 | head -1)

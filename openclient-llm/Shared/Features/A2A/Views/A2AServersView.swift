@@ -45,6 +45,7 @@ struct A2AServersView: View {
             }
         }
         .navigationTitle(String(localized: "A2A Servers"))
+        .formStyle(.grouped)
         .task { viewModel.send(.viewAppeared) }
     }
 

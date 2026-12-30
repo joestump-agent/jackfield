@@ -142,6 +142,8 @@ extension ChatViewModel {
                     fromMessageId: messageId
                 )
                 NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+                // The fork continues the same work, so it takes over the folder this chat attached.
+                workspaceStore.setWorkspacePath(loadedState.attachedWorkspacePath, for: fork.id)
                 guard case .loaded(var currentState) = state, currentState.conversation?.id == conversation.id else {
                     return
                 }

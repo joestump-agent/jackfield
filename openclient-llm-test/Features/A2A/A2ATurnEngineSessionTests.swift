@@ -1,5 +1,5 @@
 //
-//  KagentChatSessionTests.swift
+//  A2ATurnEngineSessionTests.swift
 //  openclient-llm-test
 //
 //  Created by Joe Stump on 18/12/2026.
@@ -13,20 +13,20 @@ import XCTest
 /// The chat shell's adapter over `A2ATurnEngine`: what an agent chat offers the shell, and
 /// how its send and stop map onto the view model's events and the kagent repository.
 @MainActor
-final class KagentChatSessionTests: XCTestCase {
+final class A2ATurnEngineSessionTests: XCTestCase {
     // MARK: - Properties
 
     private var repository: ScriptedA2ARepository!
     private var metadata: MockUpdateConversationMetadataUseCase!
     private var starters: MockGetConversationStartersUseCase!
-    private let agent = KagentAgentSummary(
+    private let agent = A2AAgentSummary(
         id: "kagent/coder", namespace: "kagent", name: "coder", description: "Writes code", modelName: "gpt"
     )
-    private let session = KagentSessionSummary(
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
-    private let call = KagentToolActivity(
+    private let call = AgentToolActivity(
         id: "ask/0", callID: "call-ask", name: "ask_user", arguments: #"{"questions":[]}"#, response: nil
     )
 
@@ -37,7 +37,6 @@ final class KagentChatSessionTests: XCTestCase {
         repository = ScriptedA2ARepository()
         metadata = MockUpdateConversationMetadataUseCase()
         starters = MockGetConversationStartersUseCase()
-        repository.willCreate(session: session)
     }
 
     override func tearDown() async throws {
@@ -69,19 +68,19 @@ final class KagentChatSessionTests: XCTestCase {
         getSelectedModel: MockGetSelectedModelUseCase = MockGetSelectedModelUseCase(),
         conversation: Conversation? = nil,
         settingsManager: SettingsManagerProtocol = SettingsManager()
-    ) -> KagentChatSession {
+    ) -> AgentChatSession {
         let engine = A2ATurnEngine(
             agent: agent,
             session: nil,
             conversation: conversation,
-            repository: repository,
+            a2aRepository: repository,
             settingsManager: settingsManager,
             conversationRepository: MockConversationRepository(),
             updateConversationMetadataUseCase: metadata,
             getConversationStartersUseCase: starters,
             isSignedIn: isSignedIn
         )
-        return KagentChatSession(
+        return AgentChatSession(
             ChatViewModel(turnEngine: engine),
             engine: engine,
             agent: agent,
@@ -134,9 +133,13 @@ final class KagentChatSessionTests: XCTestCase {
 
     // MARK: - Tests — Send and stop mapping
 
-    func test_submit_withoutASession_createsTheSessionFirst_andStreamsTheMessage() async throws {
-        // Given
-        repository.willStream(events: [.textReplaced(id: "a", text: "Hello"), .finished(.completed)])
+    func test_submit_withoutASession_sendsWithNoContext_andTakesTheOneTheServerNames() async throws {
+        // Given: no call creates a session on the real path. The first message is sent with an
+        // empty context, and the turn's first frame names the one the server put it in.
+        repository.willNameContext("ctx-1")
+        repository.willStream(agentEvents: [
+            .taskStarted(id: "task-1", contextID: ""), .textReplaced(id: "a", text: "Hello"), .finished(.completed)
+        ])
         let sut = makeSession()
         sut.setComposerText("Hi there")
 
@@ -145,8 +148,9 @@ final class KagentChatSessionTests: XCTestCase {
         await waitUntil { sut.phase == .idle }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["createSession", "streamTurn"])
-        XCTAssertEqual(repository.recordedSessionNames, ["Hi there"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
+        XCTAssertEqual(repository.recordedTurns.first?.contextID, "")
+        XCTAssertEqual(sut.engine.session?.id, "ctx-1")
         XCTAssertEqual(repository.recordedTurns.first?.text, "Hi there")
         XCTAssertEqual(sut.engine.draft, "")
         XCTAssertEqual(sut.composerText, "")
@@ -160,14 +164,15 @@ final class KagentChatSessionTests: XCTestCase {
         let sut = makeSession()
         sut.setComposerText("Hello")
         sut.submit()
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // When
         sut.stop()
         await waitUntil { sut.phase == .idle && repository.recordedCancelledRuns.count == 1 }
 
-        // Then
-        XCTAssertEqual(repository.recordedCancelledRuns.first?.sessionID, session.id)
+        // Then: a stop cancels the run's task; the call names no session or agent, because a
+        // task id is already the server's own.
+        XCTAssertEqual(repository.recordedCancelledRuns.first?.taskID, "task-9")
         XCTAssertFalse(sut.isStreaming)
     }
 
@@ -356,6 +361,13 @@ final class KagentChatSessionTests: XCTestCase {
         let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
         starters.regenerateResult = replacements
         let sut = makeSession(conversation: conversation)
+        let notificationReceived = expectation(description: "Conversation update notification")
+        let observer = NotificationCenter.default.addObserver(
+            forName: .conversationDidUpdate,
+            object: nil,
+            queue: nil
+        ) { _ in notificationReceived.fulfill() }
+        defer { NotificationCenter.default.removeObserver(observer) }
 
         // When
         sut.regenerateCustomization()
@@ -366,6 +378,7 @@ final class KagentChatSessionTests: XCTestCase {
         }
 
         // Then
+        await fulfillment(of: [notificationReceived], timeout: 2)
         XCTAssertEqual(metadata.executeCallCount, 1)
         XCTAssertEqual(starters.regenerateCallCount, 1)
         XCTAssertEqual(sut.engine.mirroredConversation?.title, "Generated title")

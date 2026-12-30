@@ -65,15 +65,52 @@ final class AgentToolCallRowViewTests: XCTestCase {
         XCTAssertEqual(sut.accessibilityName, "Search the Web")
     }
 
+    func test_accessibilityName_fileCall_namesLocalizedOperationBeforePath() {
+        // Given
+        let call = makeCall(name: "read_file", arguments: #"{"path":"README.md"}"#)
+
+        // When
+        let sut = makeView(call)
+
+        // Then
+        XCTAssertEqual(sut.accessibilityName, "Read File, README.md")
+    }
+
+    func test_rowServerIconReference_fileCall_usesOperationSymbolAndGenericCallKeepsServerIcon() {
+        // Given
+        let reference = MCPServerIconReference(source: .selfhSt, name: "files")
+        let fileCall = makeCall(
+            name: "Read",
+            arguments: #"{"path":"README.md"}"#,
+            serverIconReference: reference
+        )
+        let genericCall = makeCall(
+            name: "custom_tool",
+            displayName: "Custom Tool",
+            arguments: #"{"path":"README.md"}"#,
+            serverIconReference: reference
+        )
+
+        // When / Then
+        XCTAssertNil(makeView(fileCall).rowServerIconReference)
+        XCTAssertEqual(makeView(genericCall).rowServerIconReference, reference)
+    }
+
     // MARK: - Private
 
-    private func makeCall(name: String, displayName: String? = nil, arguments: String = "{}") -> AgentToolCallState {
+    private func makeCall(
+        name: String,
+        displayName: String? = nil,
+        arguments: String = "{}",
+        serverIconReference: MCPServerIconReference? = nil
+    ) -> AgentToolCallState {
         AgentToolCallState(
             id: "call",
             name: name,
             displayName: displayName ?? name,
             arguments: arguments,
-            result: nil
+            result: nil,
+            serverIconReference: serverIconReference
         )
     }
 

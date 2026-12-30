@@ -11,14 +11,16 @@ import Foundation
 /// The error every A2A request fails with, mapped from the JSON-RPC binding's error codes and
 /// from the transport before anything reaches a ViewModel. It keeps no server text: the
 /// specification's `error.message` and `error.data` are the server's and are never logged or
-/// shown, so every message here is the app's own.
+/// shown, so every message here is the app's own. Of `error.data` only the typed detail of a
+/// refused send is read.
 nonisolated enum A2AError: Error, LocalizedError, Sendable, Equatable {
     /// `-32001`: the task does not exist, expired, or is not the caller's to see.
     case taskNotFound
     /// `-32002`: the task already reached a terminal state.
     case taskNotCancelable
     /// `-32004`: the agent does not implement the operation, streaming and subscribing to a
-    /// finished task among them.
+    /// finished task among them. kagent also answers it, with nothing to tell it apart, to a
+    /// message for a context whose previous task is still running.
     case unsupportedOperation
     /// `-32005`: a media type of a message part is not supported.
     case contentTypeNotSupported

@@ -262,6 +262,59 @@ final class AgentToolCallStateTests: XCTestCase {
         XCTAssertEqual(makeCall(result: nil, name: "mcp_custom_tool").symbolName, "hammer")
     }
 
+    func test_title_readWriteEditTools_showPathWithOperationSymbol() {
+        // Given
+        let cases = [
+            ("Read", #"{"path":"README.md"}"#, "README.md", "doc.text"),
+            ("writeFile", #"{"file_path":"Sources/App.swift"}"#, "Sources/App.swift", "square.and.pencil"),
+            ("mcp__tools__Edit", #"{"filePath":"README.md"}"#, "README.md", "pencil")
+        ]
+
+        for (name, arguments, path, symbol) in cases {
+            // When
+            let call = makeCall(result: nil, arguments: arguments, name: name)
+
+            // Then
+            XCTAssertEqual(call.title, path)
+            XCTAssertTrue(call.showsMonospacedTitle)
+            XCTAssertEqual(call.symbolName, symbol)
+        }
+    }
+
+    func test_title_otherCommonFileTools_useOperationSpecificSymbols() {
+        // Given
+        let cases = [
+            ("delete_file", #"{"path":"old.txt"}"#, "trash"),
+            ("list_directory", #"{"directory":"Sources"}"#, "folder"),
+            ("search_files", #"{"path":"Sources","query":"TODO"}"#, "magnifyingglass")
+        ]
+
+        for (name, arguments, symbol) in cases {
+            // When
+            let call = makeCall(result: nil, arguments: arguments, name: name)
+
+            // Then
+            XCTAssertNotNil(call.fileOperation)
+            XCTAssertEqual(call.symbolName, symbol)
+        }
+    }
+
+    func test_fileOperation_missingPathOrUnrelatedTool_keepsGenericRow() {
+        // Given
+        let missingPath = makeCall(result: nil, arguments: "{}", name: "Read")
+        let blankPath = makeCall(result: nil, arguments: #"{"path":"  "}"#, name: "Write")
+        let unrelated = makeCall(result: nil, arguments: #"{"path":"README.md"}"#, name: "custom_tool")
+
+        // When / Then
+        for call in [missingPath, blankPath, unrelated] {
+            XCTAssertNil(call.fileOperation)
+            XCTAssertEqual(call.symbolName, "hammer")
+        }
+        XCTAssertEqual(missingPath.title, "Read")
+        XCTAssertEqual(blankPath.title, "Write")
+        XCTAssertEqual(unrelated.title, "custom_tool")
+    }
+
     func test_todosChecklist_todosCallWithList_parsesChecklist() throws {
         // Given
         let call = makeCall(

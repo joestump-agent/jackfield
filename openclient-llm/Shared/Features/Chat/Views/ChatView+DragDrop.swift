@@ -17,7 +17,8 @@ import UniformTypeIdentifiers
 /// - Plain text → pre-fills the message input field
 /// - Images (JPEG / PNG / HEIC / generic) → added as a pending image attachment
 /// - PDF → added as a pending PDF attachment
-/// - File URLs → inspected by extension; images and PDFs are handled, other types are ignored
+/// - File URLs → inspected by extension; images and PDFs are handled, and on the Mac build with
+///   coding tools a folder becomes the chat's attached folder; other types are ignored
 ///
 /// This modifier is invisible: it adds no permanent UI and does not change the existing layout.
 /// The system provides a standard drop-target highlight while the user drags content over the view.
@@ -54,19 +55,26 @@ struct ChatDropModifier: ViewModifier {
         }
     }
 
-    /// Reads a supported file into an attachment value, honoring security-scoped access.
+    /// Reads a dropped file URL into an attachment value, honoring security-scoped access. A folder
+    /// is the chat's attached folder on builds that offer the coding tools; other folders are ignored.
     static func fileValue(at url: URL) -> ChatViewModel.AttachmentInputValue? {
-        guard let type = attachmentType(forFileURL: url) else { return nil }
-        _ = url.startAccessingSecurityScopedResource()
-        defer { url.stopAccessingSecurityScopedResource() }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return .file(data, url.lastPathComponent, type)
+        if let type = attachmentType(forFileURL: url) {
+            _ = url.startAccessingSecurityScopedResource()
+            defer { url.stopAccessingSecurityScopedResource() }
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return .file(data, url.lastPathComponent, type)
+        }
+        var isDirectory: ObjCBool = false
+        guard DesktopCodingTools.isSupported,
+              FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return nil }
+        return .folder(url)
     }
 }
 
-// MARK: - Private
+// MARK: - Loaders
 
-private extension ChatDropModifier {
+extension ChatDropModifier {
     // MARK: Dispatch
 
     static func load(_ provider: NSItemProvider) async -> ChatViewModel.AttachmentInputValue? {

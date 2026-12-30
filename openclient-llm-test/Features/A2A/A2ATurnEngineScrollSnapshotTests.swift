@@ -10,12 +10,12 @@ import Foundation
 import XCTest
 @testable import openclient_llm
 
-/// The snapshot a kagent chat drives the shared transcript scroll view with.
+/// The snapshot an agent chat drives the shared transcript scroll view with.
 @MainActor
 final class A2ATurnEngineScrollSnapshotTests: XCTestCase {
     // MARK: - Properties
 
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
     private let sentAt = Date(timeIntervalSince1970: 1_000)
 
     // MARK: - Tests
@@ -71,7 +71,7 @@ final class A2ATurnEngineScrollSnapshotTests: XCTestCase {
 
     func test_scrollSnapshot_anotherSession_isAnotherTranscript() {
         // Given
-        let reopened = KagentSessionSummary(
+        let reopened = A2AContextSummary(
             id: "session-1", agentID: agent.id, name: "Drafting", state: .ready, updatedAt: nil, failureMessage: nil
         )
 
@@ -85,9 +85,9 @@ final class A2ATurnEngineScrollSnapshotTests: XCTestCase {
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: ScriptedA2ARepository(),
+            agent: agent, session: session, a2aRepository: ScriptedA2ARepository(),
             settingsManager: MockSettingsManager(), backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

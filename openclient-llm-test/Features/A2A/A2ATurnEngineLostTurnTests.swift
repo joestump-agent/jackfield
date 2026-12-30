@@ -9,7 +9,7 @@
 import XCTest
 @testable import openclient_llm
 
-/// How a kagent chat treats a turn whose stream failed, or whose background time ran out, before any
+/// How an agent chat treats a turn whose stream failed, or whose background time ran out, before any
 /// frame named the task it runs as. The server may have taken the message just the same, so the chat
 /// looks for the message it sent under an id of its own in the session's transcript: a session that
 /// holds it shows the turn and follows a run still going, and only a session that does not has lost
@@ -20,8 +20,8 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
     private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -60,9 +60,9 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
 
         // Then: the message the user sent is still on screen with the notice beside it, so it can be
         // sent again, and nothing was attached to.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertFalse(sut.needsResume)
     }
 
@@ -82,9 +82,9 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the turn is reported at once, and no transcript is read over the rows the user has.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", nil])
-        XCTAssertEqual(failureNotices(in: sut), [KagentError.unavailable.localizedDescription])
+        XCTAssertEqual(failureNotices(in: sut), [AgentChatError.unavailable.localizedDescription])
         XCTAssertFalse(sut.needsResume)
         XCTAssertNil(sut.lostTurn)
     }
@@ -118,7 +118,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the run the server took is shown and followed, and nothing says the turn failed.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
         XCTAssertEqual(repository.recordedCancelledRuns, [])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial and the rest"])
         XCTAssertEqual(failureNotices(in: sut), [])
@@ -146,7 +146,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the stored reply, and no notice of a stream the server has left behind.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(failureNotices(in: sut), [])
         XCTAssertEqual(sut.phase, .idle)
     }
@@ -166,7 +166,7 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await settle()
 
         // Then: the turn is not called interrupted before the chat has asked the server.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello"])
         XCTAssertTrue(sut.needsResume)
 
@@ -185,10 +185,10 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
             events: [.taskStarted(id: "task-9", contextID: "task-9"), .textReplaced(id: "a", text: "Partial")], keepingStreamOpen: true
         )
         sut.send(.sceneBecameActive)
-        await waitUntil { sut.streamingBlockID == "task-9:a" }
+        await waitUntil { sut.streamingBlockID == "task-9/a" }
 
         // Then: the chat found its turn and attached, and said nothing about losing it.
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript", "subscribeToTurn"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks", "subscribeToTask"])
         XCTAssertEqual(sut.blocks.map(\.text), ["Hello", "Partial"])
         XCTAssertEqual(failureNotices(in: sut), [])
         XCTAssertFalse(sut.blocks.contains { block in
@@ -214,16 +214,16 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
         await waitUntil { sut.blocks.count == 2 }
 
         // Then
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "loadTranscript"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
         XCTAssertEqual(sut.blocks[1], .notice(.turnEnded(id: sut.blocks[1].id, state: .interrupted)))
         XCTAssertFalse(sut.needsResume)
     }
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -234,8 +234,8 @@ final class A2ATurnEngineLostTurnTests: XCTestCase {
     private static func storedEntries(
         id: String = "task-1", state: A2ATaskState = .completed,
         messages: [(messageID: String, role: A2ARole, text: String)]
-    ) -> [KagentTranscriptEntry] {
-        var entries: [KagentTranscriptEntry] = messages.map { message in
+    ) -> [AgentTranscriptEntry] {
+        var entries: [AgentTranscriptEntry] = messages.map { message in
             .message(id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text)
         }
         if state == .working || state == .submitted {

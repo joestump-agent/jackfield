@@ -24,7 +24,7 @@ final class ToolsViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sut.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases).subtracting([.saveMemory, .generateImage]),
+            enabledTools: Set(BuiltInTool.supportedCases).subtracting([.saveMemory, .generateImage]),
             toolPermissions: defaultPermissions
         )))
     }
@@ -43,7 +43,7 @@ final class ToolsViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(settings.disabledBuiltInTools, [.deleteMemory])
         XCTAssertEqual(sut.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases).subtracting([.deleteMemory]),
+            enabledTools: Set(BuiltInTool.supportedCases).subtracting([.deleteMemory]),
             toolPermissions: defaultPermissions
         )))
     }
@@ -67,9 +67,23 @@ final class ToolsViewModelTests: XCTestCase {
         // Then
         XCTAssertTrue(settings.disabledBuiltInTools.isEmpty)
         XCTAssertEqual(reopened.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases),
+            enabledTools: Set(BuiltInTool.supportedCases),
             toolPermissions: defaultPermissions
         )))
+    }
+
+    func test_send_viewAppeared_reportsWhetherCodingToolsAreSupported() {
+        // Given
+        let sut = ToolsViewModel(
+            settingsManager: MockSettingsManager(), reminderScheduler: makeScheduler(), remindersProvider: makeRemindersProvider()
+        )
+
+        // When
+        sut.send(.viewAppeared)
+
+        // Then
+        guard case .loaded(let state) = sut.state else { return XCTFail("Expected loaded state") }
+        XCTAssertEqual(state.isCodingToolsSupported, DesktopCodingTools.isSupported)
     }
 
     func test_send_toolPermissionChanged_persistsPermissionAndUpdatesState() {
@@ -80,7 +94,7 @@ final class ToolsViewModelTests: XCTestCase {
         )
         sut.send(.viewAppeared)
         XCTAssertEqual(sut.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases), toolPermissions: defaultPermissions
+            enabledTools: Set(BuiltInTool.supportedCases), toolPermissions: defaultPermissions
         )))
 
         // When
@@ -93,7 +107,7 @@ final class ToolsViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(settings.getBuiltInToolPermission(for: .webSearch), .ask)
         XCTAssertEqual(reopened.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases),
+            enabledTools: Set(BuiltInTool.supportedCases),
             toolPermissions: defaultPermissions.merging([.webSearch: .ask]) { _, new in new }
         )))
     }
@@ -115,7 +129,7 @@ final class ToolsViewModelTests: XCTestCase {
         await fulfillment(of: [requested], timeout: 5)
         XCTAssertEqual(scheduler.requestAuthorizationCallCount, 1)
         XCTAssertEqual(sut.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases), toolPermissions: defaultPermissions
+            enabledTools: Set(BuiltInTool.supportedCases), toolPermissions: defaultPermissions
         )))
     }
 
@@ -224,7 +238,7 @@ private extension ToolsViewModelTests {
     }
 
     var defaultPermissions: [BuiltInTool: MCPToolPermission] {
-        Dictionary(uniqueKeysWithValues: BuiltInTool.allCases.map { ($0, $0.defaultPermission) })
+        Dictionary(uniqueKeysWithValues: BuiltInTool.supportedCases.map { ($0, $0.defaultPermission) })
     }
     func test_send_viewAppeared_lookupContactWithoutChanges_isEnabledAndAlwaysAllowed() {
         // Given
@@ -253,7 +267,7 @@ private extension ToolsViewModelTests {
         // Then
         XCTAssertEqual(settings.disabledBuiltInTools, [.lookupContact])
         XCTAssertEqual(reopened.state, .loaded(.init(
-            enabledTools: Set(BuiltInTool.allCases).subtracting([.lookupContact]),
+            enabledTools: Set(BuiltInTool.supportedCases).subtracting([.lookupContact]),
             toolPermissions: defaultPermissions
         )))
     }

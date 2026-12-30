@@ -17,7 +17,7 @@ extension A2ATurnEngine {
     }
 
     /// The session updated last comes first. Sessions the server did not date follow, in its order.
-    static func newestFirst(_ sessions: [KagentSessionSummary]) -> [KagentSessionSummary] {
+    static func newestFirst(_ sessions: [A2AContextSummary]) -> [A2AContextSummary] {
         sessions.enumerated().sorted { lhs, rhs in
             switch (lhs.element.updatedAt, rhs.element.updatedAt) {
             case let (left?, right?) where left != right: left > right
@@ -36,14 +36,13 @@ extension A2ATurnEngine {
         historyTask = Task { [weak self] in
             do {
                 guard let self else { return }
-                // Only A2A lists tasks, so a chat without its repository lists nothing.
-                let tasks = try await self.a2aRepository?.listTasks(A2ATaskQuery()) ?? []
+                let tasks = try await self.a2aRepository.listTasks(A2ATaskQuery())
                 self.historySessions = Self.newestFirst(Self.sessions(from: tasks, agentID: self.agentID))
                 self.historyState = .loaded
             } catch {
                 // A listing another one replaced was cancelled, which is not a failure to show.
                 guard let self, !Task.isCancelled else { return }
-                let failure = error as? KagentError ?? .invalidResponse
+                let failure = AgentChatError(reading: error) ?? .invalidResponse
                 self.historyState = .failed(failure.localizedDescription)
             }
         }
@@ -51,15 +50,15 @@ extension A2ATurnEngine {
 
     /// The sessions a listing of tasks names, by the context each task runs in: one session per
     /// context, dated by its newest task status.
-    static func sessions(from tasks: [A2ATask], agentID: String) -> [KagentSessionSummary] {
-        var sessionsByID: [String: KagentSessionSummary] = [:]
+    static func sessions(from tasks: [A2ATask], agentID: String) -> [A2AContextSummary] {
+        var sessionsByID: [String: A2AContextSummary] = [:]
         var order: [String] = []
         for task in tasks {
             guard !task.contextID.isEmpty else { continue }
             let updatedAt = task.status.timestamp
             if let existing = sessionsByID[task.contextID] {
                 if let updatedAt, existing.updatedAt == nil || (existing.updatedAt ?? .distantPast) < updatedAt {
-                    sessionsByID[task.contextID] = KagentSessionSummary(
+                    sessionsByID[task.contextID] = A2AContextSummary(
                         id: existing.id, agentID: existing.agentID, name: existing.name, state: existing.state,
                         operation: existing.operation, updatedAt: updatedAt, failureMessage: existing.failureMessage
                     )
@@ -67,7 +66,7 @@ extension A2ATurnEngine {
                 continue
             }
             order.append(task.contextID)
-            sessionsByID[task.contextID] = KagentSessionSummary(
+            sessionsByID[task.contextID] = A2AContextSummary(
                 id: task.contextID, agentID: agentID, name: "", state: .ready, updatedAt: updatedAt,
                 failureMessage: nil
             )
@@ -94,7 +93,7 @@ extension A2ATurnEngine {
     }
 
     /// Whether a failure means the session is no longer the user's to read.
-    static func invalidatesSession(_ error: KagentError) -> Bool {
+    static func invalidatesSession(_ error: AgentChatError) -> Bool {
         error == .unauthenticated
     }
 }
@@ -115,7 +114,7 @@ extension A2ATurnEngine {
     /// The notice for a session that will not take a message, `nil` while the chat can talk to its
     /// session. Creating and suspended sessions get a chat-list badge but no chat notice: whether
     /// the server wakes one for a message is not settled yet, so their composer stays.
-    var sessionLifecycleNotice: KagentSessionLifecycleNotice? {
+    var sessionLifecycleNotice: A2AContextLifecycleNotice? {
         session?.lifecycleNotice
     }
 }

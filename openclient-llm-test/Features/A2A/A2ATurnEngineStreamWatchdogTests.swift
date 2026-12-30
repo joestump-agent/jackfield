@@ -11,7 +11,7 @@ import XCTest
 
 /// The watch of a streaming turn that has gone quiet: a kagent stream carries no heartbeat, so a
 /// connection dropped without an error would otherwise be waited out to the stream's hour-long
-/// idle timeout. The watch asks the session's `latestTaskStatus` on a beat and attaches to the
+/// idle timeout. The watch asks the server for the task (`getTask`) on a beat and attaches to the
 /// task again only when the server says the run moved on past what the stream delivered. The
 /// beats here run on an injected interval, and the decisions are taken one at a time by calling
 /// the tick, so nothing in the suite waits on the clock.
@@ -21,8 +21,8 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     private var repository: ScriptedA2ARepository!
     private var background: MockStreamingBackgroundUseCase!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Drafting", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
@@ -58,10 +58,10 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         await waitUntil { sut.phase == .idle }
 
         // Then: the stream was closed without stopping the run, the task attached to again, and
-        // the snapshot rebuilt the reply. With no status timestamp spoken yet, the ask fell back
-        // to the chat's wider watermark, which was nothing.
-        XCTAssertEqual(repository.recordedActivityChecks, [.distantPast])
-        XCTAssertEqual(repository.recordedCalls, ["streamTurn", "latestTaskStatus", "subscribeToTurn"])
+        // the snapshot rebuilt the reply. With no status timestamp spoken yet, the answer was held
+        // against the chat's wider watermark, which was nothing.
+        XCTAssertEqual(repository.recordedGetTaskIDs, ["task-7"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "getTask", "subscribeToTask"])
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, ["task-7"])
         XCTAssertTrue(repository.isClientStreamCancelled)
         XCTAssertEqual(repository.recordedCancelledRuns, [])
@@ -96,10 +96,10 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         repository.willFindActivity(Date(timeIntervalSince1970: 1_000))
         let keeps = await sut.streamWatchdogTick(for: sut.turnGeneration)
 
-        // Then: the ask was narrowed by the stream's own newest timestamp, not the wider one, and
-        // an answer no newer than it is not news the stream missed.
+        // Then: the answer is newer than the chat's wider watermark (nothing) and not newer than
+        // the stream's own newest timestamp, so the decision was taken against the stream's.
         XCTAssertTrue(keeps)
-        XCTAssertEqual(repository.recordedActivityChecks, [changedAt])
+        XCTAssertEqual(repository.recordedGetTaskIDs, ["task-7"])
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
         XCTAssertFalse(repository.isClientStreamCancelled)
         XCTAssertNil(sut.latestActivityAt)
@@ -118,7 +118,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         XCTAssertTrue(keeps)
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
         XCTAssertFalse(repository.isClientStreamCancelled)
-        XCTAssertEqual(sut.streamingBlockID, "task-7:a")
+        XCTAssertEqual(sut.streamingBlockID, "task-7/a")
         XCTAssertEqual(failureNotices(in: sut), [])
     }
 
@@ -151,13 +151,13 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
 
     func test_streamFramesCarryTheirTimestamp_watchAsksFromItNotTheWiderWatermark() async throws {
         // Given: a chat holding a wider watermark, and a stream whose own frames say newer ones.
-        let (raw, events) = AsyncStream<KagentTurnEvent>.makeStream()
+        let (raw, events) = AsyncStream<AgentTurnEvent>.makeStream()
         let sut = makeSUT(session: session)
         sut.noteActivity(at: Date(timeIntervalSince1970: 500))
         let generation = sut.turnGeneration
         let followTask = Task {
             await sut.follow(
-                KagentTurnStream(cancel: {}) { continuation in
+                AgentTurnStream(cancel: {}) { continuation in
                     for await event in raw { continuation.yield(event) }
                 },
                 for: generation,
@@ -169,12 +169,15 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         await waitUntil { sut.streamStatusAt == changedAt }
         await waitUntil { sut.taskID == "task-7" }
 
-        // When
-        repository.willFindActivity(nil)
+        // When: the server's answer is newer than the chat's wider watermark and older than the
+        // timestamp the stream itself delivered.
+        repository.willFindActivity(Date(timeIntervalSince1970: 1_000))
         await sut.streamWatchdogTick(for: generation)
 
-        // Then: the ask narrowed by the timestamp the stream itself delivered.
-        XCTAssertEqual(repository.recordedActivityChecks, [changedAt])
+        // Then: it is not news the stream missed, so the stream and its watch stand.
+        XCTAssertEqual(repository.recordedGetTaskIDs, ["task-7"])
+        XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
+        XCTAssertNotNil(sut.streamWatchdogTask)
 
         // Then: the stream ending leaves the turn, and its watch, ended with it.
         events.finish()
@@ -190,21 +193,21 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         repository.willFindActivity(nil)
 
         // When: the beat has come and gone a few times while frames stayed put.
-        await waitUntil { repository.recordedActivityChecks.count >= 2 }
+        await waitUntil { repository.recordedGetTaskIDs.count >= 2 }
 
-        // Then: each beat asks the same narrowed question, and nothing else happens.
-        XCTAssertEqual(Set(repository.recordedActivityChecks), [.distantPast])
+        // Then: each beat asks about the turn's task, and nothing else happens.
+        XCTAssertEqual(Set(repository.recordedGetTaskIDs), ["task-7"])
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
         XCTAssertFalse(repository.isClientStreamCancelled)
 
         // When: the turn is left.
         sut.send(.newChatTapped)
         await waitUntil { sut.streamWatchdogTask == nil }
-        let asked = repository.recordedActivityChecks.count
+        let asked = repository.recordedGetTaskIDs.count
         await settle()
 
         // Then: the watch is gone and asks nothing more.
-        XCTAssertEqual(repository.recordedActivityChecks.count, asked)
+        XCTAssertEqual(repository.recordedGetTaskIDs.count, asked)
     }
 
     func test_sceneLeavesForeground_watchStops_andReturnsWithAKeptStreamAsksNothingNew() async throws {
@@ -222,7 +225,7 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         await waitUntil { sut.streamWatchdogTask == nil }
 
         // Then: the watch is stopped, and a task the stream never named is asked nothing.
-        XCTAssertEqual(repository.recordedActivityChecks, [])
+        XCTAssertEqual(repository.recordedGetTaskIDs, [])
         let settled = sut.streamWatchdogTask
         await settle()
         XCTAssertNil(settled)
@@ -235,16 +238,16 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         await settle()
 
         // Then: the watch runs again on the kept stream and still asks nothing of an unnamed task.
-        XCTAssertEqual(repository.recordedActivityChecks, [])
+        XCTAssertEqual(repository.recordedGetTaskIDs, [])
         XCTAssertEqual(repository.recordedSubscribedTaskIDs, [])
         XCTAssertEqual(sut.phase, .streaming)
     }
 
     // MARK: - Private
 
-    private func makeSUT(session: KagentSessionSummary? = nil) -> A2ATurnEngine {
+    private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: background,
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )
@@ -260,14 +263,14 @@ final class A2ATurnEngineStreamWatchdogTests: XCTestCase {
         sut.streamSilenceInterval = interval
         sut.send(.draftChanged("Hello"))
         sut.send(.sendTapped)
-        await waitUntil { sut.streamingBlockID == "task-7:a" }
+        await waitUntil { sut.streamingBlockID == "task-7/a" }
         return sut
     }
 
     /// The entries a stored task's history holds, oldest first.
     private static func storedEntries(
         messages: [(messageID: String, role: A2ARole, text: String)]
-    ) -> [KagentTranscriptEntry] {
+    ) -> [AgentTranscriptEntry] {
         messages.map { message in
             .message(
                 id: message.messageID, role: message.role == .user ? .user : .agent, text: message.text

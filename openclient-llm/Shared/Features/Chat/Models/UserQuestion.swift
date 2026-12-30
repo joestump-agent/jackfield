@@ -24,7 +24,7 @@ nonisolated struct UserQuestionContent: Equatable, Sendable {
     /// Whether the user may type an answer instead of picking a choice.
     let allowsFreeText: Bool
     /// Whether the answer may hold several choices. The built-in `ask_user` tool never asks for
-    /// that; a kagent agent's question can.
+    /// that; an agent's question can.
     var allowsMultipleChoices = false
 }
 
