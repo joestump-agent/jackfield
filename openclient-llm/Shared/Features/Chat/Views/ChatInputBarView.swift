@@ -29,6 +29,8 @@ struct ChatInputBarView: View {
     let onWebSearchToggled: () -> Void
     let onMCPButtonTapped: () -> Void
     let onItemsPasted: ([ChatViewModel.AttachmentInput]) -> Void
+    /// Asks for the folder the coding tools work in, on builds that offer them.
+    let onAttachFolder: () -> Void
 
     @State private var isPulsing = false
     @FocusState private var isInputFocused: Bool
@@ -282,6 +284,15 @@ private extension ChatInputBarView {
                     showDocumentPicker = true
                 } label: {
                     Label(String(localized: "Document"), systemImage: "doc")
+                }
+            }
+
+            if state.canAttachFolder {
+                Button {
+                    AppTips.chatAttachments.invalidate(reason: .actionPerformed)
+                    onAttachFolder()
+                } label: {
+                    Label(String(localized: "Folder"), systemImage: "folder.badge.plus")
                 }
             }
 

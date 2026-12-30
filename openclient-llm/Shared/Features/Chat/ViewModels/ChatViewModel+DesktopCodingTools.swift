@@ -10,11 +10,13 @@ import Foundation
 
 extension ChatViewModel {
     /// Adds the coding tools, which exist only on supported builds and only once the user has
-    /// chosen a coding folder.
+    /// attached a folder to this chat.
     func appendDesktopCodingTools(
-        to tools: inout [any ChatToolProtocol], isSupported: Bool = DesktopCodingTools.isSupported
+        to tools: inout [any ChatToolProtocol],
+        loadedState: LoadedState? = nil,
+        isSupported: Bool = DesktopCodingTools.isSupported
     ) {
-        guard isSupported, let workspace = makeDesktopCodingWorkspace() else { return }
+        guard isSupported, let workspace = makeDesktopCodingWorkspace(for: loadedState) else { return }
         registerCodingTools(into: &tools, workspace: workspace)
     }
 
@@ -24,7 +26,53 @@ extension ChatViewModel {
         tools.append(ReadFileTool(workspace: workspace))
     }
 
-    func makeDesktopCodingWorkspace() -> DesktopWorkspace? {
-        DesktopWorkspace.fromSavedPath(settingsManager.getDesktopCodingWorkspacePath())
+    /// The folder attached to this chat, while it still exists. A folder moved or deleted since it
+    /// was attached leaves the tools unadvertised instead of failing on every call.
+    func makeDesktopCodingWorkspace(for loadedState: LoadedState? = nil) -> DesktopWorkspace? {
+        resolvedLoadedState(loadedState)?.attachedWorkspace
+    }
+
+    /// Attaches, replaces or removes the chat's coding folder. Only a chat without messages takes
+    /// a change: later turns and the transcript depend on the folder the chat started with.
+    func attachWorkspace(_ url: URL?) {
+        guard case .loaded(var loadedState) = state, loadedState.canChangeAttachedWorkspace else { return }
+        setAttachedWorkspacePath(url?.path, in: &loadedState)
+        state = .loaded(loadedState)
+        persistAttachedWorkspaceBinding(for: loadedState)
+    }
+
+    /// Restores the folder a saved chat attached on this Mac, with its project instructions. A
+    /// Private Chat stored nothing, so it opens with no folder.
+    func restoreAttachedWorkspace(in loadedState: inout LoadedState) {
+        setAttachedWorkspacePath(
+            isPrivateChat ? nil : workspaceStore.workspacePath(for: loadedState.chatID), in: &loadedState
+        )
+    }
+
+    /// The attached-folder context sent with the system prompt: the folder path, so the model knows
+    /// where it works without asking, and the folder's `AGENTS.md` when it has a readable one.
+    func workspaceContextPrompt(for loadedState: LoadedState) -> String {
+        ChatRequestPreparation.workspaceContextPrompt(
+            loadedState.workspaceInstructions, advertisesCodingTools: advertisesDesktopCodingTools(for: loadedState)
+        )
+    }
+
+    /// Whether a coding tool is advertised to this chat's model right now.
+    func advertisesDesktopCodingTools(for loadedState: LoadedState) -> Bool {
+        makeDesktopCodingWorkspace(for: loadedState) != nil && DesktopCodingTools.isSupported
+    }
+
+    func setAttachedWorkspacePath(_ path: String?, in loadedState: inout LoadedState) {
+        loadedState.attachedWorkspacePath = path
+        loadedState.workspaceInstructions = loadedState.attachedWorkspace.map { DesktopWorkspaceInstructions.load(from: $0) }
+        refreshContextUsage(in: &loadedState)
+    }
+
+    /// Keeps this Mac's record of the chat's folder in step with the chat: a saved chat remembers
+    /// the folder, and a Private Chat leaves no trace of it.
+    func persistAttachedWorkspaceBinding(for loadedState: LoadedState) {
+        workspaceStore.setWorkspacePath(
+            isPrivateChat ? nil : loadedState.attachedWorkspacePath, for: loadedState.chatID
+        )
     }
 }

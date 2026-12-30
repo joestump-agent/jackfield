@@ -75,42 +75,23 @@ private extension ToolsView {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if state.isCodingToolsSupported {
-                codingFolderSection(state.codingWorkspacePath)
+                codingToolsSection
             }
         }
     }
 
-    func codingFolderSection(_ workspacePath: String?) -> some View {
+    var codingToolsSection: some View {
         Section {
-            HStack {
-                Text(workspacePath ?? String(localized: "No folder chosen"))
-                    .font(.subheadline)
-                    .foregroundStyle(workspacePath == nil ? .secondary : .primary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                Spacer()
-                Button(String(localized: "Choose...")) {
-#if os(macOS)
-                    Task {
-                        guard let url = await DesktopWorkspacePicker.chooseFolder() else { return }
-                        viewModel.send(.codingFolderSelected(url))
-                    }
-#endif
-                }
-                .accessibilityLabel(String(localized: "Choose coding folder"))
-                Button(String(localized: "Clear")) {
-                    viewModel.send(.codingFolderSelected(nil))
-                }
-                .disabled(workspacePath == nil)
-                .accessibilityLabel(String(localized: "Clear coding folder"))
-            }
+            Text(String(localized: "Attach a folder to a chat before its first message to use the coding tools in it."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         } header: {
-            Text(String(localized: "Coding Folder"))
+            Text(String(localized: "Coding Tools"))
         } footer: {
             Text(String(localized: """
                 Coding tools let the assistant run commands and edit files on this Mac. \
-                They are offered only while a folder is chosen. File tools stay inside this folder. \
+                They are offered to a chat once a folder is attached to it, through the attachment menu in the chat's composer. \
+                File tools stay inside the attached folder. \
                 bash runs commands with your account's access in a login shell, so everything your shell profile \
                 makes available is available to a command, and whatever a command prints goes to the chat server. \
                 Commands and file changes ask before they run, unless you set the tool to Always Allow.

@@ -71,6 +71,7 @@ extension ChatViewModel {
         let systemPrompt = ChatRequestPreparation.effectiveSystemPrompt(
             profileContext: profileContext,
             memoryContext: memoryContext,
+            workspaceContext: workspaceContextPrompt(for: loadedState),
             conversationSystemPrompt: requestPrompt
         )
         let partition = ChatRequestPreparation.partition(

@@ -84,14 +84,18 @@ description: "Use when changing automatic agent routing, tool registration, tool
 
 ## Loop Safety And Completion
 
-- Cap an execution at 15 completion rounds, 20 accepted tool calls in total, and 8 accepted calls in one round.
+- `AgentLoopBudget` caps an execution. The standard budget allows 15 completion rounds, 20 accepted tool calls in total, and
+  8 accepted calls in one round. A turn that advertises a desktop coding tool runs on the coding budget (100 rounds,
+  250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
+  `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
   result to the remaining input budget. Typed images and search-source metadata must survive text truncation.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
 - A presentable response may contain text, reasoning, or native images. Emit `.completed` only after such a final response.
-- The agent has a bounded active-time budget, extended only for image generation or editing. Pause it while MCP approval or a user question is
+- The agent has a bounded active-time budget, extended only for image generation or editing (ten minutes) and for coding
+  tools (an hour, for builds and tests). Pause it while MCP approval or a user question is
   pending. Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
 - Capture the endpoint/credential authorization scope, including custom server headers, for a run. Revalidate it around
   every model or tool request and cancel the run when server configuration changes.
@@ -191,9 +195,23 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `DesktopCodingTools.isSupported` is true only for the macOS `MACOS_DMG` build, which the macOS DMG workflow
   produces without the App Sandbox. The sandboxed App Store build and iOS never advertise them, and
   `BuiltInTool.supportedCases` keeps them out of the Tools settings there.
-- They are advertised only while a coding folder is chosen: `SettingsManager` stores its path, and
-  `DesktopWorkspace.fromSavedPath` returns nil when no folder is saved or it no longer exists, so the tools stay
-  unadvertised instead of failing on every call. The Tools screen chooses the folder on supported builds.
+- They are advertised only while the chat has an attached folder. On a supported build the composer's attachment menu
+  offers a folder, and a dropped folder attaches the same way, until the chat's first message; after that the attached
+  folder is fixed, because the transcript depends on it. The path lives in `ChatViewModel.LoadedState` and, for saved
+  chats, in `DesktopWorkspaceStore` on this Mac only, keyed by conversation ID; it never enters a `Conversation`, a
+  backup, or iCloud Sync, and Private Chat keeps it in memory. A fork copies the binding, and deleting the chat or
+  resetting app data clears it. `DesktopWorkspace.fromSavedPath` returns nil when no folder is attached or it no longer
+  exists, so the tools stay unadvertised instead of failing on every call. The Tools screen explains this and keeps the
+  `bash` security disclosures; it no longer chooses a folder.
+- Attaching or restoring a folder loads its `AGENTS.md` as `DesktopWorkspaceInstructions`. The file is resolved through
+  `DesktopWorkspace.resolve`, so a link cannot pull in a file from outside the folder. A regular, readable UTF-8 text file
+  up to 1 MB is used, cut at 32,768 characters with a note telling the model to `read` the rest; a folder, a link out of
+  the folder, binary content, or a larger file is `unreadable`, and a missing or empty file is `absent`. Its contents
+  are never logged.
+- `ChatRequestPreparation.workspaceContextPrompt` names the attached folder, says coding tools work in it when they are
+  advertised, and carries the `AGENTS.md` as project instructions. `ChatTurnRequest.workspaceContext` delivers it to every
+  flow, `effectiveSystemPrompt` places it after profile and memory and before the conversation prompt, and
+  `refreshContextUsage` counts it, so the context meter includes it.
 - Every file tool resolves its paths through `DesktopWorkspace.resolve(_:)`: relative paths are relative to the
   folder, absolute paths must resolve inside it after symlinks, and anything else fails the call without touching
   the file system. `bash` is not confined to the folder; it runs in it with the user's own access, which the Tools
