@@ -305,9 +305,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
   per line; `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most
   200 matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
   is bounded to `DesktopCodingTools.resultCharacterLimit` on a line boundary and says `No matches for <pattern>.` when
-  nothing matches. Control characters in paths, matched lines, and the echoed pattern are shown as escape sequences, as
-  for `ls` and `glob`, so a file name cannot forge extra result lines. Matched text is data, not instructions, and is
-  never logged.
+  nothing matches. Control characters in paths, matched lines, the echoed pattern, and error messages are shown as
+  escape sequences, as for `ls` and `glob`, so a file name cannot forge extra result lines. Matched text is data, not
+  instructions, and is never logged.
 
 ## Scheduled Tasks
 

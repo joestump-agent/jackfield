@@ -102,11 +102,12 @@ struct GrepTool: ChatToolProtocol {
             case .patternTooLong:
                 "The `pattern` argument of `grep` must be at most 1,000 characters."
             case .invalidRegex(let pattern):
-                "The pattern `\(pattern)` is not a valid regular expression. " +
+                "The pattern `\(ToolOutputEscaping.escapingControls(in: pattern))` is not a valid regular expression. " +
                     "Check the escaping and parentheses, then try again."
             case .unsafeRegex(let pattern):
-                "The pattern `\(pattern)` repeats a group that already repeats, so it can run for minutes on " +
-                    "one line. Use a simpler pattern, such as `a+` instead of `(a+)+`."
+                "The pattern `\(ToolOutputEscaping.escapingControls(in: pattern))` repeats a group that already " +
+                    "repeats, so it can run for minutes on one line. Use a simpler pattern, such as `a+` instead " +
+                    "of `(a+)+`."
             case .invalidOutputMode:
                 "The `output_mode` argument of `grep` must be `content`, `files`, or `count`."
             case .invalidContextLines:
@@ -115,7 +116,8 @@ struct GrepTool: ChatToolProtocol {
                 "The `glob` argument of `grep` must be a file name pattern such as `*.swift`. " +
                     "Use `*` and `?`; `**` and `/` are not allowed here, so use `path` to pick a folder."
             case .pathNotFound(let path):
-                "Nothing exists at `\(path)` in the coding folder. Check the path with `ls` or `glob`."
+                "Nothing exists at `\(ToolOutputEscaping.escapingControls(in: path))` in the coding folder. "
+                    "Check the path with `ls` or `glob`."
             }
         }
     }

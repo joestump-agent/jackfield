@@ -64,10 +64,12 @@ nonisolated struct GrepSearch {
             let body: String
             switch arguments.outputMode {
             case .content: body = content(shown)
-            case .files: body = shown.map(\.relativePath).joined(separator: "\n")
+            case .files: body = shown.map { ToolOutputEscaping.escapingControls(in: $0.relativePath) }
+                .joined(separator: "\n")
             case .count: body = counts(shown)
             }
-            let bounded = Self.bounded(shown.isEmpty ? "No matches for \(arguments.pattern)." : body)
+            let noMatches = "No matches for \(ToolOutputEscaping.escapingControls(in: arguments.pattern))."
+            let bounded = Self.bounded(shown.isEmpty ? noMatches : body)
             guard isTruncated || bounded.wasCut else { return bounded.text + "\n" }
             let separator = bounded.text.isEmpty ? "" : "\n\n"
             return bounded.text + separator + GrepSearch.truncatedMarker + "\n"
@@ -96,7 +98,7 @@ nonisolated struct GrepSearch {
         private func counts(_ results: [FileResult]) -> String {
             results
                 .sorted { ($0.matchCount, $1.relativePath) > ($1.matchCount, $0.relativePath) }
-                .map { "\($0.relativePath):\($0.matchCount)" }
+                .map { "\(ToolOutputEscaping.escapingControls(in: $0.relativePath)):\($0.matchCount)" }
                 .joined(separator: "\n")
         }
 
@@ -137,7 +139,7 @@ nonisolated struct GrepSearch {
         func collect(from target: URL) -> [URL] {
             if !isDirectory(target) { return isSymbolicLink(target) ? [] : [target] }
             guard let enumerator = FileManager.default.enumerator(
-                at: target, includingPropertiesForKeys: [.isSymbolicLinkKey], options: []
+                at: target, includingPropertiesForKeys: [.isSymbolicLinkKey, .isDirectoryKey], options: []
             ) else { return [] }
             var urls: [URL] = []
             var visited = 0
