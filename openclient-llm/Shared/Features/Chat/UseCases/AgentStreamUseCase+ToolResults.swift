@@ -9,7 +9,15 @@
 import Foundation
 
 extension AgentStreamUseCase {
-    private static let maximumToolResultCharacters = 12_000
+    /// Per-result cap for a turn that does not advertise the coding tools. Coding turns get a
+    /// larger slice because `read` and `bash` format results up to
+    /// `DesktopCodingTools.resultCharacterLimit` on their own.
+    private static let standardToolResultCharacters = 12_000
+    private static let codingToolResultCharacters = 36_000
+
+    static func maximumToolResultCharacters(codingToolsSupported: Bool) -> Int {
+        codingToolsSupported ? codingToolResultCharacters : standardToolResultCharacters
+    }
 
     func toolRoundBudget(
         requestMessages: [ChatMessage], promptTokens: Int?, contextWindowTokens: Int?, tools: [ToolDefinition]
@@ -30,13 +38,14 @@ extension AgentStreamUseCase {
     func toolResultCharacterLimit(
         budget: Int?, transcript: [ChatMessage], tools: [ToolDefinition], resultCount: Int
     ) throws -> Int {
-        guard let budget else { return Self.maximumToolResultCharacters }
+        let cap = Self.maximumToolResultCharacters(codingToolsSupported: DesktopCodingTools.isSupported)
+        guard let budget else { return cap }
         let remaining = budget - ContextWindowBuilder().estimatedInputTokens(
             messages: transcript, systemPrompt: "", tools: tools
         )
         guard remaining >= 0 else { throw ChatContextError.latestTurnExceedsContextWindow }
         let tokensPerResult = remaining / max(1, resultCount)
-        return min(tokensPerResult, Self.maximumToolResultCharacters / 3) * 3
+        return min(tokensPerResult, cap / 3) * 3
     }
 
     func selectMCPTools(
@@ -86,13 +95,53 @@ extension AgentStreamUseCase {
             guard text.utf8.count > maximumCharacters else { return result }
             let marker = "\n[Tool result truncated]"
             let suffix = maximumCharacters >= marker.utf8.count ? marker : ""
-            bounded = utf8Prefix(text, maximumBytes: max(0, maximumCharacters) - marker.utf8.count) + suffix
+            let budget = max(0, maximumCharacters) - marker.utf8.count
+            bounded = lineBoundedToolText(text, budget: budget, suffix: suffix)
         }
         return ToolCallResult(
             toolCallId: result.toolCallId,
             toolName: result.toolName,
             executionResult: result.executionResult.withText(bounded)
         )
+    }
+
+    /// Cuts oversized tool output on line boundaries and keeps the tool's own tail: the `read`
+    /// footer (`[... N more lines ...]`) and the tail `bash` keeps after its
+    /// `[... N characters truncated ...]` marker, so a truncation never eats them. Whole lines are
+    /// kept while they fit; when room is left over, the next line is finished without splitting a
+    /// character.
+    func lineBoundedToolText(_ text: String, budget: Int, suffix: String) -> String {
+        var lines = text.components(separatedBy: "\n")
+        var tail: [String] = []
+        if let gap = lines.lastIndex(where: { $0.hasPrefix("[... ") && $0.contains("characters truncated") }) {
+            tail = Array(lines[gap...])
+            lines.removeSubrange(gap...)
+        } else if let footer = lines.lastIndex(where: { $0.hasPrefix("[... ") && $0.hasSuffix("more lines ...]") }) {
+            tail = [lines[footer]]
+            lines.removeLast()
+        }
+        let tailText = tail.joined(separator: "\n")
+        // Reserve the tool's own tail so it always survives the cut.
+        let headBudget = budget - (tail.isEmpty ? 0 : tailText.utf8.count + 1)
+        var kept: [String] = []
+        var used = 0
+        for line in lines {
+            let cost = line.utf8.count + (kept.isEmpty ? 0 : 1)
+            guard used + cost <= headBudget else { break }
+            kept.append(line)
+            used += cost
+        }
+        var body = kept.joined(separator: "\n")
+        if kept.count < lines.count {
+            let remaining = headBudget - used - (kept.isEmpty ? 0 : 1)
+            if remaining > 0 {
+                body += (body.isEmpty ? "" : "\n") + utf8Prefix(lines[kept.count], maximumBytes: remaining)
+            }
+        }
+        if !tail.isEmpty {
+            body += (body.isEmpty ? "" : "\n") + tailText
+        }
+        return body + suffix
     }
 
     func utf8Prefix(_ text: String, maximumBytes: Int) -> String {
