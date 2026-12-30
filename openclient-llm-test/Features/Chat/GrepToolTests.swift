@@ -136,7 +136,7 @@ final class GrepToolTests: XCTestCase {
         XCTAssertEqual(text, "No matches for needle.\n")
     }
 
-    func test_execute_pathIsSymlinkToFile_throwsNothingAndFindsNoMatch() async throws {
+    func test_execute_pathIsSymlinkToOutsideFile_isRefusedAsOutsideWorkspace() async throws {
         // Given
         try Data("needle secret\n".utf8).write(to: outside.appending(path: "secret.txt"))
         try fileManager.createSymbolicLink(
@@ -144,8 +144,12 @@ final class GrepToolTests: XCTestCase {
         )
 
         // When / Then
-        let text = try await run(#"{"pattern":"needle","path":"notes.txt"}"#)
-        XCTAssertEqual(text, "No matches for needle.\n")
+        do {
+            _ = try await run(#"{"pattern":"needle","path":"notes.txt"}"#)
+            XCTFail("Expected outsideWorkspace")
+        } catch {
+            XCTAssertEqual(error as? DesktopWorkspaceError, .outsideWorkspace)
+        }
     }
 
     func test_execute_nestedQuantifierPattern_isRefusedBeforeAnyFileIsRead() async {
@@ -161,7 +165,7 @@ final class GrepToolTests: XCTestCase {
 
         // When / Then
         _ = try await run(#"{"pattern":"(a|b)+c?"}"#)
-        _ = try await run(#"{"pattern":"[a-z]+\d{2,4}"}"#)
+        _ = try await run(#"{"pattern":"[a-z]+\\d{2,4}"}"#)
     }
 
     func test_execute_globWithSlash_isRefused() async {

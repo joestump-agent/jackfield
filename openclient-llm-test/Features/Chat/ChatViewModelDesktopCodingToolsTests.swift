@@ -286,7 +286,7 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(
-            tools.map(\.name),
+            tools.map { $0.definition.function.name },
             ["bash", "read", "write", "edit", "ls", "glob", "grep"]
         )
     }

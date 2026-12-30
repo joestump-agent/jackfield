@@ -106,49 +106,96 @@ nonisolated struct GrepArguments {
         guard let value else { return nil }
         guard let number = value as? NSNumber,
               CFGetTypeID(number) != CFBooleanGetTypeID(),
-              number.doubleValue == number.doubleValue.rounded(),
+              !CFNumberIsFloatType(number),
               abs(number.doubleValue) < 1_000_000 else {
             throw GrepTool.ExecutionError.invalidArgument("context_lines")
         }
         return number.intValue
     }
 
-    /// A quantifier on a group that itself holds a quantifier, such as `(a+)+`, can backtrack for
-    /// minutes on one short line and no check can interrupt it, so it is refused up front.
+    /// A quantifier on a group that itself holds a quantifier, such as `(a+)+` or `(ab*){2,3}`,
+    /// can backtrack for minutes on one short line and no check can interrupt it, so it is
+    /// refused up front, before any file is read.
     static func hasNestedQuantifier(_ pattern: String) -> Bool {
-        var depth = 0
-        var quantifiedAtDepth: [Int] = []
-        var groupIsQuantified: [Bool] = []
-        var escaped = false
-        var previousWasAtom = false
-        for character in pattern {
-            if escaped {
-                escaped = false
-                previousWasAtom = true
-                continue
+        var scanner = NestedQuantifierScanner(characters: Array(pattern))
+        return scanner.scan()
+    }
+
+    private struct NestedQuantifierScanner {
+        let characters: [Character]
+        var openGroups: [Bool] = []
+        var index = 0
+        var inCharacterClass = false
+
+        mutating func scan() -> Bool {
+            while index < characters.count {
+                let character = characters[index]
+                if character == "\\" {
+                    index += 2
+                } else if inCharacterClass {
+                    inCharacterClass = character != "]"
+                    index += 1
+                } else if handles(character) {
+                    return true
+                } else {
+                    index += 1
+                }
             }
+            return false
+        }
+
+        /// True when `character` closes a quantified group that contains a quantifier.
+        private mutating func handles(_ character: Character) -> Bool {
             switch character {
-            case "\\":
-                escaped = true
+            case "[":
+                inCharacterClass = true
             case "(":
-                depth += 1
-                groupIsQuantified.append(false)
-                previousWasAtom = false
+                openGroups.append(false)
             case ")":
-                if let inner = groupIsQuantified.popLast(), inner { quantifiedAtDepth.append(depth) }
-                depth -= 1
-                previousWasAtom = true
-            case "*", "+", "?", "{":
-                if previousWasAtom, depth > 0, quantifiedAtDepth.last == depth { return true }
-                if depth > 0 { quantifiedAtDepth.removeAll { $0 > depth }; groupIsQuantified[groupIsQuantified.count - 1] = true }
-                previousWasAtom = false
-            case "|":
-                previousWasAtom = false
+                let containsQuantifier = openGroups.popLast() ?? false
+                let quantifierLength = repetitionLength(after: index)
+                index += quantifierLength ?? 0
+                return containsQuantifier && quantifierLength != nil
+            case "*", "+":
+                markQuantified()
+            case "?":
+                // A `?` right after `(` is group syntax, not a quantifier.
+                if index == 0 || characters[index - 1] != "(" {
+                    markQuantified()
+                }
+            case "{":
+                if let length = repetitionLength(after: index - 1) {
+                    markQuantified()
+                    index += length - 1
+                }
             default:
-                previousWasAtom = true
+                break
+            }
+            return false
+        }
+
+        private mutating func markQuantified() {
+            for position in openGroups.indices {
+                openGroups[position] = true
             }
         }
-        return false
+
+        /// The length of the quantifier that starts right after `position`, or nil when there is none.
+        private func repetitionLength(after position: Int, unboundedOnly: Bool = false) -> Int? {
+            guard position + 1 < characters.count else { return nil }
+            let next = characters[position + 1]
+            if next == "*" || next == "+" {
+                return position + 2 < characters.count && characters[position + 2] == "?" ? 2 : 1
+            }
+            if unboundedOnly, next == "?" {
+                return nil
+            }
+            guard next == "{", let close = characters[(position + 2)...].firstIndex(of: "}") else { return nil }
+            let parts = characters[(position + 2)..<close].split(separator: ",", omittingEmptySubsequences: false)
+            guard (1...2).contains(parts.count), parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return nil }
+            guard !unboundedOnly || (parts.count == 2 && parts[1].isEmpty) else { return nil }
+            return close - position
+        }
     }
 }
 
@@ -156,7 +203,9 @@ nonisolated struct GrepArguments {
 /// character). Names only: neither wildcard crosses a path separator and `**` is rejected.
 nonisolated enum GrepFileNameGlob {
     static func regularExpression(for glob: String) throws -> NSRegularExpression {
-        guard !glob.isEmpty, !glob.contains("**"), !glob.contains("/") else { throw GrepTool.ExecutionError.invalidGlob }
+        guard !glob.isEmpty, !glob.contains("**"), !glob.contains("/") else {
+            throw GrepTool.ExecutionError.invalidGlob
+        }
         var pattern = "^"
         for character in glob {
             switch character {
