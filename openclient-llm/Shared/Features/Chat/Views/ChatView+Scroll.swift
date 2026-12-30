@@ -20,7 +20,7 @@ extension ChatView {
             value: session.transcriptValue,
             snapshot: session.scrollSnapshot,
             scrollToItemID: $scrollToMessageId,
-            renderedRevision: session.renderedMessageRevision,
+            renderedRevision: session.renderedMessageRevision + todoPanelRevision,
             visibleDate: { value, visibleIDs in session.visibleDate(in: value, visibleIDs: visibleIDs) },
             refreshFrozen: { frozen, live in session.refreshFrozenTranscript(frozen: frozen, live: live) },
             content: { value in
@@ -33,6 +33,7 @@ extension ChatView {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             sessionComposer(session)
         }
+        .onChange(of: session.todoList?.items.count) { followTodoPanelHeight() }
         .modifier(ChatDropModifier(onItems: { items in
             AppTips.chatAttachments.invalidate(reason: .actionPerformed)
             session.modelViewModel?.send(.itemsDropped(items))
@@ -73,6 +74,14 @@ extension ChatView {
             if let errorText = session.composerErrorText {
                 errorBanner(errorText)
             }
+            if let todoList = session.todoList {
+                ChatTodoPanelView(
+                    list: todoList,
+                    isActive: session.isStreaming,
+                    isExpanded: $showsAllTodos,
+                    onHeightSettled: followTodoPanelHeight
+                )
+            }
             if let notice = session.composerNotice {
                 composerNoticeView(notice)
             } else {
@@ -89,6 +98,12 @@ extension ChatView {
         }
         .frame(maxWidth: ChatTranscriptLayout.maxContentWidth)
         .frame(maxWidth: .infinity)
+    }
+
+    /// Keeps a followed bottom in view after the pinned checklist changed height. Scrolling waits for the update that
+    /// changed it to be laid out, since the transcript's bottom inset is still the old one until then.
+    private func followTodoPanelHeight() {
+        Task { todoPanelRevision += 1 }
     }
 
     /// A notice that takes the composer's place when the chat cannot offer one.

@@ -210,7 +210,8 @@ struct ListDirectoryTool: ChatToolProtocol {
     // MARK: - Output
 
     private static func render(_ entries: [Entry], at path: String) -> String {
-        var lines = ["\(path)/  (\(entries.count) items)"]
+        let escapedPath = ToolOutputEscaping.escapingControls(in: path)
+        var lines = ["\(escapedPath)/  (\(entries.count) items)"]
         lines += entries.prefix(maxEntries).map(\.line)
         let omitted = max(0, entries.count - maxEntries)
         return bounded(lines, omitted: omitted)
@@ -279,11 +280,12 @@ struct ListDirectoryTool: ChatToolProtocol {
             case .ignoreGlobTooLong:
                 "Each ignore_globs pattern must be \(ListDirectoryTool.maxIgnoreGlobLength) characters or fewer."
             case .notFound(let path):
-                "\"\(path)\" does not exist in the coding folder."
+                "\"\(ToolOutputEscaping.escapingControls(in: path))\" does not exist in the coding folder."
             case .notAFolder(let path):
-                "\"\(path)\" is a file, not a folder. Use read to see its contents."
+                "\"\(ToolOutputEscaping.escapingControls(in: path))\" is a file, not a folder. " +
+                    "Use read to see its contents."
             case .unreadable(let path):
-                "The folder \"\(path)\" could not be listed."
+                "The folder \"\(ToolOutputEscaping.escapingControls(in: path))\" could not be listed."
             }
         }
     }
