@@ -100,6 +100,11 @@ extension BuiltInTool {
                 Creates or replaces a file in the folder attached to the chat. Only in the direct-download Mac app, \
                 and only while a folder is attached.
                 """)
+        case .editFile:
+            String(localized: """
+                Replaces exact text in a file in the folder attached to the chat. Only in the direct-download Mac app, \
+                and only while a folder is attached.
+                """)
         }
     }
 }
