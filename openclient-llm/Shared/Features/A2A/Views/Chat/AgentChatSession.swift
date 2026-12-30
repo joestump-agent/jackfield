@@ -265,6 +265,8 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var composerErrorText: String? { nil }
 
+    var todoList: ChatTodoList? { ChatTodoList.current(blocks: engine.blocks) }
+
     @ViewBuilder
     func composerControls(
         showImagePicker: Binding<Bool>,

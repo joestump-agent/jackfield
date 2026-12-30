@@ -138,6 +138,8 @@ protocol ChatSession: AnyObject {
     var composerNotice: ChatComposerNotice? { get }
     /// Text the composer shows as an error banner above its controls.
     var composerErrorText: String? { get }
+    /// The checklist the agent is working through, pinned above the composer; `nil` while there is none.
+    var todoList: ChatTodoList? { get }
     /// The composer's controls, as its provider draws them.
     @ViewBuilder func composerControls(
         showImagePicker: Binding<Bool>,
