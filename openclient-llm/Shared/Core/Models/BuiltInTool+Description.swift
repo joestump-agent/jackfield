@@ -100,6 +100,11 @@ extension BuiltInTool {
                 Creates or replaces a file in the coding folder. Only in the direct-download Mac app, and only \
                 while a coding folder is chosen.
                 """)
+        case .readSkill:
+            String(localized: """
+                Reads the files of a locally installed skill, starting with its main instructions, from your \
+                agent skill folders.
+                """)
         }
     }
 }

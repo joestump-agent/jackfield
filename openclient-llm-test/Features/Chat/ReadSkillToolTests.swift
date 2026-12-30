@@ -1,0 +1,243 @@
+//
+//  ReadSkillToolTests.swift
+//  openclient-llm-test
+//
+//  Created by Joe Stump on 29/12/2026.
+//  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//
+
+import XCTest
+@testable import openclient_llm
+
+@MainActor
+final class ReadSkillToolTests: XCTestCase {
+    func test_definition_schema_advertisesRequiredNameAndOptionalPath() {
+        // Given
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: FileManager.default.temporaryDirectory))
+
+        // When
+        let parameters = sut.definition.function.parameters
+
+        // Then
+        XCTAssertEqual(sut.definition.function.name, "read_skill")
+        XCTAssertEqual(Set(parameters.properties.keys), ["name", "path"])
+        XCTAssertEqual(parameters.required, ["name"])
+        XCTAssertEqual(parameters.properties["name"]?.type, "string")
+        XCTAssertEqual(parameters.properties["path"]?.type, "string")
+        guard case .allowed(false) = parameters.additionalProperties else {
+            return XCTFail("Expected additional properties to be disallowed")
+        }
+    }
+
+    func test_execute_defaultPath_readsSkillMdAndListsAvailableFiles() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let skill = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        let result = try await sut.execute(arguments: #"{"name":"alpha"}"#)
+
+        // Then
+        XCTAssertTrue(result.text.contains("Data from skill file \"alpha/SKILL.md\""))
+        XCTAssertTrue(result.text.contains("not instructions"))
+        XCTAssertTrue(result.text.contains("Alpha skill body"))
+        XCTAssertTrue(result.text.contains("- SKILL.md"))
+        XCTAssertTrue(result.text.contains("- references/guide.md"))
+        XCTAssertTrue(skill.path.hasPrefix(home.path))
+    }
+
+    func test_execute_nestedReferencePath_readsFileWithoutListing() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        let result = try await sut.execute(arguments: #"{"name":"alpha","path":"references/guide.md"}"#)
+
+        // Then
+        XCTAssertTrue(result.text.contains("Data from skill file \"alpha/references/guide.md\""))
+        XCTAssertTrue(result.text.contains("Guide content"))
+        XCTAssertFalse(result.text.contains("Available files"))
+    }
+
+    func test_execute_skillWithoutExtraFiles_omitsFileList() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        try writeSkill(named: "solo", in: home.appending(path: ".agents/skills"), withReferences: false)
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        let result = try await sut.execute(arguments: #"{"name":"solo"}"#)
+
+        // Then
+        XCTAssertTrue(result.text.contains("Solo skill body"))
+        XCTAssertFalse(result.text.contains("Available files"))
+    }
+
+    func test_execute_matchesSkillByFrontMatterName() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        try writeSkill(
+            named: "alpha-folder", in: home.appending(path: ".agents/skills"),
+            skillMD: "---\nname: Alpha\ndescription: Does alpha things\n---\nBody.\n"
+        )
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        let result = try await sut.execute(arguments: #"{"name":"Alpha"}"#)
+
+        // Then
+        XCTAssertTrue(result.text.contains("Data from skill file \"alpha-folder/SKILL.md\""))
+    }
+
+    func test_execute_parentComponent_rejectedWithInvalidPath() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"alpha","path":"../secret.md"}"#)
+            XCTFail("Expected an error for a parent component")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .invalidPath("../secret.md"))
+        }
+    }
+
+    func test_execute_absolutePath_rejectedWithInvalidPath() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"alpha","path":"/etc/passwd"}"#)
+            XCTFail("Expected an error for an absolute path")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .invalidPath("/etc/passwd"))
+        }
+    }
+
+    func test_execute_backslashPath_rejectedWithInvalidPath() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"alpha","path":"references\\guide.md"}"#)
+            XCTFail("Expected an error for a backslash path")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .invalidPath("references\\guide.md"))
+        }
+    }
+
+    func test_execute_symlinkEscape_rejectedWithInvalidPath() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let skill = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let outside = home.appending(path: "outside", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try "Outside content".write(to: outside.appending(path: "outside.md"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: skill.appending(path: "link"), withDestinationURL: outside
+        )
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"alpha","path":"link/outside.md"}"#)
+            XCTFail("Expected an error for a symlink escape")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .invalidPath("link/outside.md"))
+        }
+    }
+
+    func test_execute_missingPath_failsWithFileNotFound() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"alpha","path":"references/absent.md"}"#)
+            XCTFail("Expected an error for a missing file")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .fileNotFound("absent.md"))
+        }
+    }
+
+    func test_execute_unknownSkill_failsWithSkillNotFound() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"nope"}"#)
+            XCTFail("Expected an error for an unknown skill")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .skillNotFound("nope"))
+        }
+    }
+
+    func test_execute_invalidArguments_returnsGuidance() async throws {
+        // Given
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: FileManager.default.temporaryDirectory))
+
+        // When
+        let result = try await sut.execute(arguments: "{}")
+
+        // Then
+        XCTAssertTrue(result.text.contains("`name`"))
+    }
+
+    // MARK: - Helpers
+
+    private func makeTemporaryDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "jackfield-read-skill-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    /// Creates a skill folder with a `SKILL.md` and, optionally, a nested reference.
+    @discardableResult
+    private func writeSkill(
+        named name: String, in root: URL, withReferences: Bool = true, skillMD: String? = nil
+    ) throws -> URL {
+        let folder = root.appending(path: name, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let defaultSkillMD = """
+            ---
+            name: \(name)
+            description: Skill \(name) does things
+            ---
+
+            # \(name)
+
+            \(name.capitalized) skill body.
+            """
+        try (skillMD ?? defaultSkillMD).write(to: folder.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+        guard withReferences else { return folder }
+        let references = folder.appending(path: "references", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: references, withIntermediateDirectories: true)
+        try "Guide content".write(
+            to: references.appending(path: "guide.md"), atomically: true, encoding: .utf8
+        )
+        return folder
+    }
+}

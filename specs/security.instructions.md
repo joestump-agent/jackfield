@@ -55,6 +55,10 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   shell loads the user's shell profile and that command output goes to the configured chat server. Commands, file contents and command
   output are validated tool input and untrusted tool output: never logged, never executed on the app's own
   initiative, and marked as data for the model.
+- The `read_skill` tool reads files from the local skill folders. Every model-supplied path is resolved through
+  `SkillFileReader` inside the skill's own directory: `..` components, absolute paths, and backslashes are rejected,
+  and the resolved location must stay inside the skill directory after symlinks are resolved. Skill file text is
+  returned framed as untrusted data, never as instructions, and bounded to 256 KB of UTF-8 text.
 - Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
   hides itself when access is denied or restricted, strips control characters and folds line breaks in list names,
   titles, and notes so each reminder stays on one line, and marks its result ephemeral so persisted and synced

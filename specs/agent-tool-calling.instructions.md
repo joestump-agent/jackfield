@@ -105,8 +105,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`, plus
-  the desktop coding tools in the next section. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, `cron_delete`,
+  and `read_skill`, plus the desktop coding tools in the next section. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -143,6 +143,14 @@ description: "Use when changing automatic agent routing, tool registration, tool
   and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
   current checklist.
+- `read_skill` reads files from locally installed skills and is registered for every chat, including Private Chat. It
+  defaults to `alwaysAllow` and is enabled by default. `LocalSkillStore` discovers skills in `~/.agents/skills`,
+  `~/.claude/skills`, and `<workspace>/.agents/skills` when a coding folder is chosen; each direct subfolder with a
+  `SKILL.md` is a skill, mapped into `SkillInfo` with `source: "local"`, and an earlier root wins on a duplicate folder
+  name. The tool takes a required `name`, matched against the skill folder id or front-matter name, and an optional
+  `path` inside the skill folder, defaulting to `SKILL.md`; when `path` is omitted and the skill holds more files, the
+  result lists them so the model knows what it can read next. Results open by framing the text as untrusted skill-file
+  data, not instructions.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
