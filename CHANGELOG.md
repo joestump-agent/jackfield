@@ -21,6 +21,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `read` tool that returns a text file from the attached folder with line numbers.
 - The direct-download Mac app offers a `write` tool that creates or replaces a file in the attached folder.
 - Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
+- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
 
 ### Changed
 - A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
@@ -39,6 +40,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
 
 ### Fixed
+- Editing a chat's system prompt saves it when the typing pauses or the editor closes, where before every character saved the whole chat and reloaded the history.
+- Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
+- Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.

@@ -78,7 +78,7 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
         try makeViewModel().appendDesktopCodingTools(to: &tools, loadedState: loadedState, isSupported: true)
 
         // Then
-        XCTAssertEqual(tools.map(\.definition.function.name), ["bash", "read", "write"])
+        XCTAssertEqual(tools.map(\.definition.function.name), ["bash", "read", "write", "edit"])
     }
 
     func test_attachWorkspace_beforeFirstMessage_loadsInstructionsAndRemembersFolderOnThisMac() throws {
