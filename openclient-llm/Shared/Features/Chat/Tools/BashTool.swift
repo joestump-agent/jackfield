@@ -194,17 +194,28 @@ struct BashTool: ChatToolProtocol {
         return bounded(text)
     }
 
-    /// Keeps the first 80% and the last 10% of an oversized result, with one line naming the gap.
+    /// Keeps the first 80% and the last 10% of an oversized result, with one line naming the gap
+    /// and a temporary file holding the full output.
     static func bounded(_ text: String) -> String {
         let limit = DesktopCodingTools.resultCharacterLimit
         guard text.utf8.count > limit, text.count > limit else { return text }
         let headCount = limit * 4 / 5
         let tailCount = limit / 10
         let omitted = text.count - headCount - tailCount
-        let marker = "\n[... \(omitted) characters truncated ...]\n"
+        let logPath = Self.writeFullLog(text)
+        let marker = "\n[... \(omitted) characters truncated ... full output saved to \(logPath.path)]\n"
         let head = text.prefix(headCount)
         let tail = text.suffix(tailCount)
         return head + marker + tail
+    }
+
+    /// Saves the full output of an oversized command to a temporary file so the model can read it
+    /// back with `read`, and returns its location for the truncation notice.
+    static func writeFullLog(_ text: String) -> URL {
+        let url = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("jackfield-bash-\(UUID().uuidString).log")
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        return url
     }
 }
 

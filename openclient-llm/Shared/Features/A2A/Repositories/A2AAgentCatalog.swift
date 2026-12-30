@@ -219,7 +219,11 @@ final class A2AAgentCatalog {
     /// The saved agent's card as its server serves it now, for the agent's details page.
     func currentCard(for record: A2AAgentRecord) async throws -> A2AAgentCard {
         guard let url = URL(string: record.cardURL) else { throw A2AError.invalidURL }
-        return try await fetchCard(url)
+        return try await currentCard(at: url)
+    }
+
+    func currentCard(at url: URL) async throws -> A2AAgentCard {
+        try await fetchCard(url)
     }
 
     func prepareAgent(urlString: String) async throws -> A2AAgentDraft {

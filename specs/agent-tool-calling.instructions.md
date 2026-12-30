@@ -89,7 +89,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
   `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. Typed images and search-source metadata must survive text truncation.
+  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+  other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
+  `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
+  text truncation.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
@@ -146,7 +149,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   that break a rule come back to the model as a failed tool message, and a call the tool refused shows its arguments
   and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
-  current checklist.
+  current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
@@ -234,6 +237,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   Stdout and stderr share one pipe, so the output is interleaved, and at most 1 MB is kept while the rest is only
   counted. The result starts with `Exit code: N`, `Terminated by signal N` when a signal ended the process, or
   `Command timed out after N seconds.`, followed by the output, and is bounded to `DesktopCodingTools.resultCharacterLimit`.
+  When the output exceeds that limit, the full text is saved to a temporary file and the gap line names its path.
   Command output is never logged. `ProcessShellCommandRunner` is covered by
   `.github/scripts/shell-runner-smoke/Smoke.swift`, which the macOS CI job compiles with `swiftc` and runs against
   real short commands; the unit test bundle is hosted by the iOS app and never compiles the runner.

@@ -21,6 +21,7 @@ struct ChatView: View {
     @State var session: AnyChatSession
     @Environment(\.scenePhase) var scenePhase
     @State var showSystemPromptSheet: Bool = false
+    @State var showSessionInfoSheet: Bool = false
     @State var showModelParametersSheet: Bool = false
     @State var showFavouritesSheet: Bool = false
     @State var showMediaGallery: Bool = false
@@ -31,6 +32,9 @@ struct ChatView: View {
     @State var showImageFilePicker: Bool = false
     @State var showMCPSheet: Bool = false
     @State var showActions: Bool = false
+    @State var showsAllTodos: Bool = false
+    /// Bumped when the pinned checklist changes height, so a followed bottom stays in view.
+    @State var todoPanelRevision = 0
     @State var pendingModelSwitch: PendingModelSwitch?
     @FocusState var composerIsFocused: Bool
     /// The Agents section of the target picker, read from the signed-in kagent server.
@@ -158,6 +162,11 @@ struct ChatView: View {
             }
             .onChange(of: session.chatTarget) { _, _ in
                 session.modelSession?.reevaluateStarters()
+            }
+            .sheet(isPresented: $showSessionInfoSheet) {
+                if let info = session.sessionInfo {
+                    SessionInfoView(info: info)
+                }
             }
     }
 
