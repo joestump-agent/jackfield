@@ -25,6 +25,8 @@ extension ChatViewModel {
         case itemsDropped([AttachmentInput])
         case itemsPasted([AttachmentInput])
         case imageReattached(messageId: UUID, attachmentId: UUID)
+        /// Attaches, replaces or removes the chat's coding folder; nil removes it.
+        case codingFolderAttached(URL?)
         case modelParametersChanged(ModelParameters)
         case contextWindowChanged(Int?)
         case modelConfigurationChanged(ChatModelConfiguration)

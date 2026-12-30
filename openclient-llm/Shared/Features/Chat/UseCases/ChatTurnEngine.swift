@@ -28,6 +28,9 @@ struct ChatTurnRequest: Sendable {
     /// The tools the turn advertises, as the chat view model assembled them from its discovery
     /// and settings state.
     let toolRegistry: ToolRegistry
+    /// The folder attached to the chat and its project instructions, as the system prompt carries
+    /// them; empty when the chat has no folder.
+    let workspaceContext: String
     /// Persists a preflight compaction the turn made before sending, keeping the turn's summary
     /// durable until the model accepts the prompt. Fails when the chat changed under the turn.
     let applyCompaction: ChatTurnCompactionApplying

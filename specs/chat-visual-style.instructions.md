@@ -156,6 +156,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Drag-and-drop registers provider loaders synchronously with that same queue before requesting bytes. Text, images, PDFs,
   and file URLs are loaded in order, scoped to the originating context, and block sending while pending. Drop loaders must
   not capture the view or its callbacks across suspension; only the active ViewModel applies their prepared results.
+  On the Mac build with coding tools, a dropped folder becomes the chat's attached folder the same way.
 - On macOS, Command-V in the focused composer of the key window feeds that same queue. Copied file URLs attach their
   supported images and PDFs; otherwise any plain text pastes as text, and only text-free image or PDF data attaches.
   Image and PDF bytes are captured when the shortcut fires, attachments respect the model's image and document
@@ -206,6 +207,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Present the server-tools control on its own regular glass pill above the composer, with 8 pt of separation.
   Tint the enabled control with the accent color and let server names wrap.
 - Preserve draft content and pending attachments across incidental layout or focus changes.
+- On the Mac build with coding tools, the attachment menu offers `Folder` while the chat has no message, and the
+  attached folder shows as a glass chip above the pending attachments: the folder's name, its full path as help, a mark
+  when its `AGENTS.md` is sent to the model, and a warning icon when the folder can no longer be found. The chip can be
+  removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from
