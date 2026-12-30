@@ -8,17 +8,149 @@
 
 import Foundation
 
+nonisolated private func durationSeconds(_ duration: Duration) -> Double {
+    Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+}
+
 // MARK: - AgentLoopBudget
 
 /// How far one agent loop may run: completion rounds, tool calls in total, and tool calls accepted in
 /// one round. Chat tools finish in a few rounds; a coding task reads, edits and verifies across many.
 nonisolated struct AgentLoopBudget: Sendable, Equatable {
-    static let standard = AgentLoopBudget(maxIterations: 15, maxToolCalls: 20, maxToolCallsPerIteration: 8)
+    static let standard = AgentLoopBudget(maxIterations: 25, maxToolCalls: 50, maxToolCallsPerIteration: 8)
     static let coding = AgentLoopBudget(maxIterations: 100, maxToolCalls: 250, maxToolCallsPerIteration: 16)
 
     let maxIterations: Int
     let maxToolCalls: Int
     let maxToolCallsPerIteration: Int
+}
+
+// MARK: - AgentLoopRunway
+
+enum AgentLoopBudgetResource: Sendable {
+    case rounds
+    case toolCalls
+    case toolsPerRound
+    case activeTime
+}
+
+/// Serializes runway state shared by the loop and the active-time controller. Warnings are queued here so a notice
+/// produced during a round is delivered as a system message with the next request, never added to the saved transcript.
+actor AgentLoopRunway {
+    private let budget: AgentLoopBudget
+    private let activeTime: Duration
+    private let continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    private var emittedThresholds: Set<Int> = []
+    private var hasEmittedActiveTimeWarning = false
+    private var hasReportedExhaustion = false
+    private var pendingWarnings: [String] = []
+    private var roundsUsed = 0
+    private var toolCallsUsed = 0
+
+    init(
+        budget: AgentLoopBudget,
+        activeTime: Duration,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    ) {
+        self.budget = budget
+        self.activeTime = activeTime
+        self.continuation = continuation
+    }
+
+    func updateProgress(roundsUsed: Int, toolCallsUsed: Int) {
+        self.roundsUsed = roundsUsed
+        self.toolCallsUsed = toolCallsUsed
+    }
+
+    func roundWarnings(
+        roundsUsed: Int,
+        toolCallsUsed: Int,
+        activeTimeRemaining: Duration
+    ) {
+        updateProgress(roundsUsed: roundsUsed, toolCallsUsed: toolCallsUsed)
+        for threshold in [75, 90] where !emittedThresholds.contains(threshold) && hasReached(threshold) {
+            emittedThresholds.insert(threshold)
+            emitWarning(activeTimeRemaining: activeTimeRemaining)
+        }
+        activeTimeWarning(remaining: activeTimeRemaining)
+    }
+
+    func activeTimeWarning(remaining: Duration) {
+        guard !hasEmittedActiveTimeWarning, !hasReportedExhaustion,
+              activeTime > .zero, remaining > .zero,
+              durationSeconds(remaining) <= durationSeconds(activeTime) * 0.1 else { return }
+        hasEmittedActiveTimeWarning = true
+        emitWarning(activeTimeRemaining: remaining)
+    }
+
+    func drainPendingWarnings() -> [String] {
+        let warnings = pendingWarnings
+        pendingWarnings = []
+        return warnings
+    }
+
+    func reportExhaustion(_ resource: AgentLoopBudgetResource, toolCallCount: Int) {
+        guard !hasReportedExhaustion else { return }
+        hasReportedExhaustion = true
+        continuation.yield(.budgetExhausted(Self.exhaustionMessage(
+            resource, toolCallCount: toolCallCount, budget: budget
+        )))
+    }
+
+    func activeTimeExhausted() {
+        reportExhaustion(.activeTime, toolCallCount: toolCallsUsed)
+    }
+
+    private func hasReached(_ threshold: Int) -> Bool {
+        let roundReached = budget.maxIterations > 0
+            && Double(roundsUsed) / Double(budget.maxIterations) >= Double(threshold) / 100
+        let toolReached = budget.maxToolCalls > 0
+            && Double(toolCallsUsed) / Double(budget.maxToolCalls) >= Double(threshold) / 100
+        return roundReached || toolReached
+    }
+
+    private func emitWarning(activeTimeRemaining: Duration) {
+        let message = warningMessage(activeTimeRemaining: activeTimeRemaining)
+        pendingWarnings.append(message)
+        continuation.yield(.budgetWarning(message))
+    }
+
+    private func warningMessage(activeTimeRemaining: Duration) -> String {
+        let remainingRounds = max(0, budget.maxIterations - roundsUsed)
+        let remainingToolCalls = max(0, budget.maxToolCalls - toolCallsUsed)
+        let minutes = activeTimeRemaining > .zero
+            ? max(1, Int((durationSeconds(activeTimeRemaining) / 60).rounded(.up)))
+            : 0
+        return String(localized: """
+            Agent loop runway: \(remainingRounds) rounds, \(remainingToolCalls) tool calls, and \(minutes) minutes left.
+            Checkpoint your work or ask to continue.
+            """)
+    }
+
+    private static func exhaustionMessage(
+        _ resource: AgentLoopBudgetResource,
+        toolCallCount: Int,
+        budget: AgentLoopBudget
+    ) -> String {
+        switch resource {
+        case .rounds:
+            return String(localized: """
+                The agent stopped because its round budget ran out after \(budget.maxIterations) rounds and \(toolCallCount) tool calls.
+                """)
+        case .toolCalls:
+            return String(localized: """
+                The agent stopped because its tool-call budget ran out after \(toolCallCount) tool calls.
+                """)
+        case .toolsPerRound:
+            return String(localized: """
+                The agent stopped because its per-round tool-call budget ran out after \(toolCallCount) tool calls in total.
+                """)
+        case .activeTime:
+            return String(localized: """
+                The agent stopped because its active-time budget ran out after \(toolCallCount) tool calls.
+                """)
+        }
+    }
 }
 
 // MARK: - AgentToolContext

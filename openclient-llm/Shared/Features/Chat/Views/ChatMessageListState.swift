@@ -72,7 +72,10 @@ struct ChatMessageListState: Equatable {
         canFork = loadedState.conversation != nil
         canRetryInterruptedResponse = loadedState.canRetryInterruptedResponse
         scrollSnapshot = ChatScrollState.Snapshot(loadedState: loadedState)
-        items = Self.items(messages: messages, rounds: rounds, liveRound: liveAgentRound, isStreaming: isStreaming)
+        items = Self.items(
+            messages: messages, rounds: rounds, liveRound: liveAgentRound, isStreaming: isStreaming,
+            notices: loadedState.agentNotices
+        )
     }
 
     // MARK: - Transcript
@@ -83,11 +86,14 @@ struct ChatMessageListState: Equatable {
         messages: [ChatMessage],
         rounds: [UUID: AgentRoundCardState],
         liveRound: AgentRoundCardState?,
-        isStreaming: Bool
+        isStreaming: Bool,
+        notices: [AgentTranscriptNotice] = []
     ) -> [ChatTranscriptItem<ChatMessage>] {
         let lastMessageID = messages.last?.id
         var items: [ChatTranscriptItem<ChatMessage>] = []
+        var messageIDs: Set<UUID> = []
         for message in messages {
+            messageIDs.insert(message.id)
             let id = message.id.uuidString
             let isStreamingMessage = isStreaming && message.id == lastMessageID && message.role == .assistant
             if isStreamingMessage, let liveRound {
@@ -99,8 +105,18 @@ struct ChatMessageListState: Equatable {
                 let opensWithThinking = message.role != .user && !(message.reasoningContent ?? "").isEmpty
                 items.append(.message(id: id, message, opensWithActivity: opensWithThinking))
             }
+            items.append(contentsOf: notices.filter { $0.afterMessageID == message.id }.map { noticeItem($0) })
         }
+        let unanchoredNotices = notices.filter { notice in
+            guard let anchor = notice.afterMessageID else { return true }
+            return !messageIDs.contains(anchor)
+        }
+        items.append(contentsOf: unanchoredNotices.map { noticeItem($0) })
         return items
+    }
+
+    private static func noticeItem(_ notice: AgentTranscriptNotice) -> ChatTranscriptItem<ChatMessage> {
+        .notice(id: notice.id.uuidString, text: notice.text, symbolName: notice.symbolName)
     }
 
     /// Whether the list renders a message. An empty assistant message renders only while it streams or once it was

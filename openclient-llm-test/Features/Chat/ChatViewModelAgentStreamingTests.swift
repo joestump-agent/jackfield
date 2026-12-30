@@ -317,6 +317,61 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         XCTAssertTrue(state.activeToolCallIds.isEmpty)
     }
 
+    func test_applyAgentEvent_budgetWarning_addsInformationalNoticeWithoutAddingMessage() {
+        // Given
+        let sut = makeViewModel()
+        let assistant = ChatMessage(role: .assistant, content: "")
+        var state = ChatViewModel.LoadedState(messages: [assistant], isStreaming: true)
+        let warning = "Agent loop runway: 2 rounds, 5 tool calls, and 1 minutes left."
+
+        // When
+        sut.applyAgentEvent(.budgetWarning(warning), to: &state, assistantMessageId: assistant.id)
+        let listState = ChatMessageListState(loadedState: state)
+
+        // Then
+        XCTAssertEqual(state.messages.map(\.id), [assistant.id])
+        XCTAssertEqual(state.agentNotices.count, 1)
+        XCTAssertTrue(listState.items.contains { item in
+            if case .notice(_, let text, let symbolName) = item {
+                return text == warning && symbolName == "info.circle"
+            }
+            return false
+        })
+    }
+
+    func test_applyAgentEvent_budgetExhausted_appendsFinalExplanationToAssistant() {
+        // Given
+        let sut = makeViewModel()
+        let assistant = ChatMessage(role: .assistant, content: "")
+        var state = ChatViewModel.LoadedState(messages: [assistant], isStreaming: true)
+        let explanation = "The agent stopped because its tool-call budget ran out after 50 tool calls."
+
+        // When
+        sut.applyAgentEvent(.budgetExhausted(explanation), to: &state, assistantMessageId: assistant.id)
+
+        // Then
+        XCTAssertEqual(state.messages.count, 1)
+        XCTAssertEqual(state.messages[0].content, explanation)
+        XCTAssertTrue(state.agentNotices.isEmpty)
+    }
+
+    func test_send_budgetExhaustion_endsWithFinalMessageInsteadOfError() async throws {
+        // Given
+        let explanation = "The agent stopped because its tool-call budget ran out after 50 tool calls."
+        agent.events = [.budgetExhausted(explanation)]
+        agent.error = AgentStreamError.iterationLimitReached
+        let sut = makeViewModel()
+
+        // When
+        let state = try await send(sut)
+
+        // Then
+        XCTAssertEqual(state.messages.last?.content, explanation)
+        XCTAssertNil(state.errorMessage)
+        XCTAssertFalse(state.isStreaming)
+        XCTAssertEqual(background.completionResults, [true])
+    }
+
     // MARK: - Private
 
     private func send(_ sut: ChatViewModel) async throws -> ChatViewModel.LoadedState {

@@ -8,6 +8,22 @@
 
 import Foundation
 
+/// A transient activity row for agent-loop notices. It deliberately lives outside `messages`, so neither persistence
+/// nor conversation backup can store a runway warning as a user or assistant message.
+struct AgentTranscriptNotice: Equatable, Identifiable {
+    let id: UUID
+    let text: String
+    let symbolName: String
+    let afterMessageID: UUID?
+
+    init(text: String, symbolName: String = "info.circle", afterMessageID: UUID? = nil) {
+        self.id = UUID()
+        self.text = text
+        self.symbolName = symbolName
+        self.afterMessageID = afterMessageID
+    }
+}
+
 extension ChatViewModel {
     enum State: Equatable {
         case loading
@@ -63,6 +79,8 @@ extension ChatViewModel {
         var activeToolCallIds: Set<String> = []
         var activeToolNamesById: [String: String] = [:]
         var liveAgentToolCalls: [AgentLiveToolCall] = []
+        var agentNotices: [AgentTranscriptNotice] = []
+        var didReportBudgetExhaustion = false
         var pendingAgentRoundUsage: TokenUsage?
         var agentRoundUsages: [UUID: TokenUsage] = [:]
         var showAgentDebugDetails = false
@@ -134,6 +152,8 @@ extension ChatViewModel {
         }
         loadedState.conversation = conversation
         loadedState.messages = conversation.messages
+        loadedState.agentNotices = []
+        loadedState.didReportBudgetExhaustion = false
         cancelSpeechIfSourceChanged(in: &loadedState)
         loadedState.systemPrompt = conversation.systemPrompt
         loadedState.modelParameters = conversation.modelParameters
