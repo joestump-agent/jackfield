@@ -24,9 +24,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
 - The ellipsis menu in model and agent chats includes Info, opening a read-only sheet of session, target, conversation, model, agent, and current-agent-card metadata; credentials, prompts, attachments and raw payloads stay out, token usage follows the existing preference, and model chats keep Info while streaming.
 - The agent's task list is pinned above the composer in model and agent chats, expands and collapses, and updates as the agent works through it.
-- The direct-download Mac app offers a `read` tool that returns a text file from the coding folder with line numbers.
-- The direct-download Mac app offers a `write` tool that creates or replaces a file in the coding folder.
-- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the coding folder.
 - The direct-download Mac app offers an `ls` tool that lists a folder of the coding folder.
 - The direct-download Mac app offers a `glob` tool that finds files in the coding folder by pattern.
 - The direct-download Mac app offers a `grep` tool that searches files in the coding folder for a regular expression.
