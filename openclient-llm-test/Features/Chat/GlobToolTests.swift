@@ -202,6 +202,7 @@ final class GlobToolTests: XCTestCase {
         }
         XCTAssertEqual(definition.function.parameters.properties["pattern"]?.type, "string")
         XCTAssertEqual(definition.function.parameters.properties["path"]?.type, "string")
+        XCTAssertEqual(definition.function.parameters.properties["include_ignored"]?.type, "boolean")
     }
 
     func test_builtInTool_glob_isAlwaysAllowedWithGuidance() {
@@ -513,6 +514,135 @@ final class GlobToolTests: XCTestCase {
         XCTAssertEqual(lines.count, GlobTool.maxMatches + 1)
         XCTAssertLessThanOrEqual(text.count, DesktopCodingTools.resultCharacterLimit)
         XCTAssertEqual(lines.first, "f000.swift")
+    }
+
+    // MARK: - Generated trees and .gitignore
+
+    func test_execute_generatedFoldersAreSkippedByDefault() async throws {
+        // Given
+        try makeFile("README.md")
+        try makeFile("Sources/App.swift")
+        try makeFile(".build/checkouts/Package.swift")
+        try makeFile("DerivedData/Build/Products/App.nib")
+        try makeFile("node_modules/pkg/index.js")
+        try makeFile(".venv/lib/python.py")
+        try makeFile("__pycache__/mod.pyc")
+        try makeFile("target/release/bin")
+        try makeFile(".worktrees/other/agent.md")
+        try makeFile(".swiftpm/package.swift")
+        try makeFile(".claude/worktrees/nested/file.md")
+        try makeFile(".git/config")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*"]))
+
+        // Then
+        XCTAssertEqual(text, ".claude/\nREADME.md\nSources/\nSources/App.swift")
+    }
+
+    func test_execute_includeIgnored_listsGeneratedFolderContents() async throws {
+        // Given
+        try makeFile("Sources/App.swift")
+        try makeFile(".build/checkouts/Package.swift")
+        try makeFile("node_modules/pkg/index.js")
+        try makeFile(".git/config")
+
+        // When
+        let text = try await execute(#"{"pattern": "**/*", "include_ignored": true}"#)
+
+        // Then
+        XCTAssertEqual(
+            text,
+            ".build/\n.build/checkouts/\n.build/checkouts/Package.swift\n" +
+            ".git/\n.git/config\n" +
+            "node_modules/\nnode_modules/pkg/\nnode_modules/pkg/index.js\n" +
+            "Sources/\nSources/App.swift"
+        )
+    }
+
+    func test_execute_gitignoreRules_skipIgnoredEntriesAndReincludeNegated() async throws {
+        // Given
+        try makeFile("keep.swift")
+        try makeFile("build/output.o")
+        try makeFile("src/main.swift")
+        try makeFile("src/debug.txt")
+        try makeFile("logs/app.log")
+        try makeFile("important.log")
+        try Data("build/\n*.log\n!important.log\ndebug.txt\n".utf8)
+            .write(to: try XCTUnwrap(root).appending(path: ".gitignore"))
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*"]))
+
+        // Then
+        XCTAssertEqual(text, ".gitignore\nimportant.log\nkeep.swift\nlogs/\nsrc/\nsrc/main.swift")
+    }
+
+    func test_execute_nestedGitignore_overridesRootRules() async throws {
+        // Given
+        try Data("*.txt\n".utf8).write(to: try XCTUnwrap(root).appending(path: ".gitignore"))
+        try makeFile("a.txt")
+        try makeFile("src/b.txt")
+        try Data("!b.txt\n".utf8).write(to: try XCTUnwrap(root).appending(path: "src/.gitignore"))
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*"]))
+
+        // Then
+        XCTAssertEqual(text, ".gitignore\nsrc/\nsrc/.gitignore\nsrc/b.txt")
+    }
+
+    func test_execute_includeIgnored_skipsGitignoreMatching() async throws {
+        // Given
+        try Data("*.txt\n".utf8).write(to: try XCTUnwrap(root).appending(path: ".gitignore"))
+        try makeFile("a.txt")
+        try makeFile("b.swift")
+
+        // When
+        let text = try await execute(#"{"pattern": "**/*", "include_ignored": true}"#)
+
+        // Then
+        XCTAssertEqual(text, ".gitignore\na.txt\nb.swift")
+    }
+
+    func test_execute_includeIgnoredWrongType_throwsInvalidArguments() async throws {
+        // Given / When
+        let string = try await executeError(#"{"pattern": "*.swift", "include_ignored": "yes"}"#)
+        let number = try await executeError(#"{"pattern": "*.swift", "include_ignored": 1}"#)
+
+        // Then
+        XCTAssertEqual(string, .invalidArguments)
+        XCTAssertEqual(number, .invalidArguments)
+    }
+
+    func test_execute_rootGitignoreRules_alsoApplyToSubfolderSearch() async throws {
+        // Given
+        try Data("*.log\n".utf8).write(to: try XCTUnwrap(root).appending(path: ".gitignore"))
+        try makeFile("Sources/App.swift")
+        try makeFile("Sources/debug.log")
+
+        // When
+        let text = try await execute(arguments(["pattern": "**/*", "path": "Sources"]))
+
+        // Then
+        XCTAssertEqual(text, "App.swift")
+    }
+
+    func test_execute_moreEntriesThanVisitedCap_boundsWalkAndMarksTruncation() async throws {
+        // Given: one match and more entries than the visited cap, so the walk stops at the cap
+        // and reports the cut-off.
+        try makeFile("needle.swift")
+        for index in 0..<10_400 {
+            try makeFile(String(format: "bulk_%05d.txt", index))
+        }
+
+        // When
+        let text = try await execute(arguments(["pattern": "*.swift"]))
+
+        // Then
+        let lines = text.split(separator: "\n")
+        XCTAssertEqual(lines.first, "needle.swift")
+        XCTAssertEqual(lines.last, "[... more matches not shown ...]")
     }
 
 }

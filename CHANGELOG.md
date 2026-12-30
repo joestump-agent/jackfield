@@ -49,6 +49,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Truncating an oversized tool result no longer ate the tool's own tail: the cut fell on a blind byte slice, so read footers and bash tails disappeared; results are now cut on line boundaries, coding turns keep a 36,000-character result cap, and oversized `bash` output is saved to a temporary file named in the truncation notice.
 - Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
 - Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
+- The `glob` and `grep` coding tools no longer walk generated trees like `.build` and `node_modules` or entries hidden
+  by `.gitignore` files unless the call passes `include_ignored`, and a search cut short by its visited cap reports the
+  cut-off instead of reading as no matches.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.
