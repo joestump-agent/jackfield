@@ -155,7 +155,12 @@ final class ChatRepositoryAgentStreamingTests: XCTestCase {
         XCTAssertNil(api.lastRequestBody)
         let body = try XCTUnwrap(api.lastStreamBody as? ChatCompletionRequest)
         XCTAssertTrue(body.stream)
-        XCTAssertEqual(body.container?.skills.map(\.skillId), ["prompt-only-skill"])
+        XCTAssertNil(body.container, "Prompt-only skills no longer ride on the container")
+        let system = try XCTUnwrap(body.messages.first { $0.role == "system" })
+        guard case .text(let text) = system.content else {
+            return XCTFail("Expected a text system message")
+        }
+        XCTAssertTrue(text.contains(#"read_skill(name: "prompt-only-skill")"#))
     }
 
     func test_streamAgentCompletion_withServerSandboxSkill_usesBufferedRequest() async throws {

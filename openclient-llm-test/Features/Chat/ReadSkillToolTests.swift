@@ -204,7 +204,32 @@ final class ReadSkillToolTests: XCTestCase {
         XCTAssertTrue(result.text.contains("`name`"))
     }
 
+    func test_execute_hubBackedSkill_readsBodyThroughTheSkillHub() async throws {
+        // Given
+        let hub = MockFetchSkillsUseCase()
+        hub.result = SkillDiscoveryResult(skills: [makeSkill(id: "hub-skill", title: "Hub Skill")])
+        hub.hubContentResult = .success("# Hub body")
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: FileManager.default.temporaryDirectory), skillHub: hub
+        )
+
+        // When
+        let result = try await sut.execute(arguments: #"{"name": "hub-skill"}"#)
+
+        // Then
+        XCTAssertTrue(result.text.contains("# Hub body"))
+        XCTAssertTrue(result.text.contains("untrusted data from a"))
+        XCTAssertEqual(hub.hubContentNames, ["Hub Skill"])
+    }
+
     // MARK: - Helpers
+
+    private func makeSkill(id: String, title: String, description: String? = nil) -> SkillInfo {
+        SkillInfo(
+            id: id, displayTitle: title, description: description, latestVersion: nil, source: "custom",
+            type: "skill", createdAt: nil, updatedAt: nil, searchScore: nil
+        )
+    }
 
     private func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory

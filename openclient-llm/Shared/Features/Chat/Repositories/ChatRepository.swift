@@ -55,6 +55,7 @@ struct ChatRepository: ChatRepositoryProtocol {
     let responseModalities: [String]?
     let enabledSkillIds: [String]
     private let requestTimeoutInterval: TimeInterval
+    private let skillCatalogCache = SkillCatalogCache()
 
     // MARK: - Init
 
@@ -80,9 +81,10 @@ struct ChatRepository: ChatRepositoryProtocol {
         parameters: ModelParameters
     ) async throws -> (String, TokenUsage?) {
         LogManager.info("sendMessage model=\(model) messages=\(messages.count)")
+        let completionMessages = await buildCompletionMessagesWithSkills(messages)
         let request = ChatCompletionRequest(
             model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
+            messages: completionMessages,
             stream: false,
             temperature: parameters.temperature,
             maxTokens: parameters.maxTokens,
@@ -126,27 +128,31 @@ struct ChatRepository: ChatRepositoryProtocol {
                 messages: messages, model: model, parameters: parameters
             )
         }
-        let request = ChatCompletionRequest(
-            model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
-            stream: true,
-            temperature: parameters.temperature,
-            maxTokens: parameters.maxTokens,
-            topP: parameters.topP,
-            streamOptions: ChatStreamOptions(includeUsage: true),
-            modalities: responseModalities,
-            tools: nil,
-            toolChoice: nil,
-            container: skillContainer
-        )
-
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
 
         return AsyncThrowingStream { continuation in
             let task = Task {
-                await runStream(dataStream: dataStream, decoder: decoder, continuation: continuation)
+                do {
+                    let completionMessages = await buildCompletionMessagesWithSkills(messages)
+                    let request = ChatCompletionRequest(
+                        model: LLMModel.serverWireID(for: model),
+                        messages: completionMessages,
+                        stream: true,
+                        temperature: parameters.temperature,
+                        maxTokens: parameters.maxTokens,
+                        topP: parameters.topP,
+                        streamOptions: ChatStreamOptions(includeUsage: true),
+                        modalities: responseModalities,
+                        tools: nil,
+                        toolChoice: nil,
+                        container: skillContainer
+                    )
+                    let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
+                    await runStream(dataStream: dataStream, decoder: decoder, continuation: continuation)
+                } catch {
+                    continuation.finish(throwing: error)
+                }
             }
             continuation.onTermination = { _ in
                 task.cancel()
@@ -161,9 +167,10 @@ struct ChatRepository: ChatRepositoryProtocol {
         tools: [ToolDefinition]?
     ) async throws -> ChatCompletionResponse {
         LogManager.info("agentCompletion model=\(model) messages=\(messages.count) tools=\(tools?.count ?? 0)")
+        let completionMessages = await buildCompletionMessagesWithSkills(messages)
         let request = ChatCompletionRequest(
             model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
+            messages: completionMessages,
             stream: false,
             temperature: parameters.temperature,
             maxTokens: parameters.maxTokens,
@@ -188,8 +195,97 @@ struct ChatRepository: ChatRepositoryProtocol {
 // MARK: - Private
 
 extension ChatRepository {
+    /// Only LiteLLM server-side sandbox skills ride on the container; prompt-only skills are
+    /// announced through the system-prompt section instead.
     var skillContainer: SkillContainer? {
-        enabledSkillIds.isEmpty ? nil : SkillContainer(skillIds: enabledSkillIds)
+        let sandboxSkillIds = enabledSkillIds.filter { $0.hasPrefix(SkillContainer.serverSideSandboxPrefix) }
+        return sandboxSkillIds.isEmpty ? nil : SkillContainer(skillIds: sandboxSkillIds)
+    }
+
+    /// Builds the completion messages and appends the compact prompt-only skill section to the
+    /// system prompt, so enabled skills travel as name and description lines only and the base
+    /// prompt never carries SKILL.md body text.
+    func buildCompletionMessagesWithSkills(_ messages: [ChatMessage]) async -> [ChatCompletionMessage] {
+        var completionMessages = buildCompletionMessages(messages)
+        guard let section = await promptSkillSection() else { return completionMessages }
+        if let index = completionMessages.lastIndex(where: { $0.role == "system" }) {
+            completionMessages[index] = appendingSkillSection(section, to: completionMessages[index])
+        } else {
+            completionMessages.insert(ChatCompletionMessage(role: "system", content: .text(section)), at: 0)
+        }
+        return completionMessages
+    }
+
+    /// The compact system-prompt section for the enabled prompt-only skills: one line per skill
+    /// with its name, description, and how to read its body. Returns nil when no prompt-only
+    /// skill is enabled. Names and descriptions come from the server skill catalog through the
+    /// existing `GET /v1/skills` path; ids missing from the catalog fall back to their id.
+    private func promptSkillSection() async -> String? {
+        let promptOnlyIds = enabledSkillIds.filter { !$0.hasPrefix(SkillContainer.serverSideSandboxPrefix) }
+        guard !promptOnlyIds.isEmpty else { return nil }
+        let catalog: [SkillInfo]
+        if let cached = await skillCatalogCache.cached(for: promptOnlyIds) {
+            catalog = cached
+        } else {
+            catalog = await fetchSkillCatalog()
+            await skillCatalogCache.store(catalog, for: promptOnlyIds)
+        }
+        let skills = promptOnlyIds.map { id in
+            catalog.first { $0.id == id } ?? SkillInfo(
+                id: id, displayTitle: nil, description: nil, latestVersion: nil, source: nil,
+                type: nil, createdAt: nil, updatedAt: nil, searchScore: nil
+            )
+        }
+        return SkillPromptSection.make(skills: skills)
+    }
+
+    /// Resolves the server skill catalog with the same pagination the skills discovery uses:
+    /// pages of 100, cursor-based, bounded, stopping as soon as a page stops reporting more.
+    private func fetchSkillCatalog() async -> [SkillInfo] {
+        var skills: [SkillInfo] = []
+        var seenIds = Set<String>()
+        var afterId: String?
+        for _ in 0..<10 {
+            guard let response = try? await apiClient.listSkills(limit: 100, afterId: afterId, beforeId: nil) else {
+                break
+            }
+            for skill in response.data where seenIds.insert(skill.id).inserted {
+                skills.append(skill)
+            }
+            guard response.hasMore, let lastId = response.lastId, lastId != afterId else { break }
+            afterId = lastId
+        }
+        return skills
+    }
+
+    /// Appends the skill section to a system message, preserving everything else in it.
+    private func appendingSkillSection(_ section: String, to message: ChatCompletionMessage) -> ChatCompletionMessage {
+        switch message.content {
+        case .text(let text):
+            return ChatCompletionMessage(
+                role: message.role,
+                content: .text(text.isEmpty ? section : text + "\n\n" + section),
+                toolCallId: message.toolCallId,
+                toolCalls: message.toolCalls,
+                name: message.name
+            )
+        case .multimodal(let parts):
+            return ChatCompletionMessage(
+                role: message.role,
+                content: .multimodal(parts + [.text(section)]),
+                toolCallId: message.toolCallId,
+                toolCalls: message.toolCalls,
+                name: message.name
+            )
+        case .none:
+            return ChatCompletionMessage(
+                role: message.role,
+                content: .text(section),
+                toolCallId: message.toolCallId,
+                toolCalls: message.toolCalls,
+                name: message.name
+            )
+        }
     }
 
     func makeTokenUsage(_ usage: ChatCompletionResponse.Usage, generationSeconds: Double?) -> TokenUsage {
@@ -235,9 +331,10 @@ extension ChatRepository {
                     try Task.checkCancellation()
                     var generationTimer = GenerationTimer()
                     generationTimer.start()
+                    let completionMessages = await buildCompletionMessagesWithSkills(messages)
                     let request = ChatCompletionRequest(
                         model: LLMModel.serverWireID(for: model),
-                        messages: buildCompletionMessages(messages),
+                        messages: completionMessages,
                         stream: false,
                         temperature: parameters.temperature,
                         maxTokens: parameters.maxTokens,
