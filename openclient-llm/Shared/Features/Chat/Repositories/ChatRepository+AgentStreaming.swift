@@ -16,9 +16,9 @@ extension ChatRepository {
         tools: [ToolDefinition]?
     ) -> AsyncThrowingStream<AgentCompletionEvent, Error> {
         // Native image rounds retain their image-first completion and request timeout policy.
-        // Skill-enabled rounds buffer too: LiteLLM only runs the sandbox loop and attaches
-        // `_litellm_generated_files` on complete responses.
-        if responseModalities?.contains("image") == true || skillContainer != nil {
+        // Only server-side sandbox skills buffer: LiteLLM runs their sandbox loop and attaches
+        // `_litellm_generated_files` on complete responses. Prompt-only skills stay on SSE.
+        if responseModalities?.contains("image") == true || skillContainer?.hasServerSideSandboxSkills == true {
             return bufferedAgentCompletion(messages: messages, model: model, parameters: parameters, tools: tools)
         }
         let request = ChatCompletionRequest(

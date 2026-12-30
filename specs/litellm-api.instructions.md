@@ -207,11 +207,12 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   show its `source` and an explanation instead of the Install action. `POST /skill-hub/skills/import` takes one skill per
   call and answers 422 for a repository with several SKILL.md files unless `path` or `skill` selects one; the app does
   not call it, and publishing every skill of a repository is the server operator's job.
-- Enabled skills ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
+- Enabled LiteLLM server-side skill IDs ride on `POST /chat/completions` as `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts
   each entry into a tool, injects its SKILL.md into the system prompt, and executes sandboxed code server-side, so the
   client registers no skill tools of its own. The sandbox loop and its file collection only run on complete responses,
-  so skill-enabled chat completions and agent rounds request `stream: false` and re-emit the result as chunks. Files the
-  sandbox produces arrive as top-level `_litellm_generated_files: [{name, mime_type, content_base64}]`; attach them to
+  so only a container with LiteLLM server-side sandbox entries requests `stream: false` and re-emits the result as
+  chunks. Prompt-only Markdown skills keep the normal streaming path. Files the sandbox produces arrive as top-level
+  `_litellm_generated_files: [{name, mime_type, content_base64}]`; attach them to
   the assistant message like generated images, resolving the real content type from magic bytes before falling back to
   the declared MIME type and the file extension. Enforce the shared size limit and skip oversized files with a warning.
 - Enabled skill IDs persist under the MCP authorization scope they were saved with. A server switch or credential

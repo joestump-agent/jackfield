@@ -118,6 +118,68 @@ final class ChatRepositoryAgentStreamingTests: XCTestCase {
         XCTAssertNil(api.lastRequestBody)
     }
 
+    func test_streamAgentCompletion_withoutSkillContainer_usesStreamingRequest() async throws {
+        // Given
+        let api = MockAPIClient()
+        api.streamChunks = [try AgentStreamingFixture.chunk(content: "Done", finish: "stop")]
+        let repository = makeRepository(api)
+
+        // When
+        let events = try await collect(repository)
+
+        // Then
+        XCTAssertEqual(tokens(events), ["Done"])
+        XCTAssertEqual(api.streamRequestCount, 1)
+        XCTAssertNil(api.lastRequestBody)
+        let body = try XCTUnwrap(api.lastStreamBody as? ChatCompletionRequest)
+        XCTAssertTrue(body.stream)
+        XCTAssertNil(body.container)
+    }
+
+    func test_streamAgentCompletion_withPromptOnlySkill_usesStreamingRequest() async throws {
+        // Given
+        let api = MockAPIClient()
+        api.streamChunks = [try AgentStreamingFixture.chunk(content: "Done", finish: "stop")]
+        let repository = ChatRepository(
+            apiClient: api,
+            attachmentRepository: MockAttachmentRepository(),
+            enabledSkillIds: ["prompt-only-skill"]
+        )
+
+        // When
+        let events = try await collect(repository)
+
+        // Then
+        XCTAssertEqual(tokens(events), ["Done"])
+        XCTAssertEqual(api.streamRequestCount, 1)
+        XCTAssertNil(api.lastRequestBody)
+        let body = try XCTUnwrap(api.lastStreamBody as? ChatCompletionRequest)
+        XCTAssertTrue(body.stream)
+        XCTAssertEqual(body.container?.skills.map(\.skillId), ["prompt-only-skill"])
+    }
+
+    func test_streamAgentCompletion_withServerSandboxSkill_usesBufferedRequest() async throws {
+        // Given
+        let api = MockAPIClient()
+        api.requestResult = try MockChatRepository().agentCompletionResult.get()
+        let repository = ChatRepository(
+            apiClient: api,
+            attachmentRepository: MockAttachmentRepository(),
+            enabledSkillIds: ["litellm_skill_a"]
+        )
+
+        // When
+        let events = try await collect(repository)
+
+        // Then
+        _ = try completedResponse(events)
+        XCTAssertEqual(api.streamRequestCount, 0)
+        XCTAssertNil(api.lastStreamBody)
+        let body = try XCTUnwrap(api.lastRequestBody as? ChatCompletionRequest)
+        XCTAssertFalse(body.stream)
+        XCTAssertEqual(body.container?.skills.map(\.skillId), ["litellm_skill_a"])
+    }
+
     func test_streamAgentCompletion_nativeImages_preservesBufferedTransportAndTimeout() async throws {
         // Given
         let api = MockAPIClient()
