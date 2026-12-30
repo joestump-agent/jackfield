@@ -40,6 +40,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
 
 ### Fixed
+- Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.
