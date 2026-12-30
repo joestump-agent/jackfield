@@ -90,6 +90,11 @@ extension BuiltInTool {
                 Runs a shell command on this Mac with your account's access. Only in the direct-download Mac app, \
                 and only while a coding folder is chosen.
                 """)
+        case .readFile:
+            String(localized: """
+                Reads a text file from the coding folder. Only in the direct-download Mac app, and only while a \
+                coding folder is chosen.
+                """)
         }
     }
 }

@@ -21,6 +21,7 @@ extension ChatViewModel {
     /// Each coding tool registers itself here, in the order the model should discover them.
     func registerCodingTools(into tools: inout [any ChatToolProtocol], workspace: DesktopWorkspace) {
         tools.append(BashTool(workspace: workspace))
+        tools.append(ReadFileTool(workspace: workspace))
     }
 
     func makeDesktopCodingWorkspace() -> DesktopWorkspace? {
