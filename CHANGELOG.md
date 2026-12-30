@@ -25,6 +25,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The ellipsis menu in model and agent chats includes Info, opening a read-only sheet of session, target, conversation, model, agent, and current-agent-card metadata; credentials, prompts, attachments and raw payloads stay out, token usage follows the existing preference, and model chats keep Info while streaming.
 - The agent's task list is pinned above the composer in model and agent chats, expands and collapses, and updates as the agent works through it.
 - The direct-download Mac app offers an `ls` tool that lists a folder of the coding folder.
+- The direct-download Mac app offers a `glob` tool that finds files in the coding folder by pattern.
 
 ### Changed
 - A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer

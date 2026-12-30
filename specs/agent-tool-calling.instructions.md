@@ -282,6 +282,18 @@ description: "Use when changing automatic agent routing, tool registration, tool
   are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`, so a name cannot forge extra result lines. At most
   500 entries are listed, then `[... N more entries ...]`, and the result is bounded
   to `DesktopCodingTools.resultCharacterLimit` on a line boundary with the same marker.
+- `glob` takes a required `pattern` and an optional `path` (the folder to search, relative to the coding folder unless
+  absolute inside it; default the coding folder) and rejects unknown keys, non-string values, blank values, and patterns
+  that are empty, longer than 1,024 characters, or contain a backslash, all before it touches the file system. The search
+  folder must exist and be a folder. In a pattern, `/` separates segments: `*` matches within one segment, `?` one
+  character, `[abc]`, `[a-z]` and `[!abc]` character classes, everything else literally and case-sensitively; a `**`
+  segment matches zero or more whole segments; a pattern without a slash matches file names at any depth; a leading slash
+  anchors the pattern to the search folder and is dropped. The walk never follows symlinks, lists hidden files, and skips
+  `.git` folders. It stops at 10,000 visited entries or 200 matches, ends with `[... more matches not shown ...]` when
+  either cap cut it short, sorts the relative paths case-insensitively (folders end with `/`), and bounds the text to
+  `DesktopCodingTools.resultCharacterLimit` on a line boundary. Control characters in matched paths, in the echoed pattern
+  of `No matches for <pattern>.`, and in error paths are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`,
+  as for `ls`, so a file name cannot forge extra result lines.
 
 ## Scheduled Tasks
 
