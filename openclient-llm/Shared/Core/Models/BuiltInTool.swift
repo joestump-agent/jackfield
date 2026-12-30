@@ -32,6 +32,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
     case bash = "bash"
     case readFile = "read"
     case writeFile = "write"
+    case editFile = "edit"
 
     var id: String { rawValue }
 
@@ -48,6 +49,8 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .readFile:
             .alwaysAllow
         case .writeFile:
+            .ask
+        case .editFile:
             .ask
         }
     }
@@ -81,6 +84,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .bash: String(localized: "Run a Shell Command")
         case .readFile: String(localized: "Read a File")
         case .writeFile: String(localized: "Write a File")
+        case .editFile: String(localized: "Edit a File")
         }
     }
 
@@ -105,6 +109,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         case .bash: "terminal"
         case .readFile: "doc.text"
         case .writeFile: "square.and.pencil"
+        case .editFile: "pencil.and.list.clipboard"
         }
     }
 
@@ -265,6 +270,13 @@ extension BuiltInTool {
             - `write`: Use it to create a new file in the coding folder or to rewrite an existing one in full. \
             It replaces the whole file, so to change part of an existing file prefer `edit`. Missing folders \
             along the path are created. The user approves each write unless Always Allow is set.\n
+            """
+        case .editFile:
+            """
+            - `edit`: Use it to change part of an existing file in the coding folder; prefer it to `write`, which \
+            rewrites the whole file. Read the file first. `old_string` must match the file exactly, including \
+            whitespace and indentation, and must appear exactly once, so include enough surrounding lines to make \
+            it unique. Pass `replace_all` only for a deliberate global rename.\n
             """
         }
     }

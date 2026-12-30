@@ -90,6 +90,8 @@ final class ConversationListViewModel {
 
     private let loadConversationsUseCase: LoadConversationsUseCaseProtocol
     private let deleteConversationUseCase: DeleteConversationUseCaseProtocol
+    /// Forgets the folder a deleted chat attached for coding tools, which lives only on this Mac.
+    private let workspaceStore: DesktopWorkspaceStore
     private let pinConversationUseCase: PinConversationUseCaseProtocol
     private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
     private let renameConversationUseCase: RenameConversationUseCaseProtocol
@@ -147,6 +149,7 @@ final class ConversationListViewModel {
             try await ConversationListViewModel.liveA2ARepository(for: agentID)
         },
         agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
+        workspaceStore: DesktopWorkspaceStore = .shared,
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
         self.state = state
@@ -164,6 +167,7 @@ final class ConversationListViewModel {
         self.a2aAgentStore = a2aAgentStore
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
+        self.workspaceStore = workspaceStore
         self.cloudRetryDelays = cloudRetryDelays
         observeAppDataReset()
         observeConversationUpdated()
@@ -364,6 +368,7 @@ private extension ConversationListViewModel {
             // row stops carrying its mark. A context the server no longer returns keeps the chat's
             // local place for the same reason: nothing on the server says a context was deleted.
             try await deleteConversationUseCase.execute(id)
+            workspaceStore.setWorkspacePath(nil, for: id)
             guard case .loaded(var loadedState) = state else { return }
             loadedState.conversations.removeAll { $0.id == id }
             if loadedState.selectedConversation?.id == id {

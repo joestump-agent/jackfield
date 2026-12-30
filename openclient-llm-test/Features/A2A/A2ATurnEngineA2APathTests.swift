@@ -242,7 +242,7 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
             chatID: UUID(), assistantMessageID: UUID(), messages: [ChatMessage(role: .user, content: "Hello")],
             model: LLMModel(id: "chat-model", capabilities: []), parameters: .default, systemPrompt: "",
             contextWindowTokens: nil, contextSummary: nil, contextSummaryCursorMessageID: nil, isPrivateChat: false,
-            toolRegistry: ToolRegistry(tools: []), applyCompaction: { _, _, _ in }
+            toolRegistry: ToolRegistry(tools: []), workspaceContext: "", applyCompaction: { _, _, _ in }
         )
     }
 }
