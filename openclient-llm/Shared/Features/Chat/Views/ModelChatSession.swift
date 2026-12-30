@@ -314,10 +314,27 @@ final class ModelChatSession: @MainActor ChatSession {
 
     // MARK: Options menu
 
+    var sessionInfo: SessionInfo? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        let configuration = viewModel.activeModelConfiguration
+            ?? viewModel.effectiveModelConfiguration(for: loadedState)
+        return SessionInfoProjection.model(input: ModelSessionInfoInput(
+            localID: loadedState.conversation?.id ?? loadedState.pendingSessionId,
+            conversation: loadedState.conversation,
+            messages: loadedState.messages,
+            selectedModel: loadedState.selectedModel,
+            storedModelID: loadedState.conversation?.modelId ?? "",
+            configuration: configuration,
+            contextUsage: loadedState.contextUsage,
+            showsTokenUsage: loadedState.showTokenUsage,
+            isPrivate: viewModel.isPrivateChat
+        ))
+    }
+
     func optionsMenuActions() -> [ChatView.MenuAction] {
         guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        guard !loadedState.isStreaming else { return [] }
-        var items: [ChatView.MenuAction] = []
+        guard !loadedState.isStreaming else { return [.info] }
+        var items: [ChatView.MenuAction] = [.info]
         if loadedState.conversation != nil, !loadedState.messages.isEmpty {
             items.append(.export)
         }

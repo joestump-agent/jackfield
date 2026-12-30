@@ -302,7 +302,9 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then: sorted by title, with no media row while no message carries an attachment.
-        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .regenerateCustomization, .systemPrompt]
+        let expected: [ChatView.MenuAction] = [
+            .export, .favourites, .info, .modelParameters, .regenerateCustomization, .systemPrompt
+        ]
         XCTAssertEqual(actions.map(\.id), expected.map(\.id))
         XCTAssertTrue(sut.showsOptionsMenuTip)
     }
@@ -320,7 +322,7 @@ final class ModelChatSessionTests: XCTestCase {
         // Then
         XCTAssertEqual(
             actions.map(\.id),
-            [ChatView.MenuAction.modelParameters, .regenerateCustomization, .systemPrompt].map(\.id)
+            [ChatView.MenuAction.info, .modelParameters, .regenerateCustomization, .systemPrompt].map(\.id)
         )
     }
 
@@ -363,7 +365,7 @@ final class ModelChatSessionTests: XCTestCase {
         XCTAssertFalse(sut.isRegeneratingCustomization)
     }
 
-    func test_optionsMenuActions_whileStreaming_isEmpty() throws {
+    func test_optionsMenuActions_whileStreaming_offersInfoOnly() throws {
         // Given
         let conversation = Conversation(modelId: "gpt-4")
         var loadedState = ChatViewModel.LoadedState()
@@ -372,7 +374,7 @@ final class ModelChatSessionTests: XCTestCase {
         let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
 
         // When / Then
-        XCTAssertTrue(sut.optionsMenuActions().isEmpty)
+        XCTAssertEqual(sut.optionsMenuActions(), [.info])
         XCTAssertNil(sut.menuExportedData)
     }
 

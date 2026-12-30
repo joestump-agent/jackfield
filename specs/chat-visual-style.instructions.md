@@ -44,6 +44,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   started and no disabled menu or chevron is shown. In an empty chat, model to model switches in place, with the
   confirmation a chat awaiting its first model choice asks for; choosing an agent starts a new chat, and choosing a
   model from an agent chat also starts a new chat.
+- The ellipsis menu includes **Info** for model and agent chats. It opens one shared read-only sheet with local session,
+  target, conversation, model, agent, and current-card metadata. Credentials, prompts, attachments, raw payloads, and
+  OAuth metadata stay out of the sheet; token usage follows the existing preference. Model chats keep Info available
+  while streaming when the other menu actions are suppressed.
 - The private toggle sits in the toolbar of an empty chat and locks once the first message is sent, when the chat is
   no longer empty and its first message has decided whether it is saved. Agent chats do not show the toggle, and
   picking an agent turns private off.

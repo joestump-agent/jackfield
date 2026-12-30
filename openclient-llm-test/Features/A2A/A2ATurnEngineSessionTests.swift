@@ -361,7 +361,7 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         let sut = makeSession()
 
         // Then
-        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
+        XCTAssertEqual(sut.optionsMenuActions(), [.info, .newChat, .regenerateCustomization])
         XCTAssertNil(sut.menuExportedData)
         XCTAssertFalse(sut.showsOptionsMenuTip)
     }
@@ -411,7 +411,7 @@ final class A2ATurnEngineSessionTests: XCTestCase {
 
         // When / Then
         XCTAssertFalse(sut.isEmptyChat)
-        XCTAssertEqual(sut.optionsMenuActions(), [.newChat, .regenerateCustomization])
+        XCTAssertEqual(sut.optionsMenuActions(), [.info, .newChat, .regenerateCustomization])
     }
 
     func test_startNewChatInPlace_emptiesTheChat() async throws {
