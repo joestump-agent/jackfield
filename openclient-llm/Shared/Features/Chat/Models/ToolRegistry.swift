@@ -105,7 +105,8 @@ struct ToolRegistry: Sendable {
     init(
         tools: [any ChatToolProtocol],
         servers: [MCPServerInfo] = [],
-        mcpAuthorizer: (any MCPToolAuthorizing)? = nil
+        mcpAuthorizer: (any MCPToolAuthorizing)? = nil,
+        a2a: A2AToolContext? = nil
     ) {
         var registered = tools.reduce(into: [String: any ChatToolProtocol]()) { result, tool in
             let name = (tool as? MCPTool)?.toolName ?? tool.definition.function.name
@@ -114,6 +115,12 @@ struct ToolRegistry: Sendable {
         let catalog = registered.values.compactMap { $0 as? MCPTool }
         if !catalog.isEmpty {
             registered[MCPToolSearchTool.name] = MCPToolSearchTool(catalog: catalog, servers: servers)
+        }
+        if let a2a, !a2a.agents.isEmpty {
+            registered[A2AToolName.listAgents.rawValue] = A2AListAgentsTool(context: a2a)
+            registered[A2AToolName.callAgent.rawValue] = A2ACallAgentTool(context: a2a)
+            registered[A2AToolName.taskStatus.rawValue] = A2ATaskStatusTool(context: a2a)
+            registered[A2AToolName.cancelTask.rawValue] = A2ACancelTaskTool(context: a2a)
         }
         self.tools = registered
         self.mcpAuthorizer = mcpAuthorizer
@@ -253,7 +260,8 @@ struct ToolRegistry: Sendable {
         contactTool: LookupContactTool = LookupContactTool(),
         reminderTool: SetReminderTool = SetReminderTool(),
         getRemindersTool: GetRemindersTool = GetRemindersTool(),
-        scheduledTaskStore: ScheduledTaskStore = .shared
+        scheduledTaskStore: ScheduledTaskStore = .shared,
+        a2a: A2AToolContext? = nil
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
             GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool, TodosTool(),
@@ -269,7 +277,7 @@ struct ToolRegistry: Sendable {
         if webSearchEnabled {
             tools.append(WebSearchTool(webSearchUseCase: webSearchUseCase))
         }
-        return ToolRegistry(tools: tools)
+        return ToolRegistry(tools: tools, a2a: a2a)
     }
 }
 

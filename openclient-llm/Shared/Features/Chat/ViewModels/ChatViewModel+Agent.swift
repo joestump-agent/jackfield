@@ -152,7 +152,30 @@ extension ChatViewModel {
             appendMCPTools(from: loadedState, to: &tools)
         }
         return ToolRegistry(
-            tools: tools, servers: state?.availableMCPServers ?? [], mcpAuthorizer: mcpAuthorizationCoordinator
+            tools: tools, servers: state?.availableMCPServers ?? [], mcpAuthorizer: mcpAuthorizationCoordinator,
+            a2a: makeA2AToolContext()
+        )
+    }
+
+    /// The A2A tool dependencies, from the saved agent catalog. Nil when no agent is saved, so
+    /// the registry keeps the A2A tools out of a chat that has none to discover.
+    func makeA2AToolContext() -> A2AToolContext? {
+        let store = A2AAgentStore.shared
+        let agents = store.listAgents()
+        guard !agents.isEmpty else { return nil }
+        let settingsManager = self.settingsManager
+        return A2AToolContext(
+            agents: agents,
+            permissionFor: { agentID in await settingsManager.getMCPToolPermission(for: "a2a.\(agentID)") },
+            isSignedIn: { agent in await store.hasValidCredential(for: agent) },
+            repositoryFor: { agentID in
+                let saved = await store.listAgents()
+                guard let record = saved.record(named: agentID) else {
+                    throw A2AToolError.agentNotFound
+                }
+                return await store.repository(for: record)
+            }
+            // askPermission stays nil here: Part B plugs the question sheet into this seam.
         )
     }
 
