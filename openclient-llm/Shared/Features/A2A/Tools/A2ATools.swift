@@ -27,19 +27,25 @@ nonisolated struct A2AToolContext: Sendable {
     /// the user through this closure, which answers whether the call may proceed. When it is not
     /// set — the tests' case — an `ask` permission proceeds without asking.
     let askPermission: (@Sendable (String) async throws -> Bool)?
+    /// The seam where an agent's questions are presented: when set and a call's result waits on
+    /// input, the agent's questions are put to the user through this closure. When it is not set —
+    /// the tests' case — the questions travel only in the folded result.
+    let presentInputRequired: (@Sendable (A2AToolInputRequired) async -> Void)?
 
     init(
         agents: [A2AAgentRecord],
         permissionFor: @escaping @Sendable (String) async -> MCPToolPermission = { _ in .ask },
         isSignedIn: @escaping @Sendable (A2AAgentRecord) async -> Bool = { _ in false },
         repositoryFor: @escaping @Sendable (String) async throws -> any A2ARepository,
-        askPermission: (@Sendable (String) async throws -> Bool)? = nil
+        askPermission: (@Sendable (String) async throws -> Bool)? = nil,
+        presentInputRequired: (@Sendable (A2AToolInputRequired) async -> Void)? = nil
     ) {
         self.agents = agents
         self.permissionFor = permissionFor
         self.isSignedIn = isSignedIn
         self.repositoryFor = repositoryFor
         self.askPermission = askPermission
+        self.presentInputRequired = presentInputRequired
     }
 
     /// The contract resolver over a snapshot of the saved agents, with the sign-in state read for
@@ -114,6 +120,11 @@ struct A2ACallAgentTool: ChatToolProtocol {
                 // reach this path; production threads the sheet through `askPermission`.
             }
             let result = try await run(record: record, input: input)
+            if let inputRequired = result.inputRequired {
+                // The agent waits on questions: put them to the user, so the answers can be
+                // collected instead of only appearing as JSON in the folded result.
+                await context.presentInputRequired?(inputRequired)
+            }
             return ToolExecutionResult(text: try A2AToolPayload.encode(result))
         } catch {
             return ToolExecutionResult(text: try A2AToolPayload.encode(A2AToolResult(error: error)))

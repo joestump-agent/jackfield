@@ -164,6 +164,7 @@ extension ChatViewModel {
         let agents = store.listAgents()
         guard !agents.isEmpty else { return nil }
         let settingsManager = self.settingsManager
+        let coordinator = self.userQuestionCoordinator
         return A2AToolContext(
             agents: agents,
             permissionFor: { agentID in await settingsManager.getMCPToolPermission(for: "a2a.\(agentID)") },
@@ -174,8 +175,44 @@ extension ChatViewModel {
                     throw A2AToolError.agentNotFound
                 }
                 return await store.repository(for: record)
+            },
+            askPermission: { agentName in
+                let question = UserQuestion(
+                    id: UUID(),
+                    toolCallId: UUID().uuidString,
+                    toolName: "call_a2a_agent",
+                    content: UserQuestionContent(
+                        prompt: "Allow \(agentName) to run?",
+                        choices: ["Allow", "Deny"],
+                        allowsFreeText: false
+                    )
+                )
+                do {
+                    let reply = try await coordinator.answer(question)
+                    if case .answered(let answer) = reply {
+                        return answer == "Allow"
+                    }
+                    return false
+                } catch {
+                    return false
+                }
+            },
+            presentInputRequired: { inputRequired in
+                for agentQuestion in inputRequired.questions {
+                    let question = UserQuestion(
+                        id: UUID(),
+                        toolCallId: UUID().uuidString,
+                        toolName: "call_a2a_agent",
+                        content: UserQuestionContent(
+                            prompt: agentQuestion.prompt,
+                            choices: agentQuestion.choices,
+                            allowsFreeText: true,
+                            allowsMultipleChoices: agentQuestion.allowsMultiple
+                        )
+                    )
+                    _ = try? await coordinator.answer(question)
+                }
             }
-            // askPermission stays nil here: Part B plugs the question sheet into this seam.
         )
     }
 
