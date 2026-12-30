@@ -266,6 +266,21 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
         )
     }
 
+    func test_appendDesktopCodingTools_attachedFolder_appendsTheToolsInRegistrationOrder() throws {
+        // Given
+        var tools: [any ChatToolProtocol] = []
+        let loadedState = makeLoadedState(attachedTo: folder)
+
+        // When
+        try makeViewModel().appendDesktopCodingTools(to: &tools, loadedState: loadedState, isSupported: true)
+
+        // Then
+        XCTAssertEqual(
+            tools.map { $0.definition.function.name },
+            ["bash", "read", "write", "edit", "ls", "glob", "grep"]
+        )
+    }
+
     private func writeInstructions(_ text: String) throws {
         try text.write(to: try XCTUnwrap(folder).appending(path: "AGENTS.md"), atomically: true, encoding: .utf8)
     }
@@ -276,25 +291,6 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
     ) -> ChatViewModel.LoadedState {
         var loadedState = ChatViewModel.LoadedState(
             selectedModel: LLMModel(id: "gpt-4", capabilities: [.functionCalling], maxInputTokens: 100_000),
-    func test_appendDesktopCodingTools_existingFolder_appendsTheToolsInRegistrationOrder() throws {
-        // Given
-        settings.desktopCodingWorkspacePath = try XCTUnwrap(folder).path
-        var tools: [any ChatToolProtocol] = []
-
-        // When
-        try makeViewModel().appendDesktopCodingTools(to: &tools, isSupported: true)
-
-        // Then
-        XCTAssertEqual(
-            tools.map { $0.definition.function.name },
-            ["bash", "read", "write", "edit", "ls", "glob", "grep"]
-        )
-    }
-
-    private func makeViewModel() throws -> ChatViewModel {
-        let model = LLMModel(id: "gpt-4", capabilities: [.functionCalling])
-        let loadedState = ChatViewModel.LoadedState(
-            selectedModel: model,
             availableMCPTools: [],
             failedMCPServerIds: [],
             enabledMCPToolIds: [],
