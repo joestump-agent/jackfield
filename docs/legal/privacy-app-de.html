@@ -142,19 +142,24 @@
       <p>Diese Version bietet Coding-Tools für Modelle: <code>bash</code>, <code>read</code>, <code>write</code>,
         <code>edit</code>, <code>ls</code>, <code>glob</code> und <code>grep</code>. Sie lassen das Modell
         Shell-Befehle ausführen und Dateien auf Ihrem Mac lesen, durchsuchen und ändern.</p>
-      <p>Die Tools werden erst angeboten, nachdem Sie unter Einstellungen &rarr; Werkzeuge einen Ordner gewählt haben
-        (den „Coding folder“). Die Datei-Tools (<code>read</code>, <code>write</code>, <code>edit</code>,
-        <code>ls</code>, <code>glob</code>, <code>grep</code>) wirken nur auf Dateien in diesem Ordner.
-        <code>bash</code> führt Befehle mit Ihren eigenen Rechten aus und ist nicht auf den Ordner beschränkt; Sie
-        können es separat abschalten.</p>
+      <p>Die Tools werden nur in einem Chat angeboten, an den Sie einen Ordner anhängen, über das Anhangsmenü des Chats
+        oder indem Sie den Ordner darauf ziehen. Die Datei-Tools (<code>read</code>, <code>write</code>,
+        <code>edit</code>, <code>ls</code>, <code>glob</code>, <code>grep</code>) wirken nur auf Dateien in diesem
+        Ordner. <code>bash</code> führt Befehle mit Ihren eigenen Rechten aus und ist nicht auf den Ordner beschränkt;
+        Sie können es separat abschalten.</p>
       <p>Nichts wird ausgeführt, bevor das Modell ein Werkzeug aufruft. Befehle und Dateiänderungen fragen zuerst Ihre
         Zustimmung ab, es sei denn, Sie stellen das Werkzeug auf „Always Allow“; Werkzeuge, die nur lesen, laufen ohne
         Nachfrage.</p>
       <p>Die Werkzeugergebnisse (Befehlsausgabe, Dateiinhalte) werden als Teil der Unterhaltung an den von Ihnen
         konfigurierten Chat-Server gesendet, genauso wie eine getippte Nachricht. Jackfield selbst sendet sie
         nirgendwo anders hin.</p>
-      <p>Sie können jedes Werkzeug abschalten oder den Coding-Ordner entfernen, unter Einstellungen &rarr; Werkzeuge.
-        Jackfield protokolliert weder Befehlsausgabe noch Dateiinhalte.</p>
+      <p>Enthält der angehängte Ordner eine Datei <code>AGENTS.md</code>, liest Jackfield sie und sendet ihren Text, bis
+        zu 32.768 Zeichen, mit jeder Nachricht in diesem Chat an den von Ihnen konfigurierten Chat-Server, ohne vorher
+        zu fragen. Auch der Pfad des Ordners wird gesendet. Welchen Ordner ein Chat verwendet, merkt sich Jackfield nur
+        auf diesem Mac; die Angabe ist nicht Teil von Backups oder der iCloud-Synchronisierung, und ein privater Chat
+        speichert sie nicht.</p>
+      <p>Sie können jedes Werkzeug unter Einstellungen &rarr; Werkzeuge abschalten und den Ordner vor der ersten
+        Nachricht aus einem Chat entfernen. Jackfield protokolliert weder Befehlsausgabe noch Dateiinhalte.</p>
 
       <h2>Änderungen dieser Richtlinie</h2>
       <p>Wenn diese Richtlinie aktualisiert wird, werden die Änderungen auf dieser Seite mit einem aktualisierten

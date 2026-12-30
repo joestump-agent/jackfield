@@ -139,17 +139,21 @@
       <p>Den versionen erbjuder kodningsverktyg för modeller: <code>bash</code>, <code>read</code>,
         <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code> och <code>grep</code>. De låter
         modellen köra shellkommandon och läsa, söka i och ändra filer på din Mac.</p>
-      <p>Verktygen erbjuds först efter att du väljer en mapp under Inställningar &rarr; Verktyg (”Coding folder”).
-        Filverktygen (<code>read</code>, <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code>,
-        <code>grep</code>) arbetar bara med filer i den mappen. <code>bash</code> kör kommandon med dina egna
-        rättigheter och är inte begränsad till mappen; du kan stänga av den separat.</p>
+      <p>Verktygen erbjuds bara i en chatt som du bifogar en mapp till, från chattens bilagemeny eller genom att släppa
+        mappen på den. Filverktygen (<code>read</code>, <code>write</code>, <code>edit</code>, <code>ls</code>,
+        <code>glob</code>, <code>grep</code>) arbetar bara med filer i den mappen. <code>bash</code> kör kommandon med
+        dina egna rättigheter och är inte begränsad till mappen; du kan stänga av den separat.</p>
       <p>Inget körs förrän modellen anropar ett verktyg. Kommandon och filändringar ber först om ditt godkännande, om
         du inte ställer in verktyget på ”Always Allow”; verktyg som bara läser körs utan att fråga.</p>
       <p>Verktygsresultaten (kommandoutdata, filinnehåll) skickas till chattservern du har konfigurerat som en del av
         konversationen, på samma sätt som ett skrivet meddelande. Jackfield själv skickar dem inte någon
         annanstans.</p>
-      <p>Du kan stänga av varje verktyg, eller ta bort kodningsmappen, under Inställningar &rarr; Verktyg. Jackfield
-        loggar inte kommandoutdata eller filinnehåll.</p>
+      <p>Om den bifogade mappen innehåller en <code>AGENTS.md</code>-fil läser Jackfield den och skickar dess text, upp
+        till 32 768 tecken, till chattservern du har konfigurerat med varje meddelande i den chatten, utan att fråga
+        först. Mappens sökväg skickas också. Jackfield kommer bara ihåg på den Macen vilken mapp en chatt använder;
+        uppgiften ingår inte i säkerhetskopior eller iCloud-synkronisering, och en privat chatt sparar den inte.</p>
+      <p>Du kan stänga av varje verktyg under Inställningar &rarr; Verktyg och ta bort mappen från en chatt före dess
+        första meddelande. Jackfield loggar inte kommandoutdata eller filinnehåll.</p>
 
       <h2>Ändringar i denna policy</h2>
       <p>Om denna policy uppdateras publiceras ändringarna på den här sidan med ett uppdaterat revisionsdatum.</p>

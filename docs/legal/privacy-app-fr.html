@@ -146,19 +146,24 @@
       <p>Cette version propose aux modèles des outils de code : <code>bash</code>, <code>read</code>,
         <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code> et <code>grep</code>. Ils permettent
         au modèle d'exécuter des commandes shell et de lire, rechercher et modifier des fichiers sur votre Mac.</p>
-      <p>Les outils ne sont proposés qu'après que vous avez choisi un dossier dans Paramètres &rarr; Outils (le «
-        Coding folder »). Les outils de fichiers (<code>read</code>, <code>write</code>, <code>edit</code>,
-        <code>ls</code>, <code>glob</code>, <code>grep</code>) n'agissent que sur les fichiers de ce dossier.
-        <code>bash</code> exécute les commandes avec vos propres privilèges et n'est pas limité au dossier ; vous
-        pouvez le désactiver à part.</p>
+      <p>Les outils ne sont proposés que dans une discussion à laquelle vous joignez un dossier, depuis le menu des
+        pièces jointes de la discussion ou en y déposant le dossier. Les outils de fichiers (<code>read</code>,
+        <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code>, <code>grep</code>) n'agissent que sur
+        les fichiers de ce dossier. <code>bash</code> exécute les commandes avec vos propres privilèges et n'est pas
+        limité au dossier ; vous pouvez le désactiver à part.</p>
       <p>Rien ne s'exécute tant que le modèle n'appelle pas un outil. Les commandes et les modifications de fichiers
         demandent d'abord votre approbation, sauf si vous réglez l'outil sur « Always Allow » ; les outils en lecture
         seule s'exécutent sans demander.</p>
       <p>Les résultats des outils (sortie des commandes, contenu des fichiers) sont envoyés au serveur de discussion
         que vous avez configuré, comme partie de la conversation, de la même façon qu'un message saisi. Jackfield
         lui-même ne les envoie nulle part ailleurs.</p>
-      <p>Vous pouvez désactiver chaque outil, ou retirer le dossier de code, dans Paramètres &rarr; Outils. Jackfield
-        n'enregistre ni la sortie des commandes ni le contenu des fichiers.</p>
+      <p>Si le dossier joint contient un fichier <code>AGENTS.md</code>, Jackfield le lit et envoie son texte, jusqu'à
+        32 768 caractères, au serveur de discussion que vous avez configuré avec chaque message de cette discussion,
+        sans demander au préalable. Le chemin du dossier est également envoyé. Jackfield ne retient le dossier utilisé
+        par une discussion que sur ce Mac ; cette information ne figure ni dans les sauvegardes ni dans la
+        synchronisation iCloud, et une discussion privée ne l'enregistre pas.</p>
+      <p>Vous pouvez désactiver chaque outil dans Paramètres &rarr; Outils et retirer le dossier d'une discussion avant
+        son premier message. Jackfield n'enregistre ni la sortie des commandes ni le contenu des fichiers.</p>
 
       <h2>Modifications de cette politique</h2>
       <p>Si cette politique est mise à jour, les changements seront publiés sur cette page avec une date de révision
