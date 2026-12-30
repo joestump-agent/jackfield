@@ -116,7 +116,7 @@ struct GrepTool: ChatToolProtocol {
                 "The `glob` argument of `grep` must be a file name pattern such as `*.swift`. " +
                     "Use `*` and `?`; `**` and `/` are not allowed here, so use `path` to pick a folder."
             case .pathNotFound(let path):
-                "Nothing exists at `\(ToolOutputEscaping.escapingControls(in: path))` in the coding folder. "
+                "Nothing exists at `\(ToolOutputEscaping.escapingControls(in: path))` in the coding folder. " +
                     "Check the path with `ls` or `glob`."
             }
         }
