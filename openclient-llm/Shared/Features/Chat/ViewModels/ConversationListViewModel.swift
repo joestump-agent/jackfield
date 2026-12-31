@@ -30,8 +30,9 @@ final class ConversationListViewModel {
         static func searchChanged(_ query: String) -> Self { .filter(.searchChanged(query)) }
         static func tagFilterChanged(_ tag: String?) -> Self { .filter(.tagChanged(tag)) }
         static var exportBackupTapped: Self { .backup(.exportTapped) }
-        static var backupDataConsumed: Self { .backup(.dataConsumed) }
-        static func importBackupData(_ data: Data) -> Self { .backup(.imported(data)) }
+        static var backupFileConsumed: Self { .backup(.fileConsumed) }
+        static func importBackup(_ file: URL) -> Self { .backup(.imported(file)) }
+        static var backupCancelled: Self { .backup(.cancelled) }
         static var importResultConsumed: Self { .backup(.resultConsumed) }
         static var errorMessageConsumed: Self { .backup(.errorConsumed) }
         static var backupImportReadFailed: Self { .backup(.readFailed) }
@@ -48,8 +49,9 @@ final class ConversationListViewModel {
 
     enum BackupEvent {
         case exportTapped
-        case dataConsumed
-        case imported(Data)
+        case fileConsumed
+        case imported(URL)
+        case cancelled
         case resultConsumed
         case errorConsumed
         case readFailed
@@ -72,8 +74,15 @@ final class ConversationListViewModel {
     var folders: [ConversationFolder] = []
     var folderIDs: [UUID: UUID] = [:]
     var hasLoadedFolders = false
-    var backupData: Data?
+    /// The exported backup waiting to be saved, a temporary file until it is consumed.
+    var backupFile: URL?
     var importResult: ImportConversationsResult?
+
+    /// The export or import under way. Its progress is `nil` while it has no measure.
+    var backupActivity: BackupActivity?
+    var backupProgress: Double?
+    var isCancellingBackup = false
+    @ObservationIgnored var backupTask: Task<Void, Never>?
 
     private(set) var isRefreshingManually = false
     let folderRepository: any ConversationFolderRepositoryProtocol
@@ -98,7 +107,7 @@ final class ConversationListViewModel {
     let renameConversationUseCase: RenameConversationUseCaseProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     let syncConversationsUseCase: SyncConversationsUseCaseProtocol
-    private let exportBackupUseCase: ExportBackupUseCaseProtocol
+    let exportBackupUseCase: ExportBackupUseCaseProtocol
     private let importConversationsUseCase: ImportConversationsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
     let cloudRetryDelays: [Duration]
@@ -315,11 +324,13 @@ private extension ConversationListViewModel {
     func handleBackupEvent(_ event: BackupEvent) {
         switch event {
         case .exportTapped:
-            Task { await exportBackup() }
-        case .dataConsumed:
-            clearBackupData()
-        case .imported(let data):
-            Task { await importBackup(data) }
+            runBackup(.exporting) { await self.exportBackup(onProgress: $0) }
+        case .fileConsumed:
+            discardBackupFile()
+        case .imported(let file):
+            runBackup(.importing) { await self.importBackup(file, onProgress: $0) }
+        case .cancelled:
+            cancelBackup()
         case .resultConsumed:
             clearImportResult()
         case .errorConsumed:
@@ -352,24 +363,23 @@ private extension ConversationListViewModel {
         applySearchFilter()
     }
 
-    func exportBackup() async {
+    func exportBackup(onProgress: @escaping @Sendable (Double) -> Void) async {
+        discardBackupFile()
         do {
-            let data = try await exportBackupUseCase.execute()
-            guard isLoaded else { return }
-            backupData = data
+            let file = try await exportBackupUseCase.execute(onProgress: onProgress)
+            guard isLoaded, !Task.isCancelled else { return exportBackupUseCase.discard(file) }
+            backupFile = file
             errorMessage = nil
+        } catch is CancellationError where Task.isCancelled {
+            return
         } catch {
             showError(error.localizedDescription)
         }
     }
 
-    func clearBackupData() {
-        backupData = nil
-    }
-
-    func importBackup(_ data: Data) async {
+    func importBackup(_ file: URL, onProgress: @escaping @Sendable (Double) -> Void) async {
         do {
-            let result = try await importConversationsUseCase.execute(data)
+            let result = try await importConversationsUseCase.execute(contentsOf: file, onProgress: onProgress)
             let conversations = try await loadConversationsUseCase.executeLocally()
             await reloadFolders()
             guard isLoaded else { return }
@@ -378,6 +388,8 @@ private extension ConversationListViewModel {
             errorMessage = nil
             runSearch()
             NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+        } catch is CancellationError where Task.isCancelled {
+            return
         } catch {
             showError(error.localizedDescription)
         }
