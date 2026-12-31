@@ -59,8 +59,16 @@ nonisolated enum AgentChatFeedItem: Equatable, Identifiable, Sendable {
 // MARK: - AgentChatFeed
 
 nonisolated enum AgentChatFeed {
+    /// What stands between two thoughts that are one stretch.
+    static let thoughtSeparator = "\n\n"
+
     /// The transcript's rows as the feed shows them, in order.
-    static func items(for blocks: [AgentChatBlock]) -> [AgentChatFeedItem] {
+    /// - parameter checkpoint: Finds the checkpoint a finished reply is. Searching a reply reads all of its text, so a
+    ///   caller that maps the same rows again keeps what it found.
+    static func items(
+        for blocks: [AgentChatBlock],
+        checkpoint: (AgentChatBlock) -> AgentChatCheckpoint? = AgentChatCheckpoint.init(block:)
+    ) -> [AgentChatFeedItem] {
         var items: [AgentChatFeedItem] = []
         var thought: (id: String, text: String)?
         var roundCount = 0
@@ -68,7 +76,7 @@ nonisolated enum AgentChatFeed {
             switch block {
             case .thought(let id, let text):
                 // Thinking with nothing between it is one stretch of thought.
-                thought = thought.map { ($0.id, $0.text + "\n\n" + text) } ?? (id, text)
+                thought = thought.map { ($0.id, $0.text + thoughtSeparator + text) } ?? (id, text)
             case .tool(let row):
                 if thought == nil, case .round(var round)? = items.last, round.artifactID == row.artifactID {
                     round.tools.append(row)
@@ -81,8 +89,9 @@ nonisolated enum AgentChatFeed {
                     )))
                     thought = nil
                 }
-            case .agentText(let id, let text, _, let sentAt, let usage):
-                if let checkpoint = AgentChatCheckpoint(id: id, text: text, sentAt: sentAt, usage: usage) {
+            case .agentText(_, _, let isStreaming, _, _):
+                // A reply still arriving may not be whole, so it is only searched once it is done.
+                if !isStreaming, let checkpoint = checkpoint(block) {
                     items.append(.checkpoint(checkpoint, reasoning: thought?.text))
                 } else {
                     items.append(.block(block, reasoning: thought?.text))
@@ -98,6 +107,14 @@ nonisolated enum AgentChatFeed {
         }
         if let thought { items.append(.thinking(id: thought.id, text: thought.text)) }
         return items
+    }
+}
+
+extension AgentChatCheckpoint {
+    /// The checkpoint a row is, or `nil` for any other row.
+    nonisolated init?(block: AgentChatBlock) {
+        guard case .agentText(let id, let text, _, let sentAt, let usage) = block else { return nil }
+        self.init(id: id, text: text, sentAt: sentAt, usage: usage)
     }
 }
 
@@ -121,9 +138,10 @@ extension AgentChatFeed {
         for blocks: [AgentChatBlock],
         isTurnActive: Bool,
         showsDebugDetails: Bool,
-        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache(),
+        checkpoint: (AgentChatBlock) -> AgentChatCheckpoint? = AgentChatCheckpoint.init(block:)
     ) -> [ChatTranscriptItem<AgentChatMessage>] {
-        let feed = items(for: blocks)
+        let feed = items(for: blocks, checkpoint: checkpoint)
         return feed.enumerated().map { index, item in
             switch item {
             case .block(.notice(let notice), _):
