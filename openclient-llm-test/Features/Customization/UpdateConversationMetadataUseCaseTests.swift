@@ -163,7 +163,7 @@ final class UpdateConversationMetadataUseCaseTests: XCTestCase {
         XCTAssertEqual(generator.generateMetadataCallCount, 0)
     }
 
-    func test_execute_automaticRunAlreadyCompleted_returnsConversationWithoutRegenerating() async throws {
+    func test_execute_automaticRunAlreadyCompleted_returnsNilWithoutRegenerating() async throws {
         // Given
         settingsManager.selectedCustomizationModelId = "gpt-5.2"
         let conv = makeConversation(title: "New Conversation", hasAssistantReply: true)
@@ -176,7 +176,7 @@ final class UpdateConversationMetadataUseCaseTests: XCTestCase {
         let result = try await sut.execute(conversationId: conv.id, isAutomaticRun: true)
 
         // Then
-        XCTAssertEqual(result?.id, conv.id)
+        XCTAssertNil(result)
         XCTAssertEqual(generator.generateMetadataCallCount, 0)
     }
 

@@ -42,7 +42,8 @@ context, or a remote session.
 - The fields are `Conversation.title`, `Conversation.tags` and the conversation's project (folder) placement, the same
   fields for both targets. A session type that has none of them gets none. There is no description field on
   `Conversation` today; the contract covers the fields the conversation model has.
-- The metadata run happens automatically once per conversation, after the first assistant reply finishes. It fills
+- The metadata run happens automatically once per conversation, after the first assistant reply finishes. A turn after
+  that reads only the ledger, and the other conversations are loaded only when a generation needs their tags. It fills
   only fields the user has not set:
   - the title placeholder derived from the first message is eligible (a model chat's first 50 characters; an agent
     chat's session name or first 50 characters), while a title the user chose is not;

@@ -84,7 +84,7 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
 
     func messages(conversationID: UUID, limit: Int, offset: Int) async throws -> ConversationMessagesPage? {
         try Task.checkCancellation()
-        guard let conversation = try await visibleConversations().first(where: { $0.id == conversationID }) else {
+        guard let conversation = try await loadConversationsUseCase.executeLocally(id: conversationID) else {
             return nil
         }
         return await Self.messagesPage(of: conversation, limit: limit, offset: offset)
