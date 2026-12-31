@@ -27,6 +27,7 @@ final class ModelChatSession: @MainActor ChatSession {
     /// Bumped when a row's rendered layout changed after it arrived, so a followed bottom stays
     /// in view.
     var renderedMessageRevision = 0
+    @ObservationIgnored let toolCallStates = AgentToolCallStateCache()
     /// Model sessions share this set so switching targets cannot start a second model-pool run.
     private static var startersRegenerationsInFlight: Set<CustomizationStarterContext> = []
     @ObservationIgnored private var customizationModelObservationTask: Task<Void, Never>?
@@ -90,7 +91,11 @@ final class ModelChatSession: @MainActor ChatSession {
         guard case .loaded(let loadedState) = viewModel.state else {
             return ChatMessageListState(loadedState: ChatViewModel.LoadedState())
         }
-        return ChatMessageListState(loadedState: loadedState, activeID: viewModel.activeAssistantMessageId)
+        return ChatMessageListState(
+            loadedState: loadedState,
+            activeID: viewModel.activeAssistantMessageId,
+            callStates: toolCallStates
+        )
     }
 
     var scrollSnapshot: ChatScrollState.Snapshot {
@@ -188,7 +193,11 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var todoList: ChatTodoList? {
         guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return ChatTodoList.current(messages: loadedState.messages, liveCalls: loadedState.liveAgentToolCalls)
+        return ChatTodoList.current(
+            messages: loadedState.messages,
+            liveCalls: loadedState.liveAgentToolCalls,
+            callStates: toolCallStates
+        )
     }
 
     @ViewBuilder

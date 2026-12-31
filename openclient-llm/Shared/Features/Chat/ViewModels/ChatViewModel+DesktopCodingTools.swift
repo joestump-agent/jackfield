@@ -55,11 +55,33 @@ extension ChatViewModel {
     }
 
     /// The attached-folder context sent with the system prompt: the folder path, so the model knows
-    /// where it works without asking, and the folder's `AGENTS.md` when it has a readable one.
+    /// where it works without asking, its environment, and its project instructions.
     func workspaceContextPrompt(for loadedState: LoadedState) -> String {
         ChatRequestPreparation.workspaceContextPrompt(
-            loadedState.workspaceInstructions, advertisesCodingTools: advertisesDesktopCodingTools(for: loadedState)
+            loadedState.workspaceInstructions,
+            environment: loadedState.workspaceEnvironment,
+            advertisesCodingTools: advertisesDesktopCodingTools(for: loadedState)
         )
+    }
+
+    /// Reads the environment again as a turn starts, because the last turn may have switched branches
+    /// or changed files. Nothing runs unless the turn advertises the coding tools.
+    func refreshWorkspaceEnvironment(
+        chatID: UUID,
+        isSupported: Bool = DesktopCodingTools.isSupported,
+        reader: DesktopGitStateReader = DesktopGitStateReader()
+    ) async {
+        guard case .loaded(let loadedState) = state, loadedState.chatID == chatID,
+              advertisesDesktopCodingTools(for: loadedState, isSupported: isSupported),
+              let root = loadedState.attachedWorkspace?.root else { return }
+        let git = await reader.read(in: root)
+        guard !Task.isCancelled, case .loaded(var current) = state, current.chatID == chatID,
+              current.attachedWorkspace?.root == root else { return }
+        let environment = DesktopWorkspaceEnvironment.current(workingDirectory: root.path, git: git)
+        guard current.workspaceEnvironment != environment else { return }
+        current.workspaceEnvironment = environment
+        refreshContextUsage(in: &current)
+        state = .loaded(current)
     }
 
     /// Whether a coding tool is advertised to this chat's model right now: the build offers them, the
@@ -75,7 +97,9 @@ extension ChatViewModel {
 
     func setAttachedWorkspacePath(_ path: String?, in loadedState: inout LoadedState) {
         loadedState.attachedWorkspacePath = path
-        loadedState.workspaceInstructions = loadedState.attachedWorkspace.map { DesktopWorkspaceInstructions.load(from: $0) }
+        let workspace = loadedState.attachedWorkspace
+        loadedState.workspaceInstructions = workspace.map { DesktopWorkspaceInstructions.load(from: $0) }
+        loadedState.workspaceEnvironment = workspace.map { .current(workingDirectory: $0.root.path) }
         refreshContextUsage(in: &loadedState)
     }
 

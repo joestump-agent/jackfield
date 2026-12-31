@@ -72,7 +72,7 @@ actor ConversationStorage {
 
     func save(_ conversation: Conversation) throws {
         try ensureDirectoryExists()
-        let canonical = try canonicalConversation(conversation)
+        let canonical = try canonicalConversation(conversation, knownIds: localConversationIds())
         let existing = try loadLocalConversation(id: canonical.conversation.id)
         if let existing, existing.updatedAt > canonical.conversation.updatedAt {
             return
@@ -145,11 +145,7 @@ actor ConversationStorage {
         } else {
             attachmentKeys = []
         }
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            backsUpAllAttachments: true
-        )
+        let transaction = try beginTransaction(changing: deletionPaths(conversationId))
         do {
             try applyLocalDelete(conversationId)
             try transaction.commit(verifying: .init(
@@ -228,7 +224,7 @@ extension ConversationStorage {
         with snapshot: ConversationCloudSyncSnapshot,
         conversationId: UUID? = nil,
         mutationAttachmentData: [CloudAttachmentKey: Data] = [:],
-        mutation: ((inout Conversation, [Conversation]) throws -> Void)? = nil
+        mutation: ConversationMutation? = nil
     ) throws -> Conversation? {
         let plan = try makeSynchronizationPlan(
             snapshot: snapshot,
@@ -246,7 +242,7 @@ extension ConversationStorage {
         conversationId: UUID?,
         mutationAttachmentData: [CloudAttachmentKey: Data] = [:],
         deleteAllMarkerOverride: ConversationDeleteAllMarker? = nil,
-        mutation: ((inout Conversation, [Conversation]) throws -> Void)?
+        mutation: ConversationMutation?
     ) throws -> SynchronizationPlan {
         let local = try loadLocalConversationFiles()
         let localAttachmentData = try loadLocalAttachmentFiles()

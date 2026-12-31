@@ -28,26 +28,36 @@ struct ChatMessageListState: Equatable {
     /// The transcript as the shared chat transcript shows it, in order.
     let items: [ChatTranscriptItem<ChatMessage>]
 
-    init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
+    init(
+        loadedState: ChatViewModel.LoadedState,
+        activeID: UUID? = nil,
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
+    ) {
         let lastMessageId = loadedState.messages.last?.id
         let mcpTools = loadedState.availableMCPTools.reduce(into: [:]) { tools, tool in
             tools[tool.prefixedName] = tool
         }
-        let builtRounds = AgentRoundCardState.rounds(
-            in: loadedState.messages,
-            usages: loadedState.agentRoundUsages,
-            mcpTools: mcpTools,
-            showsDebugDetails: loadedState.showAgentDebugDetails
-        )
+        let (builtRounds, liveRound) = callStates.pass {
+            let builtRounds = AgentRoundCardState.rounds(
+                in: loadedState.messages,
+                usages: loadedState.agentRoundUsages,
+                mcpTools: mcpTools,
+                showsDebugDetails: loadedState.showAgentDebugDetails,
+                callStates: callStates
+            )
+            let liveRound = AgentRoundCardState.live(
+                from: loadedState.liveAgentToolCalls,
+                roundIndex: builtRounds.countInLatestTurn + 1,
+                usage: loadedState.pendingAgentRoundUsage,
+                mcpTools: mcpTools,
+                showsDebugDetails: loadedState.showAgentDebugDetails,
+                callStates: callStates
+            )
+            return (builtRounds, liveRound)
+        }
         let rounds = builtRounds.byMessage
         agentRounds = rounds
-        liveAgentRound = AgentRoundCardState.live(
-            from: loadedState.liveAgentToolCalls,
-            roundIndex: builtRounds.countInLatestTurn + 1,
-            usage: loadedState.pendingAgentRoundUsage,
-            mcpTools: mcpTools,
-            showsDebugDetails: loadedState.showAgentDebugDetails
-        )
+        liveAgentRound = liveRound
         messages = loadedState.messages.filter { message in
             guard message.role != .tool else { return false }
             if rounds[message.id] != nil { return true }

@@ -193,10 +193,10 @@ and sends each one only the credentials saved for it.
 - **`website/`** — The public website. It is separate from the Xcode project, and its Node packages never reach the apps.
   It reads `docs/`, `LiteLLM.md`, `Ollama.md`, `assets/branding/` and the app icon previews instead of copying them.
 - The app has one root on iOS, iPadOS and macOS: the chat. There is no tab bar and no Mac sidebar of destinations. The
-  shared `HomeView` owns the root, the scene-owned conversation list ViewModel and the open agent chats, and presents
-  everything else in the drawer, `ChatDrawerView`: at compact width a panel that slides over the chat, at regular width
-  and on macOS the `NavigationSplitView` sidebar. The compact drawer and its edge swipe are iOS-only, behind `#if os(iOS)`
-  in the shared `HomeView`.
+  shared `HomeView` owns the root, the scene-owned conversation list ViewModel, the open agent chats and the model chat
+  on the root (`ModelChatOwner`), and presents everything else in the drawer, `ChatDrawerView`: at compact width a panel
+  that slides over the chat, at regular width and on macOS the `NavigationSplitView` sidebar. The compact drawer and its
+  edge swipe are iOS-only, behind `#if os(iOS)` in the shared `CompactDrawerLayout`.
 
 The iOS and macOS app targets set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. The test and extension targets do not;
 tests that access app-isolated types declare `@MainActor` explicitly.

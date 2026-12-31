@@ -29,5 +29,5 @@ final class ShortcutManager {
 
     // MARK: - Init
 
-    private init() {}
+    init() {}
 }

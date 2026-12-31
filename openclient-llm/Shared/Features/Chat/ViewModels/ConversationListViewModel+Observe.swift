@@ -10,7 +10,7 @@ import SwiftUI
 
 extension ConversationListViewModel {
     func observeAppDataReset() {
-        Task { [weak self] in
+        appDataResetObservationTask = Task { [weak self] in
             let notifications = NotificationCenter.default
                 .notifications(named: .appDataDidReset)
             for await _ in notifications {
@@ -24,7 +24,7 @@ extension ConversationListViewModel {
     }
 
     func observeConversationUpdated() {
-        Task { [weak self] in
+        conversationUpdateObservationTask = Task { [weak self] in
             let notifications = NotificationCenter.default
                 .notifications(named: .conversationDidUpdate)
             for await _ in notifications {
