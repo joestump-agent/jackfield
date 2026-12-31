@@ -8,6 +8,10 @@
 
 import Foundation
 
+nonisolated private func durationSeconds(_ duration: Duration) -> Double {
+    Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+}
+
 actor AgentTimeoutController {
     // MARK: - Properties
 
@@ -16,18 +20,24 @@ actor AgentTimeoutController {
     @TaskLocal static var current: AgentTimeoutController?
 
     private let clock = ContinuousClock()
+    private let total: Duration
     private var remaining: Duration
     private var startedAt: ContinuousClock.Instant?
     private var sleeper: Task<Void, Never>?
+    private var runwaySleeper: Task<Void, Never>?
     private var onTimeout: (@Sendable () -> Void)?
+    private var onRunwayWarning: (@Sendable (Duration) -> Void)?
+    private var hasEmittedRunwayWarning = false
     private var generation = 0
     private var isPaused = false
     private var isCancelled = false
 
     // MARK: - Init
 
-    init(timeout: Duration) {
+    init(timeout: Duration, onRunwayWarning: (@Sendable (Duration) -> Void)? = nil) {
+        self.total = timeout
         self.remaining = timeout
+        self.onRunwayWarning = onRunwayWarning
     }
 
     // MARK: - Control
@@ -38,6 +48,12 @@ actor AgentTimeoutController {
         if !isPaused { schedule() }
     }
 
+    func remainingTime() -> Duration {
+        guard !isCancelled else { return .zero }
+        guard let startedAt, !isPaused else { return remaining }
+        return max(.zero, remaining - startedAt.duration(to: clock.now))
+    }
+
     func pause() {
         guard !isCancelled, !isPaused else { return }
         updateRemainingTime()
@@ -45,6 +61,8 @@ actor AgentTimeoutController {
         generation += 1
         sleeper?.cancel()
         sleeper = nil
+        runwaySleeper?.cancel()
+        runwaySleeper = nil
     }
 
     func resume() {
@@ -60,7 +78,10 @@ actor AgentTimeoutController {
         sleeper?.cancel()
         sleeper = nil
         startedAt = nil
+        runwaySleeper?.cancel()
+        runwaySleeper = nil
         onTimeout = nil
+        onRunwayWarning = nil
     }
 }
 
@@ -103,6 +124,43 @@ private extension AgentTimeoutController {
             }
             await self?.expire(generation: currentGeneration)
         }
+        scheduleRunwayWarning(generation: currentGeneration)
+    }
+
+    func scheduleRunwayWarning(generation: Int) {
+        guard onRunwayWarning != nil, !hasEmittedRunwayWarning, total > .zero else { return }
+        let thresholdSeconds = durationSeconds(total) * 0.1
+        let currentRemaining = remainingTimeValue()
+        guard currentRemaining > .zero else { return }
+        if durationSeconds(currentRemaining) <= thresholdSeconds {
+            notifyRunwayWarning(generation: generation)
+            return
+        }
+        let delay = Duration.seconds(durationSeconds(currentRemaining) - thresholdSeconds)
+        runwaySleeper?.cancel()
+        runwaySleeper = Task { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            await self?.notifyRunwayWarning(generation: generation)
+        }
+    }
+
+    func remainingTimeValue() -> Duration {
+        guard let startedAt, !isPaused else { return remaining }
+        return max(.zero, remaining - startedAt.duration(to: clock.now))
+    }
+
+    func notifyRunwayWarning(generation: Int) {
+        guard !isCancelled, !isPaused, generation == self.generation,
+              !hasEmittedRunwayWarning, onRunwayWarning != nil else { return }
+        let currentRemaining = remainingTimeValue()
+        guard currentRemaining > .zero else { return }
+        hasEmittedRunwayWarning = true
+        runwaySleeper = nil
+        onRunwayWarning?(currentRemaining)
     }
 
     func updateRemainingTime() {
@@ -117,6 +175,9 @@ private extension AgentTimeoutController {
         remaining = .zero
         startedAt = nil
         sleeper = nil
+        runwaySleeper?.cancel()
+        runwaySleeper = nil
+        onRunwayWarning = nil
         let action = onTimeout
         onTimeout = nil
         action?()
