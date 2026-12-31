@@ -149,6 +149,11 @@
       <p>Non viene eseguito nulla finché il modello non richiama uno strumento. I comandi e le modifiche ai file
         chiedono prima la tua approvazione, a meno che tu non imposti lo strumento su «Always Allow»; gli strumenti di
         sola lettura vengono eseguiti senza chiedere.</p>
+      <p>Anche l'app stessa consulta la cartella. A ogni messaggio in una chat che ha una cartella, Jackfield esegue
+        <code>git</code> per leggere il branch corrente e se ci sono file con modifiche non ancora sottoposte a commit, e
+        lo invia al server di chat che hai configurato, insieme al percorso della cartella, alla versione di macOS, al
+        tipo di processore, alla shell, alla data e al fuso orario. Se la cartella non ha un <code>AGENTS.md</code>, il
+        testo del suo <code>CLAUDE.md</code> viene inviato allo stesso modo.</p>
       <p>I risultati degli strumenti (output dei comandi, contenuto dei file) vengono inviati al server di chat che
         hai configurato come parte della conversazione, come un messaggio digitato. Jackfield stesso non li invia
         altrove.</p>

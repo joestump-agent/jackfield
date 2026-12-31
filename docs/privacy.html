@@ -151,6 +151,11 @@
         runs commands with your own privileges and is not restricted to the folder; you can turn it off separately.</p>
       <p>Nothing runs until the model calls a tool. Commands and file changes ask for your approval first, unless you
         set the tool to Always Allow; read-only tools run without asking.</p>
+      <p>The app itself also looks at the folder. With each message in a chat that has a folder, Jackfield runs
+        <code>git</code> to read the current branch and whether files have uncommitted changes, and sends that to the
+        chat server you configured, together with the folder's path, the macOS version, processor type, shell, date and
+        time zone. If the folder has no <code>AGENTS.md</code>, the text of its <code>CLAUDE.md</code> is sent the same
+        way.</p>
       <p>The tool results (command output, file contents) are sent to the chat server you configured as part of the
         conversation, the same as a typed message. Jackfield itself does not send them anywhere else.</p>
       <p>If the attached folder contains an <code>AGENTS.md</code> file, Jackfield reads it and sends its text, up to

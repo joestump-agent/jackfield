@@ -154,6 +154,11 @@
       <p>Rien ne s'exécute tant que le modèle n'appelle pas un outil. Les commandes et les modifications de fichiers
         demandent d'abord votre approbation, sauf si vous réglez l'outil sur « Always Allow » ; les outils en lecture
         seule s'exécutent sans demander.</p>
+      <p>L'app elle-même consulte aussi le dossier. À chaque message d'une discussion qui a un dossier, Jackfield
+        exécute <code>git</code> pour lire la branche actuelle et savoir si des fichiers ont des modifications non
+        validées, puis l'envoie au serveur de discussion que vous avez configuré, avec le chemin du dossier, la version
+        de macOS, le type de processeur, le shell, la date et le fuseau horaire. Si le dossier n'a pas de fichier
+        <code>AGENTS.md</code>, le texte de son <code>CLAUDE.md</code> est envoyé de la même façon.</p>
       <p>Les résultats des outils (sortie des commandes, contenu des fichiers) sont envoyés au serveur de discussion
         que vous avez configuré, comme partie de la conversation, de la même façon qu'un message saisi. Jackfield
         lui-même ne les envoie nulle part ailleurs.</p>

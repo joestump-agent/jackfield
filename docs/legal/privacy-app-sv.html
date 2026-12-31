@@ -145,6 +145,11 @@
         dina egna rättigheter och är inte begränsad till mappen; du kan stänga av den separat.</p>
       <p>Inget körs förrän modellen anropar ett verktyg. Kommandon och filändringar ber först om ditt godkännande, om
         du inte ställer in verktyget på ”Always Allow”; verktyg som bara läser körs utan att fråga.</p>
+      <p>Appen själv tittar också på mappen. Vid varje meddelande i en chatt som har en mapp kör Jackfield
+        <code>git</code> för att läsa den aktuella grenen och om filer har ändringar som inte har checkats in, och
+        skickar det till chattservern du har konfigurerat, tillsammans med mappens sökväg, macOS-versionen,
+        processortypen, skalet, datumet och tidszonen. Om mappen saknar <code>AGENTS.md</code> skickas texten i dess
+        <code>CLAUDE.md</code> på samma sätt.</p>
       <p>Verktygsresultaten (kommandoutdata, filinnehåll) skickas till chattservern du har konfigurerat som en del av
         konversationen, på samma sätt som ett skrivet meddelande. Jackfield själv skickar dem inte någon
         annanstans.</p>

@@ -50,8 +50,12 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - The desktop coding tools run only in the macOS `MACOS_DMG` build, which the DMG workflow builds without the App
   Sandbox; the App Store build stays sandboxed and never registers them. They are advertised only after the user
   attaches a folder to a chat before its first message. That explicit action is the trust boundary for loading the
-  folder's `AGENTS.md`: the file is resolved inside the folder through `DesktopWorkspace`, bounded to 1 MB and
-  32,768 characters, sent to the configured chat server as part of the system prompt, and never logged. The attached
+  folder's `AGENTS.md`, or its `CLAUDE.md` as a fallback: the file is resolved inside the folder through
+  `DesktopWorkspace`, bounded to 1 MB and 32,768 characters, sent to the configured chat server as part of the system
+  prompt, and never logged. The folder's path, the macOS version, architecture, shell, date, time zone, git branch and
+  whether files have uncommitted changes go with it; no file listing, remote, environment variable or credential does.
+  The app reads the git state itself, with every program a repository can configure turned off or refused
+  (`DesktopGitStateReader`). The attached
   folder's path stays on that Mac (`DesktopWorkspaceStore`) and never enters a conversation, a backup, or iCloud Sync;
   Private Chat keeps it in memory. File tools resolve every path through `DesktopWorkspace` so a model-supplied path cannot
   reach outside that folder, even through symlinks or `..`. `bash` is not confined to the folder: it runs with the

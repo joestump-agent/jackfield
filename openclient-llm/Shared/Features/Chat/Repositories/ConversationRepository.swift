@@ -167,7 +167,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
         return saved
     }
 
@@ -223,7 +223,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -245,7 +245,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -267,7 +267,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -436,9 +436,19 @@ private extension ConversationRepository {
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.taggedConversationsWidgetKind)
     }
 
-    func updateAfterMutation(_ didMutate: Bool) async throws {
+    func updateAfterMutation(_ didMutate: Bool) async {
         guard didMutate else { return }
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
+    }
+
+    /// The change is already stored when this runs, so another chat that cannot be read must not
+    /// report it as failed. Loading the history still reports that chat.
+    func refreshWidgetSnapshot() async {
+        do {
+            updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        } catch {
+            LogManager.error("Widget snapshot refresh failed after a conversation change")
+        }
     }
 
     func updateWidgetSnapshot(conversations: [Conversation]) {

@@ -151,6 +151,11 @@
       <p>Nada é executado até o modelo utilizar uma ferramenta. Os comandos e as alterações a ficheiros pedem primeiro
         a sua aprovação, salvo se definir a ferramenta como «Always Allow»; as ferramentas de apenas leitura correm
         sem perguntar.</p>
+      <p>A própria app também consulta a pasta. Com cada mensagem numa conversa que tem uma pasta, o Jackfield executa
+        o <code>git</code> para ler o ramo atual e se há ficheiros com alterações por confirmar, e envia isso para o
+        servidor de conversa que configurou, juntamente com o caminho da pasta, a versão do macOS, o tipo de processador,
+        a shell, a data e o fuso horário. Se a pasta não tiver um <code>AGENTS.md</code>, o texto do seu
+        <code>CLAUDE.md</code> é enviado da mesma forma.</p>
       <p>Os resultados das ferramentas (saída de comandos, conteúdo de ficheiros) são enviados para o servidor de
         conversa que configurou como parte da conversa, tal como uma mensagem escrita. O próprio Jackfield não os
         envia para mais nenhum lugar.</p>

@@ -95,6 +95,7 @@ final class ChatViewModel {
     var activeAssistantMessageId: UUID?
     var activeModelConfiguration: ChatModelConfiguration?
     var modelConfigurationObservationTask: Task<Void, Never>?
+    @ObservationIgnored var appDataResetObservationTask: Task<Void, Never>?
     var backgroundPersistenceCheckpointTask: Task<Void, Never>?
     var backgroundPersistenceFingerprint: Int?
     var errorDismissTask: Task<Void, Never>?
@@ -240,6 +241,7 @@ final class ChatViewModel {
         if let backgroundPersistenceObserver {
             NotificationCenter.default.removeObserver(backgroundPersistenceObserver)
         }
+        appDataResetObservationTask?.cancel()
         mcpSettingsObservationTask?.cancel()
         builtInToolSettingsObservationTask?.cancel()
         modelConfigurationObservationTask?.cancel()
@@ -477,7 +479,7 @@ extension ChatViewModel {
     }
 
     func observeAppDataReset() {
-        Task { [weak self] in
+        appDataResetObservationTask = Task { [weak self] in
             let notifications = NotificationCenter.default
                 .notifications(named: .appDataDidReset)
             for await _ in notifications {

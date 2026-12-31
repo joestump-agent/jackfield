@@ -18,10 +18,7 @@ extension ConversationListView {
         appReviewManager.requestReview()
     }
 
-    var availableTags: [ConversationTag] {
-        guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        return loadedState.allTags
-    }
+    var availableTags: [ConversationTag] { viewModel.allTags }
 
     /// The rename and delete confirmations of the rows' swipe actions and context menus. They
     /// hang off the list itself, so they present wherever the drawer shows it: over the chat on

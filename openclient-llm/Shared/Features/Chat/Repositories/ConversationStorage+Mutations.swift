@@ -19,13 +19,12 @@ extension ConversationStorage {
         creationPlacement: ConversationCreationPlacement? = nil
     ) throws -> Conversation? {
         try ensureDirectoryExists()
-        let canonicalIncoming = try canonicalConversation(conversation)
+        let knownIds = try localConversationIds()
+        let canonicalIncoming = try canonicalConversation(conversation, knownIds: knownIds)
         let incoming = canonicalIncoming.conversation
-        let expectedBase = try expectedBase.map {
-            try canonicalConversation($0).conversation
-        }
+        let expectedBase = try expectedBase.map { try canonicalConversation($0, knownIds: knownIds).conversation }
         let latestLocal = try loadLocalConversation(id: incoming.id).map {
-            try canonicalConversation($0).conversation
+            try canonicalConversation($0, knownIds: knownIds).conversation
         }
         try validateLocalSaveBase(expectedBase, latestLocal: latestLocal, conversationId: incoming.id)
         guard let latestLocal else {
@@ -99,7 +98,8 @@ extension ConversationStorage {
         synchronize: Bool
     ) throws -> Conversation? {
         try mutate(conversationId, synchronize: synchronize) { conversation, allConversations in
-            let colorsByName = allConversations.flatMap(\.tags).reduce(into: [String: TagColor]()) { colors, tag in
+            let libraryTags = try allConversations().flatMap(\.tags)
+            let colorsByName = libraryTags.reduce(into: [String: TagColor]()) { colors, tag in
                 if colors[tag.name] == nil {
                     colors[tag.name] = tag.color
                 }
@@ -117,7 +117,7 @@ extension ConversationStorage {
         conversationId: UUID?,
         merged: inout [MergedConversation],
         attachmentData: [CloudAttachmentKey: Data] = [:],
-        mutation: ((inout Conversation, [Conversation]) throws -> Void)?
+        mutation: ConversationMutation?
     ) throws -> Conversation? {
         guard let conversationId,
               let mutation,
@@ -126,7 +126,8 @@ extension ConversationStorage {
         }
         let original = merged[index]
         var conversation = original.conversation
-        try mutation(&conversation, merged.map(\.conversation))
+        let mergedConversations = merged.map(\.conversation)
+        try mutation(&conversation) { mergedConversations }
         guard conversation != original.conversation else { return conversation }
         conversation.updatedAt = nextModificationDate(after: original.conversation.updatedAt)
         try preserveForRecovery(original.data, conversationId: conversationId)
@@ -300,32 +301,51 @@ extension ConversationStorage {
         }
     }
 
-    func canonicalConversation(
-        _ conversation: Conversation
-    ) throws -> (conversation: Conversation, attachmentData: [CloudAttachmentKey: Data]) {
-        var conversation = conversation
-        let localAttachmentData = try loadLocalAttachmentFiles()
-        let knownConversationIds = Set(try loadLocalConversations().map(\.id))
-        let normalizedAttachmentData = try normalizeAttachments(
-            in: &conversation,
-            context: AttachmentNormalizationContext(
-                sourceData: localAttachmentData,
-                sourcePlaceholders: [],
-                knownConversationIds: knownConversationIds
-            )
+    /// The ids of the stored conversations, taken from their file names. Every writer names the
+    /// file after the id, and a file named otherwise is rejected here as it is when it is loaded.
+    func localConversationIds() throws -> Set<UUID> {
+        let fileURLs = try fileManager.contentsOfDirectory(
+            at: directoryURL,
+            includingPropertiesForKeys: nil,
+            options: .skipsHiddenFiles
         )
-        let requiredAttachmentKeys = try attachmentKeys(in: [conversation])
-        guard requiredAttachmentKeys.allSatisfy({
-            normalizedAttachmentData[$0] != nil || localAttachmentData[$0] != nil
-        }) else {
-            throw CloudSyncError.missingAttachment
-        }
-        for (key, data) in normalizedAttachmentData {
-            if let existing = localAttachmentData[key], existing != data {
+        var ids = Set<UUID>()
+        for url in fileURLs where url.pathExtension == "json" {
+            guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+                  ids.insert(id).inserted else {
                 throw CloudSyncError.invalidConversationData
             }
         }
-        let attachmentData = normalizedAttachmentData.filter { localAttachmentData[$0.key] == nil }
+        return ids
+    }
+
+    /// Normalizes the attachments of one conversation against the local store. Only the files this
+    /// conversation refers to are checked, and bytes are read only where they are needed: to move
+    /// a legacy attachment, or to compare an inline attachment with the file already under its key.
+    func canonicalConversation(
+        _ conversation: Conversation,
+        knownIds: Set<UUID>
+    ) throws -> (conversation: Conversation, attachmentData: [CloudAttachmentKey: Data]) {
+        var conversation = conversation
+        let normalizedAttachmentData = try normalizeAttachments(
+            in: &conversation,
+            context: AttachmentNormalizationContext(
+                sourceData: { try self.storedAttachmentData(for: $0) },
+                sourcePlaceholders: [],
+                knownConversationIds: knownIds
+            )
+        )
+        for key in try attachmentKeys(in: [conversation]) where normalizedAttachmentData[key] == nil {
+            guard try hasStoredAttachment(for: key) else { throw CloudSyncError.missingAttachment }
+        }
+        var attachmentData: [CloudAttachmentKey: Data] = [:]
+        for (key, data) in normalizedAttachmentData {
+            guard let existing = try storedAttachmentData(for: key) else {
+                attachmentData[key] = data
+                continue
+            }
+            guard existing == data else { throw CloudSyncError.invalidConversationData }
+        }
         let data = try makeEncoder().encode(conversation)
         return (try makeDecoder().decode(Conversation.self, from: data), attachmentData)
     }
@@ -341,7 +361,7 @@ extension ConversationStorage {
     func mutate(
         _ conversationId: UUID,
         synchronize: Bool,
-        mutation: @escaping (inout Conversation, [Conversation]) -> Void
+        mutation: @escaping ConversationMutation
     ) throws -> Conversation? {
         try Task.checkCancellation()
         try ensureDirectoryExists()
@@ -373,14 +393,14 @@ extension ConversationStorage {
 
     func mutateLocalConversation(
         _ conversationId: UUID,
-        mutation: (inout Conversation, [Conversation]) -> Void
+        mutation: ConversationMutation
     ) throws -> Conversation? {
-        let conversations = try loadLocalConversations()
-        guard let storedConversation = conversations.first(where: { $0.id == conversationId }) else { return nil }
-        let canonical = try canonicalConversation(storedConversation)
+        guard let storedConversation = try loadLocalConversation(id: conversationId) else { return nil }
+        let knownIds = try localConversationIds()
+        let canonical = try canonicalConversation(storedConversation, knownIds: knownIds)
         var conversation = canonical.conversation
         let original = conversation
-        mutation(&conversation, conversations)
+        try mutation(&conversation) { try self.loadLocalConversations() }
         let didMutate = conversation != original
         guard didMutate || !canonical.attachmentData.isEmpty else { return conversation }
         if didMutate {
@@ -400,14 +420,16 @@ extension ConversationStorage {
 
     func mutatePendingLocalConversation(
         _ conversationId: UUID,
-        mutation: (inout Conversation, [Conversation]) -> Void
+        mutation: ConversationMutation
     ) throws -> Conversation? {
-        let conversations = try loadLocalConversations()
-        guard let storedConversation = conversations.first(where: { $0.id == conversationId }) else { return nil }
-        let canonical = try canonicalConversation(storedConversation)
+        guard let storedConversation = try loadLocalConversation(id: conversationId) else { return nil }
+        let knownIds = try localConversationIds()
+        let canonical = try canonicalConversation(storedConversation, knownIds: knownIds)
         var conversation = canonical.conversation
         let storedPendingBase = try loadPendingMutationBase(conversationId: conversationId)
-        let pendingCanonical = try storedPendingBase.map(canonicalConversation)
+        let pendingCanonical = try storedPendingBase.map {
+            try canonicalConversation($0, knownIds: knownIds)
+        }
         let pendingBase = pendingCanonical?.conversation ?? conversation
         var attachmentData = canonical.attachmentData
         if let pendingCanonical {
@@ -419,7 +441,7 @@ extension ConversationStorage {
             }
         }
         let original = conversation
-        mutation(&conversation, conversations)
+        try mutation(&conversation) { try self.loadLocalConversations() }
         let didMutate = conversation != original
         let shouldReplacePendingBase = storedPendingBase != nil
             && storedPendingBase != pendingCanonical?.conversation

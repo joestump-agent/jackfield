@@ -71,20 +71,14 @@ struct ChatDrawerView: View {
 
     // MARK: - Private
 
-    private var loaded: ConversationListViewModel.LoadedState? {
-        history.loadedState
-    }
-
     private var header: some View {
         HStack(spacing: 4) {
             Text("Chats")
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if let loaded {
-                ConversationListOverflowMenu(
-                    viewModel: history, loaded: loaded, isImporting: $isShowingBackupImporter
-                )
+            if history.isLoaded {
+                ConversationListOverflowMenu(viewModel: history, isImporting: $isShowingBackupImporter)
             }
             if isCompact {
                 Button(action: onClose) {
@@ -119,19 +113,19 @@ struct ChatDrawerView: View {
                 .help("New Project")
                 .disabled(!canEditProjects)
             }
-            if loaded?.hasLoadedFolders != true, history.folderIssue == nil {
+            if !history.hasLoadedFolders, history.folderIssue == nil {
                 ProgressView("Loading projects...")
-            } else if loaded?.folders.isEmpty != false {
+            } else if history.folders.isEmpty {
                 Text("No Projects")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             FlowLayout(spacing: 8) {
-                ForEach(loaded?.folders ?? []) { folder in
+                ForEach(history.folders) { folder in
                     projectChip(folder)
                 }
                 #if os(macOS)
-                if loaded?.folders.isEmpty == false {
+                if !history.folders.isEmpty {
                     unfiledDropTarget
                 }
                 #endif
@@ -148,7 +142,7 @@ struct ChatDrawerView: View {
     }
 
     private var canEditProjects: Bool {
-        loaded?.hasLoadedFolders == true && !history.isSavingFolderChange
+        history.hasLoadedFolders && !history.isSavingFolderChange
     }
 
     /// A tapped tag takes the search over: the field shows the tag and the list narrows to the
@@ -296,7 +290,7 @@ struct ChatDrawerView: View {
     /// tag is already filtering.
     @ViewBuilder
     private var tagFilterMenu: some View {
-        if let loaded, isSearchOn, !loaded.scopedTags.isEmpty {
+        if isSearchOn, !history.scopedTags.isEmpty {
             Menu {
                 Button {
                     history.send(.tagFilterChanged(nil))
@@ -304,28 +298,28 @@ struct ChatDrawerView: View {
                     Text("All Tags")
                 }
                 Divider()
-                ForEach(loaded.scopedTags, id: \.name) { tag in
+                ForEach(history.scopedTags, id: \.name) { tag in
                     Button {
-                        history.send(.tagFilterChanged(loaded.activeTagFilter == tag.name ? nil : tag.name))
+                        history.send(.tagFilterChanged(history.activeTagFilter == tag.name ? nil : tag.name))
                     } label: {
                         Text(verbatim: "#\(tag.name)")
                     }
                 }
             } label: {
-                Image(systemName: loaded.activeTagFilter == nil
+                Image(systemName: history.activeTagFilter == nil
                     ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     .frame(minWidth: 32, minHeight: 44)
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
             .accessibilityLabel("Filter by Tag")
-            .accessibilityValue(loaded.activeTagFilter ?? String(localized: "All Tags"))
+            .accessibilityValue(history.activeTagFilter ?? String(localized: "All Tags"))
             .help("Filter by Tag")
         }
     }
 
     private var isSearchOn: Bool {
-        isSearchFocused || !searchText.isEmpty || history.loadedState?.activeTagFilter != nil
+        isSearchFocused || !searchText.isEmpty || history.activeTagFilter != nil
     }
 }
 
