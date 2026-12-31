@@ -104,6 +104,7 @@ extension A2ATurnEngine {
         isSteering = false
         phase = .idle
         rebuildsReplyOnFirstEvent = false
+        settleLiveReply()
         backgroundUseCase.end(success: succeeded)
     }
 
