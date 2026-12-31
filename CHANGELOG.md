@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-## [Unreleased]
+## [1.11.0-build-156] - 2026-12-30
 
 ### Added
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
