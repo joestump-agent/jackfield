@@ -42,6 +42,23 @@ nonisolated enum AgentChatBlock: Equatable, Identifiable, Sendable {
         case .thought, .tool, .a2ui, .notice: nil
         }
     }
+
+    /// Adds to the text of a reply or a thought. The row lets go of its text first, so the text grows in place instead
+    /// of being copied each time.
+    mutating func appendText(_ addition: String) {
+        switch self {
+        case .agentText(let id, var text, let isStreaming, let sentAt, let usage):
+            self = .thought(id: id, text: "")
+            text += addition
+            self = .agentText(id: id, text: text, isStreaming: isStreaming, sentAt: sentAt, usage: usage)
+        case .thought(let id, var text):
+            self = .thought(id: id, text: "")
+            text += addition
+            self = .thought(id: id, text: text)
+        case .userMessage, .tool, .a2ui, .notice:
+            break
+        }
+    }
 }
 
 /// A tool call with its result once it arrived.
