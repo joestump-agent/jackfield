@@ -48,6 +48,8 @@ extension ChatRepository {
         }
     }
 
+    /// Decodes and assembles the round away from the main actor.
+    @concurrent
     private func receiveAgentStream(
         _ dataStream: AsyncThrowingStream<Data, Error>,
         continuation: AsyncThrowingStream<AgentCompletionEvent, Error>.Continuation

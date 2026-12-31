@@ -39,7 +39,7 @@ extension ChatRepositoryProtocol {
     var checksTokenizedPrompt: Bool { false }
 }
 
-enum StreamChunk: Sendable {
+nonisolated enum StreamChunk: Sendable {
     case token(String)
     case reasoning(String)
     case usage(TokenUsage)
@@ -130,8 +130,6 @@ struct ChatRepository: ChatRepositoryProtocol {
                 messages: messages, model: model, parameters: parameters
             )
         }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
 
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -151,7 +149,7 @@ struct ChatRepository: ChatRepositoryProtocol {
                         container: skillContainer
                     )
                     let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
-                    await runStream(dataStream: dataStream, decoder: decoder, continuation: continuation)
+                    await runStream(dataStream: dataStream, continuation: continuation)
                 } catch {
                     continuation.finish(throwing: error)
                 }
@@ -210,7 +208,10 @@ extension ChatRepository {
         )
     }
 
-    func makeTokenUsage(_ usage: ChatCompletionStreamResponse.Usage, generationSeconds: Double?) -> TokenUsage {
+    nonisolated func makeTokenUsage(
+        _ usage: ChatCompletionStreamResponse.Usage,
+        generationSeconds: Double?
+    ) -> TokenUsage {
         makeTokenUsage(
             promptTokens: usage.promptTokens,
             completionTokens: usage.completionTokens,
@@ -219,7 +220,7 @@ extension ChatRepository {
         )
     }
 
-    private func makeTokenUsage(
+    private nonisolated func makeTokenUsage(
         promptTokens: Int?,
         completionTokens: Int?,
         totalTokens: Int?,
@@ -305,12 +306,15 @@ extension ChatRepository {
         }
     }
 
+    /// Decodes the reply, images included, away from the main actor.
+    @concurrent
     private func runStream(
         dataStream: AsyncThrowingStream<Data, Error>,
-        decoder: JSONDecoder,
         continuation: AsyncThrowingStream<StreamChunk, Error>.Continuation
     ) async {
         do {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
             var totalChars = 0
             var imageChunks = 0
             var generationTimer = GenerationTimer()
@@ -320,8 +324,7 @@ extension ChatRepository {
                 do {
                     chunk = try decoder.decode(ChatCompletionStreamResponse.self, from: data)
                 } catch {
-                    let preview = String(data: data, encoding: .utf8)?.prefix(200) ?? "<non-utf8>"
-                    LogManager.warning("streamMessage skipping undecodable chunk: \(error) — \(preview)")
+                    LogManager.warning("streamMessage skipping undecodable chunk (\(data.count) bytes)")
                     continue
                 }
                 if let content = chunk.choices.first?.delta.content {
