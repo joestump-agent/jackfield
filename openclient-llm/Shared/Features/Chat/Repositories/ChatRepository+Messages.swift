@@ -9,10 +9,19 @@
 import Foundation
 
 extension ChatRepository {
-    func buildCompletionMessages(_ messages: [ChatMessage]) -> [ChatCompletionMessage] {
+    /// Reads files, encodes images, and extracts document text, so it never runs on the main actor.
+    @concurrent
+    func makeCompletionMessages(from messages: [ChatMessage]) async throws -> [ChatCompletionMessage] {
+        let result = try buildCompletionMessages(messages)
+        try Task.checkCancellation()
+        return result
+    }
+
+    nonisolated func buildCompletionMessages(_ messages: [ChatMessage]) throws -> [ChatCompletionMessage] {
         var result: [ChatCompletionMessage] = []
         var historicalImages: [ContentPart] = []
         for message in messages {
+            try Task.checkCancellation()
             var projected = message
             if message.role == .assistant {
                 for attachment in message.attachments where attachment.type == .image {
@@ -44,7 +53,7 @@ extension ChatRepository {
         return result
     }
 
-    private func contentParts(_ content: ChatCompletionMessage.Content) -> [ContentPart] {
+    private nonisolated func contentParts(_ content: ChatCompletionMessage.Content) -> [ContentPart] {
         switch content {
         case .text(let text): text.isEmpty ? [] : [.text(text)]
         case .multimodal(let parts): parts

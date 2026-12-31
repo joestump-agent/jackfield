@@ -35,9 +35,9 @@ extension ConversationListViewModelTests {
         // Then
         let state = try loadedFolderState()
         XCTAssertEqual(state.scopeTitle, "Home, Work")
-        XCTAssertEqual(state.scopedConversations.map(\.id).sortedByUUIDString,
+        XCTAssertEqual(sut.scopedConversations.map(\.id).sortedByUUIDString,
                        [homeChat.id, pinned.id, workChat.id].sortedByUUIDString)
-        XCTAssertEqual(state.scopedTags.map(\.name), ["home", "work"])
+        XCTAssertEqual(sut.scopedTags.map(\.name), ["home", "work"])
         XCTAssertEqual(state.filteredConversations.map(\.id), [homeChat.id])
         XCTAssertEqual(state.groupedConversations.flatMap(\.conversations).map(\.id), [homeChat.id])
 
@@ -261,6 +261,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged(" report "))
+        await sut.searchTask?.value
 
         // Then
         let state = try loadedFolderState()
@@ -306,8 +307,8 @@ extension ConversationListViewModelTests {
         // Then
         let state = try loadedFolderState()
         XCTAssertNil(state.activeTagFilter)
-        XCTAssertEqual(state.scopedTags, [])
-        XCTAssertEqual(state.allTags.map(\.name), ["personal"])
+        XCTAssertEqual(sut.scopedTags, [])
+        XCTAssertEqual(sut.allTags.map(\.name), ["personal"])
         XCTAssertEqual(state.filteredConversations.map(\.id), [workChat.id])
     }
 
@@ -397,29 +398,33 @@ extension ConversationListViewModelTests {
 
     // MARK: - New conversation model
 
-    func test_newConversation_beforeLoaded_isNil() {
+    func test_newConversation_beforeTheHistoryIsLoaded_usesSavedModel() {
+        // Given
+        mockSettingsManager.selectedModelId = "llama3"
+        XCTAssertFalse(sut.isLoaded)
+
         // Then
-        XCTAssertNil(sut.newConversation())
+        XCTAssertEqual(sut.newConversation().modelId, "llama3")
     }
 
-    func test_newConversation_savedModelAmongAvailable_usesSavedModel() throws {
+    func test_newConversation_savedModelAmongAvailable_usesSavedModel() {
         // Given
         mockSettingsManager.selectedModelId = "llama3"
         sut.updateLoadedState(.init(availableModels: [LLMModel(id: "gpt-4"), LLMModel(id: "llama3")]))
 
         // When
-        let conversation = try XCTUnwrap(sut.newConversation())
+        let conversation = sut.newConversation()
 
         // Then
         XCTAssertEqual(conversation.modelId, "llama3")
     }
 
-    func test_newConversation_noSavedModel_usesFirstAvailableModel() throws {
+    func test_newConversation_noSavedModel_usesFirstAvailableModel() {
         // Given
         sut.updateLoadedState(.init(availableModels: [LLMModel(id: "gpt-4"), LLMModel(id: "llama3")]))
 
         // When
-        let conversation = try XCTUnwrap(sut.newConversation())
+        let conversation = sut.newConversation()
 
         // Then
         XCTAssertEqual(conversation.modelId, "gpt-4")

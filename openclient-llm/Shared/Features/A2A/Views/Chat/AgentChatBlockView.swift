@@ -13,7 +13,10 @@ import SwiftUI
 /// any other chat. The feed turns the other rows into the shared transcript's round cards, thinking, and notices. A
 /// remote image a message names is never fetched: the address is the agent's choice, and fetching it would hand
 /// whatever the agent put in it to that server.
-struct AgentChatBlockView: View {
+///
+/// A row is drawn again only when what it shows changes, so everything it draws is part of the comparison, or comes
+/// from the live reply.
+struct AgentChatBlockView: View, Equatable {
     // MARK: - Properties
 
     let block: AgentChatBlock
@@ -24,9 +27,17 @@ struct AgentChatBlockView: View {
     /// What the agent thought before a reply, shown above it as the regular chat shows it.
     var reasoning: String?
     var showsTokenUsage = true
+    /// The reply being written, for the row that is it. The row reads its text here, so streamed text draws this row
+    /// again and no other.
+    var liveReply: ChatLiveReply?
 
     /// When a reply the server has not dated yet first appeared.
     @State private var shownAt = Date()
+
+    static func == (lhs: AgentChatBlockView, rhs: AgentChatBlockView) -> Bool {
+        lhs.block == rhs.block && lhs.messageID == rhs.messageID && lhs.reasoning == rhs.reasoning
+            && lhs.showsTokenUsage == rhs.showsTokenUsage && lhs.liveReply === rhs.liveReply
+    }
 
     // MARK: - View
 
@@ -43,13 +54,14 @@ struct AgentChatBlockView: View {
                 blocksRemoteImages: true,
                 showTokenUsage: false
             )
-        case .agentText(_, let text, let isStreaming, let sentAt, let usage):
+        case .agentText(let id, let text, let isStreaming, let sentAt, let usage):
+            let live = liveReply.flatMap { $0.itemID == id ? $0.text : nil }
             MessageBubbleView(
                 message: ChatMessage(
                     id: messageID,
                     role: .assistant,
-                    content: text,
-                    reasoningContent: reasoning,
+                    content: live?.content ?? text,
+                    reasoningContent: live == nil ? reasoning : live?.reasoning,
                     timestamp: sentAt ?? shownAt,
                     tokenUsage: usage
                 ),
@@ -83,9 +95,11 @@ extension AgentChatToolRow {
     /// The row as the regular chat's tool call row shows it. A tool name is the agent's own
     /// identifier, shown verbatim; kagent's `ask_user` is the one tool the chat itself answers,
     /// so it reads as the regular chat's Ask User.
-    var callState: AgentToolCallState {
+    var callState: AgentToolCallState { AgentToolCallState(callSource) }
+
+    var callSource: AgentToolCallState.Source {
         let isAskUser = activity.name == KagentTurnEventMapper.askUserToolName
-        return AgentToolCallState(
+        return AgentToolCallState.Source(
             id: id,
             name: activity.name,
             displayName: isAskUser ? BuiltInTool.askUser.displayName : MCPDisplayText.sanitize(

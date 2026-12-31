@@ -29,7 +29,7 @@ final class ChatRequestPreparationTests: XCTestCase {
         // Then
         XCTAssertTrue(prompt.contains("/Users/example/project"))
         XCTAssertTrue(prompt.contains("Coding tools work in that folder"))
-        XCTAssertFalse(prompt.contains(DesktopWorkspaceInstructions.fileName))
+        XCTAssertFalse(prompt.contains("AGENTS.md"))
     }
 
     func test_workspaceContextPrompt_withoutCodingTools_omitsTheToolSentence() {
@@ -53,7 +53,7 @@ final class ChatRequestPreparationTests: XCTestCase {
         let prompt = ChatRequestPreparation.workspaceContextPrompt(instructions, advertisesCodingTools: true)
 
         // Then
-        XCTAssertTrue(prompt.contains(DesktopWorkspaceInstructions.fileName))
+        XCTAssertTrue(prompt.contains("AGENTS.md"))
         XCTAssertTrue(prompt.hasSuffix("Run the linter.\n"))
     }
 
@@ -66,6 +66,52 @@ final class ChatRequestPreparationTests: XCTestCase {
 
         // Then
         XCTAssertTrue(prompt.contains("not a readable text file"))
+    }
+
+    func test_workspaceContextPrompt_claudeInstructions_namesThatFile() {
+        // Given
+        let instructions = DesktopWorkspaceInstructions(
+            workspacePath: "/Users/example/project", fileName: "CLAUDE.md", content: .text("Rules", truncated: false)
+        )
+
+        // When
+        let prompt = ChatRequestPreparation.workspaceContextPrompt(instructions, advertisesCodingTools: true)
+
+        // Then
+        XCTAssertTrue(prompt.contains("The folder's CLAUDE.md holds the project instructions"))
+        XCTAssertFalse(prompt.contains("AGENTS.md"))
+    }
+
+    func test_workspaceContextPrompt_withCodingTools_placesTheEnvironmentBeforeTheInstructions() throws {
+        // Given
+        let instructions = DesktopWorkspaceInstructions(
+            workspacePath: "/Users/example/project", content: .text("Run the linter.", truncated: false)
+        )
+        let environment = DesktopWorkspaceEnvironment.current(workingDirectory: "/Users/example/project")
+
+        // When
+        let prompt = ChatRequestPreparation.workspaceContextPrompt(
+            instructions, environment: environment, advertisesCodingTools: true
+        )
+
+        // Then
+        let block = try XCTUnwrap(prompt.range(of: environment.prompt))
+        let rules = try XCTUnwrap(prompt.range(of: "Run the linter."))
+        XCTAssertLessThan(block.upperBound, rules.lowerBound)
+    }
+
+    func test_workspaceContextPrompt_withoutCodingTools_omitsTheEnvironment() {
+        // Given
+        let instructions = DesktopWorkspaceInstructions(workspacePath: "/Users/example/project", content: .absent)
+        let environment = DesktopWorkspaceEnvironment.current(workingDirectory: "/Users/example/project")
+
+        // When
+        let prompt = ChatRequestPreparation.workspaceContextPrompt(
+            instructions, environment: environment, advertisesCodingTools: false
+        )
+
+        // Then
+        XCTAssertFalse(prompt.contains("Environment"))
     }
 
     func test_effectiveSystemPrompt_placesTheWorkspaceContextBeforeTheConversationPrompt() throws {

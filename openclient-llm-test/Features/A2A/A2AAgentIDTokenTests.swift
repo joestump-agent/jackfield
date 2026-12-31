@@ -264,23 +264,23 @@ final class A2AAgentIDTokenTests: XCTestCase {
         XCTAssertNil(credentials.idToken)
     }
 
-    func test_store_reKeyingAnAgent_keepsTheTokenChoice() throws {
+    func test_store_reKeyingAnAgent_keepsTheTokenChoice() async throws {
         let sut = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
 
-        sut.save(makeAgent(token: .idToken))
+        await sut.save(makeAgent(token: .idToken))
 
         let stored = try XCTUnwrap(sut.listAgents().first)
         XCTAssertNotEqual(stored.id, agentID)
         XCTAssertEqual(stored.signInToken, .idToken)
     }
 
-    func test_store_changingTheTokenChoice_dropsTheOldSignIn() throws {
+    func test_store_changingTheTokenChoice_dropsTheOldSignIn() async throws {
         let sut = A2AAgentStore(settingsManager: settings, keychainManager: keychain)
-        sut.save(makeAgent(token: .accessToken))
+        await sut.save(makeAgent(token: .accessToken))
         let id = try XCTUnwrap(sut.listAgents().first).id
         store(idToken: nil, expiresIn: nil, agentID: id)
 
-        sut.save(makeAgent(token: .idToken))
+        await sut.save(makeAgent(token: .idToken))
 
         XCTAssertNil(keychain.getA2AAgentOIDCCredentials(agentID: id))
     }

@@ -63,6 +63,31 @@ extension ChatViewModel {
         }
     }
 
+    func handleConfigurationEvent(_ event: Event) {
+        switch event {
+        case .modelSelected(let model): selectModel(model)
+        case .systemPromptChanged(let prompt): updateSystemPrompt(prompt)
+        case .attachmentAdded(let data, let fileName, let type):
+            addAttachment(data: data, fileName: fileName, type: type)
+        case .attachmentRemoved(let id): removeAttachment(id)
+        case .modelParametersChanged(let parameters): updateModelParameters(parameters)
+        case .contextWindowChanged(let tokens): updateContextWindow(tokens)
+        case .modelConfigurationChanged(let configuration): updateModelConfiguration(configuration)
+        default: break
+        }
+    }
+
+    func updateSystemPrompt(_ prompt: String) {
+        guard case .loaded(var loadedState) = state else { return }
+        loadedState.systemPrompt = prompt
+        if loadedState.conversation != nil {
+            loadedState.conversation?.systemPrompt = prompt
+        }
+        refreshContextUsage(in: &loadedState)
+        state = .loaded(loadedState)
+        scheduleConversationPersistence()
+    }
+
     var estimatedConversationCost: Double? {
         guard case .loaded(let loadedState) = state,
               let model = loadedState.selectedModel,

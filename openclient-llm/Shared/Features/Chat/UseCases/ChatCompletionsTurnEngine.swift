@@ -34,6 +34,8 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
     /// Active time a coding turn gets on top of the loop's base timeout: builds and tests are slow.
     static let codingExecutionTime = Duration.seconds(3_600)
 
+    private let loadedMCPToolStore: MCPLoadedToolStore
+
     // MARK: - Init
 
     init(
@@ -46,7 +48,8 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         getUserProfileContextUseCase: (any GetUserProfileContextUseCaseProtocol)? = nil,
         getMemoryContextUseCase: (any GetMemoryContextUseCaseProtocol)? = nil,
         mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator,
-        userQuestionCoordinator: UserQuestionCoordinator
+        userQuestionCoordinator: UserQuestionCoordinator,
+        loadedMCPToolStore: MCPLoadedToolStore = MCPLoadedToolStore()
     ) {
         self.agentStreamUseCase = agentStreamUseCase
         self.streamMessageUseCase = streamMessageUseCase
@@ -61,6 +64,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         self.getMemoryContextUseCase = getMemoryContextUseCase
         self.mcpAuthorizationCoordinator = mcpAuthorizationCoordinator
         self.userQuestionCoordinator = userQuestionCoordinator
+        self.loadedMCPToolStore = loadedMCPToolStore
     }
 
     // MARK: - ChatTurnEngine
@@ -186,8 +190,12 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
 
     // MARK: - Use case construction
 
-    private func makeAgentStreamUseCase(for request: ChatTurnRequest) throws -> any AgentStreamUseCaseProtocol {
-        try agentStreamUseCase ?? AgentStreamUseCase(repository: turnRepository(for: request, summary: false))
+    func makeAgentStreamUseCase(for request: ChatTurnRequest) throws -> any AgentStreamUseCaseProtocol {
+        // Mid-turn summaries run through the summary repository, which carries no skills or image modalities.
+        try agentStreamUseCase ?? AgentStreamUseCase(
+            repository: turnRepository(for: request, summary: false),
+            compactionUseCase: makeCompactionUseCase(for: request)
+        )
     }
 
     private func makeStreamMessageUseCase(
@@ -234,14 +242,19 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         let hasCodingTools = definitions.contains {
             BuiltInTool(rawValue: $0.function.name)?.isDesktopCodingTool == true
         }
+        // An agent called through a tool runs a whole turn of its own before the call answers.
+        let callsAgents = definitions.contains { $0.function.name == A2AToolName.callAgent.rawValue }
         return AgentToolContext(
             toolRegistry: request.toolRegistry,
             additionalExecutionTime: hasCodingTools
                 ? Self.codingExecutionTime
-                : (generatesImages || hasSkills) ? .seconds(600) : .zero,
+                : (generatesImages || hasSkills || callsAgents) ? .seconds(600) : .zero,
             loopBudget: hasCodingTools ? .coding : .standard,
+            maxOutputTokens: request.model.maxOutputTokens,
             isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
-            userQuestionResponder: userQuestionCoordinator
+            userQuestionResponder: userQuestionCoordinator,
+            conversationID: request.chatID,
+            loadedMCPToolStore: loadedMCPToolStore
         )
     }
 
@@ -353,10 +366,12 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         guard let currentIndex = messages.firstIndex(where: { $0.id == currentCursorMessageId }) else { return false }
         return newIndex > currentIndex
     }
+}
 
-    // MARK: - Parameter helpers
+// MARK: - Parameter helpers
 
-    private func cappedParameters(_ parameters: ModelParameters, model: LLMModel) -> ModelParameters {
+private extension ChatCompletionsTurnEngine {
+    func cappedParameters(_ parameters: ModelParameters, model: LLMModel) -> ModelParameters {
         guard let maxOutputTokens = model.maxOutputTokens, let requested = parameters.maxTokens else {
             return parameters
         }

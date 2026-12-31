@@ -39,10 +39,6 @@ private struct ConversationProjectDialogs: ViewModifier {
 
     @State private var draft: String?
 
-    private var loaded: ConversationListViewModel.LoadedState? {
-        history.loadedState
-    }
-
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -65,7 +61,7 @@ private struct ConversationProjectDialogs: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: { presented in
                 if case .delete(let folder) = presented {
-                    let count = loaded?.folderIDs.values.count { $0 == folder.id } ?? 0
+                    let count = history.folderIDs.values.count { $0 == folder.id }
                     Text("Chats in “\(folder.name)”: \(count). Deleting this project keeps the chats.")
                 }
             }

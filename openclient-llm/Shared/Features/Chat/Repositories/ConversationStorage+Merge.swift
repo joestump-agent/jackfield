@@ -12,7 +12,7 @@ import Foundation
 
 extension ConversationStorage {
     func shouldKeep(
-        _ conversation: Conversation,
+        _ conversation: some ConversationIdentity,
         tombstones: [ConversationTombstone],
         marker: ConversationDeleteAllMarker?
     ) -> Bool {
@@ -127,7 +127,7 @@ extension ConversationStorage {
             data: data,
             source: .local,
             normalizationContext: AttachmentNormalizationContext(
-                sourceData: context.localAttachmentData,
+                sourceData: { context.localAttachmentData[$0] },
                 sourcePlaceholders: [],
                 knownConversationIds: Set(context.local.values.keys)
             )
@@ -151,7 +151,7 @@ extension ConversationStorage {
             data: data,
             source: .cloud,
             normalizationContext: AttachmentNormalizationContext(
-                sourceData: context.snapshot.attachmentData,
+                sourceData: { context.snapshot.attachmentData[$0] },
                 sourcePlaceholders: context.snapshot.attachmentPlaceholders,
                 knownConversationIds: Set(context.snapshot.conversations.keys)
             )

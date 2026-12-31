@@ -30,8 +30,9 @@ final class ConversationListViewModel {
         static func searchChanged(_ query: String) -> Self { .filter(.searchChanged(query)) }
         static func tagFilterChanged(_ tag: String?) -> Self { .filter(.tagChanged(tag)) }
         static var exportBackupTapped: Self { .backup(.exportTapped) }
-        static var backupDataConsumed: Self { .backup(.dataConsumed) }
-        static func importBackupData(_ data: Data) -> Self { .backup(.imported(data)) }
+        static var backupFileConsumed: Self { .backup(.fileConsumed) }
+        static func importBackup(_ file: URL) -> Self { .backup(.imported(file)) }
+        static var backupCancelled: Self { .backup(.cancelled) }
         static var importResultConsumed: Self { .backup(.resultConsumed) }
         static var errorMessageConsumed: Self { .backup(.errorConsumed) }
         static var backupImportReadFailed: Self { .backup(.readFailed) }
@@ -48,63 +49,85 @@ final class ConversationListViewModel {
 
     enum BackupEvent {
         case exportTapped
-        case dataConsumed
-        case imported(Data)
+        case fileConsumed
+        case imported(URL)
+        case cancelled
         case resultConsumed
         case errorConsumed
         case readFailed
         case exportWriteFailed
     }
 
-    enum State: Equatable {
-        case loading
-        case loaded(LoadedState)
-    }
+    /// Whether the history was read. This and the parts below are observed one by one, so a change
+    /// to one runs only the views that read it: a search leaves the readers of `conversations`
+    /// alone, and nothing after the load reaches the root, which waits only for this.
+    var isLoaded = false
+    var conversations: [Conversation] = []
+    var selectedConversation: Conversation?
+    var availableModels: [LLMModel] = []
+    var errorMessage: String?
+    /// The search the list shows the results of. What the field holds by now is `requestedQuery`.
+    var searchQuery = ""
+    var filteredConversations: [Conversation] = []
+    var activeTagFilter: String?
+    var projectScope: ConversationProjectScope = .none
+    var folders: [ConversationFolder] = []
+    var folderIDs: [UUID: UUID] = [:]
+    var hasLoadedFolders = false
+    /// The exported backup waiting to be saved, a temporary file until it is consumed.
+    var backupFile: URL?
+    var importResult: ImportConversationsResult?
 
-    struct LoadedState: Equatable {
-        var conversations: [Conversation] = []
-        var selectedConversation: Conversation?
-        var availableModels: [LLMModel] = []
-        var errorMessage: String?
-        var searchQuery: String = ""
-        var filteredConversations: [Conversation] = []
-        var activeTagFilter: String?
-        var projectScope: ConversationProjectScope = .none
-        var folders: [ConversationFolder] = []
-        var folderIDs: [UUID: UUID] = [:]
-        var hasLoadedFolders = false
-        var backupData: Data?
-        var importResult: ImportConversationsResult?
-    }
-
-    private(set) var state: State
+    /// The export or import under way. Its progress is `nil` while it has no measure.
+    var backupActivity: BackupActivity?
+    var backupProgress: Double?
+    var isCancellingBackup = false
+    @ObservationIgnored var backupTask: Task<Void, Never>?
 
     private(set) var isRefreshingManually = false
     let folderRepository: any ConversationFolderRepositoryProtocol
     var requestedScope: ConversationProjectScope = .none
+    @ObservationIgnored var requestedQuery = ""
+    @ObservationIgnored var searchMatches: Set<UUID>?
+    @ObservationIgnored var searchTask: Task<Void, Never>?
+    let searchDelay: Duration
+    let findMatches: FindMatches
     var folderLoadID = UUID()
     var folderIssue: FolderIssue?
     var isSavingFolderChange = false
     var moveSelection: Set<UUID>?
     var onNewConversation: ((Conversation) -> Void)?
 
-    private let loadConversationsUseCase: LoadConversationsUseCaseProtocol
-    private let deleteConversationUseCase: DeleteConversationUseCaseProtocol
+    let loadConversationsUseCase: LoadConversationsUseCaseProtocol
+    let deleteConversationUseCase: DeleteConversationUseCaseProtocol
     /// Forgets the folder a deleted chat attached for coding tools, which lives only on this Mac.
-    private let workspaceStore: DesktopWorkspaceStore
-    private let pinConversationUseCase: PinConversationUseCaseProtocol
-    private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
-    private let renameConversationUseCase: RenameConversationUseCaseProtocol
+    let workspaceStore: DesktopWorkspaceStore
+    let pinConversationUseCase: PinConversationUseCaseProtocol
+    let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
+    let renameConversationUseCase: RenameConversationUseCaseProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
-    private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
-    private let exportBackupUseCase: ExportBackupUseCaseProtocol
+    let syncConversationsUseCase: SyncConversationsUseCaseProtocol
+    let exportBackupUseCase: ExportBackupUseCaseProtocol
     private let importConversationsUseCase: ImportConversationsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
-    private let cloudRetryDelays: [Duration]
+    let cloudRetryDelays: [Duration]
     var errorDismissTask: Task<Void, Never>?
+    @ObservationIgnored var appDataResetObservationTask: Task<Void, Never>?
+    @ObservationIgnored var conversationUpdateObservationTask: Task<Void, Never>?
     var hasStartedInitialLoad = false
 
     var cloudRetryTask: Task<Void, Never>?
+    /// The reload that waits for the one under way with what it has to read, and the newest of the
+    /// two. See `requestReload(of:)`.
+    @ObservationIgnored var queuedReload: Task<Void, Never>?
+    @ObservationIgnored var queuedReloadScope: ReloadScope = .everything
+    @ObservationIgnored var lastReload: Task<Void, Never>?
+    @ObservationIgnored var isReadingHistory = false
+    /// The changes made in the list that are still being saved. See `changeRow`.
+    @ObservationIgnored var unsavedChanges: [UnsavedRowChange] = []
+    /// The chats those changes are for, as the store last had them.
+    @ObservationIgnored var storedChats: [UUID: Conversation] = [:]
+    @ObservationIgnored var lastRowSave: [UUID: Task<Void, Never>] = [:]
     var onConversationSelected: ((Conversation?) -> Void)?
     var onPrivateChatSelected: (() -> Void)?
 
@@ -150,9 +173,12 @@ final class ConversationListViewModel {
         },
         agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         workspaceStore: DesktopWorkspaceStore = .shared,
+        searchDelay: Duration = .milliseconds(150),
+        findMatches: @escaping FindMatches = { query, conversations in
+            try await query.matchingIDs(in: conversations)
+        },
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
-        self.state = state
         self.loadConversationsUseCase = loadConversationsUseCase
         self.deleteConversationUseCase = deleteConversationUseCase
         self.pinConversationUseCase = pinConversationUseCase
@@ -168,9 +194,22 @@ final class ConversationListViewModel {
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
         self.workspaceStore = workspaceStore
+        self.searchDelay = searchDelay
+        self.findMatches = findMatches
         self.cloudRetryDelays = cloudRetryDelays
+        if case .loaded(let loaded) = state {
+            requestedQuery = loaded.searchQuery
+            updateLoadedState(loaded)
+        }
         observeAppDataReset()
         observeConversationUpdated()
+    }
+
+    isolated deinit {
+        appDataResetObservationTask?.cancel()
+        conversationUpdateObservationTask?.cancel()
+        errorDismissTask?.cancel()
+        searchTask?.cancel()
     }
 
     /// The A2A repository one agent's chats are read through, built from its saved card record.
@@ -184,10 +223,6 @@ final class ConversationListViewModel {
     }
 
     // MARK: - Input functions
-
-    func updateLoadedState(_ loaded: LoadedState) {
-        state = .loaded(loaded)
-    }
 
     func send(_ event: Event) {
         switch event {
@@ -220,79 +255,40 @@ final class ConversationListViewModel {
     func loadData() {
         guard !hasStartedInitialLoad else { return }
         hasStartedInitialLoad = true
-        state = .loading
+        clearLoadedState()
 
         Task {
             do {
                 let conversations = try await loadConversationsUseCase.executeLocally()
-                var loaded = LoadedState(conversations: conversations, projectScope: requestedScope)
-                applySearchFilter(&loaded)
-                state = .loaded(loaded)
+                updateLoadedState(LoadedState(
+                    conversations: withUnsavedChanges(conversations), projectScope: requestedScope
+                ))
+                runSearch()
                 await reloadFolders()
                 reloadAgentChatsState()
-
-                // Let SwiftUI render local data before starting iCloud work.
-                await Task.yield()
-                await synchronizeAndReloadConversations()
             } catch {
-                state = .loaded(LoadedState(errorMessage: error.localizedDescription, projectScope: requestedScope))
+                updateLoadedState(
+                    LoadedState(errorMessage: error.localizedDescription, projectScope: requestedScope)
+                )
                 scheduleErrorDismiss()
                 // Folder metadata has its own store and retry state, even when the history cannot be read.
                 await reloadFolders()
                 return
             }
 
-            var models: [LLMModel] = []
-            do {
-                models = fetchModelsUseCase.isConfigured ? try await fetchModelsUseCase.execute() : []
-            } catch {
-                // Continue with empty models — user can still view conversations
-            }
-
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.availableModels = models
-            state = .loaded(loadedState)
+            // Let SwiftUI render local data before starting iCloud and server work.
+            await Task.yield()
+            async let models: Void = loadModels()
+            await synchronizeAndReloadConversations()
+            await models
         }
     }
 
-    func reloadConversations() async {
-        guard case .loaded = state else { return }
-        do {
-            let conversations = try await loadConversationsUseCase.executeLocally()
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.conversations = conversations
-            loadedState.errorMessage = nil
-            applySearchFilter(&loadedState)
-            state = .loaded(loadedState)
-        } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.errorMessage = error.localizedDescription
-            state = .loaded(loadedState)
-            scheduleErrorDismiss()
-        }
-        await reloadFolders()
-        reloadAgentChatsState()
-    }
-
-    func synchronizeAndReloadConversations(retryAttempt: Int = 0) async {
-        let result = await syncConversationsUseCase.execute()
-        await reloadConversations()
-
-        guard result == .pendingDownload, retryAttempt < cloudRetryDelays.count else {
-            if result != .pendingDownload {
-                cloudRetryTask?.cancel()
-                cloudRetryTask = nil
-            }
-            return
-        }
-        cloudRetryTask?.cancel()
-        cloudRetryTask = Task { [weak self] in
-            guard let self else { return }
-            try? await Task.sleep(for: self.cloudRetryDelays[retryAttempt])
-            guard !Task.isCancelled,
-                  self.settingsManager.getIsCloudSyncEnabled() else { return }
-            await self.synchronizeAndReloadConversations(retryAttempt: retryAttempt + 1)
-        }
+    private func loadModels() async {
+        // Without models the user can still view the chats.
+        let models = fetchModelsUseCase.isConfigured ? (try? await fetchModelsUseCase.execute()) ?? [] : []
+        guard isLoaded else { return }
+        availableModels = models
     }
 }
 
@@ -304,13 +300,13 @@ private extension ConversationListViewModel {
         case .tapped(let conversation):
             selectConversation(conversation)
         case .deleted(let id):
-            Task { await deleteConversation(id) }
+            deleteConversation(id)
         case .pinToggled(let id):
-            Task { await togglePin(id) }
+            togglePin(id)
         case .tagsUpdated(let id, let tags):
-            Task { await updateTags(id, tags: tags) }
+            updateTags(id, tags: tags)
         case .titleEdited(let id, let title):
-            Task { await renameConversation(id, newTitle: title) }
+            renameConversation(id, newTitle: title)
         }
     }
 
@@ -328,11 +324,13 @@ private extension ConversationListViewModel {
     func handleBackupEvent(_ event: BackupEvent) {
         switch event {
         case .exportTapped:
-            Task { await exportBackup() }
-        case .dataConsumed:
-            clearBackupData()
-        case .imported(let data):
-            Task { await importBackup(data) }
+            runBackup(.exporting) { await self.exportBackup(onProgress: $0) }
+        case .fileConsumed:
+            discardBackupFile()
+        case .imported(let file):
+            runBackup(.importing) { await self.importBackup(file, onProgress: $0) }
+        case .cancelled:
+            cancelBackup()
         case .resultConsumed:
             clearImportResult()
         case .errorConsumed:
@@ -345,7 +343,7 @@ private extension ConversationListViewModel {
     }
 
     func createNewConversation() {
-        guard let conversation = newConversation() else { return }
+        let conversation = newConversation()
         if let onNewConversation {
             onNewConversation(conversation)
         } else {
@@ -354,184 +352,81 @@ private extension ConversationListViewModel {
     }
 
     func selectConversation(_ conversation: Conversation) {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.selectedConversation = conversation
-        state = .loaded(loadedState)
+        guard isLoaded else { return }
+        selectedConversation = conversation
         onConversationSelected?(conversation)
     }
 
-    func deleteConversation(_ id: UUID) async {
-        agentReconcileTask?.cancel()
-        do {
-            // An agent chat's delete is local only: A2A has no call that deletes a context, so the
-            // agent's copy of the conversation stays. The binding is cleared with the chat so the
-            // row stops carrying its mark. A context the server no longer returns keeps the chat's
-            // local place for the same reason: nothing on the server says a context was deleted.
-            try await deleteConversationUseCase.execute(id)
-            workspaceStore.setWorkspacePath(nil, for: id)
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.conversations.removeAll { $0.id == id }
-            if loadedState.selectedConversation?.id == id {
-                loadedState.selectedConversation = nil
-                onConversationSelected?(nil)
-            }
-            agentBindings[id] = nil
-            applySearchFilter(&loadedState)
-            state = .loaded(loadedState)
-        } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.errorMessage = error.localizedDescription
-            state = .loaded(loadedState)
-            scheduleErrorDismiss()
-        }
-    }
-
-    func updateSearch(_ query: String) {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.searchQuery = query
-        applySearchFilter(&loadedState)
-        state = .loaded(loadedState)
-    }
-
-    func togglePin(_ id: UUID) async {
-        guard case .loaded(let initialState) = state,
-              let conversation = initialState.conversations.first(where: { $0.id == id }) else { return }
-        let newValue = !conversation.isPinned
-        do {
-            try await pinConversationUseCase.execute(id, isPinned: newValue)
-            guard case .loaded(var loadedState) = state,
-                  let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
-            loadedState.conversations[index].isPinned = newValue
-            applySearchFilter(&loadedState)
-            state = .loaded(loadedState)
-        } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.errorMessage = error.localizedDescription
-            state = .loaded(loadedState)
-            scheduleErrorDismiss()
-        }
-    }
-
-    func updateTags(_ id: UUID, tags: [ConversationTag]) async {
-        do {
-            let savedTags = try await updateConversationTagsUseCase.execute(id, tags: tags)
-            guard case .loaded(var loadedState) = state,
-                  let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
-            loadedState.conversations[index].tags = savedTags
-            applySearchFilter(&loadedState)
-            state = .loaded(loadedState)
-        } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.errorMessage = error.localizedDescription
-            state = .loaded(loadedState)
-            scheduleErrorDismiss()
-        }
-    }
-
     func updateTagFilter(_ tag: String?) {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.activeTagFilter = tag
-        applySearchFilter(&loadedState)
-        state = .loaded(loadedState)
+        guard isLoaded else { return }
+        activeTagFilter = tag
+        applySearchFilter()
     }
 
-    func renameConversation(_ id: UUID, newTitle: String) async {
-        let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              case .loaded(let initialState) = state,
-              initialState.conversations.contains(where: { $0.id == id }) else { return }
+    func exportBackup(onProgress: @escaping @Sendable (Double) -> Void) async {
+        discardBackupFile()
         do {
-            try await renameConversationUseCase.execute(id, newTitle: trimmed)
-            guard case .loaded(var loadedState) = state,
-                  let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
-            loadedState.conversations[index].title = trimmed
-            loadedState.conversations[index].updatedAt = Date()
-            applySearchFilter(&loadedState)
-            state = .loaded(loadedState)
+            let file = try await exportBackupUseCase.execute(onProgress: onProgress)
+            guard isLoaded, !Task.isCancelled else { return exportBackupUseCase.discard(file) }
+            backupFile = file
+            errorMessage = nil
+        } catch is CancellationError where Task.isCancelled {
+            return
         } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.errorMessage = error.localizedDescription
-            state = .loaded(loadedState)
-            scheduleErrorDismiss()
+            showError(error.localizedDescription)
         }
     }
 
-    func exportBackup() async {
+    func importBackup(_ file: URL, onProgress: @escaping @Sendable (Double) -> Void) async {
         do {
-            let data = try await exportBackupUseCase.execute()
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.backupData = data
-            loadedState.errorMessage = nil
-            state = .loaded(loadedState)
-        } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            showError(error, in: &loadedState)
-        }
-    }
-
-    func clearBackupData() {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.backupData = nil
-        state = .loaded(loadedState)
-    }
-
-    func importBackup(_ data: Data) async {
-        do {
-            let result = try await importConversationsUseCase.execute(data)
+            let result = try await importConversationsUseCase.execute(contentsOf: file, onProgress: onProgress)
             let conversations = try await loadConversationsUseCase.executeLocally()
             await reloadFolders()
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.conversations = conversations
-            loadedState.importResult = result
-            loadedState.errorMessage = nil
-            applySearchFilter(&loadedState)
-            state = .loaded(loadedState)
+            guard isLoaded else { return }
+            self.conversations = withUnsavedChanges(conversations)
+            importResult = result
+            errorMessage = nil
+            runSearch()
             NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+        } catch is CancellationError where Task.isCancelled {
+            return
         } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            showError(error, in: &loadedState)
+            showError(error.localizedDescription)
         }
     }
 
     func clearImportResult() {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.importResult = nil
-        state = .loaded(loadedState)
+        importResult = nil
     }
 
     func clearErrorMessage() {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.errorMessage = nil
-        state = .loaded(loadedState)
+        errorMessage = nil
     }
 
     func showBackupImportReadError() {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.errorMessage = String(localized: "Unable to read the backup file.")
-        state = .loaded(loadedState)
-        scheduleErrorDismiss()
+        showError(String(localized: "Unable to read the backup file."))
     }
 
     func showBackupExportWriteError() {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.errorMessage = String(localized: "Unable to save the backup file.")
-        state = .loaded(loadedState)
-        scheduleErrorDismiss()
+        showError(String(localized: "Unable to save the backup file."))
     }
+}
 
-    func showError(_ error: Error, in loadedState: inout LoadedState) {
-        loadedState.errorMessage = error.localizedDescription
-        state = .loaded(loadedState)
+// MARK: - Errors
+
+extension ConversationListViewModel {
+    func showError(_ message: String) {
+        guard isLoaded else { return }
+        errorMessage = message
         scheduleErrorDismiss()
     }
 
     func scheduleErrorDismiss() {
         errorDismissTask?.cancel()
-        errorDismissTask = Task {
+        errorDismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, case .loaded(var currentState) = state else { return }
-            currentState.errorMessage = nil
-            state = .loaded(currentState)
+            guard !Task.isCancelled else { return }
+            self?.errorMessage = nil
         }
     }
 }

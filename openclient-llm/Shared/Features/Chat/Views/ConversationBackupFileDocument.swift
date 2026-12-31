@@ -9,29 +9,29 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct ConversationBackupFileDocument: FileDocument {
+/// An exported backup, offered to the system's save panel as the file it was written to. The panel reads it off the
+/// main thread and the wrapper maps it, so saving does not load the backup into memory either.
+nonisolated struct ConversationBackupFileDocument: FileDocument {
     // MARK: - Properties
 
     static var readableContentTypes: [UTType] { [.json] }
 
-    let data: Data
+    let file: URL
 
     // MARK: - Init
 
-    init(data: Data) {
-        self.data = data
+    init(file: URL) {
+        self.file = file
     }
 
+    /// Never used: an import reads its file with `ImportConversationsUseCase`.
     init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        self.data = data
+        throw CocoaError(.featureUnsupported)
     }
 
     // MARK: - FileDocument
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        try FileWrapper(url: file)
     }
 }

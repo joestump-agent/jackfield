@@ -17,6 +17,19 @@ A single-conversation export is encoded and written only when a share destinatio
 of its own under `ConversationExports` in the temporary directory, because it is a readable copy of the chat: it is
 removed at the next launch, or by the first export made more than an hour later.
 
+## Exporting And Importing In The App
+
+- A complete backup is exported and imported off the main actor, one at a time, with progress and a Cancel button under
+  the history. The chat and the history stay usable meanwhile.
+- `ConversationBackupWriter` writes the file one attachment at a time and in pieces. Its bytes are the ones
+  `ExportConversationsUseCase` encodes for the same content; a test compares them. Change both together.
+- The file is written under `ConversationExports`, like a single chat's. An export that fails or is cancelled removes it,
+  and so does the history once the system's save panel is done with it, whether it was saved or not.
+- An import maps the file and turns each payload into bytes as it reads it, so the base64 text of the attachments is never
+  in memory together with their bytes, nor all at once.
+- Cancelling an import stores nothing: the store checks for it until the last step before the batch is committed, and then
+  rolls back. After the commit the import is complete, and the app reports its result even if Cancel was pressed.
+
 ## Interoperable Contract
 
 The current document version is `3`, which a document takes when it carries an A2A context binding in

@@ -151,6 +151,20 @@ final class A2ATurnEventMapperTests: XCTestCase {
         XCTAssertEqual(events.first, .taskStarted(id: Self.taskID, contextID: Self.contextID))
     }
 
+    func test_statusEvents_firstFrameOfATurn_namesTheTaskOnce() {
+        // Given
+        var mapper = A2ATurnEventMapper.Turn()
+        let status = A2ATaskStatus(state: .working, message: nil, timestamp: nil)
+
+        // When
+        let first = mapper.statusEvents(status, taskID: Self.taskID, contextID: Self.contextID)
+        let second = mapper.statusEvents(status, taskID: Self.taskID, contextID: Self.contextID)
+
+        // Then
+        XCTAssertEqual(first, [.taskStarted(id: Self.taskID, contextID: Self.contextID), .stateChanged(.working)])
+        XCTAssertEqual(second, [])
+    }
+
     func test_statusEvents_unchangedStateAndTime_saysNothing() {
         // Given
         var mapper = A2ATurnEventMapper.Turn()

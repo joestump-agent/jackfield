@@ -12,6 +12,9 @@ import WidgetKit
 protocol ConversationRepositoryProtocol: Sendable {
     func loadAll() async throws -> [Conversation]
     func loadLocal() async throws -> [Conversation]
+    /// One chat as `loadLocal()` would return it, without reading the others. `nil` when the store
+    /// does not hold it or a deletion covers it.
+    func loadLocal(id: UUID) async throws -> Conversation?
     func migrateLegacyAgentTargets() async throws
     func loadBackupSnapshot() async throws -> ConversationBackupSnapshot
     @discardableResult
@@ -130,11 +133,13 @@ struct ConversationRepository: ConversationRepositoryProtocol {
     }
 
     func loadLocal() async throws -> [Conversation] {
-        try await storage.migrateLegacyAgentTargetsIfNeeded()
-        try await migrateAgentIdentityReferences()
-        let conversations = try await storage.loadLocal()
-        updateWidgetSnapshot(conversations: conversations)
+        let conversations = try await storage.loadLocal(migratingAgentsTo: settingsManager.getA2AAgents())
+        await refreshWidgetSnapshot()
         return conversations
+    }
+
+    func loadLocal(id: UUID) async throws -> Conversation? {
+        try await storage.loadLocal(id: id, migratingAgentsTo: settingsManager.getA2AAgents())
     }
 
     @discardableResult
@@ -143,7 +148,9 @@ struct ConversationRepository: ConversationRepositoryProtocol {
         expectedBase: Conversation?,
         creationPlacement: ConversationCreationPlacement?
     ) async throws -> Conversation {
-        try await performMutation { synchronize in
+        let span = PerformanceSignpost.start(.conversationSave)
+        defer { span.end() }
+        return try await performMutation { synchronize in
             try await saveSerialized(
                 conversation,
                 expectedBase: expectedBase,
@@ -167,7 +174,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
         return saved
     }
 
@@ -199,9 +206,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
         if synchronize {
             try requireSuccessfulSynchronization(await syncCoordinator.synchronize())
         }
-        if !saved.isEmpty, let localConversations = try? await storage.loadLocal() {
-            updateWidgetSnapshot(conversations: localConversations)
-        }
+        await updateAfterMutation(!saved.isEmpty)
         return saved
     }
 
@@ -223,7 +228,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -245,7 +250,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -267,7 +272,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -294,7 +299,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
     }
 
     func deleteAll() async throws {
@@ -321,9 +326,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
                 try await self.checkCloudIntent(requiredCloudIntent)
                 let result = await self.syncCoordinator.synchronize()
                 try await self.checkCloudIntent(requiredCloudIntent)
-                if let conversations = try? await self.storage.loadLocal() {
-                    await self.updateWidgetSnapshot(conversations: conversations)
-                }
+                await self.refreshWidgetSnapshot()
                 return result
             }
         } catch {
@@ -343,7 +346,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
     func purgeLocalData(through marker: CloudPurgeMarker) async throws {
         await syncCoordinator.cancel()
         try await storage.purgeLocalData(through: marker)
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        try await updateWidgetSnapshot()
     }
 
     func validateLocalReset() async throws {
@@ -429,29 +432,36 @@ private extension ConversationRepository {
     }
 
     func clearWidgetSnapshot() {
-        guard AppGroupStore.clearConversations() else { return }
+        guard !AppDataLocation.isSeeded, AppGroupStore.clearConversations() else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.conversationsWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.pinnedConversationsWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.latestConversationWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.taggedConversationsWidgetKind)
     }
 
-    func updateAfterMutation(_ didMutate: Bool) async throws {
+    func updateAfterMutation(_ didMutate: Bool) async {
         guard didMutate else { return }
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
     }
 
-    func updateWidgetSnapshot(conversations: [Conversation]) {
-        let sorted = conversations.sorted {
-            if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
-            return $0.id.uuidString < $1.id.uuidString
+    /// The change is already stored when this runs, so another chat that cannot be read must not
+    /// report it as failed. Loading the history still reports that chat.
+    func refreshWidgetSnapshot() async {
+        do {
+            try await updateWidgetSnapshot()
+        } catch {
+            LogManager.error("Widget snapshot refresh failed after a conversation change")
         }
-        let recentConversations = makeWidgetConversations(from: Array(sorted.prefix(6)))
-        let pinnedConversations = makeWidgetConversations(from: sorted.filter(\.isPinned))
-        let tags = Array(Set(conversations.flatMap(\.tags).map(\.name))).sorted()
-        let recentChanged = AppGroupStore.saveConversations(recentConversations)
-        let pinnedChanged = AppGroupStore.savePinnedConversations(pinnedConversations)
-        let tagsChanged = AppGroupStore.saveTags(tags)
+    }
+
+    /// Reads summaries, so only the chats changed since the last read are decoded, and the store
+    /// sorts and filters them away from the main actor.
+    func updateWidgetSnapshot() async throws {
+        guard !AppDataLocation.isSeeded else { return }
+        let summary = try await storage.loadWidgetSummary(recentCount: 6)
+        let recentChanged = AppGroupStore.saveConversations(summary.recent.map(makeWidgetConversation))
+        let pinnedChanged = AppGroupStore.savePinnedConversations(summary.pinned.map(makeWidgetConversation))
+        let tagsChanged = AppGroupStore.saveTags(summary.tagNames)
         if recentChanged {
             WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.conversationsWidgetKind)
             WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.latestConversationWidgetKind)
@@ -464,25 +474,16 @@ private extension ConversationRepository {
         }
     }
 
-    /// An agent chat names its agent where a model chat names its model, and previews its last
-    /// message that says something: the agent's reply or the user's words, not the tool result a
-    /// mirrored transcript often ends on.
-    func makeWidgetConversations(from conversations: [Conversation]) -> [WidgetConversation] {
-        conversations.map { conversation in
-            let previewMessage = conversation.isAgentChat
-                ? conversation.messages.last(where: { message in
-                    message.role != .tool && !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                })
-                : conversation.messages.last
-            return WidgetConversation(
-                id: conversation.id,
-                title: conversation.title.isEmpty ? String(localized: "New Chat") : conversation.title,
-                modelId: conversation.agentName ?? LLMModel.serverWireID(for: conversation.modelId),
-                lastMessagePreview: previewMessage?.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-                updatedAt: conversation.updatedAt,
-                isPinned: conversation.isPinned,
-                tags: conversation.tags.map(\.name)
-            )
-        }
+    /// An agent chat names its agent where a model chat names its model.
+    func makeWidgetConversation(from summary: ConversationOverview) -> WidgetConversation {
+        WidgetConversation(
+            id: summary.id,
+            title: summary.title.isEmpty ? String(localized: "New Chat") : summary.title,
+            modelId: summary.agentName ?? LLMModel.serverWireID(for: summary.modelId),
+            lastMessagePreview: summary.preview,
+            updatedAt: summary.updatedAt,
+            isPinned: summary.isPinned,
+            tags: summary.tagNames
+        )
     }
 }

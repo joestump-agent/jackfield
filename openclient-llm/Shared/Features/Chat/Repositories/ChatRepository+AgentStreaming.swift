@@ -21,28 +21,35 @@ extension ChatRepository {
         if responseModalities?.contains("image") == true || skillContainer?.hasServerSideSandboxSkills == true {
             return bufferedAgentCompletion(messages: messages, model: model, parameters: parameters, tools: tools)
         }
-        let request = ChatCompletionRequest(
-            model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
-            stream: true,
-            temperature: parameters.temperature,
-            maxTokens: parameters.maxTokens,
-            topP: parameters.topP,
-            streamOptions: ChatStreamOptions(includeUsage: true),
-            modalities: responseModalities,
-            tools: tools,
-            toolChoice: tools != nil ? "auto" : nil,
-            container: skillContainer
-        )
-        let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
         return AsyncThrowingStream { continuation in
             let task = Task {
-                await receiveAgentStream(dataStream, continuation: continuation)
+                do {
+                    let completionMessages = try await makeCompletionMessages(from: messages)
+                    let request = ChatCompletionRequest(
+                        model: LLMModel.serverWireID(for: model),
+                        messages: completionMessages,
+                        stream: true,
+                        temperature: parameters.temperature,
+                        maxTokens: parameters.maxTokens,
+                        topP: parameters.topP,
+                        streamOptions: ChatStreamOptions(includeUsage: true),
+                        modalities: responseModalities,
+                        tools: tools,
+                        toolChoice: tools != nil ? "auto" : nil,
+                        container: skillContainer
+                    )
+                    let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
+                    await receiveAgentStream(dataStream, continuation: continuation)
+                } catch {
+                    continuation.finish(throwing: error)
+                }
             }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
+    /// Decodes and assembles the round away from the main actor.
+    @concurrent
     private func receiveAgentStream(
         _ dataStream: AsyncThrowingStream<Data, Error>,
         continuation: AsyncThrowingStream<AgentCompletionEvent, Error>.Continuation

@@ -62,7 +62,12 @@ struct A2AAgentDetailView: View {
     @ViewBuilder
     private func signInSection(_ record: A2AAgentRecord) -> some View {
         Section {
-            LabeledContent(String(localized: "Status"), value: viewModel.signInStatus(for: record))
+            LabeledContent(String(localized: "Status")) {
+                HStack(spacing: 6) {
+                    if viewModel.isEnding(record.id) { ProgressView().controlSize(.small) }
+                    Text(viewModel.signInStatus(for: record))
+                }
+            }
             LabeledContent(String(localized: "Method"), value: Self.methodName(record.authentication))
             signInDetails(record)
             credentialInputs(for: record)
@@ -75,6 +80,10 @@ struct A2AAgentDetailView: View {
                 Button(String(localized: "Sign Out"), role: .destructive) {
                     viewModel.send(.signOut(agentID: record.id))
                 }
+                .disabled(viewModel.isEnding(record.id))
+            }
+            if let failure = viewModel.endFailures[record.id] {
+                Text(verbatim: failure).font(.caption).foregroundStyle(.secondary)
             }
         } header: {
             Text(String(localized: "Sign-In"))
@@ -109,6 +118,7 @@ struct A2AAgentDetailView: View {
             Button(String(localized: "Remove Agent"), role: .destructive) {
                 isConfirmingRemoval = true
             }
+            .disabled(viewModel.isEnding(record.id))
             .confirmationDialog(
                 String(localized: "Remove \(record.name)?"),
                 isPresented: $isConfirmingRemoval,

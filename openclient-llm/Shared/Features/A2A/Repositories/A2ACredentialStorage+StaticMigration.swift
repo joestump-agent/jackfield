@@ -88,6 +88,33 @@ extension A2ACredentialStorage {
         return unambiguousStaticFallback(validEntries)
     }
 
+    /// The credential `migrateStaticGroup` would answer with, read without promoting or removing an
+    /// entry, and whether an entry could not be read.
+    func peekStaticCredential(
+        identity: A2ACredentialIdentity
+    ) -> (credential: A2AAgentCredential?, readFailed: Bool) {
+        let canonicalRead = keychainManager.readA2AAgentCredential(agentID: identity.storageKey)
+        if case .found(let canonical) = canonicalRead, staticCredentialIsUsable(canonical, identity: identity) {
+            return (canonical, false)
+        }
+        var readFailed = false
+        if case .failed = canonicalRead { readFailed = true }
+        var usable: [(String, A2AAgentCredential)] = []
+        for id in legacyIDsProvenance(
+            identity: identity, credentialKey: identity.storageKey, provenanceOnly: true
+        ) {
+            switch keychainManager.readA2AAgentCredential(agentID: id) {
+            case .found(let credential):
+                if staticCandidateIsUsable(credential, id: id, identity: identity) { usable.append((id, credential)) }
+            case .failed:
+                readFailed = true
+            case .notFound:
+                break
+            }
+        }
+        return (unambiguousStaticFallback(usable), readFailed)
+    }
+
     private func cleanupStaticDuplicates(
         destinationID: String,
         destination: A2AAgentCredential,

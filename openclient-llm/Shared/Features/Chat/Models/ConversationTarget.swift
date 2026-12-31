@@ -46,12 +46,25 @@ nonisolated extension Conversation {
         return .model(modelId: modelId, serverId: serverId)
     }
 
+    var agentChatTarget: ConversationTarget? {
+        guard case .agent = target else { return nil }
+        return target
+    }
+
+    static func reservedIdentifier(in modelId: String, prefix: String) -> String? {
+        guard modelId.hasPrefix(prefix) else { return nil }
+        let identifier = modelId.dropFirst(prefix.count)
+        return identifier.isEmpty ? nil : String(identifier)
+    }
+}
+
+nonisolated extension ConversationIdentity {
     var isA2AChat: Bool {
-        modelId.hasPrefix(Self.agentModelIDPrefix)
+        modelId.hasPrefix(Conversation.agentModelIDPrefix)
     }
 
     var isLegacyKagentChat: Bool {
-        modelId.hasPrefix(Self.kagentModelIDPrefix)
+        modelId.hasPrefix(Conversation.kagentModelIDPrefix)
     }
 
     /// Both the current A2A form and a not-yet-migrated kagent conversation are local agent chats.
@@ -66,16 +79,11 @@ nonisolated extension Conversation {
     }
 
     var a2aAgentID: String? {
-        Self.reservedIdentifier(in: modelId, prefix: Self.agentModelIDPrefix)
-    }
-
-    var agentChatTarget: ConversationTarget? {
-        guard case .agent = target else { return nil }
-        return target
+        Conversation.reservedIdentifier(in: modelId, prefix: Conversation.agentModelIDPrefix)
     }
 
     var legacyKagentAgentID: String? {
-        Self.reservedIdentifier(in: modelId, prefix: Self.kagentModelIDPrefix)
+        Conversation.reservedIdentifier(in: modelId, prefix: Conversation.kagentModelIDPrefix)
     }
 
     /// The target label available without loading an agent catalog. A legacy id includes its name;
@@ -85,12 +93,6 @@ nonisolated extension Conversation {
             return String(localized: "Agent")
         }
         return legacyKagentAgentID?.split(separator: "/").last.map(String.init)
-    }
-
-    static func reservedIdentifier(in modelId: String, prefix: String) -> String? {
-        guard modelId.hasPrefix(prefix) else { return nil }
-        let identifier = modelId.dropFirst(prefix.count)
-        return identifier.isEmpty ? nil : String(identifier)
     }
 }
 

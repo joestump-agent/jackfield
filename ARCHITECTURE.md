@@ -90,6 +90,7 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   ├── Models/                # App-side share payload and other core models
 │   │   ├── Networking/
 │   │   │   └── Models/
+│   │   ├── Performance/           # Signposts, work counters and the seeded library
 │   │   ├── Tips/
 │   │   ├── Utils/
 │   │   └── Views/
@@ -125,6 +126,7 @@ openclient-llm-test/               # iOS-hosted unit tests
 │   ├── Managers/
 │   ├── Models/
 │   ├── Networking/
+│   ├── Performance/
 │   ├── Tips/
 │   └── Utils/
 ├── Features/
@@ -193,10 +195,10 @@ and sends each one only the credentials saved for it.
 - **`website/`** — The public website. It is separate from the Xcode project, and its Node packages never reach the apps.
   It reads `docs/`, `LiteLLM.md`, `Ollama.md`, `assets/branding/` and the app icon previews instead of copying them.
 - The app has one root on iOS, iPadOS and macOS: the chat. There is no tab bar and no Mac sidebar of destinations. The
-  shared `HomeView` owns the root, the scene-owned conversation list ViewModel and the open agent chats, and presents
-  everything else in the drawer, `ChatDrawerView`: at compact width a panel that slides over the chat, at regular width
-  and on macOS the `NavigationSplitView` sidebar. The compact drawer and its edge swipe are iOS-only, behind `#if os(iOS)`
-  in the shared `HomeView`.
+  shared `HomeView` owns the root, the scene-owned conversation list ViewModel, the open agent chats and the model chat
+  on the root (`ModelChatOwner`), and presents everything else in the drawer, `ChatDrawerView`: at compact width a panel
+  that slides over the chat, at regular width and on macOS the `NavigationSplitView` sidebar. The compact drawer and its
+  edge swipe are iOS-only, behind `#if os(iOS)` in the shared `CompactDrawerLayout`.
 
 The iOS and macOS app targets set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. The test and extension targets do not;
 tests that access app-isolated types declare `@MainActor` explicitly.
@@ -260,6 +262,8 @@ speech stay off until the user chooses one.
 
 `ConversationListViewModel` displays local history before requesting synchronization. `ConversationRepository`
 shares a `ConversationStorage` actor for local JSON and a `ConversationSyncCoordinator` that coalesces sync requests.
+A load decodes each chat's file once and migrates older records on the way. The store keeps a small summary of every
+chat, made again only when its file changed, and the widget snapshot is built from those.
 `AttachmentRepository` stores attachment files separately, and `ChatDraftStore` saves unsent text for existing chats.
 Private Chat keeps its transcript and draft in memory.
 
@@ -301,7 +305,7 @@ Both paths populate the composer without sending a message.
 
 ```text
 ConversationRepository
-    ├── Builds recent and pinned conversation snapshots plus a list of tag names
+    ├── Builds recent and pinned conversation snapshots plus a list of tag names from the chat summaries
     ├── AppGroupStore → group.wtf.stump.jackfield.shared
     └── WidgetCenter.reloadTimelines(ofKind:)
 

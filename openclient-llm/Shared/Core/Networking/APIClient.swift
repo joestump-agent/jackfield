@@ -11,7 +11,7 @@ import Foundation
 struct APIClient: APIClientProtocol, Sendable {
     // MARK: - Properties
 
-    private let session: URLSession
+    let session: URLSession
     private let serverBaseURLProvider: @MainActor @Sendable () -> String
     private let apiKeyProvider: @MainActor @Sendable () -> String
     private let customHeadersProvider: @MainActor @Sendable () -> [ServerHTTPHeader]
@@ -62,7 +62,7 @@ struct APIClient: APIClientProtocol, Sendable {
         body: (any Encodable & Sendable)?,
         timeoutInterval: TimeInterval
     ) async throws -> T {
-        let prepared = try buildRequest(
+        let prepared = try await buildRequest(
             endpoint: endpoint,
             method: method,
             body: body,
@@ -81,9 +81,7 @@ struct APIClient: APIClientProtocol, Sendable {
             LogManager.network("← \(method.rawValue) /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -101,40 +99,14 @@ struct APIClient: APIClientProtocol, Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let prepared = try buildRequest(
+                    let prepared = try await buildRequest(
                         endpoint: endpoint,
                         method: .post,
                         body: body,
                         timeoutInterval: streamTimeoutInterval
                     )
                     LogManager.network("→ STREAM POST /\(endpoint)")
-
-                    let (bytes, response) = try await session.bytes(
-                        for: prepared.request, delegate: prepared.redirectDelegate
-                    )
-                    try validateResponse(response)
-                    let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    LogManager.network("← STREAM /\(endpoint) [\(statusCode)] opened")
-
-                    var chunkCount = 0
-                    var parser = ServerSentEventParser()
-                    for try await byte in bytes {
-                        guard !Task.isCancelled else {
-                            LogManager.debug("Stream cancelled /\(endpoint) after \(chunkCount) chunks")
-                            break
-                        }
-
-                        guard let payload = try parser.append(byte) else { continue }
-
-                        if payload.trimmingCharacters(in: .whitespaces) == "[DONE]" {
-                            LogManager.network("← STREAM /\(endpoint) [DONE] — \(chunkCount) chunks received")
-                            break
-                        }
-
-                        chunkCount += 1
-                        continuation.yield(Data(payload.utf8))
-                    }
-                    continuation.finish()
+                    try await receiveEvents(of: prepared, endpoint: endpoint, into: continuation)
                 } catch {
                     let mapped = mapError(error)
                     LogManager.error("Stream error /\(endpoint): \(mapped.localizedDescription)")
@@ -156,7 +128,7 @@ struct APIClient: APIClientProtocol, Sendable {
         timeoutInterval: TimeInterval
     ) async throws -> T {
         LogManager.network("→ MULTIPART POST /\(endpoint) files=\(files.count)")
-        var prepared = try buildRequest(
+        var prepared = try await buildRequest(
             endpoint: endpoint,
             method: .post,
             body: nil,
@@ -197,9 +169,7 @@ struct APIClient: APIClientProtocol, Sendable {
             LogManager.network("← MULTIPART /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for multipart /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -281,7 +251,7 @@ struct APIClient: APIClientProtocol, Sendable {
         endpoint: String,
         body: any Encodable & Sendable
     ) async throws -> Data {
-        let prepared = try buildRequest(endpoint: endpoint, method: .post, body: body)
+        let prepared = try await buildRequest(endpoint: endpoint, method: .post, body: body)
         LogManager.network("→ POST /\(endpoint) (raw data)")
 
         do {
@@ -321,7 +291,7 @@ extension APIClient {
         body: (any Encodable & Sendable)?,
         queryItems: [URLQueryItem]? = nil,
         timeoutInterval: TimeInterval = 60
-    ) throws -> (request: URLRequest, redirectDelegate: ServerRequestRedirectDelegate?) {
+    ) async throws -> (request: URLRequest, redirectDelegate: ServerRequestRedirectDelegate?) {
         let baseURL = serverBaseURLProvider()
         let customHeaders = customHeadersProvider()
         let chatIDHeaderName = chatIDHeaderNameProvider()
@@ -359,7 +329,7 @@ extension APIClient {
 
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
+            request.httpBody = try await Self.encode(body)
         }
 
         let hasServerHeaders = !customHeaders.isEmpty || (chatIDHeaderName != nil && chatID != nil)
@@ -372,7 +342,7 @@ extension APIClient {
         body: (any Encodable & Sendable)?,
         queryItems: [URLQueryItem]?
     ) async throws -> T {
-        let prepared = try buildRequest(endpoint: endpoint, method: method, body: body, queryItems: queryItems)
+        let prepared = try await buildRequest(endpoint: endpoint, method: method, body: body, queryItems: queryItems)
         LogManager.network("→ \(method.rawValue) /\(endpoint)")
 
         do {
@@ -386,9 +356,7 @@ extension APIClient {
             LogManager.network("← \(method.rawValue) /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -397,6 +365,21 @@ extension APIClient {
             LogManager.error("Request failed /\(endpoint): \(error.localizedDescription)")
             throw error
         }
+    }
+
+    /// Replies reach many megabytes, such as an image as base64 text, a model catalog, or a tool list with its
+    /// schemas, so their decoding never runs on the main actor.
+    @concurrent
+    private static func decode<T: Decodable & Sendable>(_ type: T.Type, from data: Data) async throws -> T {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(type, from: data)
+    }
+
+    /// A chat request carries its images as base64 text, so its encoding never runs on the main actor.
+    @concurrent
+    private static func encode(_ body: any Encodable & Sendable) async throws -> Data {
+        try JSONEncoder().encode(body)
     }
 
     // Model servers such as Ollama and vLLM expose OpenAI-compatible routes under a base URL that already ends
@@ -429,7 +412,7 @@ extension APIClient {
         }
     }
 
-    func validateResponse(_ response: URLResponse) throws {
+    nonisolated func validateResponse(_ response: URLResponse) throws {
         guard let httpResponse = response as? HTTPURLResponse else {
             LogManager.error("Invalid response — not an HTTPURLResponse")
             throw APIError.invalidResponse

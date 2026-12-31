@@ -38,12 +38,15 @@ description: "Use when deciding how Jackfield SwiftUI code and behavior are shar
 ## Navigation
 
 - The app has one root on iOS, iPadOS and macOS: the chat. There is no tab bar and no Mac sidebar of destinations.
-  `HomeView` owns the root, the `ConversationListViewModel` the drawer lists, and the `A2AOpenChatsViewModel` that
-  holds the open agent chats.
+  `HomeView` owns the root, the `ConversationListViewModel` the drawer lists, the `A2AOpenChatsViewModel` that
+  holds the open agent chats, and the `ModelChatOwner` that holds the model chat on the root.
+- `HomeView` renders again whenever anything it reads changes, so it never makes a `ChatViewModel` while it renders: the
+  owners make each chat once. It reads only what decides the root. Of the history that is `isLoaded`, never `state` or
+  the chats, and `CompactDrawerLayout` is what reads whether the compact drawer is open.
 - Everything but the chat lives in the drawer, `ChatDrawerView`, which is shared. At compact width it slides over the
   chat's leading edge; at regular width and on macOS it is the `NavigationSplitView` sidebar, beside the chat. The
-  compact drawer and the edge swipe that opens it are iOS-only, under `#if os(iOS)` in the shared `HomeView`; do not
-  move them into a platform target or duplicate the drawer per platform.
+  compact drawer and the edge swipe that opens it are iOS-only, under `#if os(iOS)` in the shared
+  `CompactDrawerLayout`; do not move them into a platform target or duplicate the drawer per platform.
 - The chat's leading toolbar button toggles the drawer, except on macOS, where `HomeView` passes no action and the
   window's own sidebar toggle serves. Keep that decision in `HomeView`, not in `ChatView`.
 - Settings is a sheet presented by `HomeView` on iOS and iPadOS, and on macOS a `Window` scene with the id

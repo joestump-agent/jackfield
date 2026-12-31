@@ -51,6 +51,15 @@ extension ChatViewModel {
             state.isSearchingWeb = state.activeToolNamesById.values.contains(BuiltInTool.webSearch.rawValue)
             mergeSearchResults(searchResults, into: &state, assistantMessageId: assistantMessageId)
             return
+        case .budgetWarning(let text):
+            // The turn's tool rounds are inserted ahead of the reply, so the anchor is the latest round before it, or
+            // the user's message while the first round still runs.
+            let anchor = state.messages.prefix(while: { $0.id != assistantMessageId }).last(where: {
+                $0.role == .user || ($0.role == .assistant && $0.toolCalls?.isEmpty == false)
+            })?.id
+            state.agentNotices.append(AgentTranscriptNotice(text: text, afterMessageID: anchor))
+            state.streamingRevision += 1
+            return
         case .transcriptAppended(let messages):
             guard let index = state.messages.firstIndex(where: { $0.id == assistantMessageId }) else { return }
             state.messages.insert(contentsOf: messages, at: index)
@@ -82,6 +91,11 @@ extension ChatViewModel {
         case .responseDiscarded:
             state.messages[index].content = ""
             state.messages[index].reasoningContent = nil
+            state.streamingRevision += 1
+        case .budgetExhausted(let text):
+            let separator = state.messages[index].content.isEmpty ? "" : "\n\n"
+            state.messages[index].content += separator + text
+            state.didReportBudgetExhaustion = true
             state.streamingRevision += 1
         case .usage(let usage):
             state.pendingAgentRoundUsage = agentRoundUsage(usage, since: state.messages[index].tokenUsage)
@@ -120,6 +134,7 @@ extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
+        WorkCounter.record(.toolRegistryBuild)
         var tools: [any ChatToolProtocol] = [
             GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
             AskUserTool(), TodosTool()
@@ -152,7 +167,38 @@ extension ChatViewModel {
             appendMCPTools(from: loadedState, to: &tools)
         }
         return ToolRegistry(
-            tools: tools, servers: state?.availableMCPServers ?? [], mcpAuthorizer: mcpAuthorizationCoordinator
+            tools: tools, servers: state?.availableMCPServers ?? [], mcpAuthorizer: mcpAuthorizationCoordinator,
+            a2a: makeA2AToolContext(messages: messages)
+        )
+    }
+
+    /// The A2A tool dependencies, from the saved agents. Nil when no agent is saved, so the
+    /// registry keeps the A2A tools out of a chat that has none to discover. The registry is also
+    /// built to estimate the context, so nothing here reads the Keychain until a tool runs.
+    /// - parameter messages: The transcript of the turn the registry is for, whose earlier calls
+    ///   say which agent runs which task.
+    func makeA2AToolContext(messages: [ChatMessage]?) -> A2AToolContext? {
+        let settingsManager = self.settingsManager
+        let agents = settingsManager.getA2AAgents()
+        guard !agents.isEmpty else { return nil }
+        if let messages { a2aTaskLedger.restore(from: messages) }
+        let store = A2AAgentStore.shared
+        let asker = A2AToolQuestionAsker(responder: userQuestionCoordinator)
+        return A2AToolContext(
+            agents: agents,
+            permissionFor: { agentID in await settingsManager.getMCPToolPermission(for: "a2a.\(agentID)") },
+            isSignedIn: { agent in await store.isSignedIn(agent) },
+            repositoryFor: { agentID in
+                guard let record = await store.listAgents().record(named: agentID) else {
+                    throw A2AToolError.agentNotFound
+                }
+                return await store.repository(for: record)
+            },
+            askPermission: { agentName, request in
+                try await asker.askPermission(agentName: agentName, request: request)
+            },
+            answerQuestions: { agentName, request in try await asker.answers(to: request, agentName: agentName) },
+            taskLedger: a2aTaskLedger
         )
     }
 
