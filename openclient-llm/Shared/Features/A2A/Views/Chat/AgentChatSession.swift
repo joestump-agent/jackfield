@@ -64,10 +64,10 @@ final class AgentChatSession: @MainActor ChatSession {
 
     private func loadCatalog() {
         catalogTask?.cancel()
+        availableModels = (fetchModelsUseCase.lastKnownModels ?? []).filter(\.isChatChoice)
         catalogTask = Task { [weak self] in
-            guard let self else { return }
-            let models = (try? await self.fetchModelsUseCase.execute()) ?? []
-            guard !Task.isCancelled else { return }
+            guard let self, let models = try? await self.fetchModelsUseCase.execute(),
+                  !Task.isCancelled else { return }
             self.availableModels = models.filter(\.isChatChoice)
         }
     }
