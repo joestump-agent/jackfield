@@ -73,6 +73,32 @@ nonisolated extension A2AToolResult {
         )
     }
 
+    /// The result of a wait that ended before the turn did. The agent's task goes on, so the ids,
+    /// the state it was last seen in, and what it produced so far are kept. A turn that settled
+    /// just then is a finished one.
+    static func timedOut(after events: [A2ATurnEvent]) -> A2AToolResult {
+        let seen = fold(events)
+        let hasSettled = events.contains { event in
+            if case .finished = event { return true }
+            return false
+        }
+        guard !hasSettled, seen.error == nil else { return seen }
+        guard !seen.taskId.isEmpty else {
+            return A2AToolResult(error: A2AToolError.timeout, contextId: seen.contextId)
+        }
+        return A2AToolResult(
+            taskId: seen.taskId,
+            contextId: seen.contextId,
+            state: seen.state,
+            finalResponse: nil,
+            artifacts: seen.artifacts,
+            a2uiSurfaces: seen.a2uiSurfaces,
+            inputRequired: nil,
+            openInAgentChat: seen.openInAgentChat,
+            error: A2AToolError.timeout.info
+        )
+    }
+
     /// What the agent answered with, once it has stopped. A finished task answers with its
     /// artifacts' text, or with its last message when they hold none. A task that waits or failed
     /// says why in its message, which comes first; what it produced stays in `artifacts`.

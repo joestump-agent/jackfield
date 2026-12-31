@@ -106,7 +106,9 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
                 }
                 defer { Task { await timeoutController.cancel() } }
                 do {
-                    try await runAgentLoop(messages: messages, context: context)
+                    try await AgentTimeoutController.$current.withValue(timeoutController) {
+                        try await runAgentLoop(messages: messages, context: context)
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

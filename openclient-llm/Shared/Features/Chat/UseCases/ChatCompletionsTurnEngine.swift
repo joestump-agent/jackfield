@@ -234,11 +234,13 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         let hasCodingTools = definitions.contains {
             BuiltInTool(rawValue: $0.function.name)?.isDesktopCodingTool == true
         }
+        // An agent called through a tool runs a whole turn of its own before the call answers.
+        let callsAgents = definitions.contains { $0.function.name == A2AToolName.callAgent.rawValue }
         return AgentToolContext(
             toolRegistry: request.toolRegistry,
             additionalExecutionTime: hasCodingTools
                 ? Self.codingExecutionTime
-                : (generatesImages || hasSkills) ? .seconds(600) : .zero,
+                : (generatesImages || hasSkills || callsAgents) ? .seconds(600) : .zero,
             loopBudget: hasCodingTools ? .coding : .standard,
             isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
             userQuestionResponder: userQuestionCoordinator

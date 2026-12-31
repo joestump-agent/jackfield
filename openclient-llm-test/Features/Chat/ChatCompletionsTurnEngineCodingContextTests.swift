@@ -36,6 +36,15 @@ final class ChatCompletionsTurnEngineCodingContextTests: XCTestCase {
         XCTAssertEqual(context.additionalExecutionTime, .zero)
     }
 
+    func test_agentToolContext_withA2AAgents_allowsTimeForTheAgentsTurn() throws {
+        // Given
+        let context = A2AToolsFixtures.makeContext(MockA2ATransport())
+        let request = makeRequest(tools: [A2ACallAgentTool(context: context)])
+
+        // Then
+        XCTAssertEqual(try makeEngine().agentToolContext(for: request).additionalExecutionTime, .seconds(600))
+    }
+
     private func makeEngine() throws -> ChatCompletionsTurnEngine {
         let viewModel = ChatViewModel(state: .loaded(ChatViewModel.LoadedState()), settingsManager: MockSettingsManager())
         return try XCTUnwrap(viewModel.turnEngine as? ChatCompletionsTurnEngine)

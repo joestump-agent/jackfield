@@ -11,6 +11,10 @@ import Foundation
 actor AgentTimeoutController {
     // MARK: - Properties
 
+    /// The controller of the agent loop the current task runs in, so a tool that asks the user a
+    /// question while it runs can pause the loop's time budget.
+    @TaskLocal static var current: AgentTimeoutController?
+
     private let clock = ContinuousClock()
     private var remaining: Duration
     private var startedAt: ContinuousClock.Instant?

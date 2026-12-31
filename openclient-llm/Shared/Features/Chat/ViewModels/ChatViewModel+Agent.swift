@@ -153,66 +153,35 @@ extension ChatViewModel {
         }
         return ToolRegistry(
             tools: tools, servers: state?.availableMCPServers ?? [], mcpAuthorizer: mcpAuthorizationCoordinator,
-            a2a: makeA2AToolContext()
+            a2a: makeA2AToolContext(messages: messages)
         )
     }
 
-    /// The A2A tool dependencies, from the saved agent catalog. Nil when no agent is saved, so
-    /// the registry keeps the A2A tools out of a chat that has none to discover.
-    func makeA2AToolContext() -> A2AToolContext? {
-        let store = A2AAgentStore.shared
-        let agents = store.listAgents()
-        guard !agents.isEmpty else { return nil }
+    /// The A2A tool dependencies, from the saved agents. Nil when no agent is saved, so the
+    /// registry keeps the A2A tools out of a chat that has none to discover. The registry is also
+    /// built to estimate the context, so nothing here reads the Keychain until a tool runs.
+    /// - parameter messages: The transcript of the turn the registry is for, whose earlier calls
+    ///   say which agent runs which task.
+    func makeA2AToolContext(messages: [ChatMessage]?) -> A2AToolContext? {
         let settingsManager = self.settingsManager
-        let coordinator = self.userQuestionCoordinator
+        let agents = settingsManager.getA2AAgents()
+        guard !agents.isEmpty else { return nil }
+        if let messages { a2aTaskLedger.restore(from: messages) }
+        let store = A2AAgentStore.shared
+        let asker = A2AToolQuestionAsker(responder: userQuestionCoordinator)
         return A2AToolContext(
             agents: agents,
             permissionFor: { agentID in await settingsManager.getMCPToolPermission(for: "a2a.\(agentID)") },
-            isSignedIn: { agent in await store.hasValidCredential(for: agent) },
+            isSignedIn: { agent in await store.isSignedIn(agent) },
             repositoryFor: { agentID in
-                let saved = await store.listAgents()
-                guard let record = saved.record(named: agentID) else {
+                guard let record = await store.listAgents().record(named: agentID) else {
                     throw A2AToolError.agentNotFound
                 }
                 return await store.repository(for: record)
             },
-            askPermission: { agentName in
-                let question = UserQuestion(
-                    id: UUID(),
-                    toolCallId: UUID().uuidString,
-                    toolName: "call_a2a_agent",
-                    content: UserQuestionContent(
-                        prompt: "Allow \(agentName) to run?",
-                        choices: ["Allow", "Deny"],
-                        allowsFreeText: false
-                    )
-                )
-                do {
-                    let reply = try await coordinator.answer(question)
-                    if case .answered(let answer) = reply {
-                        return answer == "Allow"
-                    }
-                    return false
-                } catch {
-                    return false
-                }
-            },
-            presentInputRequired: { inputRequired in
-                for agentQuestion in inputRequired.questions {
-                    let question = UserQuestion(
-                        id: UUID(),
-                        toolCallId: UUID().uuidString,
-                        toolName: "call_a2a_agent",
-                        content: UserQuestionContent(
-                            prompt: agentQuestion.prompt,
-                            choices: agentQuestion.choices,
-                            allowsFreeText: true,
-                            allowsMultipleChoices: agentQuestion.allowsMultiple
-                        )
-                    )
-                    _ = try? await coordinator.answer(question)
-                }
-            }
+            askPermission: { agentName in try await asker.askPermission(agentName: agentName) },
+            answerQuestions: { agentName, request in try await asker.answers(to: request, agentName: agentName) },
+            taskLedger: a2aTaskLedger
         )
     }
 

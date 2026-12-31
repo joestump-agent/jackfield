@@ -57,6 +57,8 @@ final class ChatViewModel {
     let settingsManager: SettingsManagerProtocol
     let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
     let userQuestionCoordinator = UserQuestionCoordinator()
+    /// Which saved A2A agent runs each task this chat's tool calls started.
+    @ObservationIgnored let a2aTaskLedger = A2AToolTaskLedger()
     /// Builds the chat API clients and repositories this chat's flows run through. It is a
     /// stateless factory rebuilt per access.
     var repositoryFactory: ChatRepositoryFactory {
