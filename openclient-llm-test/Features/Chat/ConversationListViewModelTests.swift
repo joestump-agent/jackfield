@@ -195,7 +195,7 @@ final class ConversationListViewModelTests: XCTestCase {
         sut.send(.deleteConversation(conversation.id))
         await waitUntil {
             guard case .loaded(let loadedState) = self.sut.state else { return false }
-            return loadedState.conversations.isEmpty
+            return loadedState.conversations.isEmpty && self.sut.unsavedChanges.isEmpty
         }
 
         // Then

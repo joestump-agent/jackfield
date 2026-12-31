@@ -29,7 +29,7 @@ extension ConversationListViewModelTests {
         sut.send(.tagsUpdated(conversation.id, tags))
         await waitUntil {
             guard case .loaded(let loadedState) = self.sut.state else { return false }
-            return loadedState.conversations.first?.tags == tags
+            return loadedState.conversations.first?.tags == tags && self.sut.unsavedChanges.isEmpty
         }
 
         // Then

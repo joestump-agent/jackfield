@@ -25,7 +25,7 @@ extension ConversationListViewModelTests {
         sut.send(.pinToggled(conversation.id))
         await waitUntil {
             guard case .loaded(let loadedState) = self.sut.state else { return false }
-            return loadedState.conversations.first?.isPinned == true
+            return loadedState.conversations.first?.isPinned == true && self.sut.unsavedChanges.isEmpty
         }
 
         // Then
@@ -50,7 +50,7 @@ extension ConversationListViewModelTests {
         sut.send(.pinToggled(conversation.id))
         await waitUntil {
             guard case .loaded(let loadedState) = self.sut.state else { return false }
-            return loadedState.conversations.first?.isPinned == false
+            return loadedState.conversations.first?.isPinned == false && self.sut.unsavedChanges.isEmpty
         }
 
         // Then
