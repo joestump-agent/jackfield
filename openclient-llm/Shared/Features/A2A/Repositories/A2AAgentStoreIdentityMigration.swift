@@ -350,7 +350,11 @@ extension A2AAgentStore {
     }
 
     @discardableResult
-    func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
+    func save(_ agent: A2AAgentRecord) async -> A2AAgentRecord {
+        await afterEarlierChanges { await self.saveNow(agent) }
+    }
+
+    private func saveNow(_ agent: A2AAgentRecord) async -> A2AAgentRecord {
         let agents = refreshAgents()
         defer { publishSnapshot() }
         let replaced = agents.first {
@@ -389,8 +393,8 @@ extension A2AAgentStore {
             result.append(saved)
             return result
         }
-        func finish(_ saved: A2AAgentRecord, remaining: [A2AAgentRecord]) -> A2AAgentRecord {
-            finishSaving(
+        func finishSave(_ saved: A2AAgentRecord, remaining: [A2AAgentRecord]) async -> A2AAgentRecord {
+            await finishSaving(
                 saved,
                 remaining: remaining,
                 agents: agents,
@@ -416,7 +420,7 @@ extension A2AAgentStore {
                 persistAgents(finalAgents, previous: agents)
             })
             if moved {
-                return finish(saved, remaining: finalAgents)
+                return await finishSave(saved, remaining: finalAgents)
             }
             // A failed move leaves the new record under its old id, just as it did before the
             // transaction was introduced. The original credentials and metadata remain there.
@@ -427,7 +431,7 @@ extension A2AAgentStore {
                 reconcileOIDCManagers(agents: current)
                 return currentRecord(fallback: fallback)
             }
-            return finish(fallback, remaining: fallbackAgents)
+            return await finishSave(fallback, remaining: fallbackAgents)
         }
 
         let finalAgents = agentsReplacing(saved)
@@ -436,7 +440,7 @@ extension A2AAgentStore {
             reconcileOIDCManagers(agents: current)
             return currentRecord(fallback: saved)
         }
-        return finish(saved, remaining: finalAgents)
+        return await finishSave(saved, remaining: finalAgents)
     }
 
     private func finishSaving(
@@ -446,7 +450,7 @@ extension A2AAgentStore {
         replaced: A2AAgentRecord?,
         dropTokenOnlySignIn: Bool,
         affected: [A2AAgentRecord]
-    ) -> A2AAgentRecord {
+    ) async -> A2AAgentRecord {
         if let replaced {
             let identityChanged = replaced.credentialIdentity != saved.credentialIdentity
             let shouldDropTokenOnly = dropTokenOnlySignIn &&
@@ -459,16 +463,19 @@ extension A2AAgentStore {
                 // cleanup fails, restore the old record rather than reporting a successful
                 // replacement. A shared identity is never cleaned up just because its token
                 // choice changed.
-                let cleaned: Bool
+                let cleanup: A2ACredentialCleanup?
                 if identityChanged {
-                    cleaned = cleanupRemovedAgent(replaced, remaining: remaining, affected: affected)
+                    cleanup = removalCleanup(replaced, remaining: remaining, affected: affected)
                 } else if let identity = replaced.credentialIdentity {
-                    cleaned = discardSharedSignIn(identity: identity, legacyAgents: affected)
+                    cleanup = sharedSignInCleanup(identity: identity, legacyAgents: affected)
                 } else {
-                    cleaned = discardLegacySignIn(agent: replaced)
+                    cleanup = legacySignInCleanup(agent: replaced)
                 }
-                guard cleaned else {
-                    _ = persistAgents(agents, previous: remaining)
+                guard await end(cleanup, of: affected) else {
+                    // A data reset may have emptied the list while the server answered.
+                    if settingsManager.getA2AAgents() == remaining {
+                        _ = persistAgents(agents, previous: remaining)
+                    }
                     let current = settingsManager.getA2AAgents()
                     reconcileOIDCManagers(agents: current)
                     return current.record(named: replaced.id) ?? replaced

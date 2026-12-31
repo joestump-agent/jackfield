@@ -14,7 +14,7 @@ import XCTest
 final class A2AServersViewModelTests: XCTestCase {
     // MARK: - Credentials
 
-    func test_saveCredential_emptySecretIsNotSaved() throws {
+    func test_saveCredential_emptySecretIsNotSaved() async throws {
         // Given
         let settings = MockSettingsManager()
         let keychain = MockKeychainManager()
@@ -29,7 +29,7 @@ final class A2AServersViewModelTests: XCTestCase {
             authentication: .apiKey,
             headerName: "X-Api-Key"
         )
-        store.save(agent)
+        await store.save(agent)
         let viewModel = makeViewModel(settings: settings, store: store, keychain: keychain)
 
         // When: an empty or whitespace-only secret is saved.
@@ -237,7 +237,7 @@ final class A2AServersViewModelTests: XCTestCase {
             authentication: .openIDConnect,
             cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"
         )
-        store.save(agent)
+        await store.save(agent)
         let viewModel = makeViewModel(settings: settings, store: store, keychain: keychain)
 
         // When
@@ -266,6 +266,7 @@ final class A2AServersViewModelTests: XCTestCase {
         viewModel.send(.declaresOpenIDConnectChanged(true))
         viewModel.send(.declaredIssuerChanged("https://id.example.com/realms/home/"))
         viewModel.send(.savePreview)
+        await waitForSave(viewModel)
 
         let saved = try XCTUnwrap(store.listAgents().first)
         XCTAssertEqual(saved.authentication, .openIDConnect)
@@ -358,6 +359,15 @@ final class A2AServersViewModelTests: XCTestCase {
         }
     }
 
+    /// Yields until the previewed agent is saved.
+    private func waitForSave(_ viewModel: A2AServersViewModel) async {
+        var attempts = 0
+        while viewModel.isSavingPreview, attempts < 200 {
+            try? await Task.sleep(for: .milliseconds(10))
+            attempts += 1
+        }
+    }
+
     /// Yields until the Keychain holds the agent's OpenID Connect credentials.
     private func waitForOIDCCredentials(_ keychain: MockKeychainManager, agentID: String) async {
         var attempts = 0
@@ -385,6 +395,7 @@ extension A2AServersViewModelTests {
         viewModel.send(.declaredIssuerChanged("https://id.example.com"))
         viewModel.send(.declaredTokenChanged(.idToken))
         viewModel.send(.savePreview)
+        await waitForSave(viewModel)
 
         XCTAssertEqual(store.listAgents().first?.signInToken, .idToken)
         XCTAssertEqual(settings.getA2AHostSignIns().first?.token, .idToken)
@@ -406,6 +417,7 @@ extension A2AServersViewModelTests {
         // When
         viewModel.send(.declaredTokenChanged(.idToken))
         viewModel.send(.savePreview)
+        await waitForSave(viewModel)
 
         // Then: this agent and the next one on the host are sent the ID token.
         XCTAssertEqual(store.listAgents().first?.signInToken, .idToken)
@@ -439,7 +451,7 @@ extension A2AServersViewModelTests {
             authentication: .openIDConnect,
             cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"
         )
-        store.save(agent)
+        await store.save(agent)
         let viewModel = A2AServersViewModel(
             catalog: A2AAgentCatalog(settingsManager: settings, store: store),
             store: store,

@@ -13,7 +13,7 @@ import XCTest
 /// Saving a prepared draft and the repository a saved agent gets.
 @MainActor
 final class A2AAgentCatalogSaveTests: XCTestCase {
-    func test_save_persistsAgent() {
+    func test_save_persistsAgent() async {
         let store = StubA2AAgentStore()
         let catalog = A2AAgentCatalog(
             settingsManager: MockSettingsManager(), store: store, fetchCard: { _ in fatalError() }
@@ -32,13 +32,13 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
             openIDConnectURL: nil
         )
 
-        let saved = catalog.save(draft)
+        let saved = await catalog.save(draft)
 
         XCTAssertEqual(store.agents.first?.id, saved.id)
         XCTAssertEqual(store.agents.first?.authentication, .bearerToken)
     }
 
-    func test_save_keepsTheCardsStreamingCapability() {
+    func test_save_keepsTheCardsStreamingCapability() async {
         let store = StubA2AAgentStore()
         let catalog = A2AAgentCatalog(
             settingsManager: MockSettingsManager(), store: store, fetchCard: { _ in fatalError() }
@@ -56,7 +56,7 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
             openIDConnectURL: nil
         )
 
-        let saved = catalog.save(draft)
+        let saved = await catalog.save(draft)
 
         XCTAssertFalse(saved.supportsStreaming)
         XCTAssertEqual(store.agents.first?.supportsStreaming, false)
@@ -135,7 +135,7 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         )
     }
 
-    func test_save_theRecordCarriesTheIDItsCardDerives() {
+    func test_save_theRecordCarriesTheIDItsCardDerives() async {
         let store = StubA2AAgentStore()
         let catalog = A2AAgentCatalog(
             settingsManager: MockSettingsManager(), store: store, fetchCard: { _ in fatalError() }
@@ -154,7 +154,7 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
             openIDConnectURL: nil
         )
 
-        let saved = catalog.save(draft)
+        let saved = await catalog.save(draft)
 
         XCTAssertEqual(saved.id, A2AAgentRecord.stableID(cardURL: draft.cardURL.absoluteString, tenant: "tenant-7"))
         XCTAssertEqual(saved.derivedID, saved.id)
@@ -268,7 +268,7 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         XCTAssertEqual(agents.record(named: record.derivedID)?.id, record.id)
     }
 
-    func test_delete_aReKeyedRecord_cleansTheIdentityDataOfEveryIDItCarried() {
+    func test_delete_aReKeyedRecord_cleansTheIdentityDataOfEveryIDItCarried() async {
         // Given: a record saved before ids were derived from the card. The first read re-keys it to
         // the derived id and moves its credential, OIDC sign-in, and OAuth metadata onto that id,
         // keeping the old id as a legacy id.
@@ -312,7 +312,7 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         let credentialKey = agents.first?.credentialKey ?? derived
 
         // When
-        store.delete(agentID: derived)
+        await store.delete(agentID: derived)
 
         // Then: the record is gone, and every id it carried has its identity data cleaned up.
         XCTAssertTrue(settings.getA2AAgents().isEmpty)
@@ -374,14 +374,14 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
         XCTAssertNil([first, second].record(named: "shared"))
     }
 
-    func test_existingSignIn_agentAddedAgainOnTheSameScheme_reusesTheSignIn() throws {
+    func test_existingSignIn_agentAddedAgainOnTheSameScheme_reusesTheSignIn() async throws {
         // Given: a saved agent with a credential, and a second agent with the same credential identity.
         let settings = MockSettingsManager()
         let store = A2AAgentStore(settingsManager: settings, keychainManager: MockKeychainManager())
         let catalog = A2AAgentCatalog(
             settingsManager: settings, store: store, fetchCard: { _ in fatalError() }
         )
-        let saved = catalog.save(try draft(name: "First"))
+        let saved = await catalog.save(try draft(name: "First"))
         XCTAssertTrue(store.setCredential(for: saved, token: "secret-1"))
 
         // When
@@ -389,7 +389,7 @@ final class A2AAgentCatalogSaveTests: XCTestCase {
 
         // Then: the second agent needs no new sign-in.
         XCTAssertEqual(existing.map(\.id), [saved.id])
-        let second = catalog.save(try draft(name: "Second"))
+        let second = await catalog.save(try draft(name: "Second"))
         XCTAssertNotEqual(second.id, saved.id)
         XCTAssertTrue(catalog.hasValidCredential(for: second))
     }
