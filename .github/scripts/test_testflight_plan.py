@@ -14,20 +14,17 @@ def never(platform, version):
 
 class TestFlightPlanTests(unittest.TestCase):
     def test_a_new_release_goes_to_both_platforms(self):
-        self.assertEqual(plan(RELEASED, False, "7", lambda *_: ["155"]), ("1.10.0", "156", ["ios", "macos"]))
+        self.assertEqual(plan(RELEASED, lambda *_: ["155"]), ("1.10.0", "156", ["ios", "macos"]))
 
     def test_only_the_platform_that_lacks_the_release_is_uploaded(self):
         uploaded = {"IOS": ["155", "156"], "MAC_OS": ["155"]}
-        self.assertEqual(plan(RELEASED, False, "7", lambda platform, _: uploaded[platform])[2], ["macos"])
+        self.assertEqual(plan(RELEASED, lambda platform, _: uploaded[platform])[2], ["macos"])
 
-    def test_a_release_already_covered_by_a_manual_build_is_skipped(self):
-        self.assertEqual(plan(RELEASED, False, "7", lambda *_: ["156.6"])[2], [])
+    def test_a_manual_build_does_not_cover_the_dated_release(self):
+        self.assertEqual(plan(RELEASED, lambda *_: ["156.6"])[2], ["ios", "macos"])
 
     def test_a_push_with_unreleased_work_uploads_nothing(self):
-        self.assertEqual(plan(PENDING, False, "7", never)[2], [])
-
-    def test_a_manual_run_sorts_between_two_releases(self):
-        self.assertEqual(plan(PENDING, True, "7", never), ("1.10.0", "156.7", ["ios", "macos"]))
+        self.assertEqual(plan(PENDING, never)[2], [])
 
     def test_a_changelog_without_a_dated_build_fails(self):
         with self.assertRaises(ValueError):

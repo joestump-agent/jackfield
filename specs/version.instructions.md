@@ -57,9 +57,8 @@ Pushing to `main` runs `release.yml`, `macos-dmg.yml` and `testflight.yml`. All 
   app and its widgets). If any is missing, the workflow stops before building and names it.
 - A dated header also uploads the iOS and Mac apps to TestFlight as that version and build. A platform that already has
   the build is skipped. The Mac app on TestFlight keeps the App Sandbox; only the DMG runs without it.
-- To upload a build between releases, run the TestFlight workflow by hand on any branch. It is numbered
-  `<last released build>.<run number>`, such as `155.7`, which sorts before the next release.
-- TestFlight uses the same variable and secrets as the DMG. Apple holds the App Store certificate and signs through the
+- TestFlight planning uses only `APPLE_API_KEY_BASE64`, `APPLE_API_KEY_ID`, and `APPLE_API_ISSUER`. Archive and upload
+  jobs use the DMG signing secrets only where required. Apple holds the App Store certificate and signs through the
   API key, which needs the Admin role.
 - The uploads run on the self-hosted Mac, like the CI jobs, so it has to be on and online.
 - The workflow does not send `TestFlight/*.txt` to App Store Connect. Paste them in by hand, within Apple's

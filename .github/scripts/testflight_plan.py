@@ -1,8 +1,7 @@
 """Decide which TestFlight builds to upload and under which build number.
 
-A push uploads the newest CHANGELOG.md section once it has a date, on each platform that does not have it yet. A manual
-run uploads the checked-out commit as `<last build>.<run number>`, which sorts after the last release and before the
-next one. Writes the outputs `version`, `build` and `platforms` (a JSON list) in GitHub Actions.
+A push uploads the newest CHANGELOG.md section once it has a date, on each platform that does not have it yet.
+Writes the outputs `version`, `build` and `platforms` (a JSON list) in GitHub Actions.
 """
 
 import base64
@@ -34,15 +33,13 @@ def last_release(changelog):
     raise ValueError("No dated MAJOR.MINOR.PATCH-build-N section found in CHANGELOG.md")
 
 
-def plan(changelog, manual, run_number, uploaded):
+def plan(changelog, uploaded):
     """Return (version, build, platforms). `uploaded(platform, version)` lists the build numbers Apple already has."""
     version, build = last_release(changelog)
-    if manual:
-        return version, f"{build}.{run_number}", list(PLATFORMS)
     if not release_info(changelog)[1]:
         return version, build, []
     missing = [name for name, platform in PLATFORMS.items()
-               if not any(number.split(".")[0] == build for number in uploaded(platform, version))]
+               if build not in uploaded(platform, version)]
     return version, build, missing
 
 
@@ -94,18 +91,15 @@ def uploaded_builds():
 
 def main():
     changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
-    manual = os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch"
     try:
-        if not manual and not release_info(changelog)[1]:
+        if not release_info(changelog)[1]:
             print("::notice::The newest CHANGELOG.md section has no release date, so nothing goes to TestFlight.")
             version, build, platforms = "", "", []
         else:
-            names = ("APPLE_TEAM_ID", "CSC_LINK", "CSC_KEY_PASSWORD", "MACOS_PROVISIONING_PROFILE_BASE64",
-                     "MACOS_WIDGETS_PROVISIONING_PROFILE_BASE64", "APPLE_API_KEY_BASE64", "APPLE_API_KEY_ID",
-                     "APPLE_API_ISSUER")
+            names = ("APPLE_API_KEY_BASE64", "APPLE_API_KEY_ID", "APPLE_API_ISSUER")
             if missing := [name for name in names if not os.environ.get(name)]:
                 raise ValueError(f"TestFlight uploads are not configured. Missing: {' '.join(missing)}")
-            version, build, platforms = plan(changelog, manual, os.environ["GITHUB_RUN_NUMBER"], uploaded_builds())
+            version, build, platforms = plan(changelog, uploaded_builds())
             print(f"::notice::{version} ({build}): {', '.join(platforms) or 'already uploaded, nothing to do'}")
     except ValueError as error:
         print(f"::error::{error}")
