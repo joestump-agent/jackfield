@@ -6,9 +6,10 @@
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
 //
 
-// Runs real, short commands through ProcessShellCommandRunner. CI compiles this file together
-// with ProcessShellCommandRunner.swift and ShellCommand.swift and runs the result, because the
-// unit test bundle has no macOS host and never compiles the runner. The exit status is the verdict.
+// Runs real, short commands through ProcessShellCommandRunner, and DesktopGitStateReader against real
+// repositories. CI compiles this file together with ProcessShellCommandRunner.swift,
+// ShellCommand.swift and DesktopGitState.swift and runs the result, because the unit test bundle has
+// no macOS host and never compiles the runner. The exit status is the verdict.
 
 import Foundation
 
@@ -55,7 +56,10 @@ struct ShellRunnerSmoke {
             ("output over the limit is counted", outputOverTheLimit),
             ("cancellation ends the process and throws", cancellationEndsProcess),
             ("a command that closes its output runs until it exits", closedOutputRunsToExit),
-            ("a command that closes its output is timed out at its deadline", closedOutputTimesOut)
+            ("a command that closes its output is timed out at its deadline", closedOutputTimesOut),
+            ("git state follows the branch and the changes", gitStateOfRepository),
+            ("a folder outside a repository has no git state", gitStateOutsideRepository),
+            ("git state runs no program a repository names", gitStateRunsNothing)
         ]
     }
 
@@ -187,5 +191,82 @@ struct ShellRunnerSmoke {
         } catch is CancellationError {
         }
         try await expectNothingRunning(marker)
+    }
+}
+
+// MARK: - Git state
+
+extension ShellRunnerSmoke {
+    static let gitReader = DesktopGitStateReader(runner: runner)
+
+    /// Runs a script in a new folder, with `git` as the copy the reader found.
+    static func makeRepository(_ script: String) async throws -> URL {
+        guard let git = gitReader.executable else { throw CheckFailure("git is not installed") }
+        let repository = folder.appending(path: "repository-" + UUID().uuidString)
+        try fileManager.createDirectory(at: repository, withIntermediateDirectories: true)
+        try await run(script, git: git, in: repository)
+        return repository
+    }
+
+    static func run(_ script: String, git: String, in repository: URL) async throws {
+        let setup = "set -e; git() { '\(git)' -c user.name=Smoke -c user.email=smoke@example.com \"$@\"; }\n"
+        let result = try await runner.run(ShellCommand(
+            executable: "/bin/zsh", arguments: ["-c", setup + script], currentDirectoryURL: repository,
+            timeout: .seconds(30)
+        ))
+        try expect(result.exitCode == 0, "setup failed: \(result.output)")
+    }
+
+    static func expectState(_ branch: String?, _ changes: Bool?, in repository: URL) async throws {
+        let state = await gitReader.read(in: repository)
+        try expect(
+            state == DesktopGitState(branch: branch, hasUncommittedChanges: changes),
+            "expected \(String(describing: branch)), \(String(describing: changes)); got \(String(describing: state))"
+        )
+    }
+
+    static func gitStateOfRepository() async throws {
+        let repository = try await makeRepository("git init -q -b trunk .")
+        guard let git = gitReader.executable else { return }
+        try await expectState("trunk", false, in: repository)
+        try await run("echo one > file; mkdir nested", git: git, in: repository)
+        try await expectState("trunk", true, in: repository)
+        try await run("git add file; git commit -qm one", git: git, in: repository)
+        try await expectState("trunk", false, in: repository.appending(path: "nested"))
+        try await run("git checkout -qb feat/two; echo two > file", git: git, in: repository)
+        try await expectState("feat/two", true, in: repository)
+        try await run("git checkout -q -f --detach", git: git, in: repository)
+        try await expectState(nil, false, in: repository)
+    }
+
+    static func gitStateOutsideRepository() async throws {
+        let plain = folder.appending(path: "plain")
+        try fileManager.createDirectory(at: plain, withIntermediateDirectories: true)
+        let state = await gitReader.read(in: plain)
+        try expect(state == nil, "got \(String(describing: state))")
+    }
+
+    /// Plain `git status` has to run the program first, or the check would prove nothing.
+    static func gitStateRunsNothing() async throws {
+        guard let git = gitReader.executable else { throw CheckFailure("git is not installed") }
+        let commit = "git init -q -b trunk .; echo one > file; git add file; git commit -qm one\n"
+        // The same size and a new time, so git has to read the file to compare it.
+        let touch = "echo two > file; touch -t 203001010000 file\n"
+        let monitor = try await makeRepository(
+            commit + "git config core.fsmonitor \"touch '$PWD/.git/ran'; false\"\n" + touch
+        )
+        let filter = try await makeRepository(
+            commit + "git config filter.x.clean \"touch '$PWD/.git/ran'; cat\"\n"
+                + "echo 'file filter=x' > .git/info/attributes\n" + touch
+        )
+        for (repository, changes) in [(monitor, true), (filter, nil)] as [(URL, Bool?)] {
+            let ran = repository.appending(path: ".git/ran")
+            try await run("git status > /dev/null 2>&1", git: git, in: repository)
+            try expect(fileManager.fileExists(atPath: ran.path), "plain git status did not run the program")
+            try fileManager.removeItem(at: ran)
+            try await run("touch -t 203101010000 file", git: git, in: repository)
+            try await expectState("trunk", changes, in: repository)
+            try expect(!fileManager.fileExists(atPath: ran.path), "the reader ran the repository's program")
+        }
     }
 }

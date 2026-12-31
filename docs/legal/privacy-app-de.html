@@ -150,6 +150,11 @@
       <p>Nichts wird ausgeführt, bevor das Modell ein Werkzeug aufruft. Befehle und Dateiänderungen fragen zuerst Ihre
         Zustimmung ab, es sei denn, Sie stellen das Werkzeug auf „Always Allow“; Werkzeuge, die nur lesen, laufen ohne
         Nachfrage.</p>
+      <p>Auch die App selbst sieht sich den Ordner an. Bei jeder Nachricht in einem Chat mit Ordner führt Jackfield
+        <code>git</code> aus, um den aktuellen Branch zu lesen und ob Dateien nicht committete Änderungen haben. Das
+        sendet sie an den von Ihnen konfigurierten Chat-Server, zusammen mit dem Pfad des Ordners, der macOS-Version, dem
+        Prozessortyp, der Shell, dem Datum und der Zeitzone. Enthält der Ordner keine <code>AGENTS.md</code>, wird der
+        Text seiner <code>CLAUDE.md</code> auf dieselbe Weise gesendet.</p>
       <p>Die Werkzeugergebnisse (Befehlsausgabe, Dateiinhalte) werden als Teil der Unterhaltung an den von Ihnen
         konfigurierten Chat-Server gesendet, genauso wie eine getippte Nachricht. Jackfield selbst sendet sie
         nirgendwo anders hin.</p>

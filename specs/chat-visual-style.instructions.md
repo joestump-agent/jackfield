@@ -225,8 +225,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Preserve draft content and pending attachments across incidental layout or focus changes.
 - On the Mac build with coding tools, the attachment menu offers `Folder` while the chat has no message, and the
   attached folder shows as a glass chip above the pending attachments: the folder's name, its full path as help, a mark
-  when its `AGENTS.md` is sent to the model, and a warning icon when the folder can no longer be found. The chip can be
-  removed only until the first message; after that it is read-only, like the model picker.
+  when its `AGENTS.md` or `CLAUDE.md` is sent to the model, and a warning icon when the folder can no longer be found.
+  The chip can be removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from

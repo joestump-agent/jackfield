@@ -174,5 +174,6 @@ jobs:
             -o "$RUNNER_TEMP/shell-runner-smoke" \
             openclient-llm/Shared/Features/Chat/Tools/ProcessShellCommandRunner.swift \
             openclient-llm/Shared/Features/Chat/Tools/ShellCommand.swift \
+            openclient-llm/Shared/Features/Chat/Tools/DesktopGitState.swift \
             .github/scripts/shell-runner-smoke/Smoke.swift
           "$RUNNER_TEMP/shell-runner-smoke"
