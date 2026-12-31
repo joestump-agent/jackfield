@@ -250,6 +250,34 @@ final class MCPToolDiscoveryPersistenceTests: XCTestCase {
         XCTAssertEqual(names, ["search_mcp_tools", savedNames[0]] + savedNames.dropFirst(2) + [added.toolName])
     }
 
+    func test_execute_overflowingMatches_keepsBestMatchOverWeakSavedMatch() async throws {
+        // Given a full selection holding both the best match and the weakest one
+        let best = tool("read")
+        let weakest = tool("archive", description: "Read later")
+        let saved = [best, weakest] + (10...23).map { tool("other_\($0)") }
+        let added = (10...24).map { tool("read_\($0)") }
+        let store = MCPLoadedToolStore()
+        let conversationID = UUID()
+        await store.update(
+            selected: saved.map(\.toolName), used: saved.map(\.toolName), for: conversationID.uuidString
+        )
+        let repository = RecordingAgentRepository(responses: [response([search("read")]), response()])
+
+        // When
+        try await execute(
+            AgentStreamUseCase(repository: repository, chunkDelay: .zero),
+            context: AgentToolContext(
+                toolRegistry: ToolRegistry(tools: saved + added),
+                conversationID: conversationID, loadedMCPToolStore: store
+            )
+        )
+
+        // Then
+        let names = try XCTUnwrap(repository.toolRequests.last ?? nil).map(\.function.name)
+        XCTAssertEqual(names.prefix(2), ["search_mcp_tools", best.toolName])
+        XCTAssertEqual(Set(names.dropFirst(2)), Set(added.map(\.toolName)))
+    }
+
     func test_execute_longMatchList_leavesRoomForMatchedSchemas() async throws {
         // Given matches whose listing alone would fill a small window
         let catalog = (10...25).map { tool("read_\($0)", description: String(repeating: "word ", count: 30)) }
