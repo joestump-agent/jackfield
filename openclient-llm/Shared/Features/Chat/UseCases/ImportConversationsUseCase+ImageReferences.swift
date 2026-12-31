@@ -8,14 +8,17 @@
 
 import Foundation
 
-extension ImportConversationsUseCase {
-    struct ImageReferences {
+nonisolated extension ImportConversationsUseCase {
+    /// The attachments' bytes by the message and the attachment they belong to.
+    typealias AttachmentData = [UUID: [UUID: Data]]
+
+    nonisolated struct ImageReferences {
         private let attachmentIds: [UUID: UUID]
         private let conflictingAttachmentIds: [UUID: [UUID: UUID]]
         private let imageIds: [UUID: UUID]
         private let toolNames: [String: Set<String>]
 
-        init(conversation: Conversation, attachmentData: [UUID: [UUID: String]]) {
+        init(conversation: Conversation, attachmentData: AttachmentData) {
             var attachmentIds: [UUID: UUID] = [:]
             var imageIds: [UUID: UUID] = [:]
             var toolNames: [String: Set<String>] = [:]
@@ -23,8 +26,7 @@ extension ImportConversationsUseCase {
             var conflictingIds: Set<UUID> = []
             for message in conversation.messages {
                 for attachment in message.attachments {
-                    guard let payload = attachmentData[message.id]?[attachment.id],
-                          let data = Data(base64Encoded: payload) else { continue }
+                    guard let data = attachmentData[message.id]?[attachment.id] else { continue }
                     if let previous = payloads[attachment.id], previous != data {
                         conflictingIds.insert(attachment.id)
                     }
