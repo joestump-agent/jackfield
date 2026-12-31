@@ -15,9 +15,11 @@ import AppKit
 
 // MARK: - Helper
 
+/// An original image file with its full-resolution bitmap, decoded before the preview opens.
 struct ExpandedImage: Identifiable {
     let id = UUID()
     let data: Data
+    let bitmap: DecodedImage
 }
 
 // MARK: - View
@@ -25,7 +27,7 @@ struct ExpandedImage: Identifiable {
 struct ImagePreviewView: View {
     // MARK: - Properties
 
-    let data: Data
+    let image: ExpandedImage
 
     @Environment(\.dismiss) private var dismiss
     @GestureState private var gestureScale: CGFloat = 1.0
@@ -40,71 +42,25 @@ struct ImagePreviewView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            preview
+                .navigationTitle(String(localized: "Generated Image"))
 #if os(iOS)
-                if let image = UIImage(data: data) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .scaleEffect(zoomScale)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .ignoresSafeArea(edges: .bottom)
-                        .gesture(
-                            MagnificationGesture()
-                                .updating($gestureScale) { value, state, _ in state = value }
-                                .onEnded { value in
-                                    steadyScale = max(1.0, min(steadyScale * value, 6.0))
-                                }
-                        )
-                        .onTapGesture(count: 2) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                steadyScale = 1.0
-                            }
-                        }
-                        .accessibilityLabel(String(localized: "Image preview"))
-                        .accessibilityValue(Text("Zoom \(Int(zoomScale * 100)) percent"))
-                        .accessibilityAdjustableAction { direction in
-                            switch direction {
-                            case .increment:
-                                steadyScale = min(steadyScale + 1, 6)
-                            case .decrement:
-                                steadyScale = max(steadyScale - 1, 1)
-                            @unknown default:
-                                break
-                            }
-                        }
-                        .accessibilityAction(named: Text("Reset Zoom")) {
-                            steadyScale = 1.0
-                        }
-                }
-#elseif os(macOS)
-                if let image = NSImage(data: data) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .accessibilityLabel(String(localized: "Image preview"))
-                }
+                .navigationBarTitleDisplayMode(.inline)
 #endif
-            }
-            .navigationTitle(String(localized: "Generated Image"))
-#if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-#endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                        }
+                        .accessibilityLabel(String(localized: "Close"))
                     }
-                    .accessibilityLabel(String(localized: "Close"))
-                }
 
-                ToolbarItem(placement: .primaryAction) {
-                    saveButton
+                    ToolbarItem(placement: .primaryAction) {
+                        saveButton
+                    }
                 }
-            }
         }
 #if os(macOS)
         .imageExporter(data: $imageToExport) {
@@ -117,16 +73,57 @@ struct ImagePreviewView: View {
 // MARK: - Private
 
 private extension ImagePreviewView {
+    var preview: some View {
+        Image(image.bitmap.cgImage, scale: image.bitmap.scale, label: Text("Image preview"))
+            .resizable()
+            .scaledToFit()
+#if os(iOS)
+            .scaleEffect(zoomScale)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(edges: .bottom)
+            .gesture(
+                MagnificationGesture()
+                    .updating($gestureScale) { value, state, _ in state = value }
+                    .onEnded { value in
+                        steadyScale = max(1.0, min(steadyScale * value, 6.0))
+                    }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                    steadyScale = 1.0
+                }
+            }
+            .accessibilityLabel(String(localized: "Image preview"))
+            .accessibilityValue(Text("Zoom \(Int(zoomScale * 100)) percent"))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    steadyScale = min(steadyScale + 1, 6)
+                case .decrement:
+                    steadyScale = max(steadyScale - 1, 1)
+                @unknown default:
+                    break
+                }
+            }
+            .accessibilityAction(named: Text("Reset Zoom")) {
+                steadyScale = 1.0
+            }
+#elseif os(macOS)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityLabel(String(localized: "Image preview"))
+#endif
+    }
+
     var saveButton: some View {
 #if os(iOS)
         Button {
-            saveImageToPhotos(data)
+            saveImageToPhotos(image.data)
         } label: {
             Label(String(localized: "Save to Photos"), systemImage: "square.and.arrow.down")
         }
 #elseif os(macOS)
         Button {
-            imageToExport = data
+            imageToExport = image.data
         } label: {
             Label(String(localized: "Save Image..."), systemImage: "square.and.arrow.down")
         }
@@ -142,5 +139,8 @@ private extension ImagePreviewView {
 }
 
 #Preview {
-    ImagePreviewView(data: Data())
+    if let data = Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"),
+       let bitmap = ImageDecoder.decode(data, target: .full) {
+        ImagePreviewView(image: ExpandedImage(data: data, bitmap: bitmap))
+    }
 }
