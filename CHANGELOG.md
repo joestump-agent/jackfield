@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [Unreleased]
+
+### Added
+- Coding chats in the direct-download Mac app tell the model the folder, macOS version, shell, date, git branch and
+  whether files have uncommitted changes with every turn, so it no longer has to ask or look them up.
+- A folder attached for the coding tools sends its `CLAUDE.md` as project instructions when it has no `AGENTS.md`.
+
 ## [1.11.0-build-156] - 2026-12-30
 
 ### Added

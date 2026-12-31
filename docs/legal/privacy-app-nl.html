@@ -141,18 +141,28 @@
       <p>Die versie biedt codingtools voor modellen: <code>bash</code>, <code>read</code>, <code>write</code>,
         <code>edit</code>, <code>ls</code>, <code>glob</code> en <code>grep</code>. Ze laten het model shellcommando's
         uitvoeren en bestanden op uw Mac lezen, doorzoeken en wijzigen.</p>
-      <p>De tools worden pas aangeboden nadat u onder Instellingen &rarr; Hulpmiddelen een map kiest (de "Coding
-        folder"). De bestandstools (<code>read</code>, <code>write</code>, <code>edit</code>, <code>ls</code>,
-        <code>glob</code>, <code>grep</code>) werken alleen op bestanden in die map. <code>bash</code> voert
-        commando's uit met uw eigen rechten en is niet beperkt tot de map; u kunt die apart uitschakelen.</p>
+      <p>De tools worden alleen aangeboden in een chat waaraan u een map toevoegt, via het bijlagemenu van de chat of
+        door de map erop te slepen. De bestandstools (<code>read</code>, <code>write</code>, <code>edit</code>,
+        <code>ls</code>, <code>glob</code>, <code>grep</code>) werken alleen op bestanden in die map. <code>bash</code>
+        voert commando's uit met uw eigen rechten en is niet beperkt tot de map; u kunt die apart uitschakelen.</p>
       <p>Er wordt niets uitgevoerd totdat het model een tool aanroept. Commando's en bestandswijzigingen vragen eerst
         uw goedkeuring, tenzij u de tool instelt op "Always Allow"; tools die alleen lezen worden zonder vragen
         uitgevoerd.</p>
+      <p>De app zelf bekijkt de map ook. Bij elk bericht in een chat met een map voert Jackfield <code>git</code> uit
+        om de huidige branch te lezen en of bestanden niet-gecommitte wijzigingen hebben, en stuurt dat naar de chatserver
+        die u hebt ingesteld, samen met het pad van de map, de macOS-versie, het processortype, de shell, de datum en de
+        tijdzone. Heeft de map geen <code>AGENTS.md</code>, dan wordt de tekst van de <code>CLAUDE.md</code> op dezelfde
+        manier verstuurd.</p>
       <p>De toolresultaten (commando-uitvoer, bestandsinhoud) worden als onderdeel van het gesprek naar de chatserver
         gestuurd die u hebt ingesteld, net als een getypt bericht. Jackfield zelf stuurt ze nergens anders
         naartoe.</p>
-      <p>U kunt elke tool uitschakelen, of de codingmap verwijderen, onder Instellingen &rarr; Hulpmiddelen. Jackfield
-        logt geen commando-uitvoer of bestandsinhoud.</p>
+      <p>Bevat de toegevoegde map een bestand <code>AGENTS.md</code>, dan leest Jackfield het en stuurt het de tekst
+        ervan, tot 32.768 tekens, bij elk bericht in die chat naar de chatserver die u hebt ingesteld, zonder eerst te
+        vragen. Ook het pad van de map wordt verstuurd. Jackfield onthoudt alleen op die Mac welke map een chat
+        gebruikt; dit gegeven maakt geen deel uit van back-ups of iCloud-synchronisatie, en een privéchat slaat het niet
+        op.</p>
+      <p>U kunt elke tool uitschakelen onder Instellingen &rarr; Hulpmiddelen en de map uit een chat verwijderen vóór
+        het eerste bericht. Jackfield logt geen commando-uitvoer of bestandsinhoud.</p>
 
       <h2>Wijzigingen in dit beleid</h2>
       <p>Als dit beleid wordt bijgewerkt, worden de wijzigingen op deze pagina gepubliceerd met een bijgewerkte
@@ -164,7 +174,7 @@
         inloggegevens, identificatiecodes of persoonsgegevens.</p>
     </div>
 
-    <p class="legal-updated">Laatst bijgewerkt: 29 december 2026</p>
+    <p class="legal-updated">Laatst bijgewerkt: 30 december 2026</p>
   </div>
 </body>
 

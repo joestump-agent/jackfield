@@ -16,8 +16,8 @@ extension ConversationListViewModel {
     /// is bound to, the contexts the server groups its tasks into, and what the tasks' states say
     /// is running or waiting. Contexts are asked only for the agents the list holds chats with.
     func reloadAgentChatsState() {
-        guard case .loaded(let loaded) = state else { return }
-        let conversations = loaded.conversations
+        guard isLoaded else { return }
+        let conversations = self.conversations
         agentReconcileTask?.cancel()
         guard conversations.contains(where: { $0.isAgentChat }) else {
             agentReconcileTask = Task { [weak self] in
