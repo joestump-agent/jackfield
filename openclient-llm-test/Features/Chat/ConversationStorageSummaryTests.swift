@@ -130,6 +130,26 @@ final class ConversationStorageSummaryTests: XCTestCase {
         } catch {}
     }
 
+    // MARK: - Tests — Whole history
+
+    func test_loadLocal_again_decodesOnlyTheChatThatChanged() async throws {
+        // Given
+        let chats = try await save("First", "Second", "Third")
+        let storage = try XCTUnwrap(storage)
+        _ = try await storage.loadLocal()
+        var changed = chats[1]
+        changed.title = "Changed"
+        try await storage.save(changed)
+
+        // When
+        let (loaded, decodes) = try await countingDecodes { try await storage.loadLocal() }
+
+        // Then
+        XCTAssertEqual(loaded.first { $0.id == changed.id }?.title, "Changed")
+        XCTAssertEqual(loaded.count, 3)
+        XCTAssertEqual(decodes, 1)
+    }
+
     // MARK: - Tests — One chat
 
     func test_loadLocalByID_decodesOneChat() async throws {

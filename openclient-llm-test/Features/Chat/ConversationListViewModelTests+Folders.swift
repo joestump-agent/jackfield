@@ -398,29 +398,33 @@ extension ConversationListViewModelTests {
 
     // MARK: - New conversation model
 
-    func test_newConversation_beforeLoaded_isNil() {
+    func test_newConversation_beforeTheHistoryIsLoaded_usesSavedModel() {
+        // Given
+        mockSettingsManager.selectedModelId = "llama3"
+        XCTAssertFalse(sut.isLoaded)
+
         // Then
-        XCTAssertNil(sut.newConversation())
+        XCTAssertEqual(sut.newConversation().modelId, "llama3")
     }
 
-    func test_newConversation_savedModelAmongAvailable_usesSavedModel() throws {
+    func test_newConversation_savedModelAmongAvailable_usesSavedModel() {
         // Given
         mockSettingsManager.selectedModelId = "llama3"
         sut.updateLoadedState(.init(availableModels: [LLMModel(id: "gpt-4"), LLMModel(id: "llama3")]))
 
         // When
-        let conversation = try XCTUnwrap(sut.newConversation())
+        let conversation = sut.newConversation()
 
         // Then
         XCTAssertEqual(conversation.modelId, "llama3")
     }
 
-    func test_newConversation_noSavedModel_usesFirstAvailableModel() throws {
+    func test_newConversation_noSavedModel_usesFirstAvailableModel() {
         // Given
         sut.updateLoadedState(.init(availableModels: [LLMModel(id: "gpt-4"), LLMModel(id: "llama3")]))
 
         // When
-        let conversation = try XCTUnwrap(sut.newConversation())
+        let conversation = sut.newConversation()
 
         // Then
         XCTAssertEqual(conversation.modelId, "gpt-4")
