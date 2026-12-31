@@ -392,6 +392,12 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
   it when the server's transcript is next loaded, so on that first reopen every such message of the chat is
   written again under a new UUID, with the time the server gives its row or the current time; that one-time
   re-keying of older messages is accepted here (`IMPROVEMENTS.md` holds the bridge that would avoid it).
+- A write that would change nothing is skipped (`persistMirror`): when the transcript gives the messages the
+  conversation already holds and the binding names the same agent, context, task and card URL, no file is written,
+  nothing is indexed, no metadata run starts, and `.conversationDidUpdate` is not posted. So opening an unchanged
+  chat writes nothing. The store keeps times to the millisecond, so a server time within a millisecond of the
+  written one is the same time, and a user message the server gives no time keeps the one it was written with. A
+  chat that reopened ran no turn, so its binding keeps the task it names.
 
 ### A2A turn engine
 
@@ -481,6 +487,8 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
   stored task's thinking, tool and A2UI rows, a snapshot landing on the rows its stream made, and the bridge before
   and after the task started. `A2ATurnEngineMirrorIdentityTests` cover the mirror's UUIDs across passes and a
   reload, and seeding rows by `agentSourceID`.
+- `A2ATurnEngineUnchangedMirrorTests` reopen chats against a real store and check that an unchanged one writes no file and
+  posts nothing, and that a changed one still does.
 - Fixtures in `A2AFixtures` are the specification's published examples, copied as it prints them, and bodies built
   in the same shape for what the examples leave out. None was captured from a live A2A server, and none may be
   replaced by a hand-edited capture without saying so here.
