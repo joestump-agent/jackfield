@@ -186,6 +186,28 @@ final class ChatLiveReplyTests: XCTestCase {
         XCTAssertEqual(ModelChatSession(viewModel).transcriptValue.messages.last?.content, "Half an answer")
     }
 
+    // MARK: - Tests — Signposts
+
+    func test_firstTokenInterval_endsOnlyOnceTextIsInTheState() {
+        let paths: [(String, StreamingTextUpdate)] = [
+            ("live reply", .token("Hi")), ("announced through the state", .reasoning("Hmm"))
+        ]
+        for (path, update) in paths {
+            // Given
+            let viewModel = makeViewModel()
+            PerformanceSignpost.begin(.firstToken)
+            defer { PerformanceSignpost.cancel(.firstToken) }
+
+            // When / Then: a flush that adds nothing leaves it open
+            viewModel.applyStreamingTextUpdates([], assistantMessageId: reply.id)
+            viewModel.applyStreamingTextUpdates([update], assistantMessageId: UUID())
+            XCTAssertTrue(PerformanceSignpost.isOpen(.firstToken), path)
+
+            viewModel.applyStreamingTextUpdates([update], assistantMessageId: reply.id)
+            XCTAssertFalse(PerformanceSignpost.isOpen(.firstToken), path)
+        }
+    }
+
     // MARK: - Tests — A reader who scrolls
 
     func test_frozenTranscript_holdsTheReplyAsItWas() {

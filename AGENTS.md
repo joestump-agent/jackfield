@@ -87,6 +87,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 | `specs/mcp-server-icons.instructions.md` | Changing MCP server icon matching, icon sources, downloads, or the icon settings of personal MCP servers. |
 | `specs/mcp-tool-search.instructions.md` | Changing MCP discovery in chat, deferred tool selection, round budgets, or authorization. |
 | `specs/openai-stateful-server.instructions.md` | Changing the additional server, capability probing, Files and Vector Stores, or knowledge search in chat. |
+| `specs/performance.instructions.md` | Adding signposts or work counters, changing the seeded library or a store's default location, or measuring with Instruments. |
 | `specs/readme.instructions.md` | Updating `README.md`. |
 | `specs/security.instructions.md` | Handling sensitive data, input, credentials, networking, or security review. |
 | `specs/swiftui-multiplatform.instructions.md` | Building shared iOS, iPadOS, or macOS SwiftUI. |

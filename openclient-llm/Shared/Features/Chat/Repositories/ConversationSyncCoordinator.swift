@@ -246,7 +246,9 @@ private extension ConversationSyncCoordinator {
     func startRun() {
         let generation = runGeneration
         runTask = Task {
+            let span = PerformanceSignpost.start(.cloudSync)
             let result = await storage.synchronize()
+            span.end()
             finishRun(with: result, generation: generation)
         }
     }

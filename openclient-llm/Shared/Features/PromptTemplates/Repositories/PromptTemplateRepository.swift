@@ -39,7 +39,7 @@ struct PromptTemplateRepository: PromptTemplateRepositoryProtocol {
         operationGate: PromptTemplateOperationGate = .shared
     ) {
         self.fileManager = fileManager
-        let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let documentsURL = AppDataLocation.documentsURL
         self.directoryURL = directoryURL
             ?? documentsURL.appendingPathComponent("PromptTemplates", isDirectory: true)
         self.settingsManager = settingsManager

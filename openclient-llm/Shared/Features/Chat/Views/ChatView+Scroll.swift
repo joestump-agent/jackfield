@@ -25,6 +25,10 @@ extension ChatView {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             sessionComposer(session)
         }
+        .onAppear {
+            PerformanceSignpost.end(.chatOpen)
+            PerformanceSignpost.end(.launch)
+        }
         .modifier(ChatDropModifier(onItems: { items in
             AppTips.chatAttachments.invalidate(reason: .actionPerformed)
             session.modelViewModel?.send(.itemsDropped(items))

@@ -71,6 +71,11 @@ extension ChatViewModel {
     ) {
         guard !updates.isEmpty, case .loaded(var loadedState) = storedState,
               let index = loadedState.messages.lastIndex(where: { $0.id == assistantMessageId }) else { return }
+        let span = PerformanceSignpost.start(.streamFlush)
+        defer {
+            span.end()
+            PerformanceSignpost.end(.firstToken)
+        }
         // Leaves `loadedState` the only owner of the messages, so that text is added to one in place.
         storedState = .loading
         let hadReasoning = !(loadedState.messages[index].reasoningContent ?? "").isEmpty

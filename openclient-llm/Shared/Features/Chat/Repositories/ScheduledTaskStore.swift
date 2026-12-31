@@ -31,12 +31,12 @@ actor ScheduledTaskStore {
     init(fileURL: URL? = nil) {
         if let fileURL {
             self.fileURL = fileURL
-        } else if let container = FileManager.default.containerURL(
+        } else if !AppDataLocation.isSeeded, let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: ShareExtensionStore.groupIdentifier
         ) {
             self.fileURL = container.appendingPathComponent(Self.fileName)
         } else {
-            self.fileURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            self.fileURL = AppDataLocation.documentsURL
                 .appendingPathComponent(Self.fileName)
         }
     }
