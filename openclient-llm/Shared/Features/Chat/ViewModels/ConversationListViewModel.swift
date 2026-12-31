@@ -99,12 +99,12 @@ final class ConversationListViewModel {
     var onNewConversation: ((Conversation) -> Void)?
 
     let loadConversationsUseCase: LoadConversationsUseCaseProtocol
-    private let deleteConversationUseCase: DeleteConversationUseCaseProtocol
+    let deleteConversationUseCase: DeleteConversationUseCaseProtocol
     /// Forgets the folder a deleted chat attached for coding tools, which lives only on this Mac.
-    private let workspaceStore: DesktopWorkspaceStore
-    private let pinConversationUseCase: PinConversationUseCaseProtocol
-    private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
-    private let renameConversationUseCase: RenameConversationUseCaseProtocol
+    let workspaceStore: DesktopWorkspaceStore
+    let pinConversationUseCase: PinConversationUseCaseProtocol
+    let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
+    let renameConversationUseCase: RenameConversationUseCaseProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     let syncConversationsUseCase: SyncConversationsUseCaseProtocol
     let exportBackupUseCase: ExportBackupUseCaseProtocol
@@ -122,6 +122,12 @@ final class ConversationListViewModel {
     @ObservationIgnored var queuedReload: Task<Void, Never>?
     @ObservationIgnored var queuedReloadScope: ReloadScope = .everything
     @ObservationIgnored var lastReload: Task<Void, Never>?
+    @ObservationIgnored var isReadingHistory = false
+    /// The changes made in the list that are still being saved. See `changeRow`.
+    @ObservationIgnored var unsavedChanges: [UnsavedRowChange] = []
+    /// The chats those changes are for, as the store last had them.
+    @ObservationIgnored var storedChats: [UUID: Conversation] = [:]
+    @ObservationIgnored var lastRowSave: [UUID: Task<Void, Never>] = [:]
     var onConversationSelected: ((Conversation?) -> Void)?
     var onPrivateChatSelected: (() -> Void)?
 
@@ -254,7 +260,9 @@ final class ConversationListViewModel {
         Task {
             do {
                 let conversations = try await loadConversationsUseCase.executeLocally()
-                updateLoadedState(LoadedState(conversations: conversations, projectScope: requestedScope))
+                updateLoadedState(LoadedState(
+                    conversations: withUnsavedChanges(conversations), projectScope: requestedScope
+                ))
                 runSearch()
                 await reloadFolders()
                 reloadAgentChatsState()
@@ -292,13 +300,13 @@ private extension ConversationListViewModel {
         case .tapped(let conversation):
             selectConversation(conversation)
         case .deleted(let id):
-            Task { await deleteConversation(id) }
+            deleteConversation(id)
         case .pinToggled(let id):
-            Task { await togglePin(id) }
+            togglePin(id)
         case .tagsUpdated(let id, let tags):
-            Task { await updateTags(id, tags: tags) }
+            updateTags(id, tags: tags)
         case .titleEdited(let id, let title):
-            Task { await renameConversation(id, newTitle: title) }
+            renameConversation(id, newTitle: title)
         }
     }
 
@@ -349,74 +357,10 @@ private extension ConversationListViewModel {
         onConversationSelected?(conversation)
     }
 
-    func deleteConversation(_ id: UUID) async {
-        agentReconcileTask?.cancel()
-        do {
-            // An agent chat's delete is local only: A2A has no call that deletes a context, so the
-            // agent's copy of the conversation stays. The binding is cleared with the chat so the
-            // row stops carrying its mark. A context the server no longer returns keeps the chat's
-            // local place for the same reason: nothing on the server says a context was deleted.
-            try await deleteConversationUseCase.execute(id)
-            workspaceStore.setWorkspacePath(nil, for: id)
-            NotificationCenter.default.postConversationDidUpdate(id, from: self)
-            guard isLoaded else { return }
-            conversations.removeAll { $0.id == id }
-            if selectedConversation?.id == id {
-                selectedConversation = nil
-                onConversationSelected?(nil)
-            }
-            agentBindings[id] = nil
-            applySearchFilter()
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
-    func togglePin(_ id: UUID) async {
-        guard isLoaded, let conversation = conversations.first(where: { $0.id == id }) else { return }
-        let newValue = !conversation.isPinned
-        do {
-            try await pinConversationUseCase.execute(id, isPinned: newValue)
-            NotificationCenter.default.postConversationDidUpdate(id, from: self)
-            guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
-            conversations[index].isPinned = newValue
-            applySearchFilter()
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
-    func updateTags(_ id: UUID, tags: [ConversationTag]) async {
-        do {
-            let savedTags = try await updateConversationTagsUseCase.execute(id, tags: tags)
-            NotificationCenter.default.postConversationDidUpdate(id, from: self)
-            guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
-            conversations[index].tags = savedTags
-            runSearch()
-        } catch {
-            showError(error.localizedDescription)
-        }
-    }
-
     func updateTagFilter(_ tag: String?) {
         guard isLoaded else { return }
         activeTagFilter = tag
         applySearchFilter()
-    }
-
-    func renameConversation(_ id: UUID, newTitle: String) async {
-        let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, isLoaded, conversations.contains(where: { $0.id == id }) else { return }
-        do {
-            try await renameConversationUseCase.execute(id, newTitle: trimmed)
-            NotificationCenter.default.postConversationDidUpdate(id, from: self)
-            guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
-            conversations[index].title = trimmed
-            conversations[index].updatedAt = Date()
-            runSearch()
-        } catch {
-            showError(error.localizedDescription)
-        }
     }
 
     func exportBackup(onProgress: @escaping @Sendable (Double) -> Void) async {
@@ -439,7 +383,7 @@ private extension ConversationListViewModel {
             let conversations = try await loadConversationsUseCase.executeLocally()
             await reloadFolders()
             guard isLoaded else { return }
-            self.conversations = conversations
+            self.conversations = withUnsavedChanges(conversations)
             importResult = result
             errorMessage = nil
             runSearch()

@@ -25,7 +25,7 @@ extension ConversationListViewModelTests {
         sut.send(.titleEdited(conversation.id, "New Title"))
         await waitUntil {
             guard case .loaded(let loadedState) = self.sut.state else { return false }
-            return loadedState.conversations.first?.title == "New Title"
+            return loadedState.conversations.first?.title == "New Title" && self.sut.unsavedChanges.isEmpty
         }
 
         // Then
@@ -51,7 +51,7 @@ extension ConversationListViewModelTests {
         sut.send(.titleEdited(conversation.id, "  Trimmed  "))
         await waitUntil {
             guard case .loaded(let loadedState) = self.sut.state else { return false }
-            return loadedState.conversations.first?.title == "Trimmed"
+            return loadedState.conversations.first?.title == "Trimmed" && self.sut.unsavedChanges.isEmpty
         }
 
         // Then
