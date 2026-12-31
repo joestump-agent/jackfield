@@ -108,10 +108,13 @@ extension ConversationListView {
             }
     }
 
-    /// The system panels the More menu's Import Conversations and Export Backup open. Export
-    /// starts when the history has made the backup's data, and Import hands it what was chosen.
+    /// The system panels the More menu's Import Conversations and Export Backup open, and the progress of either. The
+    /// export's panel opens when its file was written, or when the drawer shows again after that.
     func backupDocuments(_ content: some View) -> some View {
         content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                ConversationBackupProgressView(viewModel: viewModel)
+            }
             .fileImporter(
                 isPresented: $isShowingBackupImporter,
                 allowedContentTypes: [.json],
@@ -120,9 +123,9 @@ extension ConversationListView {
             )
             .fileExporter(
                 isPresented: $isShowingBackupExporter,
-                document: backupFileDocument,
-                contentType: .json,
-                defaultFilename: "Jackfield-backup"
+                document: backupFile.map(ConversationBackupFileDocument.init(file:)),
+                contentTypes: [.json],
+                defaultFilename: ExportBackupUseCase.fileName
             ) { result in
                 switch result {
                 case .success:
@@ -132,13 +135,13 @@ extension ConversationListView {
                         viewModel.send(.backupExportWriteFailed)
                     }
                 }
-                backupFileDocument = nil
+                viewModel.send(.backupFileConsumed)
+            } onCancellation: {
+                viewModel.send(.backupFileConsumed)
             }
-            .onChange(of: backupData) { _, data in
-                guard let data else { return }
-                backupFileDocument = ConversationBackupFileDocument(data: data)
+            .onChange(of: backupFile, initial: true) { _, file in
+                guard file != nil else { return }
                 isShowingBackupExporter = true
-                viewModel.send(.backupDataConsumed)
             }
     }
 

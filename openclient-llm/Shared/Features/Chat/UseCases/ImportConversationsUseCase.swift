@@ -9,10 +9,15 @@
 import Foundation
 
 protocol ImportConversationsUseCaseProtocol: Sendable {
-    func execute(_ data: Data) async throws -> ImportConversationsResult
+    /// Imports everything in the backup, or nothing when it is invalid or its task is cancelled in time. A cancellation
+    /// that comes after the chats were stored changes nothing, and the import returns its result.
+    @concurrent
+    func execute(
+        contentsOf file: URL, onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws -> ImportConversationsResult
 }
 
-struct ImportConversationsUseCase: ImportConversationsUseCaseProtocol {
+nonisolated struct ImportConversationsUseCase: ImportConversationsUseCaseProtocol {
     // MARK: - Properties
 
     private let saveConversationUseCase: SaveConversationUseCaseProtocol
@@ -20,6 +25,7 @@ struct ImportConversationsUseCase: ImportConversationsUseCaseProtocol {
 
     // MARK: - Init
 
+    @MainActor
     init(
         saveConversationUseCase: SaveConversationUseCaseProtocol = SaveConversationUseCase(),
         loadConversationsUseCase: LoadConversationsUseCaseProtocol = LoadConversationsUseCase()
@@ -30,9 +36,14 @@ struct ImportConversationsUseCase: ImportConversationsUseCaseProtocol {
 
     // MARK: - Execute
 
-    func execute(_ data: Data) async throws -> ImportConversationsResult {
-        let document = try decodeDocument(from: data)
+    /// `onProgress` follows the reading of the file, and ends at 1 before the chats are stored.
+    @concurrent
+    func execute(
+        contentsOf file: URL, onProgress: @escaping @Sendable (Double) -> Void
+    ) async throws -> ImportConversationsResult {
+        let document = try readDocument(at: file, onProgress: onProgress)
         try validate(document)
+        onProgress(1)
         let conversationIds = makeConversationIds(for: document)
         let context = ImportContext(
             conversationIds: conversationIds,
@@ -48,10 +59,8 @@ struct ImportConversationsUseCase: ImportConversationsUseCaseProtocol {
 
 // MARK: - Private
 
-private extension ImportConversationsUseCase {
-    typealias AttachmentData = [UUID: [UUID: String]]
-
-    struct ImportContext {
+private nonisolated extension ImportConversationsUseCase {
+    nonisolated struct ImportContext {
         let conversationIds: [UUID: UUID]
         let organization: ConversationFolderSnapshot
         let agentBindings: [ConversationAgentBinding]
@@ -60,22 +69,36 @@ private extension ImportConversationsUseCase {
         let tagColors: [String: TagColor]
     }
 
-    struct RestoredConversation {
+    nonisolated struct RestoredConversation {
         let conversation: Conversation
         let attachments: [ChatMessage.Attachment]
         let skippedAttachmentCount: Int
     }
 
-    struct AttachmentRestoration {
+    nonisolated struct AttachmentRestoration {
         var saved: [ChatMessage.Attachment] = []
         var skippedCount = 0
     }
 
-    func decodeDocument(from data: Data) throws -> ConversationExportDocument {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+    /// Maps the file, so that its text does not take up memory next to the attachments read from it.
+    func readDocument(
+        at file: URL, onProgress: @escaping @Sendable (Double) -> Void
+    ) throws -> ConversationImportDocument {
+        let hasAccess = file.startAccessingSecurityScopedResource()
+        defer {
+            if hasAccess { file.stopAccessingSecurityScopedResource() }
+        }
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
+            throw ImportConversationsError.unreadableFile
+        }
+        return try decodeDocument(from: data, onProgress: onProgress)
+    }
+
+    func decodeDocument(
+        from data: Data, onProgress: @escaping @Sendable (Double) -> Void
+    ) throws -> ConversationImportDocument {
         do {
-            let document = try decoder.decode(ConversationExportDocument.self, from: data)
+            let document = try ConversationImportDocument.read(data, onProgress: onProgress)
             guard document.format == ConversationExportDocument.formatIdentifier else {
                 throw ImportConversationsError.unsupportedFormat
             }
@@ -85,12 +108,14 @@ private extension ImportConversationsUseCase {
             return document
         } catch let error as ImportConversationsError {
             throw error
+        } catch let error as CancellationError {
+            throw error
         } catch {
             throw ImportConversationsError.invalidDocument
         }
     }
 
-    func validate(_ document: ConversationExportDocument) throws {
+    func validate(_ document: ConversationImportDocument) throws {
         let conversationIds = document.conversations.map(\.conversation.id)
         guard Set(conversationIds).count == conversationIds.count else {
             throw ImportConversationsError.duplicateConversationIdentifier
@@ -107,7 +132,7 @@ private extension ImportConversationsUseCase {
         try validateAttachmentReferences(in: document)
     }
 
-    func validateAttachmentReferences(in document: ConversationExportDocument) throws {
+    func validateAttachmentReferences(in document: ConversationImportDocument) throws {
         var attachmentIds = [UUID: Set<UUID>]()
         for exportedConversation in document.conversations {
             for message in exportedConversation.conversation.messages {
@@ -127,14 +152,14 @@ private extension ImportConversationsUseCase {
         }
     }
 
-    func makeConversationIds(for document: ConversationExportDocument) -> [UUID: UUID] {
+    func makeConversationIds(for document: ConversationImportDocument) -> [UUID: UUID] {
         Dictionary(uniqueKeysWithValues: document.conversations.map { exportedConversation in
             (exportedConversation.conversation.id, UUID())
         })
     }
 
     func restoreOrganization(
-        in document: ConversationExportDocument,
+        in document: ConversationImportDocument,
         conversationIds: [UUID: UUID]
     ) throws -> ConversationFolderSnapshot {
         let now = Date()
@@ -162,7 +187,7 @@ private extension ImportConversationsUseCase {
     /// The document's bindings under the conversations' new ids. A backup carries no sign-in: the
     /// reconcile records the device's own the first time it sees each session.
     func restoreAgentBindings(
-        in document: ConversationExportDocument,
+        in document: ConversationImportDocument,
         conversationIds: [UUID: UUID]
     ) throws -> [ConversationAgentBinding] {
         let now = Date()
@@ -183,13 +208,13 @@ private extension ImportConversationsUseCase {
         }
     }
 
-    func makeMessageIds(for document: ConversationExportDocument) -> [UUID: UUID] {
+    func makeMessageIds(for document: ConversationImportDocument) -> [UUID: UUID] {
         Dictionary(uniqueKeysWithValues: document.conversations.flatMap { exportedConversation in
             exportedConversation.conversation.messages.map { ($0.id, UUID()) }
         })
     }
 
-    func makeAttachmentData(for document: ConversationExportDocument) -> AttachmentData {
+    func makeAttachmentData(for document: ConversationImportDocument) -> AttachmentData {
         document.conversations.reduce(into: [:]) { data, exportedConversation in
             for attachment in exportedConversation.attachments {
                 data[attachment.messageId, default: [:]][attachment.attachmentId] = attachment.data
@@ -197,7 +222,7 @@ private extension ImportConversationsUseCase {
         }
     }
 
-    func makeTagColors(for document: ConversationExportDocument) async throws -> [String: TagColor] {
+    func makeTagColors(for document: ConversationImportDocument) async throws -> [String: TagColor] {
         guard !document.conversations.isEmpty else { return [:] }
         let importedTags = document.conversations.flatMap(\.conversation.tags)
         return (try await loadConversationsUseCase.execute().flatMap(\.tags) + importedTags)
@@ -209,13 +234,14 @@ private extension ImportConversationsUseCase {
     }
 
     func importDocument(
-        _ document: ConversationExportDocument,
+        _ document: ConversationImportDocument,
         context: ImportContext
     ) async throws -> ImportConversationsResult {
         var restoredAttachmentCount = 0
         var skippedAttachmentCount = 0
         var restoredConversations: [Conversation] = []
         for exportedConversation in document.conversations {
+            try Task.checkCancellation()
             let restored = try restoreConversation(exportedConversation.conversation, context: context)
             restoredConversations.append(restored.conversation)
             restoredAttachmentCount += restored.attachments.count
@@ -329,8 +355,7 @@ private extension ImportConversationsUseCase {
         attachmentRestoration: inout AttachmentRestoration
     ) -> [ChatMessage.Attachment] {
         attachments.compactMap { attachment in
-            guard let encodedData = context.attachmentData[messageId]?[attachment.id],
-                  let data = Data(base64Encoded: encodedData),
+            guard let data = context.attachmentData[messageId]?[attachment.id],
                   let attachmentId = imageReferences.attachmentId(for: attachment.id, messageId: messageId) else {
                 attachmentRestoration.skippedCount += 1
                 return nil
@@ -349,7 +374,8 @@ private extension ImportConversationsUseCase {
     }
 }
 
-private enum ImportConversationsError: LocalizedError {
+private nonisolated enum ImportConversationsError: LocalizedError {
+    case unreadableFile
     case invalidDocument
     case unsupportedFormat
     case unsupportedVersion
@@ -360,6 +386,8 @@ private enum ImportConversationsError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .unreadableFile:
+            String(localized: "Unable to read the backup file.")
         case .invalidDocument:
             String(localized: "The backup file is invalid.")
         case .unsupportedFormat:
