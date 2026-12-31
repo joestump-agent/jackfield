@@ -70,6 +70,11 @@ extension ChatViewModel {
     /// background phase, and runs the turn through the engine off the current task.
     func startTurn(_ context: SendMessageContext) {
         streamTask?.cancel()
+        if case .loaded(var loadedState) = state {
+            loadedState.agentNotices = []
+            loadedState.didReportBudgetExhaustion = false
+            state = .loaded(loadedState)
+        }
         activeAssistantMessageId = context.assistantId
         beginStreamingBackground(for: context.assistantId)
         streamingBackgroundUseCase.update(
@@ -158,6 +163,8 @@ extension ChatViewModel {
         let assistantMessage = ChatMessage(role: .assistant, content: "")
         loadedState.messages.append(assistantMessage)
         loadedState.agentRoundUsages = [:]
+        loadedState.agentNotices = []
+        loadedState.didReportBudgetExhaustion = false
         loadedState.pendingAgentRoundUsage = nil
         loadedState.responseRevision += 1
         refreshContextUsage(in: &loadedState)
@@ -217,6 +224,10 @@ private extension ChatViewModel {
         guard !Task.isCancelled, isActiveStream(assistantMessageId) else { return }
         flushStreamingTextUpdates(for: assistantMessageId)
         guard case .loaded(var currentState) = state else { return }
+        if currentState.didReportBudgetExhaustion {
+            await handleTurnSuccess(assistantMessageId, modelId: modelId, reportedPromptTokens: nil)
+            return
+        }
         LogManager.error("performTurn failed type=\(type(of: error))")
         if let index = currentState.messages.firstIndex(where: { $0.id == assistantMessageId }),
            currentState.messages[index].content.isEmpty,

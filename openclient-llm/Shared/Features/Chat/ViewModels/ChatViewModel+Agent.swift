@@ -51,6 +51,15 @@ extension ChatViewModel {
             state.isSearchingWeb = state.activeToolNamesById.values.contains(BuiltInTool.webSearch.rawValue)
             mergeSearchResults(searchResults, into: &state, assistantMessageId: assistantMessageId)
             return
+        case .budgetWarning(let text):
+            // The turn's tool rounds are inserted ahead of the reply, so the anchor is the latest round before it, or
+            // the user's message while the first round still runs.
+            let anchor = state.messages.prefix(while: { $0.id != assistantMessageId }).last(where: {
+                $0.role == .user || ($0.role == .assistant && $0.toolCalls?.isEmpty == false)
+            })?.id
+            state.agentNotices.append(AgentTranscriptNotice(text: text, afterMessageID: anchor))
+            state.streamingRevision += 1
+            return
         case .transcriptAppended(let messages):
             guard let index = state.messages.firstIndex(where: { $0.id == assistantMessageId }) else { return }
             state.messages.insert(contentsOf: messages, at: index)
@@ -82,6 +91,11 @@ extension ChatViewModel {
         case .responseDiscarded:
             state.messages[index].content = ""
             state.messages[index].reasoningContent = nil
+            state.streamingRevision += 1
+        case .budgetExhausted(let text):
+            let separator = state.messages[index].content.isEmpty ? "" : "\n\n"
+            state.messages[index].content += separator + text
+            state.didReportBudgetExhaustion = true
             state.streamingRevision += 1
         case .usage(let usage):
             state.pendingAgentRoundUsage = agentRoundUsage(usage, since: state.messages[index].tokenUsage)

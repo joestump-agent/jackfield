@@ -189,17 +189,19 @@ final class MCPToolSearchToolTests: XCTestCase {
     }
 
     func test_execute_lastToolRound_doesNotClaimToLoadToolsForForcedFinal() async throws {
-        let searches = (1...14).map { response([search("publish", id: "call-\($0)")]) }
+        let toolRounds = AgentLoopBudget.standard.maxIterations - 1
+        let searches = (1...toolRounds).map { response([search("publish", id: "call-\($0)")]) }
         let repository = RecordingAgentRepository(responses: searches + [response()])
         try await run(ToolRegistry(tools: [tool("publish")]), repository: repository)
         let guidance = try XCTUnwrap(repository.requests.first?.first)
         XCTAssertEqual(guidance.role, .system)
         XCTAssertTrue(guidance.content.contains("search_mcp_tools"))
-        XCTAssertEqual(repository.requests[13].first?.content, guidance.content)
-        XCTAssertNil(repository.toolRequests[14])
-        XCTAssertFalse(repository.requests[14].contains { $0.role == .system })
+        XCTAssertEqual(repository.requests.count, toolRounds + 1)
+        XCTAssertEqual(repository.requests[toolRounds - 1].first?.content.hasSuffix(guidance.content), true)
+        XCTAssertNil(repository.toolRequests[toolRounds])
+        XCTAssertFalse(repository.requests[toolRounds].contains { $0.role == .system })
         let result = try XCTUnwrap(repository.requests.last?.last)
-        XCTAssertEqual(result.toolCallId, "call-14")
+        XCTAssertEqual(result.toolCallId, "call-\(toolRounds)")
         XCTAssertTrue(result.content.contains("No matches fit"))
     }
 
