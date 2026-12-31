@@ -31,6 +31,8 @@ struct ChatTurnRequest: Sendable {
     /// The folder attached to the chat and its project instructions, as the system prompt carries
     /// them; empty when the chat has no folder.
     let workspaceContext: String
+    /// Where the turn finds skills on this device, so the system prompt can name them.
+    var localSkillStore: LocalSkillStore?
     /// Persists a preflight compaction the turn made before sending, keeping the turn's summary
     /// durable until the model accepts the prompt. Fails when the chat changed under the turn.
     let applyCompaction: ChatTurnCompactionApplying

@@ -136,9 +136,11 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         into continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
         let tools = request.toolRegistry.definitions
-        let systemPrompt = ChatRequestPreparation.agentSystemPrompt(
+        let agentPrompt = ChatRequestPreparation.agentSystemPrompt(
             request.systemPrompt, advertisedTools: tools
         )
+        let localSkills = await localSkillSection(for: request, tools: tools)
+        let systemPrompt = [agentPrompt, localSkills].compactMap { $0 }.joined(separator: "\n\n")
         let requestContext = try await makeRequestContext(
             for: request, systemPrompt: systemPrompt, tools: tools
         )
@@ -365,6 +367,17 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
             maxTokens: min(requested, maxOutputTokens),
             topP: parameters.topP
         )
+    }
+}
+
+// MARK: - Local skills
+
+private extension ChatCompletionsTurnEngine {
+    /// Names the skills installed on this device for a turn that can read them.
+    func localSkillSection(for request: ChatTurnRequest, tools: [ToolDefinition]) async -> String? {
+        guard let store = request.localSkillStore,
+              tools.contains(where: { $0.function.name == ReadSkillTool.name }) else { return nil }
+        return SkillPromptSection.makeLocal(skills: await store.loadSkills())
     }
 }
 

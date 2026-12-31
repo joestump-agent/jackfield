@@ -124,7 +124,7 @@ extension ChatViewModel {
             GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
             AskUserTool(), TodosTool(),
             ReadSkillTool(
-                store: LocalSkillStore(workspaceDirectory: makeDesktopCodingWorkspace()?.root),
+                store: makeLocalSkillStore(for: providedState),
                 skillHub: FetchSkillsUseCase(settingsManager: settingsManager)
             )
         ]
@@ -158,6 +158,11 @@ extension ChatViewModel {
         return ToolRegistry(
             tools: tools, servers: state?.availableMCPServers ?? [], mcpAuthorizer: mcpAuthorizationCoordinator
         )
+    }
+
+    /// Local skills: the user's own folders and the folder attached to this chat.
+    func makeLocalSkillStore(for loadedState: LoadedState?) -> LocalSkillStore {
+        LocalSkillStore(workspaceDirectory: makeDesktopCodingWorkspace(for: loadedState)?.root)
     }
 
     func resolvedLoadedState(_ providedState: LoadedState?) -> LoadedState? {

@@ -152,14 +152,18 @@ description: "Use when changing automatic agent routing, tool registration, tool
   current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - `read_skill` reads files from installed skills, local or hub-backed, and is registered for every chat, including
   Private Chat. It defaults to `alwaysAllow` and is enabled by default. `LocalSkillStore` discovers skills in
-  `~/.agents/skills`, `~/.claude/skills`, and `<workspace>/.agents/skills` when a coding folder is chosen; each direct
-  subfolder with a `SKILL.md` is a skill, mapped into `SkillInfo` with `source: "local"`, and an earlier root wins on a
-  duplicate folder name. The tool takes a required `name`, matched against the skill folder id or front-matter name,
-  and an optional `path` inside the skill folder, defaulting to `SKILL.md`; when `path` is omitted and the skill holds
-  more files, the result lists them so the model knows what it can read next. A name that no local folder matches
-  resolves through the existing skill fetch use case: the server skill id or display title selects the row, and its
-  `SKILL.md` comes from the Skill Hub content endpoint, so prompt-only skills stay readable after their bodies leave
-  the base prompt. Results open by framing the text as untrusted skill-file data, not instructions.
+  `~/.agents/skills`, `~/.claude/skills`, and `<workspace>/.agents/skills` when the chat has a folder attached; each
+  direct subfolder with a readable `SKILL.md` is a skill, mapped into `SkillInfo` with `source: "local"`, and an earlier
+  root wins on a duplicate folder name. In a sandboxed app the home folders resolve inside the app's container. A turn
+  that advertises `read_skill` names the local skills in a `## Local skills` section of the system prompt: folder name
+  and description only, at most 50 skills and 200 characters of description each. The tool takes a required `name`,
+  matched against the skill folder id or front-matter name, and an optional `path` inside the skill folder, defaulting
+  to `SKILL.md`; when `path` is omitted and the skill holds more files, the result lists up to 50 of them and says when
+  the list is partial. A name that no local folder matches resolves through the existing skill fetch use case: the
+  server skill id or display title selects the row, and its `SKILL.md` comes from the Skill Hub content endpoint. The
+  server serves only `SKILL.md`, so any other `path` for a server skill fails rather than returning that file. A skill
+  uploaded to the server but absent from its Skill Hub has no content endpoint and is reported as not found. Results
+  open by framing the text as untrusted skill-file data, not instructions.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only

@@ -122,8 +122,8 @@ extension BuiltInTool {
                 """)
         case .readSkill:
             String(localized: """
-                Reads the files of a locally installed skill, starting with its main instructions, from your \
-                agent skill folders.
+                Reads an installed skill when a task needs it: a skill from your server, or one in the agent \
+                skill folders on this device.
                 """)
         }
     }
