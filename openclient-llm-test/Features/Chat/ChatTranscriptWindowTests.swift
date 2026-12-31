@@ -13,6 +13,13 @@ import XCTest
 final class ChatTranscriptWindowTests: XCTestCase {
     private let ids = (0..<500).map(String.init)
     private let screen: CGFloat = 1_000
+    /// Where the window scrolled to, as distances from the top.
+    private var scrolled: [CGFloat] = []
+
+    override func setUp() async throws {
+        try await super.setUp()
+        scrolled = []
+    }
 
     // MARK: - Tests — Range
 
@@ -148,7 +155,7 @@ final class ChatTranscriptWindowTests: XCTestCase {
         // Then: the rows that were there are not placed anew.
         XCTAssertEqual(sut.range, 480 - ChatTranscriptWindow.growth..<500)
         XCTAssertEqual(sut.reservedSpace, 144_000)
-        XCTAssertNil(sut.takeCorrectedOffset())
+        XCTAssertTrue(scrolled.isEmpty)
     }
 
     func test_viewport_nearTheLastMountedItem_growsDownward() async {
@@ -179,15 +186,14 @@ final class ChatTranscriptWindowTests: XCTestCase {
         await standStill()
 
         // Then
-        XCTAssertNil(sut.takeCorrectedOffset())
+        XCTAssertTrue(scrolled.isEmpty)
 
         // When
         sut.touchChanged(false)
         await standStill()
 
         // Then: the reader moves by exactly as much as the rows do.
-        XCTAssertEqual(sut.takeCorrectedOffset(), 4_000 + sut.reservedSpace + 500)
-        XCTAssertNil(sut.takeCorrectedOffset(), "It is used once.")
+        XCTAssertEqual(scrolled, [4_000 + sut.reservedSpace + 500])
     }
 
     func test_reservedSpace_leftOverWithEverythingMounted_isTakenAway() async {
@@ -197,12 +203,12 @@ final class ChatTranscriptWindowTests: XCTestCase {
         sut.spaceChanged(700)
 
         // When
-        sut.viewportChanged(.init(offset: 3_000, height: screen, contentHeight: 9_000))
+        sut.viewportChanged(.init(offset: 2_940, height: screen, contentHeight: 9_000, topInset: 60))
         await standStill()
 
         // Then
         XCTAssertEqual(sut.reservedSpace, 0)
-        XCTAssertEqual(sut.takeCorrectedOffset(), 2_300)
+        XCTAssertEqual(scrolled, [2_300])
     }
 
     func test_reservedSpace_taken_fromAReaderWhoScrolledIntoIt_endsAtTheFirstItem() async {
@@ -216,7 +222,7 @@ final class ChatTranscriptWindowTests: XCTestCase {
         await standStill()
 
         // Then
-        XCTAssertEqual(sut.takeCorrectedOffset(), -60)
+        XCTAssertEqual(scrolled, [0])
     }
 
     func test_reservedSpace_whileTheTextMoves_isLeftAlone() async throws {
@@ -232,19 +238,20 @@ final class ChatTranscriptWindowTests: XCTestCase {
         }
 
         // Then
-        XCTAssertNil(sut.takeCorrectedOffset())
+        XCTAssertTrue(scrolled.isEmpty)
 
         // When
         await standStill()
 
         // Then
-        XCTAssertEqual(sut.takeCorrectedOffset(), 4_000 - 9 - 700)
+        XCTAssertEqual(scrolled, [4_000 - 9 - 700])
     }
 
     // MARK: - Private
 
     private func makeSUT() -> ChatTranscriptWindow {
         let sut = ChatTranscriptWindow()
+        sut.scrollWithText = { [weak self] in self?.scrolled.append($0) }
         sut.prepare(for: snapshot())
         return sut
     }

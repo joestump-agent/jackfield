@@ -70,8 +70,9 @@ final class ChatTranscriptWindow {
     @ObservationIgnored private var viewport = Viewport()
     @ObservationIgnored private var isTouched = false
     @ObservationIgnored private var isAdjusting = false
-    /// Where the scroll view has to be once the space above the first item was reserved anew.
-    @ObservationIgnored private var correctedOffset: CGFloat?
+    /// Scrolls to where the reader's text goes when the space above the first item is reserved anew, as a distance from
+    /// where a scroll to the top ends. It is called in the update that moves the rows, so no frame shows one alone.
+    @ObservationIgnored var scrollWithText: ((CGFloat) -> Void)?
 
     // MARK: - Drawing
 
@@ -125,12 +126,6 @@ final class ChatTranscriptWindow {
     func touchChanged(_ isTouched: Bool) {
         self.isTouched = isTouched
         adjustIfNeeded()
-    }
-
-    /// The offset that keeps the reader in place, once, after the space above the first item was reserved anew.
-    func takeCorrectedOffset() -> CGFloat? {
-        defer { correctedOffset = nil }
-        return correctedOffset
     }
 
     // MARK: - Scrolling
@@ -199,13 +194,9 @@ final class ChatTranscriptWindow {
         isAdjusting = true
         Task { @MainActor [weak self] in
             guard let self else { return }
-            if neededAdjustment?.needsStillness == true {
-                let offset = viewport.offset
-                try? await Task.sleep(for: Self.stillness)
-                guard viewport.offset == offset else {
-                    isAdjusting = false
-                    return adjustIfNeeded()
-                }
+            if neededAdjustment?.needsStillness == true, await !standsStill() {
+                isAdjusting = false
+                return adjustIfNeeded()
             }
             isAdjusting = false
             guard let adjustment = neededAdjustment else { return }
@@ -216,20 +207,30 @@ final class ChatTranscriptWindow {
                 place(range.lowerBound..<range.upperBound + Self.growth)
             case .reserve(let newSpace):
                 // Whoever scrolled into the space that goes away ends up at the first item.
-                let offset = max(viewport.offset + newSpace - space, -viewport.topInset)
+                let distance = max(0, viewport.offset + viewport.topInset + newSpace - space)
                 reserve(newSpace)
-                correctedOffset = offset
                 revision += 1
+                scrollWithText?(distance)
             case .reveal(let index):
                 _ = reveal(index == 0 ? .top : .item(ids[index]))
             }
         }
     }
 
+    /// Looks several times: after the main thread was busy, a single look could come before the scroll view told where
+    /// it is by now.
+    private func standsStill() async -> Bool {
+        let offset = viewport.offset
+        for _ in 0..<5 {
+            try? await Task.sleep(for: Self.stillness / 5)
+            guard viewport.offset == offset else { return false }
+        }
+        return true
+    }
+
     private func reserve(_ newSpace: CGFloat) {
         placement += 1
         reservedSpace = newSpace
-        correctedOffset = nil
     }
 
     private func place(_ newRange: Range<Int>) {

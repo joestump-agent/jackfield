@@ -85,7 +85,7 @@ struct ScrollTriggerModifier: ViewModifier {
 // MARK: - ChatTranscriptWindowModifier
 
 /// Tells the window what is on screen, and keeps the reader in place when the space above its first item is reserved
-/// anew, which it does only while nothing scrolls.
+/// anew, which it does only while the text stands still.
 private struct ChatTranscriptWindowModifier: ViewModifier {
     let window: ChatTranscriptWindow
     /// Scrolls to the bottom when that is what the transcript follows, and tells whether it is.
@@ -102,12 +102,13 @@ private struct ChatTranscriptWindowModifier: ViewModifier {
                     contentHeight: geometry.contentSize.height,
                     topInset: geometry.contentInsets.top
                 )
-            } action: { old, viewport in
-                if old.contentHeight != viewport.contentHeight, let offset = window.takeCorrectedOffset(),
-                   !followBottom() {
-                    position.scrollTo(y: offset)
-                }
+            } action: { _, viewport in
                 window.viewportChanged(viewport)
+            }
+            .onAppear {
+                window.scrollWithText = { distance in
+                    if !followBottom() { position.scrollTo(y: distance) }
+                }
             }
     }
 }

@@ -58,7 +58,7 @@ final class ChatTranscriptScrollTests: XCTestCase {
             if step.isMultiple(of: 2) { sut.live.append([.token("More text that makes the reply taller. ")]) }
             spin()
             for (id, top) in before {
-                guard let now = sut.log.tops[id] else { continue }
+                guard let now = sut.top(of: id) else { continue }
                 compared += 1
                 largestJump = max(largestJump, abs(now - top - distance))
             }
@@ -74,26 +74,26 @@ final class ChatTranscriptScrollTests: XCTestCase {
     func test_scrollToTheTop_reservedSpaceIsCorrected_withoutMovingTheText() throws {
         // Given: rows much shorter than the space reserved for each.
         let sut = try open(messageCount: 60, content: { "Short \($0)" })
-        sut.model.target = sut.id(58)
+        sut.model.target = sut.id(30)
         spin(0.6)
+        let height = sut.scrollView.contentSize.height
 
-        // When
+        // When: scrolled in steps, with time in between for the space to be corrected.
         var largestJump: CGFloat = 0
         for _ in 0..<60 where !sut.isOnScreen(0) {
             sut.scrollView.contentOffset.y -= 150
-            spin(0.04)
-            // Nothing scrolls now, which is when the space is corrected.
             let before = sut.rowsOnScreen
-            spin(0.08)
-            for (id, top) in before { largestJump = max(largestJump, abs((sut.log.tops[id] ?? .infinity) - top)) }
+            spin(0.2)
+            for (id, top) in before { largestJump = max(largestJump, abs((sut.top(of: id) ?? .infinity) - top)) }
         }
 
         // Then
         XCTAssertTrue(sut.isOnScreen(0))
         XCTAssertLessThan(largestJump, 1)
+        XCTAssertLessThan(sut.scrollView.contentSize.height, height, "The space went away.")
         sut.scrollView.contentOffset.y = -sut.scrollView.adjustedContentInset.top
         spin(0.3)
-        let top = try XCTUnwrap(sut.log.tops[sut.messages[0].id])
+        let top = try XCTUnwrap(sut.top(of: sut.messages[0].id))
         XCTAssertEqual(top, sut.scrollView.adjustedContentInset.top, accuracy: 8, "No space is left above it.")
     }
 
@@ -186,7 +186,16 @@ private final class Harness {
 
     /// The distance of each row on screen from the window's top.
     var rowsOnScreen: [UUID: CGFloat] {
-        log.tops.filter { log.mounted.contains($0.key) && $0.value > 0 && $0.value < scrollView.bounds.height }
+        log.markers.keys.reduce(into: [:]) { rows, id in
+            guard let top = top(of: id), top > 0, top < scrollView.bounds.height else { return }
+            rows[id] = top
+        }
+    }
+
+    /// Read from the views themselves, because SwiftUI can report a row's place before the scroll view has moved.
+    func top(of id: UUID) -> CGFloat? {
+        guard let marker = log.markers[id]?.view, marker.window != nil else { return nil }
+        return marker.convert(marker.bounds, to: nil).minY
     }
 
     var distanceFromBottom: CGFloat {
@@ -205,7 +214,7 @@ private final class Harness {
 private final class RowLog {
     var mounted: Set<UUID> = []
     var unmounted: Set<UUID> = []
-    var tops: [UUID: CGFloat] = [:]
+    var markers: [UUID: Marker] = [:]
     var visibleIDs: [String] = []
 }
 
@@ -231,6 +240,7 @@ private struct TranscriptHost: View {
     let log: RowLog
     let live: ChatLiveReply
     @Bindable var model: TranscriptModel
+    private let noDate: ([ChatMessage], [String]) -> Date? = { _, _ in nil }
 
     var body: some View {
         ChatTranscriptScrollView(
@@ -238,11 +248,12 @@ private struct TranscriptHost: View {
             snapshot: model.snapshot,
             scrollToItemID: $model.target,
             liveReply: live,
-            visibleDate: { _, _ in nil }
+            visibleDate: noDate
         ) { messages in
-            ChatTranscriptList(items: messages.map {
+            let items: [ChatTranscriptItem<ChatMessage>] = messages.map {
                 .message(id: $0.id.uuidString, $0, opensWithActivity: false)
-            }) { _, message in
+            }
+            ChatTranscriptList(items: items) { _, message in
                 TranscriptRow(message: message, live: message.id == messages.last?.id ? live : nil, log: log)
             }
             .chatTranscriptColumn()
@@ -263,6 +274,24 @@ private struct TranscriptRow: View {
                 log.mounted.remove(message.id)
                 log.unmounted.insert(message.id)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { log.tops[message.id] = $0 }
+            .background { RowMarker(id: message.id, log: log) }
     }
+}
+
+private struct Marker {
+    weak var view: UIView?
+}
+
+private struct RowMarker: UIViewRepresentable {
+    let id: UUID
+    let log: RowLog
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        log.markers[id] = Marker(view: view)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
 }
