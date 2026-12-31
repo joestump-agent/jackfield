@@ -110,6 +110,9 @@ The last successful date and an initial `idle` state are local diagnostic state,
 Disabling sync cancels pending work and observation without deleting data. Enabling performs availability, schema, and
 metadata preflight before any user-data write.
 
+A run that synchronized conversations posts `.conversationDidUpdate` without a chat's id, which tells the history that any
+chat may have changed. Only a save that changed one chat and nothing else names it, with `postConversationDidUpdate(_:)`.
+
 ## Reconciliation
 
 Each category follows the same safety sequence: resolve the container and schema; gather metadata and request placeholder
