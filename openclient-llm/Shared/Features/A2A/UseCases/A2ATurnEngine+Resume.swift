@@ -19,9 +19,15 @@ extension A2ATurnEngine {
         if session != nil, transcript == .notLoaded { loadTranscript() }
     }
 
+    /// Whether a failed load can be tried again now. The transcript would replace the rows of a
+    /// turn in progress when it lands, so Retry is disabled until the turn is over.
+    var canRetryTranscript: Bool {
+        if case .failed = transcript { return !isTurnActive }
+        return false
+    }
+
     func retryTranscript() {
-        // The transcript would replace the rows of a turn in progress when it lands.
-        if case .failed = transcript, !isTurnActive { loadTranscript() }
+        if canRetryTranscript { loadTranscript() }
     }
 
     /// Replaces the transcript with the server's, and attaches to the session's last turn when its

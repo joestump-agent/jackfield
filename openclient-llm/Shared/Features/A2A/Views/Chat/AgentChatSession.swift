@@ -549,6 +549,7 @@ extension AgentChatSession {
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)
+                .disabled(!engine.canRetryTranscript)
             }
         }
     }

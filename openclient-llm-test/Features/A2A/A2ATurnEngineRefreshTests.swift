@@ -255,12 +255,13 @@ final class A2ATurnEngineRefreshTests: XCTestCase {
         XCTAssertTrue(repository.recordedTurns.isEmpty)
     }
 
-    func test_retryDuringATurn_readsNothingOverIt() async {
+    func test_retryDuringATurn_isDisabledAndReadsNothingOverIt() async {
         // Given: a load that failed, and a turn sent under the saved rows.
         repository.willFailTranscript(with: .transportFailure)
         let sut = await makeRefreshingChat()
         repository.releaseTranscript()
         await waitUntil { isFailed(sut) }
+        XCTAssertTrue(sut.canRetryTranscript)
         repository.willStream(
             agentEvents: [.taskStarted(id: "task-9", contextID: contextID)], keepingStreamOpen: true
         )
@@ -268,6 +269,7 @@ final class A2ATurnEngineRefreshTests: XCTestCase {
         await waitUntil { sut.phase == .streaming }
 
         // When
+        XCTAssertFalse(sut.canRetryTranscript)
         sut.send(.transcriptRetryTapped)
         await settle()
 
