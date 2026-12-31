@@ -21,6 +21,7 @@ extension A2ATurnEngine {
             stopWaitingForAnswer()
             return
         }
+        flushText()
         let isStopping = isCancelRequested
         phase = .cancelling
         isCancelRequested = true

@@ -22,58 +22,25 @@ extension A2ATurnEngine {
             break
         case .statusTimestamp(let date):
             noteActivity(at: date)
-        case .textAppended, .textReplaced:
-            applyText(event)
-        case .thoughtAppended(let id, let text):
-            let blockID = scopedBlockID(id)
-            if case .thought(_, let existing)? = blocks.last(where: { $0.id == blockID }) {
-                setThought(id: blockID, text: existing + text)
-            } else {
-                setThought(id: blockID, text: text)
-            }
-        case .thoughtReplaced(let id, let text):
-            setThought(id: scopedBlockID(id), text: text)
+        case .textAppended, .textReplaced, .thoughtAppended, .thoughtReplaced:
+            enqueueText(event)
         case .toolCall(let activity), .toolResult(let activity):
+            flushText()
             mergeTool(activity)
         case .a2ui(let batch):
+            flushText()
             applyA2UI(batch)
         case .questionAsked(let request):
+            flushText()
             ask(request)
         case .usageReported(let usage):
             turnUsage = usage
         case .finished(let state):
+            flushText()
             turnOutcome = state
         case .failed(let error):
+            flushText()
             turnFailure = error
-        }
-    }
-
-    /// Adds text to the row it belongs to: what the agent said, or what it thought. A thought goes
-    /// by an id of its own, beside the reply, and grows as the stream carries more of it.
-    private func applyText(_ event: AgentTurnEvent) {
-        switch event {
-        case .textAppended(let id, let text):
-            let blockID = scopedBlockID(id)
-            if isThoughtID(id) {
-                if case .thought(_, let existing)? = blocks.last(where: { $0.id == blockID }) {
-                    setThought(id: blockID, text: existing + text)
-                } else {
-                    setThought(id: blockID, text: text)
-                }
-            } else if case .agentText(_, let existing, _, _, _)? = blocks.last(where: { $0.id == blockID }) {
-                setAgentText(id: blockID, text: existing + text)
-            } else {
-                setAgentText(id: blockID, text: text)
-            }
-        case .textReplaced(let id, let text):
-            let blockID = scopedBlockID(id)
-            if isThoughtID(id) {
-                setThought(id: blockID, text: text)
-            } else {
-                setAgentText(id: blockID, text: text)
-            }
-        default:
-            break
         }
     }
 
@@ -188,6 +155,7 @@ extension A2ATurnEngine {
         let previousQuestionID = pendingQuestion?.id
         let wasQuestionPresented = isQuestionPresented
         blocks = []
+        dropTextBatch()
         // The transcript rebuilds its surfaces from its first A2UI message.
         resetSurfaces()
         resetQuestion()
@@ -283,13 +251,6 @@ extension A2ATurnEngine {
 
     // MARK: - Private
 
-    /// Whether a stream id names an artifact's thinking rather than its text. The kind is read
-    /// from the id's end, which says the same whether a task scoped it or not.
-    private func isThoughtID(_ id: String) -> Bool {
-        if case .thought = AgentTranscriptID(bare: id)?.kind { return true }
-        return false
-    }
-
     func setAgentText(id: String, text: String) {
         // Only the row being written streams: the one before it is done once another starts.
         if let previous = streamingBlockID, previous != id,
@@ -306,7 +267,7 @@ extension A2ATurnEngine {
         streamingBlockID = id
     }
 
-    private func setThought(id: String, text: String) {
+    func setThought(id: String, text: String) {
         if let index = blocks.lastIndex(where: { $0.id == id }) {
             blocks[index] = .thought(id: id, text: text)
         } else {

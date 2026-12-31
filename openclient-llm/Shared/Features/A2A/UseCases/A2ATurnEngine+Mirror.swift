@@ -67,6 +67,7 @@ extension A2ATurnEngine {
         // The session and the transcript are read before the first wait: a sign-out that lands
         // while the save is in flight must not write a binding without its session.
         let lastTaskID = taskID ?? settledTaskID
+        flushText()
         let messages = mirroredMessages()
         // Opening a chat reads its transcript back and lands here. When the server holds nothing
         // new there is nothing to write, and nobody to tell.
