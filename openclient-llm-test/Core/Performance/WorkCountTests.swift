@@ -138,7 +138,7 @@ final class WorkCountTests: XCTestCase {
                 return state.conversations.first?.id == marker.id
             }
         }, evaluatedWith: nil)], timeout: 10)
-        expectKnownIssue("#419: the turn saves, and the history reloads, after every tool round") {
+        expectKnownIssue("#422: every save reloads the history, and a turn saves after every tool round") {
             XCTAssertLessThanOrEqual(load.executeLocallyCallCount, 3)
         }
     }

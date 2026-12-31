@@ -115,14 +115,21 @@ extension ChatViewModelTests {
         // Given
         mockFetchModels.result = .success([LLMModel(id: "gpt-4")])
         let conversation = Conversation(modelId: "gpt-4", systemPrompt: "Original")
-        mockSaveConversation.failureAtCall = 1
+        let gate = TestAsyncGate()
+        mockSaveConversation.asyncExecuteHandler = { submitted, _, call in
+            guard call == 1 else { return submitted }
+            await gate.wait()
+            throw CloudSyncError.cloudContentChanged
+        }
         sut.send(.viewAppeared)
         try await Task.sleep(for: .milliseconds(100))
         sut.send(.conversationLoaded(conversation))
 
-        // When
+        // When: the second change comes while the first is being saved, or both would be one save.
         sut.send(.systemPromptChanged("First"))
+        await waitUntil { self.mockSaveConversation.executeCallCount == 1 }
         sut.send(.systemPromptChanged("Second"))
+        await gate.open()
         await waitUntil { self.mockSaveConversation.executeCallCount == 2 }
 
         // Then
