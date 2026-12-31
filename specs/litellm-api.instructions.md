@@ -24,6 +24,8 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   first sent. A file that cannot be read is left out of that round and tried again in the next one.
 - `APIClient` owns HTTP construction, decoding, SSE transport, multipart uploads, downloads, and typed `APIError` mapping.
   Repositories map endpoint DTOs, UseCases apply business rules, and ViewModels coordinate them.
+- `APIClient` decodes every complete JSON reply in a `@concurrent` function, and generated images and sandbox files are
+  base64-decoded away from the main actor. Views and view models receive bytes that are ready to use.
 - Use `.convertFromSnakeCase` for API response decoding. Keep request models `Encodable` and transport values `Sendable`.
 - Use a captured endpoint/key pair for operations whose authorization scope must not change in flight, including MCP and
   delegated image work. Capture the custom headers with that pair. Ordinary clients may read current settings per request.

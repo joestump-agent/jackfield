@@ -33,6 +33,36 @@ final class APIClientIsolationTests: XCTestCase {
         // Then
         XCTAssertEqual(body.encodedOnMainThread, [false, false, false])
     }
+
+    func test_completeReplies_decodeOffTheMainThread() async throws {
+        // Given
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockMultipartURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let sut = APIClient(session: session, serverBaseURL: "https://example.invalid", apiKey: "")
+
+        // When
+        let plain: ThreadProbeReply = try await sut.request(endpoint: "models", method: .get, body: nil)
+        let query: ThreadProbeReply = try await sut.request(
+            endpoint: "mcp-rest/tools/list", method: .get, body: nil, queryItems: []
+        )
+        let multipart: ThreadProbeReply = try await sut.multipartRequest(
+            endpoint: "images/edits", fields: [:], files: [], queryItems: nil, timeoutInterval: 60
+        )
+
+        // Then
+        XCTAssertEqual([plain, query, multipart].map(\.decodedOnMainThread), [false, false, false])
+    }
+}
+
+/// Remembers the kind of thread it was decoded on. The reply's content does not matter.
+nonisolated private struct ThreadProbeReply: Decodable, Sendable {
+    let decodedOnMainThread: Bool
+
+    init(from decoder: Decoder) {
+        decodedOnMainThread = Thread.isMainThread
+    }
 }
 
 /// Records the kind of thread each encoding ran on.

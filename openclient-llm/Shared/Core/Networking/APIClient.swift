@@ -81,9 +81,7 @@ struct APIClient: APIClientProtocol, Sendable {
             LogManager.network("← \(method.rawValue) /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -197,9 +195,7 @@ struct APIClient: APIClientProtocol, Sendable {
             LogManager.network("← MULTIPART /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for multipart /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -386,9 +382,7 @@ extension APIClient {
             LogManager.network("← \(method.rawValue) /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -397,6 +391,15 @@ extension APIClient {
             LogManager.error("Request failed /\(endpoint): \(error.localizedDescription)")
             throw error
         }
+    }
+
+    /// Replies reach many megabytes, such as an image as base64 text, a model catalog, or a tool list with its
+    /// schemas, so their decoding never runs on the main actor.
+    @concurrent
+    private static func decode<T: Decodable & Sendable>(_ type: T.Type, from data: Data) async throws -> T {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(type, from: data)
     }
 
     /// A chat request carries its images as base64 text, so its encoding never runs on the main actor.
