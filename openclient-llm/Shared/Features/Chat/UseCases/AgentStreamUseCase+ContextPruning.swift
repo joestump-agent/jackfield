@@ -17,6 +17,8 @@ extension AgentStreamUseCase {
     static let preservedRoundCount = 4
     /// Character bound for the tool-call arguments echoed inside a recovery stub.
     static let stubArgumentsCharacters = 120
+    /// Results up to this size stay verbatim: a stub saves nothing and would lose short facts such as IDs.
+    static let unmaskedResultBytes = 500
     static let elidedResultPrefix = "[Tool result from "
 
     // MARK: - Pruning
@@ -118,30 +120,34 @@ extension AgentStreamUseCase {
         let preservedStart = roundStarts[roundStarts.count - Self.preservedRoundCount]
         var masked = messages
         for index in messages.startIndex..<preservedStart where messages[index].role == .tool {
-            guard !isElidedToolResult(messages[index]) else { continue }
-            masked[index] = stubbedToolResult(messages[index], in: messages)
+            guard messages[index].content.utf8.count > Self.unmaskedResultBytes,
+                  !isElidedToolResult(messages[index]) else { continue }
+            masked[index] = stubbedToolResult(messages[index], in: messages[..<index])
         }
         return masked
     }
 
-    func stubbedToolResult(_ message: ChatMessage, in messages: [ChatMessage]) -> ChatMessage {
+    /// Only a call that is safe to repeat is offered for recovery. Any other stub says that the call already
+    /// ran, so that the model does not repeat its effect. MCP tools count as unsafe: their effects are unknown.
+    func stubbedToolResult(_ message: ChatMessage, in earlierMessages: ArraySlice<ChatMessage>) -> ChatMessage {
         let name = message.toolName ?? "unknown"
         var stub = message
-        if let arguments = shortArguments(forCallID: message.toolCallId, in: messages) {
+        guard name == MCPToolSearchTool.name || BuiltInTool(rawValue: name)?.canRepeatToRecoverResult == true else {
             stub.content = """
-            [Tool result from \(name) elided; call \(name) again with \(arguments) to recover]
+            \(Self.elidedResultPrefix)\(name) elided; the call already ran, do not repeat it to get its result]
             """
-        } else {
-            stub.content = """
-            [Tool result from \(name) elided; call \(name) again to recover]
-            """
+            return stub
         }
+        let arguments = shortArguments(forCallID: message.toolCallId, in: earlierMessages).map { " with \($0)" } ?? ""
+        stub.content = "\(Self.elidedResultPrefix)\(name) elided; call \(name) again\(arguments) to recover]"
         return stub
     }
 
-    func shortArguments(forCallID callID: String?, in messages: [ChatMessage]) -> String? {
+    /// The nearest earlier call with the ID, because some servers reuse call IDs in later rounds.
+    func shortArguments(forCallID callID: String?, in earlierMessages: ArraySlice<ChatMessage>) -> String? {
         guard let callID,
-              let call = messages.lazy.flatMap { $0.toolCalls ?? [] }.first(where: { $0.id == callID }) else {
+              let call = earlierMessages.reversed().lazy.flatMap({ $0.toolCalls ?? [] })
+                .first(where: { $0.id == callID }) else {
             return nil
         }
         let flattened = call.function.arguments
@@ -150,7 +156,8 @@ extension AgentStreamUseCase {
             .replacingOccurrences(of: "\r", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !flattened.isEmpty else { return nil }
-        return String(flattened.prefix(Self.stubArgumentsCharacters))
+        let short = flattened.prefix(Self.stubArgumentsCharacters)
+        return short.count < flattened.count ? "\(short)…" : String(short)
     }
 
     /// Rebudgets the pruned conversation against the context window, folding the running summary
