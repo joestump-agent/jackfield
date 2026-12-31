@@ -27,9 +27,11 @@ extension ConversationListViewModel {
         conversationUpdateObservationTask = Task { [weak self] in
             let notifications = NotificationCenter.default
                 .notifications(named: .conversationDidUpdate)
-            for await _ in notifications {
+            for await notification in notifications {
                 guard let self else { return }
-                await self.reloadConversations()
+                if let sender = notification.object as AnyObject?, sender === self { continue }
+                // Not awaited, so that a burst is taken in while the first reload still runs.
+                self.requestReload(of: NotificationCenter.updatedConversationID(in: notification))
             }
         }
     }

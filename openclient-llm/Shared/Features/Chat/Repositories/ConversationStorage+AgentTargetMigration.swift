@@ -25,21 +25,24 @@ extension ConversationStorage {
     /// A2A endpoint. Its session id is the context id kagent already used on A2A. Each migrated
     /// record keeps the revision it was written with plus the smallest tie-break, so an edit made
     /// on another device after the record still wins the merge.
-    func migrateLegacyAgentTargetsIfNeeded() throws {
+    /// - returns: Whether a record changed.
+    @discardableResult
+    func migrateLegacyAgentTargetsIfNeeded() throws -> Bool {
         try ensureDirectoryExists()
         let markerURL = documentsURL.appendingPathComponent(Self.agentTargetMigrationFileName)
-        let conversations = try loadLocalConversationFiles().values.map(\.value)
+        let legacyChats = try loadAllSummaries().filter(\.isLegacyKagentChat)
         let pending = try loadPendingMutationBases()
         let legacyBindings = try readAgentBindings()
         let hasLegacyBinding = legacyBindings.contains {
             $0.sessionID != nil || $0.signInID != nil
         }
-        guard conversations.contains(where: \.isLegacyKagentChat)
+        guard !legacyChats.isEmpty
                 || pending.values.contains(where: \.isLegacyKagentChat)
                 || hasLegacyBinding else {
             try writeMigrationMarker(to: markerURL)
-            return
+            return false
         }
+        let conversations = try legacyChats.compactMap { try loadLocalConversation(id: $0.id) }
 
         let transaction = try beginTransaction(changing: migrationPaths(
             conversationIDs: conversations.filter { $0.legacyKagentAgentID != nil }.map(\.id),
@@ -70,6 +73,7 @@ extension ConversationStorage {
             try transaction.rollback()
             throw error
         }
+        return true
     }
 
     private func migrateConversations(
@@ -150,11 +154,12 @@ extension ConversationStorage {
     /// names no card URL takes it from the record it resolves to, so the chat opens on every
     /// device that holds the agent. Records are matched by their current id, by the ids they
     /// carried before, or by the card URL a binding names.
-    func migrateAgentIdentityReferences(agentRecords: [A2AAgentRecord]) throws {
+    /// - returns: Whether a record changed.
+    @discardableResult
+    func migrateAgentIdentityReferences(agentRecords: [A2AAgentRecord]) throws -> Bool {
         try ensureDirectoryExists()
-        guard !agentRecords.isEmpty else { return }
+        guard !agentRecords.isEmpty else { return false }
         let index = AgentIdentityIndex(agentRecords)
-        let files = try loadLocalConversationFiles()
         let pending = try loadPendingMutationBases()
         let bindings = try readAgentBindings()
         var bindingsByConversation = Dictionary(
@@ -162,12 +167,12 @@ extension ConversationStorage {
         )
 
         let migratedChats = try identityMigratedChats(
-            Array(files.values.values), pending: Array(pending.values),
+            loadAllSummaries(), pending: Array(pending.values),
             bindingsByConversation: bindingsByConversation, index: index
         )
         let migratedBindings = identityMigratedBindings(bindings, index: index)
         guard !migratedChats.conversations.isEmpty || !migratedChats.pendingBases.isEmpty
-                || !migratedBindings.isEmpty else { return }
+                || !migratedBindings.isEmpty else { return false }
 
         let transaction = try beginTransaction(changing: migrationPaths(
             conversationIDs: migratedChats.conversations.keys,
@@ -197,22 +202,23 @@ extension ConversationStorage {
             try transaction.rollback()
             throw error
         }
+        return true
     }
 
     /// The store's chats re-keyed onto the id their agent's card derives. Stored conversations
     /// take the revision they were written with plus the tie-break; pending mutation bases keep
     /// the revision they were written with, so an in-flight mutation still merges deterministically.
     private func identityMigratedChats(
-        _ originals: some Collection<Conversation>,
+        _ summaries: [ConversationOverview],
         pending: some Collection<Conversation>,
         bindingsByConversation: [UUID: ConversationAgentBinding],
         index: AgentIdentityIndex
     ) throws -> (conversations: [UUID: Conversation], pendingBases: [UUID: Conversation]) {
         var conversations: [UUID: Conversation] = [:]
-        for original in originals {
+        for summary in summaries {
             guard let record = identityRecord(
-                for: original, bindingsByConversation: bindingsByConversation, index: index
-            ) else { continue }
+                for: summary, bindingsByConversation: bindingsByConversation, index: index
+            ), let original = try loadLocalConversation(id: summary.id) else { continue }
             var migrated = original
             migrated.modelId = Conversation.agentModelID(for: record.derivedID)
             migrated.updatedAt = Self.migrationRevision(after: original.updatedAt)
@@ -233,7 +239,7 @@ extension ConversationStorage {
     /// The record a conversation resolves to: by the id it names, or by the card URL its binding
     /// names, when the conversation is an agent chat the record does not already name.
     private func identityRecord(
-        for original: Conversation,
+        for original: some ConversationIdentity,
         bindingsByConversation: [UUID: ConversationAgentBinding],
         index: AgentIdentityIndex
     ) -> A2AAgentRecord? {

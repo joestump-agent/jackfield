@@ -110,6 +110,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
   Shortcuts Search action opens the drawer and focuses its field.
+- The search field never waits for the list. The chats are read off the main actor once the typing pauses, a newer search
+  replaces one still under way, and the list keeps the last results until the new ones are in. Emptying the field shows
+  every chat at once. Turning a project or a tag on narrows the results already found, without another search.
 - The tag filter is a menu on the search field, offered while the field is focused, holds text, or a tag already
   filters, and while the scoped chats have tags. It offers All Tags and the tags of the chats in scope; a tag no scoped
   chat has clears the filter. A search with no match shows the system no-results state, and a tag filter with no match
@@ -234,6 +237,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   The chip can be removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
+  Read and write drafts off the main thread, in the order asked for, and keep the app from being suspended or quit before
+  the last write is on disk. A pause in typing saves the text without committing it into the chat's state, and a chat
+  ignores the change notification of its own save. A saved draft that arrives after typing began goes in front of it.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from
   messages. New chats before their first message and Private Chat keep their composer in memory.
 - Audio recording has a cancellable starting state while microphone authorization is pending. Show the recording
@@ -259,7 +265,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   saving, speech, copying and export read it there, but text that arrives while nothing else changes is not announced
   through it: the live row and the scroll view's bottom-follow read it from `ChatLiveReply`. Any other change, and a
   reply's first thinking, is announced and settles the text into the transcript. The work of one flush must not depend
-  on how many messages the chat has.
+  on how many messages the chat has. An agent chat does the same with `A2ATurnEngine.blocks`; see `a2a.instructions.md`.
 - `ChatTranscriptView` draws the transcript of either kind of chat, `ChatComposerArea` what sits under it, and
   `ChatPresentation` gives a model chat's title area, menus, transcript and checklist a value each. Views of the chat
   shell read those rather than `ChatViewModel.state`, which changes with every part of the chat.

@@ -157,8 +157,29 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     /// The session the chat is on. `nil` until the first message names a context.
     var session: A2AContextSummary?
-    var blocks: [AgentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
-    /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
+    /// The transcript rows. Text streamed into the last of them changes them without announcing it here: what draws that
+    /// row observes `liveReply`; see `A2ATurnEngine+LiveReply.swift`.
+    var blocks: [AgentChatBlock] {
+        get {
+            access(keyPath: \.blocks)
+            return storedBlocks
+        }
+        _modify {
+            access(keyPath: \.blocks)
+            _$observationRegistrar.willSet(self, keyPath: \.blocks)
+            defer {
+                _$observationRegistrar.didSet(self, keyPath: \.blocks)
+                transcriptRevision &+= 1
+                settleLiveReply()
+            }
+            yield &storedBlocks
+        }
+    }
+    @ObservationIgnored var storedBlocks: [AgentChatBlock] = []
+    /// The row the agent is writing, whose text grows without the rest of the transcript.
+    let liveReply = ChatLiveReply()
+    /// Advances with every announced change to `blocks`, so the transcript can follow its bottom as it grows. The live
+    /// reply counts its own growth.
     private(set) var transcriptRevision = 0
     // The send retry keeps the phase across attempts and returns the draft when a send never
     // lands, so both stay writable inside the engine; views read them and change the draft only
@@ -167,6 +188,10 @@ final class A2ATurnEngine: ChatTurnEngine {
     var draft = ""
     /// The agent text block still receiving text, when there is one.
     var streamingBlockID: String?
+    /// Streamed text that waits to be shown together; see `A2ATurnEngine+TextBatch.swift`.
+    @ObservationIgnored var textBatch = AgentTextBatch()
+    /// How long streamed text waits to be shown together.
+    @ObservationIgnored var textFlushInterval: Duration = .milliseconds(50)
     var transcript = TranscriptState.notLoaded
     /// The Show Token Usage setting, read when the chat appears.
     var showsTokenUsage: Bool
@@ -253,7 +278,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// binding can name what the session last ran.
     var settledTaskID: String?
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
-    var mirroredConversation: Conversation?
+    var mirroredConversation: Conversation? { didSet { savedMessageIDs = nil } }
+    /// The message UUIDs `mirroredConversation` holds, by agent transcript id, once something asked for one.
+    @ObservationIgnored var savedMessageIDs: [String: UUID]?
     /// The message UUIDs given this chat to agent transcript ids that the mirrored conversation
     /// did not already hold one for, so a row keeps the message it was first written as. It is a
     /// memo rather than state a view draws from, and the chat session fills it while a view's body
@@ -408,6 +435,7 @@ final class A2ATurnEngine: ChatTurnEngine {
     isolated deinit {
         // Closing the stream leaves the agent's run going: reopening the session finds it.
         activeTurn?.cancel()
+        textBatch.flushTask?.cancel()
         turnTask?.cancel()
         streamWatchdogTask?.cancel()
         transcriptTask?.cancel()

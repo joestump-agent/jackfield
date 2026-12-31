@@ -14,6 +14,8 @@ struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
     // MARK: - Properties
 
     let items: [ChatTranscriptItem<Message>]
+    /// The reply streaming into the transcript, for a provider whose live row can be thinking on its own.
+    var liveReply: ChatLiveReply?
     @ViewBuilder let messageRow: (_ id: String, _ message: Message) -> MessageRow
 
     // MARK: - View
@@ -42,8 +44,10 @@ struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
             messageRow(id, message)
         case .round(_, let state):
             AgentRoundCardView(state: state)
-        case .thinking(_, let text, let isActive):
-            ChatTranscriptThinkingRow(reasoning: text, isActive: isActive)
+        case .thinking(let id, let text, let isActive):
+            ChatTranscriptThinkingRow(
+                itemID: id, reasoning: text, isActive: isActive, liveReply: isActive ? liveReply : nil
+            )
         case .notice(_, let text, let symbolName):
             Label(text, systemImage: symbolName)
                 .font(.caption)
@@ -60,14 +64,18 @@ struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
 private struct ChatTranscriptThinkingRow: View {
     // MARK: - Properties
 
+    let itemID: String
     let reasoning: String
     let isActive: Bool
+    /// Read here, so streamed thinking draws this row again and no other.
+    let liveReply: ChatLiveReply?
     @State private var isExpanded = false
 
     // MARK: - View
 
     var body: some View {
-        AgentThinkingRowView(reasoning: reasoning, isActive: isActive, isExpanded: $isExpanded)
+        let live = liveReply.flatMap { $0.itemID == itemID ? $0.text.content : nil }
+        AgentThinkingRowView(reasoning: live ?? reasoning, isActive: isActive, isExpanded: $isExpanded)
             .padding(.leading, ChatTranscriptLayout.activityInset)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

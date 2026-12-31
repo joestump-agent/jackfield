@@ -260,7 +260,7 @@ private extension AgentStreamUseCase {
         guard let toolCalls = choice.message.toolCalls, Set(toolCalls.map(\.id)).count == toolCalls.count else {
             throw AgentStreamError.invalidResponse
         }
-        guard try yieldNativeImages(choice, continuation: context.loop.continuation) else {
+        guard try await yieldNativeImages(choice, continuation: context.loop.continuation) else {
             throw CancellationError()
         }
         let budget = context.loop.loopBudget

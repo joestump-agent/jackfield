@@ -54,6 +54,8 @@ extension ChatView {
         .onReceive(
             NotificationCenter.default.publisher(for: .chatDraftsDidChange).receive(on: DispatchQueue.main)
         ) { notification in
+            let origin = notification.userInfo?[ChatDraftStore.originKey] as? UUID
+            guard origin == nil || origin != session.modelViewModel?.draftOrigin else { return }
             session.refreshDraft(for: notification.object as? UUID)
         }
     }

@@ -31,7 +31,7 @@ extension ConversationListViewModel {
         var folders: [ConversationFolder] = []
         var folderIDs: [UUID: UUID] = [:]
         var hasLoadedFolders = false
-        var backupData: Data?
+        var backupFile: URL?
         var importResult: ImportConversationsResult?
     }
 
@@ -45,7 +45,7 @@ extension ConversationListViewModel {
             availableModels: availableModels, errorMessage: errorMessage, searchQuery: searchQuery,
             filteredConversations: filteredConversations, activeTagFilter: activeTagFilter,
             projectScope: projectScope, folders: folders, folderIDs: folderIDs,
-            hasLoadedFolders: hasLoadedFolders, backupData: backupData, importResult: importResult
+            hasLoadedFolders: hasLoadedFolders, backupFile: backupFile, importResult: importResult
         ))
     }
 
@@ -65,13 +65,14 @@ extension ConversationListViewModel {
         availableModels = loaded.availableModels
         errorMessage = loaded.errorMessage
         searchQuery = loaded.searchQuery
+        searchMatches = nil
         filteredConversations = loaded.filteredConversations
         activeTagFilter = loaded.activeTagFilter
         projectScope = loaded.projectScope
         folders = loaded.folders
         folderIDs = loaded.folderIDs
         hasLoadedFolders = loaded.hasLoadedFolders
-        backupData = loaded.backupData
+        backupFile = loaded.backupFile
         importResult = loaded.importResult
     }
 }

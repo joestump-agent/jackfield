@@ -48,6 +48,11 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 - `A2AClientRepository` is the live `A2ARepository`. It maps `A2AWire` types to feature models, follows every page
   of `ListTasks`, and gives a turn one event shape whether the agent streams or is polled. Only it and
   `A2AAPIClient` name a wire type; no wire or binding type leaves the repository.
+- An agent's answers are decoded and mapped off the main actor, because one transcript can be megabytes long:
+  `A2AAPIClient`'s requests, the repository operations that answer feature models, the grouping of tasks into chats
+  (`A2AChatListUseCase`), and the mapping of tasks to transcript rows (`A2ATurnEngine.transcript(from:)`) are
+  `@concurrent`. A caller checks for a changed chat, a new turn, and cancellation after the wait, as it does after
+  any request, and applies the rows and A2UI surfaces on the main actor.
 - Expose the repository through the `A2ARepository` protocol so UseCases and ViewModels can be tested with doubles.
 - A repository is built from an `A2AAgentEndpoint`, which `A2AAgentEndpoint.select(from:)` derives from a card.
   Selection is therefore one tested step, not something a caller repeats.
@@ -94,6 +99,7 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 - A host sign-in also says which token the host is sent: the access token, the default, or the ID token. Some gateways decide by claims a provider puts only in the ID token, such as the person's groups. The preview keeps offering the choice on a host whose sign-in is already saved, and it applies to the agent being saved and to later ones on that origin that inherit the host setting, without transferring credentials. An agent that is sent the ID token also requests the `groups` scope when the provider's discovery document lists it in `scopes_supported`. The ID token and the expiry it states are kept in that agent's Keychain record under its agent-specific credential key, and refresh follows that expiry, not the access token's. A sign-in or refresh whose response has no usable ID token fails; after a refresh the agent reads as needing sign-in, and neither an expired ID token nor the access token is sent in its place. A refresh keeps the ID token the stored sign-in already holds unless the response carries a new one, so refreshing for an agent that is sent the access token never removes the sign-in an ID-token agent on the same credential key relies on, and an ID-token refresh that returns no usable ID token keeps the refreshed access and refresh tokens for those agents. A card that declares its own OpenID Connect scheme is always sent the access token.
 - Adding an agent whose card is already saved replaces its record and keeps every legacy id and credential provenance. When the new record changes the authentication method, the endpoint's origin, scheme identity, OpenID Connect issuer, effective scopes, or host-sign-in agent/token identity, the old shared sign-in is invalidated and revoked only if no remaining record uses that identity; otherwise the sign-in stays for records with that identity and is never used by the changed record, so nothing issued for the old endpoint reaches the new one. Sign-in managers and refresh operations are coordinated by credential key, generation and the exact credential snapshot, including endpoint, issuer, scopes and token choice, never by agent id alone. A refresh joins the single in-flight operation for the same credential key, storage and metadata entries and credential snapshot; records that share a sign-in share that one request whatever manager generation or token choice they have, so a refresh token is never spent twice at once. A joining refresh uses one error-mapping and cleanup path, and rejects commits after invalidation, identity/metadata changes or a credential snapshot change. A stale operation cannot overwrite or delete newer credentials, and a sign-in or refresh that outlives its record and credential identity stores nothing. A refresh that the token endpoint rejects outright drops only the expired credentials for that still-current snapshot, so the agent reads as needing sign-in; a rejected refresh never deletes newer credentials, and transient failures retain them.
 - Deleting an agent revokes its OpenID Connect tokens at the authorization server (RFC 7009), whose form body carries a `+` in the token as `%2B` so a server reading the body as form-encoded receives the same token, and then removes matching canonical and legacy entries for the shared identity only when no remaining record uses that identity; tokens the server has already revoked are never put back when a later local step fails, so the record stays and reads as needing sign-in; otherwise it removes only exclusive legacy entries and leaves the shared sign-in available. A sign-in whose browser flow outlives the identity drops the metadata and credentials the flow stored, so a delete mid-flow leaves no orphaned records behind.
+- Signing out, removing an agent and saving one that replaces another sign-in are asynchronous, because the authorization server is asked to revoke the tokens first and nothing on the main actor waits for it. The request has 12 seconds. Only after the server confirmed it are the local entries deleted, then the record, and only then is `.a2aAgentDidDelete` posted; when it did not, the entries, the record and the ids to retry all stay and the Agents pages say that it failed. Such changes run one after another, so each reads what the last one left. While a sign-in is being revoked, requests of the agents that share it are refused as needing sign-in and its managers are cancelled, so no refresh can store new tokens behind the revocation. Refreshing the agents never revokes anything. The agent's row and details page show progress meanwhile, and a second tap on Sign Out or Remove starts nothing.
 - OAuth 2.0 metadata schemes, mTLS, unknown HTTP auth schemes, and any unknown security scheme are refused before the agent is saved, with a localized reason that does not expose server text.
 - The authenticated transport validates the request origin before adding a header. If the request URL does not match the saved agent endpoint origin exactly by scheme, host, and port, the request is refused instead of sending another agent's credential.
 - The chat target picker includes the saved A2A agents alongside the existing kagent agents while the kagent feature still exists.
@@ -392,6 +398,12 @@ The `kagent.dev/a2a/*` keys stay only where the tool-call and thinking wire form
   it when the server's transcript is next loaded, so on that first reopen every such message of the chat is
   written again under a new UUID, with the time the server gives its row or the current time; that one-time
   re-keying of older messages is accepted here (`IMPROVEMENTS.md` holds the bridge that would avoid it).
+- A write that would change nothing is skipped (`persistMirror`): when the transcript gives the messages the
+  conversation already holds and the binding names the same agent, context, task and card URL, no file is written,
+  nothing is indexed, no metadata run starts, and `.conversationDidUpdate` is not posted. So opening an unchanged
+  chat writes nothing. The store keeps times to the millisecond, so a server time within a millisecond of the
+  written one is the same time, and a user message the server gives no time keeps the one it was written with. A
+  chat that reopened ran no turn, so its binding keeps the task it names.
 
 ### A2A turn engine
 
@@ -412,6 +424,19 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   server named took its message, so no later failure of that turn is a refusal.
 - **Follow.** The stream is bridged by `agentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
   Thinking is its own row, under the artifact's thought id (see Transcript ids), beside the reply.
+  The first text of a reply or a thought shows at once, and what follows is shown together every 50 ms
+  (`textFlushInterval`). A tool call or result, an A2UI batch, a question, a stop, a steer, and the end of the turn show
+  the waiting text first, and a write of the local copy includes it. Everything that is not text is handled as each
+  event arrives: `streamFrameCount` and `streamStatusAt` above all, which the watchdog, stop, and steer depend on.
+- **Live reply.** `A2ATurnEngine.blocks` always holds the whole transcript, but text that only adds to the last row
+  of a running turn is not announced through it: the row and the bottom-follow read it from the engine's
+  `ChatLiveReply`, as in a model chat. A new row, a replacement that takes text back, any other event, and the end of
+  the turn are announced, and hand the text so far to the transcript. The live row is a reply, or thinking nothing has
+  followed yet. Work on one flush must not depend on how many rows the chat has.
+- `AgentChatTranscriptBuilder` keeps the mapped rows until the blocks, the turn, or the debug details setting change. A
+  reply is searched for a compaction checkpoint once, when it is done, so a checkpoint shows as an ordinary reply while
+  it arrives. An `AgentChatBlockView` is skipped while it is equal to the one on screen, so everything it draws belongs
+  in its comparison.
 - **Stop.** `stopTurn` closes the stream and calls `cancelTask(id:)`. A turn parked on a question is stopped the same
   way. The chat is idle at once, but the next message leaves only when the server has answered the cancel
   (`waitForStoppedRun()`), since the context refuses it before that; stopping such a held message sends nothing.
@@ -436,6 +461,8 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   `listTasks` for tasks dated after the newest status seen and reads the transcript again when there is one.
   `A2ATurnEngineRefreshTests` cover the saved rows during a read, offline, and a message sent meanwhile.
 - **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
+- `A2ATurnEngineTextBatchTests` cover how streamed text is batched, and everything that shows it at once.
+  `AgentChatLiveReplyTests` cover what a flush draws, the live row, and what is kept between two of them.
 - `A2ATurnEngineStopTests` cover a message sent after a stop, a refusal as busy, and a stop before the task is named.
   `A2ATurnEngineSteerTests` cover a message that replaces a running turn, one that waits for the task's name, for a
   stop, or for the turn's end, and one Stop takes back.
@@ -459,6 +486,8 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
   timestamps, and the JSON a request is sent as.
 - `A2AAgentSnapshotTests` count the reads behind rendering, and cover what refreshes the snapshot and a Keychain
   read that fails.
+- `A2AAgentStoreSignOutTests` sign out, remove and replace agents against a revocation endpoint that never answers,
+  and cover what stays usable meanwhile, the order of overlapping changes and what the Agents pages report.
 - `A2ASSEParserTests` cover events cut across chunks, every line ending, multi-line data, the fields that are
   ignored, a byte order mark, an unterminated event, a line with undecodable bytes, a line that never ends, and a
   bare `data` field. `A2ATurnEventMapperTests` cover the events of a snapshot, of each update, of a repeated
@@ -469,6 +498,7 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
 - `A2AClientRepositoryTests` and its `+Turn` part cover every operation in feature models, `ListTasks` paging, a
   turn streamed from the specification's own frames, stopping a turn with `cancelTask`, attaching again with
   `subscribeToTask`, and the polled path with an injected clock.
+- `A2AOffMainDecodingTests` cover that a task list is decoded and mapped while the main thread is blocked.
 - `ConversationTargetTests` cover the reserved A2A and server-target encodings, primary-model compatibility, and
   backup restoration; `WidgetSnapshotTests` cover widget inclusion. `SaveA2AConversationUseCaseTests` decode a
   recorded task through
@@ -481,6 +511,8 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
   stored task's thinking, tool and A2UI rows, a snapshot landing on the rows its stream made, and the bridge before
   and after the task started. `A2ATurnEngineMirrorIdentityTests` cover the mirror's UUIDs across passes and a
   reload, and seeding rows by `agentSourceID`.
+- `A2ATurnEngineUnchangedMirrorTests` reopen chats against a real store and check that an unchanged one writes no file and
+  posts nothing, and that a changed one still does.
 - Fixtures in `A2AFixtures` are the specification's published examples, copied as it prints them, and bodies built
   in the same shape for what the examples leave out. None was captured from a live A2A server, and none may be
   replaced by a hand-edited capture without saying so here.

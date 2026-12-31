@@ -14,8 +14,18 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   `v1/memory`, `v1/skills`, `v1/search/*`, and `v1/mcp/server`. Every other base URL keeps plain path appending byte for
   byte, including JSON and multipart requests and requests with query items. Add `Authorization: Bearer <key>` only when the
   Keychain value is nonempty; never hardcode credentials.
+- Building a chat request never blocks the main actor: `ChatRepository.makeCompletionMessages` reads files, encodes images
+  and extracts document text in a `@concurrent` function, and `APIClient` encodes every JSON body in another. Settings are
+  read before the body is encoded, so one request never mixes two configurations. Cancelling while a request is being
+  built sends nothing.
+- `ChatRepositoryFactory` gives each repository an `AttachmentPartCache`, so the rounds of a turn read and encode an
+  attachment once. The cache holds at most 64 MiB of encoded text and ends with the turn's repository; attachments beyond
+  the limit are read again each round. A file that changes or disappears after its first round keeps the content the turn
+  first sent. A file that cannot be read is left out of that round and tried again in the next one.
 - `APIClient` owns HTTP construction, decoding, SSE transport, multipart uploads, downloads, and typed `APIError` mapping.
   Repositories map endpoint DTOs, UseCases apply business rules, and ViewModels coordinate them.
+- `APIClient` decodes every complete JSON reply in a `@concurrent` function, and generated images and sandbox files are
+  base64-decoded away from the main actor. Views and view models receive bytes that are ready to use.
 - Use `.convertFromSnakeCase` for API response decoding. Keep request models `Encodable` and transport values `Sendable`.
 - Use a captured endpoint/key pair for operations whose authorization scope must not change in flight, including MCP and
   delegated image work. Capture the custom headers with that pair. Ordinary clients may read current settings per request.
@@ -72,6 +82,8 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   join multiple data fields with newlines, and dispatch only at a blank-line event boundary. Support LF, CRLF, and CR line
   endings and an initial UTF-8 BOM; ignore comments and other fields. Discard an unfinished event at EOF. Decode content,
   reasoning, usage, and native image deltas without retaining raw chunks after processing.
+- Read, parse and decode a streamed reply away from the main actor: `APIClient.receiveEvents` and the two stream readers
+  of `ChatRepository` are `@concurrent`. The main actor only receives typed values.
 - Agent requests send OpenAI-compatible `tools`, `tool_choice: "auto"`, assistant `tool_calls`, and `role: "tool"`
   messages as specified in `agent-tool-calling.instructions.md`.
 - Agent streaming requests include usage reporting. Accumulate optional tool-call identity/name/argument deltas by index;

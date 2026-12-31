@@ -115,7 +115,8 @@ final class A2AChatListUseCaseTests: XCTestCase {
                 statusTimestamp: Self.date(10),
                 history: [Self.message(id: "m-1", role: .agent, text: "Agent reply", timestamp: Self.date(10))],
                 artifacts: [Self.artifact(id: "artifact-1", text: "Artifact title")]
-            )]
+            )],
+            newestTimestamp: Self.date(10)
         )
 
         // When

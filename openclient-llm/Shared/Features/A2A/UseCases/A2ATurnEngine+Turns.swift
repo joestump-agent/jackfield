@@ -149,6 +149,7 @@ extension A2ATurnEngine {
     }
 
     func discardTranscript() {
+        dropTextBatch()
         resetQuestion()
         session = nil
         agentContextID = nil

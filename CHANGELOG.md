@@ -19,11 +19,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Changed
 - A standard agent turn runs on a budget of 25 rounds and 50 tool calls, up from 15 and 20; the coding budget is
   unchanged.
+- MCP tools the model finds in a chat stay available on its later turns, so it no longer has to search for them again.
 - Long agent turns shorten old tool results and summarize earlier rounds instead of failing when they outgrow the model's
   context window.
-
-### Changed
-- MCP tools the model finds in a chat stay available on its later turns, so it no longer has to search for them again.
 
 ## [1.11.0-build-156] - 2026-12-30
 
