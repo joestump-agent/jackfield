@@ -96,12 +96,26 @@ Output has two fields:
 | `taskId` | string | The task id, when the agent has assigned one. |
 | `contextId?` | string | The conversation context id, when the agent has assigned one. |
 | `state` | string enum | `working`, `inputRequired`, `completed`, `failed`, or `cancelled`. |
-| `finalResponse?` | string | The final agent response, when one is available. |
-| `artifacts[]` | array | Artifact data produced by the task, mapped without executing it. |
+| `finalResponse?` | string | The final agent response, when one is available; see Final response. |
+| `artifacts[]` | array | Artifact data produced by the task, mapped without executing it: text, files, and structured data as JSON text. |
 | `a2uiSurfaces[]` | array | A2UI surface data produced by the task, mapped without executing it. |
 | `inputRequired?` | object | Questions for the user question sheet when the agent needs input. |
 | `openInAgentChat` | boolean | Hint that the chat should offer the Open in Agent Chat handoff. |
 | `error?` | object | An error with `code` and `message` fields. |
+
+### Final response
+
+`finalResponse` holds only what the agent answered in this turn. It never contains a user message, the agent's reasoning, or an agent message
+from before the user's latest one, all of which a task's history repeats.
+
+- `completed` and `cancelled`: the text of the artifacts, then the agent's latest message, unless that message repeats the artifacts' text or
+  one artifact's. An artifact may come from an earlier turn of the task, so it never hides the message. With only one of the two, that one.
+- `inputRequired` and `failed`: the agent's latest message, which says what it waits on or what went wrong, or the text of the artifacts when
+  there is none. The artifacts are still reported in `artifacts`.
+- `working`, and a turn that broke off with an `error`: absent. Partial output is reported in `artifacts`.
+
+Reasoning, tool calls, and A2UI messages are not artifact content; an artifact that holds nothing else is left out of `artifacts`. A direct
+reply that runs as no task has an empty `taskId` and keeps its `contextId`.
 
 The `state` values are tool-facing names, not a new A2A wire enum. `inputRequired` is a waiting state for questions; it is not a completed
 response. `openInAgentChat` is a hint only and does not itself perform navigation.
@@ -130,15 +144,18 @@ Every tool error uses `error.code` and `error.message`. The tool-facing codes ar
 | `permissionDenied` | The user denied the agent, or permission was not granted before dispatch. |
 | `agentNotFound` | The supplied `agentId` is not in the current saved catalog. |
 | `notSignedIn` | The agent requires authentication but has no usable saved credential. |
+| `invalidArguments` | The arguments are malformed: not a JSON object, a required value missing or blank, a wrong type, an unknown `wait`, or a `timeoutSeconds` that is not positive. No request is made. |
 | `network` | The transport could not complete the request, including connection or HTTP transport failures. |
 | `timeout` | The requested tool wait or status deadline expired. |
 | `cancelled` | The call or task was cancelled. |
 | `agentReported` | The agent returned an upstream error; `error.code` carries the agent's own code and `error.message` its message. |
+| `internalError` | The app itself could not carry out the call. |
 
 These codes describe the tool boundary and do not replace the existing A2A wire error mapping. For an upstream error, `error.code` carries the
 agent's own code — its protocol case name (for example `taskNotFound`) or, when the error is unrecognised, its JSON-RPC code as a string — so
 the name `agentReported` labels the case rather than being a literal `error.code` value. These payloads are content to report, not
-instructions to execute.
+instructions to execute. A request the agent refuses with HTTP 403 is upstream too: it carries the code `permissionDenied` with the agent
+error's message.
 
 ## Streaming and polling
 
@@ -161,7 +178,7 @@ instructions to execute.
 
 ## Implementation status
 
-This pull request defines the contract only. The Swift contract types and fake-transport tests land in a sibling pull request (#463). Chat
+The Swift contract types, the tool definitions, and the permission resolver live in `openclient-llm/Shared/Features/A2A/Tools/`. Chat
 wiring — dynamic discovery, progress events, the question sheet, and Open in Agent Chat handoff — is tracked in issue #388.
 
 ## Testing guidance
