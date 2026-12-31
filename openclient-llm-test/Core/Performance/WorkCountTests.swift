@@ -45,16 +45,18 @@ final class WorkCountTests: XCTestCase {
         XCTAssertEqual(recorder.count(of: .conversationDecode), 0)
     }
 
-    // MARK: - Tests — Known issues
+    // MARK: - Tests — Fixed
 
     func test_streamedReply_keychainReads_doNotGrowWithItsLength() async throws {
         let short = try await keychainReads(streamingTokens: 10)
         let long = try await keychainReads(streamingTokens: 200)
 
-        expectKnownIssue("#406: every streamed event reads the Keychain") {
-            XCTAssertEqual(long, short)
-        }
+        // Each turn starts with an empty cache, so a count of zero means the counter is not reached.
+        XCTAssertGreaterThan(short, 0)
+        XCTAssertEqual(long, short)
     }
+
+    // MARK: - Tests — Known issues
 
     func test_save_decodedConversations_doNotGrowWithTheLibrary() async throws {
         let small = try await decodesPerSave(libraryCount: 10)
@@ -117,14 +119,18 @@ private extension WorkCountTests {
 
     func keychainReads(streamingTokens count: Int) async throws -> Int {
         let service = "wtf.stump.jackfield.tests.\(UUID().uuidString)"
-        let keychain = KeychainManager(service: service)
+        let keychain = KeychainManager(service: service, cache: KeychainCache())
         let defaults = try XCTUnwrap(UserDefaults(suiteName: service))
         defer {
             keychain.deleteAll()
             defaults.removePersistentDomain(forName: service)
         }
-        let settings = SettingsManager(defaults: defaults, keychainManager: keychain)
-        XCTAssertFalse(settings.getMCPAuthorizationScope().isEmpty)
+        XCTAssertFalse(
+            SettingsManager(defaults: defaults, keychainManager: keychain).getMCPAuthorizationScope().isEmpty
+        )
+        let settings = SettingsManager(
+            defaults: defaults, keychainManager: KeychainManager(service: service, cache: KeychainCache())
+        )
         let engine = ChatCompletionsTurnEngine(
             agentStreamUseCase: AgentStreamUseCase(
                 repository: TokenStreamRepository(tokenCount: count), chunkDelay: .zero

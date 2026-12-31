@@ -127,7 +127,7 @@ final class SeededLibraryTests: XCTestCase {
         try XCTSkipIf(sources.isEmpty, "The sources are not on this machine")
         let names = [
             ".documentDirectory", "URL.documentsDirectory", "UserDefaults = .standard", "UserDefaults.standard",
-            "?? .standard"
+            "?? .standard", "service: String = \"wtf"
         ]
         let offenders = try sources.filter { $0.lastPathComponent != "AppDataLocation.swift" }.filter { url in
             let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
