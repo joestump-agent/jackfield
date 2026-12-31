@@ -230,7 +230,8 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
 - **Widgets and Spotlight include agent chats.** They use only the local mirror: neither performs an agent request,
   and neither sends the transcript to a chat model. The widget uses the generic localized label `Agent` for an opaque
   local id and previews the last non-tool, non-empty message. Saving an A2A conversation goes through
-  `SaveConversationUseCase`, which refreshes its Spotlight item; deletion follows the ordinary deindex path. Opening a
+  `SaveConversationUseCase`, which refreshes its Spotlight item; deletion follows the ordinary deindex path. A result,
+  widget or link opens the local copy at once and synchronizes only when there is none. Opening a
   result still requires the target to resolve as an agent and never falls back to a model chat.
 - The existing kagent mirror predates this target. A marker-guarded store migration changes its
   `kagent:<namespace>/<name>` records to reserved A2A targets, maps the kagent session id (already its A2A context) to

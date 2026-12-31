@@ -62,20 +62,17 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
     ) async throws -> Conversation? {
         guard settingsManager.getSelectedCustomizationModelId() != nil else { return nil }
 
-        let conversations = try await repository.loadLocal()
-        guard let conversation = conversations.first(where: { $0.id == conversationId }) else { return nil }
+        let ledgerRecord = (try? await repository.loadCustomizationLedgerRecord(for: conversationId))
+            ?? CustomizationLedgerRecord(conversationId: conversationId)
+        // Every turn asks, and one run is all a chat gets: nothing is loaded, and `nil` says that nothing changed.
+        if isAutomaticRun && ledgerRecord.automaticRunCompleted { return nil }
+
+        guard let conversation = try await repository.loadLocal(id: conversationId) else { return nil }
 
         let assistantMessages = conversation.messages.filter {
             $0.role == .assistant && !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         guard !assistantMessages.isEmpty else { return nil }
-
-        let ledgerRecord = (try? await repository.loadCustomizationLedgerRecord(for: conversationId))
-            ?? CustomizationLedgerRecord(conversationId: conversationId)
-
-        if isAutomaticRun && ledgerRecord.automaticRunCompleted {
-            return conversation
-        }
 
         let eligibleFields = await determineEligibleFields(
             conversation: conversation,
@@ -93,6 +90,8 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
         let folderSnapshot = (try? await folderRepository.load())
             ?? ConversationFolderSnapshot(folders: [], memberships: [])
         let existingFolderNames = folderSnapshot.folders.map(\.name)
+        // The tags in use are the only thing the other chats are needed for.
+        let conversations = try await repository.loadLocal()
         let existingTagNames = collectAllTagNames(from: conversations)
         let targetContext = buildTargetContext(for: conversation)
         let transcriptExcerpt = buildTranscriptExcerpt(from: conversation.messages)
@@ -128,8 +127,7 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
             try? await markAutomaticRunCompleted(for: ledgerRecord)
         }
 
-        let latestLocal = (try? await repository.loadLocal()) ?? conversations
-        return latestLocal.first(where: { $0.id == conversationId }) ?? resultConversation
+        return (try? await repository.loadLocal(id: conversationId)) ?? resultConversation
     }
 
     // MARK: - Private Helpers

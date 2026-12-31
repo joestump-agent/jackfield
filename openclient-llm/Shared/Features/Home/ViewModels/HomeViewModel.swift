@@ -44,6 +44,8 @@ final class HomeViewModel {
         urlSchemeManager.pendingAction
     }
 
+    /// Opens the chat that was asked for last.
+    @ObservationIgnored private(set) var openChatTask: Task<Void, Never>?
     private let getSelectedModelUseCase: GetSelectedModelUseCaseProtocol
     private let loadConversationsUseCase: LoadConversationsUseCaseProtocol
     private let shortcutManager: ShortcutManager
@@ -121,9 +123,14 @@ private extension HomeViewModel {
     }
 
     func resolveSpotlightConversation(id: UUID) {
-        Task {
-            guard let conversations = try? await loadConversationsUseCase.execute(),
-                  let conversation = conversations.first(where: { $0.id == id }) else { return }
+        openChatTask?.cancel()
+        openChatTask = Task {
+            var conversation = try? await loadConversationsUseCase.executeLocally(id: id)
+            if conversation == nil, !Task.isCancelled {
+                // Another device may have made it: only then is a sync worth the wait.
+                conversation = try? await loadConversationsUseCase.execute().first { $0.id == id }
+            }
+            guard !Task.isCancelled, let conversation else { return }
             pendingConversation = conversation
         }
     }
