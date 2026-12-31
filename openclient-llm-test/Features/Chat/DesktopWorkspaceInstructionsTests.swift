@@ -13,6 +13,7 @@ final class DesktopWorkspaceInstructionsTests: XCTestCase {
     private var root: URL!
     private var outside: URL!
     private let fileManager = FileManager.default
+    private let note = DesktopWorkspaceInstructions.truncationNote(for: "AGENTS.md")
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -62,6 +63,60 @@ final class DesktopWorkspaceInstructionsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(instructions.content, .absent)
+    }
+
+    func test_load_onlyClaudeFile_usesIt() throws {
+        // Given
+        try write("Claude rules\n", to: "CLAUDE.md")
+
+        // When
+        let instructions = DesktopWorkspaceInstructions.load(from: DesktopWorkspace(root: try XCTUnwrap(root)))
+
+        // Then
+        XCTAssertEqual(instructions.fileName, "CLAUDE.md")
+        XCTAssertEqual(instructions.text, "Claude rules\n")
+    }
+
+    func test_load_emptyAgentsFile_fallsBackToClaudeFile() throws {
+        // Given
+        try write("\n", to: "AGENTS.md")
+        try write("Claude rules\n", to: "CLAUDE.md")
+
+        // When
+        let instructions = DesktopWorkspaceInstructions.load(from: DesktopWorkspace(root: try XCTUnwrap(root)))
+
+        // Then
+        XCTAssertEqual(instructions.fileName, "CLAUDE.md")
+        XCTAssertEqual(instructions.text, "Claude rules\n")
+    }
+
+    func test_load_bothFiles_usesOnlyAgentsFile() throws {
+        // Given
+        try write("Agent rules\n", to: "AGENTS.md")
+        try write("Claude rules\n", to: "CLAUDE.md")
+
+        // When
+        let instructions = DesktopWorkspaceInstructions.load(from: DesktopWorkspace(root: try XCTUnwrap(root)))
+
+        // Then
+        XCTAssertEqual(instructions.fileName, "AGENTS.md")
+        XCTAssertEqual(instructions.text, "Agent rules\n")
+    }
+
+    func test_load_claudeSymlinkLeadingOutsideTheFolder_isUnreadable() throws {
+        // Given
+        try "Secrets\n".write(to: try XCTUnwrap(outside).appending(path: "notes"), atomically: true, encoding: .utf8)
+        try fileManager.createSymbolicLink(
+            at: try XCTUnwrap(root).appending(path: "CLAUDE.md"),
+            withDestinationURL: try XCTUnwrap(outside).appending(path: "notes")
+        )
+
+        // When
+        let instructions = DesktopWorkspaceInstructions.load(from: DesktopWorkspace(root: try XCTUnwrap(root)))
+
+        // Then
+        XCTAssertEqual(instructions.fileName, "CLAUDE.md")
+        XCTAssertEqual(instructions.content, .unreadable)
     }
 
     func test_load_symlinkLeadingOutsideTheFolder_isUnreadable() throws {
@@ -117,13 +172,13 @@ final class DesktopWorkspaceInstructionsTests: XCTestCase {
         let text = String(repeating: "a", count: DesktopWorkspaceInstructions.maxCharacters + 500)
 
         // When
-        let content = DesktopWorkspaceInstructions.text(from: Data(text.utf8))
+        let content = DesktopWorkspaceInstructions.text(from: Data(text.utf8), fileName: "AGENTS.md")
 
         // Then
         guard case .text(let kept, let truncated) = content else { return XCTFail("Expected text") }
         XCTAssertTrue(truncated)
-        XCTAssertTrue(kept.hasSuffix(DesktopWorkspaceInstructions.truncationNote))
-        XCTAssertEqual(kept.count, DesktopWorkspaceInstructions.maxCharacters + 2 + DesktopWorkspaceInstructions.truncationNote.count)
+        XCTAssertTrue(kept.hasSuffix(note))
+        XCTAssertEqual(kept.count, DesktopWorkspaceInstructions.maxCharacters + 2 + note.count)
     }
 
     func test_text_byteCapFallsInsideAMultibyteCharacter_keepsWholeCharacters() {
@@ -131,12 +186,12 @@ final class DesktopWorkspaceInstructionsTests: XCTestCase {
         let text = String(repeating: "🎉", count: DesktopWorkspaceInstructions.maxCharacters + 100)
 
         // When
-        let content = DesktopWorkspaceInstructions.text(from: Data(text.utf8))
+        let content = DesktopWorkspaceInstructions.text(from: Data(text.utf8), fileName: "AGENTS.md")
 
         // Then
         guard case .text(let kept, let truncated) = content else { return XCTFail("Expected text") }
         XCTAssertTrue(truncated)
-        XCTAssertEqual(kept.count, DesktopWorkspaceInstructions.maxCharacters + 2 + DesktopWorkspaceInstructions.truncationNote.count)
+        XCTAssertEqual(kept.count, DesktopWorkspaceInstructions.maxCharacters + 2 + note.count)
         XCTAssertTrue(kept.hasPrefix(String(repeating: "🎉", count: DesktopWorkspaceInstructions.maxCharacters)))
     }
 
@@ -145,22 +200,26 @@ final class DesktopWorkspaceInstructionsTests: XCTestCase {
         let text = String(repeating: "a", count: DesktopWorkspaceInstructions.maxCharacters * 4 - 2) + "🎉"
 
         // When
-        let content = DesktopWorkspaceInstructions.text(from: Data(text.utf8))
+        let content = DesktopWorkspaceInstructions.text(from: Data(text.utf8), fileName: "AGENTS.md")
 
         // Then
         guard case .text(let kept, let truncated) = content else { return XCTFail("Expected text") }
         XCTAssertTrue(truncated)
         XCTAssertEqual(
             kept, String(repeating: "a", count: DesktopWorkspaceInstructions.maxCharacters) + "\n\n"
-                + DesktopWorkspaceInstructions.truncationNote
+                + note
         )
     }
 
     func test_text_shortText_isKeptWhole() {
         // When
-        let content = DesktopWorkspaceInstructions.text(from: Data("Hi".utf8))
+        let content = DesktopWorkspaceInstructions.text(from: Data("Hi".utf8), fileName: "AGENTS.md")
 
         // Then
         XCTAssertEqual(content, .text("Hi", truncated: false))
+    }
+
+    private func write(_ text: String, to fileName: String) throws {
+        try text.write(to: try XCTUnwrap(root).appending(path: fileName), atomically: true, encoding: .utf8)
     }
 }
