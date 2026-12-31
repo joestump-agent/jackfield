@@ -20,6 +20,9 @@ struct CompactionConfiguration: Sendable {
     let maxOutputTokens: Int?
     let systemPrompt: String
     let tools: [ToolDefinition]
+    /// Messages that stay verbatim beside the summary. When set, every message passed to the use case is
+    /// compacted; when nil, only the turns that fall outside the context window are.
+    var retainedMessages: [ChatMessage]?
 }
 
 struct CompactedConversation: Sendable, Equatable {
@@ -71,7 +74,8 @@ struct CompactConversationUseCase: CompactConversationUseCaseProtocol {
             model: model,
             tools: configuration.tools
         )
-        guard !context.excludedMessages.isEmpty else { return nil }
+        let compactable = configuration.retainedMessages == nil ? context.excludedMessages : uncompactedMessages
+        guard !compactable.isEmpty else { return nil }
         let requestPrefix = summaryRequestPrefix(
             systemPrompt: summarySystemPrompt(),
             existingSummary: configuration.existingSummary
@@ -83,7 +87,7 @@ struct CompactConversationUseCase: CompactConversationUseCaseProtocol {
             builder: builder
         )
         let source = compactablePrefix(
-            context.excludedMessages,
+            compactable,
             requestPrefix: requestPrefix,
             model: model,
             builder: builder
@@ -232,9 +236,9 @@ private extension CompactConversationUseCase {
         let outputLimit = configuration.maxOutputTokens.map {
             min(Self.maximumSummaryTokens, max(1, $0))
         } ?? Self.maximumSummaryTokens
-        let latestTurn = builder.turnGroups(context.messages).last ?? []
+        let retained = configuration.retainedMessages ?? builder.turnGroups(context.messages).last ?? []
         let availableTokens = builder.remainingInputTokens(
-            messages: latestTurn,
+            messages: retained,
             systemPrompt: configuration.systemPrompt,
             model: model,
             tools: configuration.tools

@@ -27,6 +27,8 @@ nonisolated struct AgentToolContext: Sendable {
     let toolRegistry: ToolRegistry
     let additionalExecutionTime: Duration
     let loopBudget: AgentLoopBudget
+    /// The model's output-token limit, which also bounds the summaries the loop requests mid-turn.
+    let maxOutputTokens: Int?
     let isConfigurationCurrent: @MainActor @Sendable () -> Bool
     let userQuestionResponder: (any UserQuestionResponding)?
 
@@ -34,12 +36,14 @@ nonisolated struct AgentToolContext: Sendable {
         toolRegistry: ToolRegistry,
         additionalExecutionTime: Duration = .zero,
         loopBudget: AgentLoopBudget = .standard,
+        maxOutputTokens: Int? = nil,
         isConfigurationCurrent: @escaping @MainActor @Sendable () -> Bool = { true },
         userQuestionResponder: (any UserQuestionResponding)? = nil
     ) {
         self.toolRegistry = toolRegistry
         self.additionalExecutionTime = additionalExecutionTime
         self.loopBudget = loopBudget
+        self.maxOutputTokens = maxOutputTokens
         self.isConfigurationCurrent = isConfigurationCurrent
         self.userQuestionResponder = userQuestionResponder
     }

@@ -23,7 +23,9 @@ final class AgentStreamUseCaseContextPruningTests: XCTestCase {
 
         // When
         let pruned = try await sut.prunedLoopContext(
-            messages, contextWindowTokens: 12_000, tools: tools, model: "test", existingSummary: nil
+            AgentLoopConversation(messages: messages),
+            limits: AgentPruningLimits(model: "test", contextWindowTokens: 12_000),
+            tools: tools
         )
 
         // Then
@@ -78,7 +80,9 @@ final class AgentStreamUseCaseContextPruningTests: XCTestCase {
 
         // When
         let pruned = try await sut.prunedLoopContext(
-            messages, contextWindowTokens: nil, tools: [], model: "test", existingSummary: "carry this"
+            AgentLoopConversation(messages: messages, summary: "carry this"),
+            limits: AgentPruningLimits(model: "test", contextWindowTokens: nil),
+            tools: []
         )
 
         // Then

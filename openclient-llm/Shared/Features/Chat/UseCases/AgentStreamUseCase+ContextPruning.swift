@@ -8,6 +8,36 @@
 
 import Foundation
 
+// MARK: - AgentLoopConversation
+
+/// The messages an agent loop still carries, and the running summary of what it folded out of them.
+nonisolated struct AgentLoopConversation: Sendable {
+    var messages: [ChatMessage]
+    var summary: String?
+}
+
+// MARK: - AgentPruningLimits
+
+nonisolated struct AgentPruningLimits: Sendable {
+    let model: String
+    let contextWindowTokens: Int?
+    var maxOutputTokens: Int?
+    var isConfigurationCurrent: @MainActor @Sendable () -> Bool = { true }
+}
+
+extension AgentLoopContext {
+    nonisolated var pruningLimits: AgentPruningLimits {
+        AgentPruningLimits(
+            model: model,
+            contextWindowTokens: contextWindowTokens,
+            maxOutputTokens: maxOutputTokens,
+            isConfigurationCurrent: isConfigurationCurrent
+        )
+    }
+}
+
+// MARK: - Pruning
+
 extension AgentStreamUseCase {
     // MARK: - Properties
 
@@ -30,77 +60,143 @@ extension AgentStreamUseCase {
     /// the budget they fold into a running summary through the compaction use case. The system message and
     /// tool definitions pass through unchanged, so provider prompt caches stay warm.
     func prunedLoopContext(
-        _ messages: [ChatMessage],
-        contextWindowTokens: Int?,
-        tools: [ToolDefinition],
-        model: String,
-        existingSummary: String?
-    ) async throws -> (messages: [ChatMessage], summary: String?) {
-        guard let contextWindowTokens, contextWindowTokens > 0 else { return (messages, existingSummary) }
-        let systemMessage = messages.first(where: { $0.role == .system })
-        let systemPrompt = systemMessage?.content ?? ""
-        var conversation = messages.filter { $0.role != .system }
+        _ conversation: AgentLoopConversation,
+        limits: AgentPruningLimits,
+        tools: [ToolDefinition]
+    ) async throws -> AgentLoopConversation {
+        guard let contextWindowTokens = limits.contextWindowTokens, contextWindowTokens > 0 else { return conversation }
+        let system = conversation.messages.filter { $0.role == .system }.prefix(1)
+        let systemPrompt = system.first?.content ?? ""
         let builder = ContextWindowBuilder(checksTokenizedPrompt: repository.checksTokenizedPrompt)
-        let budgetModel = LLMModel(id: model, maxInputTokens: contextWindowTokens)
+        var pruned = conversation
+        pruned.messages.removeAll { $0.role == .system }
 
-        if Double(builder.estimatedInputTokens(messages: conversation, systemPrompt: systemPrompt, tools: tools))
+        if Double(builder.estimatedInputTokens(messages: pruned.messages, systemPrompt: systemPrompt, tools: tools))
             >= Double(contextWindowTokens) * Self.maskingTriggerFraction {
-            conversation = maskOldToolResults(in: conversation)
+            pruned.messages = maskOldToolResults(in: pruned.messages)
         }
 
-        var summary = existingSummary
-        var context = builder.build(
-            messages: conversation,
-            systemPrompt: systemPrompt,
-            summary: summary,
-            model: budgetModel,
-            tools: tools
-        )
-        while !context.excludedMessages.isEmpty {
-            guard let compacted = try await compactedConversation(
-                conversation, systemPrompt: systemPrompt, model: budgetModel,
-                tools: tools, summary: summary
-            ) else { break }
-            summary = compacted.summary
-            guard let cursorIndex = conversation.firstIndex(where: { $0.id == compacted.cursorMessageId }) else {
-                break
-            }
-            conversation = Array(conversation.dropFirst(cursorIndex + 1))
-            context = builder.build(
-                messages: conversation,
+        while true {
+            let context = builder.build(
+                messages: pruned.messages,
                 systemPrompt: systemPrompt,
-                summary: summary,
-                model: budgetModel,
+                summary: pruned.summary,
+                model: LLMModel(id: limits.model, maxInputTokens: contextWindowTokens),
                 tools: tools
             )
+            // A latest turn that is over budget by itself keeps its messages, so rebudgeting reports it.
+            guard !context.excludedMessages.isEmpty, !context.isLatestTurnOverBudget else { break }
+            guard let compacted = try await summarize(
+                pruned, retaining: nil, systemPrompt: systemPrompt, limits: limits, tools: tools
+            ), let cursor = pruned.messages.firstIndex(where: { $0.id == compacted.cursorMessageId }) else {
+                // Without a summary the turn goes on with the older turns dropped.
+                pruned.messages = context.messages
+                break
+            }
+            pruned = AgentLoopConversation(
+                messages: Array(pruned.messages.dropFirst(cursor + 1)), summary: compacted.summary
+            )
         }
-
-        var pruned = conversation
-        if let systemMessage {
-            pruned.insert(systemMessage, at: 0)
-        }
-        return (pruned, summary)
+        pruned.messages.insert(contentsOf: system, at: 0)
+        return pruned
     }
 
-    func compactedConversation(
-        _ conversation: [ChatMessage],
+    /// The input budget and the per-result limit for a round's tool results. A round that does not fit first
+    /// folds the oldest part of the conversation into the running summary, so a long turn goes on.
+    func toolResultRoom(
+        for transcript: [ChatMessage],
+        conversation: inout AgentLoopConversation,
+        context: AgentRoundContext,
+        tools: [ToolDefinition]
+    ) async throws -> (budget: Int?, resultLimit: Int) {
+        let limits = context.loop.pruningLimits
+        var hasFolded = false
+        while true {
+            do {
+                let requestMessages = hasFolded ? try rebudgetedMessages(
+                    conversation, contextWindowTokens: limits.contextWindowTokens, tools: tools
+                ) : context.requestMessages
+                let budget = toolRoundBudget(
+                    requestMessages: requestMessages, promptTokens: hasFolded ? nil : context.promptTokens,
+                    contextWindowTokens: limits.contextWindowTokens, tools: tools
+                )
+                return (budget, try toolResultCharacterLimit(
+                    budget: budget, transcript: transcript, tools: tools, resultCount: transcript.count - 1
+                ))
+            } catch ChatContextError.latestTurnExceedsContextWindow {
+                guard let folded = try await foldedConversation(
+                    conversation, pending: transcript, limits: limits, tools: tools
+                ) else { throw ChatContextError.latestTurnExceedsContextWindow }
+                conversation = folded
+                hasFolded = true
+            }
+        }
+    }
+
+    /// Folds everything before the latest rounds into the running summary. The latest user message and the
+    /// last rounds, counting the `pending` one, stay verbatim. Returns nil when nothing is left to fold.
+    func foldedConversation(
+        _ conversation: AgentLoopConversation,
+        pending: [ChatMessage],
+        limits: AgentPruningLimits,
+        tools: [ToolDefinition]
+    ) async throws -> AgentLoopConversation? {
+        let system = conversation.messages.filter { $0.role == .system }.prefix(1)
+        let messages = conversation.messages.filter { $0.role != .system }
+        guard let userIndex = messages.lastIndex(where: { $0.role == .user }) else { return nil }
+        let rounds = toolRoundStarts(in: messages).filter { $0 > userIndex }
+        let keptRounds = Self.preservedRoundCount - 1
+        let keptStart = rounds.count > keptRounds ? rounds[rounds.count - keptRounds] : userIndex
+        let request = keptStart > userIndex ? [messages[userIndex]] : []
+        let source = Array(messages[..<keptStart])
+        guard !source.isEmpty, let compacted = try await summarize(
+            AgentLoopConversation(messages: source, summary: conversation.summary),
+            retaining: request + messages[keptStart...] + pending,
+            systemPrompt: system.first?.content ?? "", limits: limits, tools: tools
+        ), let cursor = source.firstIndex(where: { $0.id == compacted.cursorMessageId }),
+              cursor != userIndex else { return nil }
+        let remaining = (cursor > userIndex ? request : []) + messages[(cursor + 1)...]
+        return AgentLoopConversation(messages: system + remaining, summary: compacted.summary)
+    }
+
+    /// Asks the compaction use case for a summary. A failed summary returns nil rather than ending the turn.
+    func summarize(
+        _ conversation: AgentLoopConversation,
+        retaining retainedMessages: [ChatMessage]?,
         systemPrompt: String,
-        model: LLMModel,
-        tools: [ToolDefinition],
-        summary: String?
+        limits: AgentPruningLimits,
+        tools: [ToolDefinition]
     ) async throws -> CompactedConversation? {
-        let configuration = CompactionConfiguration(
-            existingSummary: summary,
-            summaryCursorMessageId: nil,
-            model: model.id,
-            contextWindowTokens: model.maxInputTokens ?? 0,
-            maxOutputTokens: nil,
-            systemPrompt: systemPrompt,
-            tools: tools
-        )
-        let compactionUseCase = self.compactionUseCase ?? CompactConversationUseCase(repository: repository)
-        return try await compactionUseCase.execute(messages: conversation, configuration: configuration)
+        guard let compactionUseCase else { return nil }
+        try checkPruningIsCurrent(limits)
+        var compacted: CompactedConversation?
+        do {
+            compacted = try await compactionUseCase.execute(
+                messages: conversation.messages,
+                configuration: CompactionConfiguration(
+                    existingSummary: conversation.summary,
+                    summaryCursorMessageId: nil,
+                    model: limits.model,
+                    contextWindowTokens: limits.contextWindowTokens,
+                    maxOutputTokens: limits.maxOutputTokens,
+                    systemPrompt: systemPrompt,
+                    tools: tools,
+                    retainedMessages: retainedMessages
+                )
+            )
+        } catch {
+            LogManager.warning("agentLoop mid-turn compaction failed: \(error.localizedDescription)")
+        }
+        try checkPruningIsCurrent(limits)
+        return compacted
     }
+
+    private func checkPruningIsCurrent(_ limits: AgentPruningLimits) throws {
+        try Task.checkCancellation()
+        guard limits.isConfigurationCurrent() else { throw AgentStreamError.configurationChanged }
+    }
+
+    // MARK: - Masking
 
     /// Indices of the assistant messages that start a tool round, in transcript order.
     func toolRoundStarts(in messages: [ChatMessage]) -> [Int] {
@@ -164,18 +260,17 @@ extension AgentStreamUseCase {
     /// into the effective system prompt. Throws when the latest complete user turn alone exceeds
     /// the budget.
     func rebudgetedMessages(
-        _ messages: [ChatMessage],
+        _ conversation: AgentLoopConversation,
         contextWindowTokens: Int?,
-        tools: [ToolDefinition],
-        summary: String? = nil
+        tools: [ToolDefinition]
     ) throws -> [ChatMessage] {
+        let messages = conversation.messages
         guard let contextWindowTokens, contextWindowTokens > 0 else { return messages }
         let systemPrompt = messages.first(where: { $0.role == .system })?.content ?? ""
-        let conversation = messages.filter { $0.role != .system }
         let context = ContextWindowBuilder(checksTokenizedPrompt: repository.checksTokenizedPrompt).build(
-            messages: conversation,
+            messages: messages.filter { $0.role != .system },
             systemPrompt: systemPrompt,
-            summary: summary,
+            summary: conversation.summary,
             model: LLMModel(id: "agent", maxInputTokens: contextWindowTokens),
             tools: tools
         )

@@ -186,8 +186,12 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
 
     // MARK: - Use case construction
 
-    private func makeAgentStreamUseCase(for request: ChatTurnRequest) throws -> any AgentStreamUseCaseProtocol {
-        try agentStreamUseCase ?? AgentStreamUseCase(repository: turnRepository(for: request, summary: false))
+    func makeAgentStreamUseCase(for request: ChatTurnRequest) throws -> any AgentStreamUseCaseProtocol {
+        // Mid-turn summaries run through the summary repository, which carries no skills or image modalities.
+        try agentStreamUseCase ?? AgentStreamUseCase(
+            repository: turnRepository(for: request, summary: false),
+            compactionUseCase: makeCompactionUseCase(for: request)
+        )
     }
 
     private func makeStreamMessageUseCase(
@@ -240,6 +244,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
                 ? Self.codingExecutionTime
                 : (generatesImages || hasSkills) ? .seconds(600) : .zero,
             loopBudget: hasCodingTools ? .coding : .standard,
+            maxOutputTokens: request.model.maxOutputTokens,
             isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
             userQuestionResponder: userQuestionCoordinator
         )
@@ -353,10 +358,12 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         guard let currentIndex = messages.firstIndex(where: { $0.id == currentCursorMessageId }) else { return false }
         return newIndex > currentIndex
     }
+}
 
-    // MARK: - Parameter helpers
+// MARK: - Parameter helpers
 
-    private func cappedParameters(_ parameters: ModelParameters, model: LLMModel) -> ModelParameters {
+private extension ChatCompletionsTurnEngine {
+    func cappedParameters(_ parameters: ModelParameters, model: LLMModel) -> ModelParameters {
         guard let maxOutputTokens = model.maxOutputTokens, let requested = parameters.maxTokens else {
             return parameters
         }
