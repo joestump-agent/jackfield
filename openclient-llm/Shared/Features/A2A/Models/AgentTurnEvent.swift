@@ -89,6 +89,14 @@ nonisolated struct AgentTranscript: Equatable, Sendable {
     let entries: [AgentTranscriptEntry]
     let lastActivityAt: Date?
 
+    /// Whether the session's last turn is not over: it waits for an answer, or still runs.
+    var endsWithOpenTurn: Bool {
+        switch entries.last {
+        case .questionAsked, .turnRunning: true
+        default: false
+        }
+    }
+
     /// Whether the session's transcript holds the user message sent under this A2A id. A stored
     /// message keeps the id it was sent with, so this is how a chat finds a turn whose stream closed
     /// before any frame named the task it runs as.
