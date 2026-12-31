@@ -10,10 +10,65 @@ import Foundation
 
 // MARK: - A2AWireFailure
 
-/// A JSON-RPC error object.
+/// A JSON-RPC error object. `error.message` is the server's and is deliberately not read, and
+/// neither is anything of `error.data` beyond the refusal it types.
 nonisolated struct A2AWireFailure: Decodable, Sendable {
-    /// `error.message` and `error.data` are the server's and are deliberately not read.
-    let code: Int
+    // MARK: - Properties
+
+    /// What the failure means to the app.
+    let error: A2AError
+
+    private enum CodingKeys: String, CodingKey {
+        case code
+        case data
+    }
+
+    private static let errorDomain = "a2a-protocol.org"
+    private static let sendNotAcceptedReason = "KAGENT_SEND_NOT_ACCEPTED"
+
+    // MARK: - Init
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let code = try container.decode(Int.self, forKey: .code)
+        // The detail only refines what the code says, so it is read under that code alone, and
+        // one that cannot be read is no failure of its own.
+        let refusal: A2AError?
+        if code == -32004 {
+            let data = (try? container.decodeIfPresent(A2AJSONValue.self, forKey: .data)) ?? nil
+            refusal = Self.refusal(in: data)
+        } else {
+            refusal = nil
+        }
+        error = refusal ?? A2AError(jsonRPCCode: code)
+    }
+
+    // MARK: - Private
+
+    /// The refusal of a send that may be asked again, which kagent answers under the code of an
+    /// unsupported operation and tells apart only by the `ErrorInfo` detail beside it.
+    private static func refusal(in data: A2AJSONValue?) -> A2AError? {
+        let details: [A2AJSONValue]
+        switch data {
+        case .array(let values)?: details = values
+        case .object?: details = data.map { [$0] } ?? []
+        default: return nil
+        }
+        for case .object(let detail) in details {
+            guard detail["domain"] == .string(errorDomain), case .object(let metadata)? = detail["metadata"],
+                  metadata["reason"] == .string(sendNotAcceptedReason) else { continue }
+            return .sendNotAccepted(retryAfter: retryAfter(in: metadata))
+        }
+        return nil
+    }
+
+    /// The pause the refusal asks for, in seconds. `ErrorInfo` metadata holds strings only.
+    private static func retryAfter(in metadata: [String: A2AJSONValue]) -> TimeInterval? {
+        guard case .string(let text)? = metadata["retryAfterMs"], let milliseconds = Int(text), milliseconds > 0 else {
+            return nil
+        }
+        return TimeInterval(milliseconds) / 1000
+    }
 }
 
 // MARK: - A2AWire

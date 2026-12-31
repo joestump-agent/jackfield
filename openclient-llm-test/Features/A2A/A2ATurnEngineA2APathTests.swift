@@ -38,7 +38,77 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
         for try await _ in sut.startTurn(makeRequest()) {}
 
         XCTAssertEqual(repository.recordedTurns.map(\.contextID), [""])
-        XCTAssertTrue(repository.recordedSessionNames.isEmpty)
+        // The server names the context in the turn's first frame; no call ever names a session.
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
+    }
+
+    func test_startTurn_firstFrame_persistsConversationAndBindingBeforeTurnEnds() async throws {
+        let repository = ScriptedA2ARepository()
+        repository.willStream(events: [
+            .taskStarted(id: "task-1", contextID: "context-1"),
+            .textReplaced(id: "a", text: "Working")
+        ], keepingStreamOpen: true)
+        let conversations = MockConversationRepository()
+        let sut = makeSUT(repository, contextID: nil, conversationRepository: conversations)
+        var targetChanges = 0
+        sut.onTargetChanged = { targetChanges += 1 }
+
+        var events = sut.startTurn(makeRequest()).makeAsyncIterator()
+        _ = try await events.next()
+        await waitUntil {
+            conversations.conversations.count == 1 && conversations.agentBindings.count == 1
+        }
+
+        let saved = try XCTUnwrap(conversations.conversations.first)
+        let binding = try XCTUnwrap(conversations.agentBindings.first)
+        XCTAssertEqual(sut.phase, .streaming)
+        XCTAssertEqual(sut.agentContextID, "context-1")
+        XCTAssertEqual(sut.session?.id, "context-1")
+        XCTAssertEqual(targetChanges, 1)
+        XCTAssertEqual(binding.conversationId, saved.id)
+        XCTAssertEqual(binding.contextID, "context-1")
+        XCTAssertEqual(binding.lastTaskID, "task-1")
+
+        sut.send(.stopTapped)
+        await waitUntil { sut.phase == .idle }
+    }
+
+    func test_startTurn_withoutContextInFirstFrame_bindsFromTaskAfterTurnEnds() async throws {
+        let transport = MockA2ATransport(baseURL: URL(string: "https://a2a-fallback.test")!)
+        let first = A2AFixtures.result(
+            #"{"task": {"id": "task-uuid", "contextId": "", "status": {"state": "TASK_STATE_WORKING"}}}"#
+        )
+        transport.respond(
+            to: "SendStreamingMessage",
+            with: .stream(events: [first, A2AFixtures.result(A2AFixtures.streamFrames[3])])
+        )
+        transport.respond(
+            to: "GetTask",
+            with: .json(body: A2AFixtures.result(A2AFixtures.taskResult("completed")))
+        )
+        let endpoint = A2AAgentEndpoint(
+            url: transport.baseURL.appendingPathComponent("a2a/v1"), tenant: "kagent", supportsStreaming: true
+        )
+        let client = A2AAPIClient(endpoint: endpoint.url, tenant: endpoint.tenant, transport: transport)
+        let clock = A2ATestClock()
+        let repository = A2AClientRepository(
+            endpoint: endpoint, apiClient: client, pause: clock.pause(for:), now: { clock.now }
+        )
+        let conversations = MockConversationRepository()
+        let sut = makeSUT(repository, contextID: nil, conversationRepository: conversations)
+
+        for try await _ in sut.startTurn(makeRequest()) {}
+        await waitUntil {
+            sut.agentContextID == "context-uuid" && conversations.agentBindings.count == 1
+        }
+
+        let saved = try XCTUnwrap(conversations.conversations.first)
+        let binding = try XCTUnwrap(conversations.agentBindings.first)
+        XCTAssertEqual(sut.phase, .idle)
+        XCTAssertEqual(sut.session?.id, "context-uuid")
+        XCTAssertEqual(binding.conversationId, saved.id)
+        XCTAssertEqual(binding.contextID, "context-uuid")
+        XCTAssertEqual(transport.requests(for: "GetTask").count, 1)
     }
 
     func test_refusedSend_isRetriedOverA2AUnderTheSameID() async {
@@ -68,10 +138,10 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
         // When
         sut.send(.stopTapped)
 
-        // Then: the server's task is what gets cancelled, and nothing kagent answers.
+        // Then: the server's task is what gets cancelled, over the client's `cancelTask`.
         await waitUntil { repository.recordedCancelledRuns.count == 1 && sut.phase == .idle }
         XCTAssertEqual(repository.recordedCancelledRuns.map(\.taskID), ["task-1"])
-        XCTAssertFalse(repository.recordedCalls.contains("cancelTurn"))
+        XCTAssertEqual(repository.recordedCalls, ["startTurn", "cancelTask"])
         XCTAssertEqual(sut.blocks.last, .notice(.turnEnded(id: sut.blocks.last?.id ?? "", state: .cancelled)))
     }
 
@@ -149,17 +219,21 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
         XCTAssertTrue(condition(), "The engine never reached the expected state")
     }
 
-    private func makeSUT(_ repository: ScriptedA2ARepository, contextID: String?) -> A2ATurnEngine {
+    private func makeSUT(
+        _ repository: any A2ARepository,
+        contextID: String?,
+        conversationRepository: MockConversationRepository? = nil
+    ) -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
+            agent: A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder"),
             session: contextID.map {
-                KagentSessionSummary(
+                A2AContextSummary(
                     id: $0, agentID: "kagent/coder", name: "", state: .ready, updatedAt: nil, failureMessage: nil
                 )
             },
             a2aRepository: repository,
             settingsManager: MockSettingsManager(),
-            conversationRepository: MockConversationRepository()
+            conversationRepository: conversationRepository ?? MockConversationRepository()
         )
     }
 
@@ -168,12 +242,12 @@ final class A2ATurnEngineA2APathTests: XCTestCase {
             chatID: UUID(), assistantMessageID: UUID(), messages: [ChatMessage(role: .user, content: "Hello")],
             model: LLMModel(id: "chat-model", capabilities: []), parameters: .default, systemPrompt: "",
             contextWindowTokens: nil, contextSummary: nil, contextSummaryCursorMessageID: nil, isPrivateChat: false,
-            toolRegistry: ToolRegistry(tools: []), applyCompaction: { _, _, _ in }
+            toolRegistry: ToolRegistry(tools: []), workspaceContext: "", applyCompaction: { _, _, _ in }
         )
     }
 }
 
-private extension Array where Element == KagentChatBlock {
+private extension Array where Element == AgentChatBlock {
     var thoughtTexts: [String] {
         compactMap { block in
             guard case .thought(_, let text) = block else { return nil }

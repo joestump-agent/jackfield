@@ -101,6 +101,10 @@ nonisolated struct SkillContainer: Encodable, Sendable {
     init(skillIds: [String]) {
         skills = skillIds.map { SkillContainerEntry(skillId: $0) }
     }
+
+    var hasServerSideSandboxSkills: Bool {
+        skills.contains { $0.skillId.hasPrefix("litellm_skill_") }
+    }
 }
 
 // MARK: - Skill generated files

@@ -11,8 +11,8 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The header of a section in the chat list: the drawer's Pinned and Recents groups, their day
-/// groups, and an agent's chats.
+/// The header of a section in the chat list: the drawer's Pinned section, its day groups, and
+/// an agent's chats.
 struct ConversationSectionHeader: View {
     let title: Text
     let symbol: String?
@@ -22,7 +22,7 @@ struct ConversationSectionHeader: View {
         symbol = period == .pinned ? "pin.fill" : nil
     }
 
-    /// A header with a title of its own, such as the drawer's Recents group.
+    /// A header with a title of its own, such as the Results header over a filtered chat list.
     init(_ title: LocalizedStringKey) {
         self.title = Text(title)
         symbol = nil

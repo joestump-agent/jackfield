@@ -172,6 +172,14 @@ final class ModelChatSessionTests: XCTestCase {
         XCTAssertNil(sut.navigationSubtitle)
     }
 
+    func test_navigationTitle_withoutConversation_usesFirstUserMessage() throws {
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.messages = [ChatMessage(role: .user, content: "A private session title")]
+        let sut = try makeSession(isPrivateChat: true, state: .loaded(loadedState))
+
+        XCTAssertEqual(sut.navigationTitle, "A private session title")
+    }
+
     func test_isScreenLoading_whileStateIsLoading_isTrue() throws {
         // Given
         let sut = try makeSession()
@@ -294,7 +302,9 @@ final class ModelChatSessionTests: XCTestCase {
         let actions = sut.optionsMenuActions()
 
         // Then: sorted by title, with no media row while no message carries an attachment.
-        let expected: [ChatView.MenuAction] = [.export, .favourites, .modelParameters, .regenerateCustomization, .systemPrompt]
+        let expected: [ChatView.MenuAction] = [
+            .export, .favourites, .info, .modelParameters, .regenerateCustomization, .systemPrompt
+        ]
         XCTAssertEqual(actions.map(\.id), expected.map(\.id))
         XCTAssertTrue(sut.showsOptionsMenuTip)
     }
@@ -312,7 +322,7 @@ final class ModelChatSessionTests: XCTestCase {
         // Then
         XCTAssertEqual(
             actions.map(\.id),
-            [ChatView.MenuAction.modelParameters, .regenerateCustomization, .systemPrompt].map(\.id)
+            [ChatView.MenuAction.info, .modelParameters, .regenerateCustomization, .systemPrompt].map(\.id)
         )
     }
 
@@ -327,6 +337,12 @@ final class ModelChatSessionTests: XCTestCase {
         let replacements = [ConversationStarter(icon: "lightbulb", text: "New starter")]
         mockGetConversationStarters.regenerateResult = replacements
         let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
+        let notificationReceived = expectation(description: "Conversation update notification")
+        let observer = NotificationCenter.default.addObserver(
+            forName: .conversationDidUpdate, object: nil, queue: nil) { _ in notificationReceived.fulfill() }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        var conversationUpdatedCount = 0
+        sut.viewModel.onConversationUpdated = { conversationUpdatedCount += 1 }
 
         // When
         sut.regenerateCustomization()
@@ -337,8 +353,10 @@ final class ModelChatSessionTests: XCTestCase {
         }
 
         // Then
+        await fulfillment(of: [notificationReceived], timeout: 2)
         XCTAssertEqual(mockUpdateMetadata.executeCallCount, 1)
         XCTAssertEqual(mockGetConversationStarters.regenerateCallCount, 1)
+        XCTAssertEqual(conversationUpdatedCount, 1)
         guard case .loaded(let state) = sut.viewModel.state else {
             return XCTFail("Expected loaded state")
         }
@@ -347,7 +365,7 @@ final class ModelChatSessionTests: XCTestCase {
         XCTAssertFalse(sut.isRegeneratingCustomization)
     }
 
-    func test_optionsMenuActions_whileStreaming_isEmpty() throws {
+    func test_optionsMenuActions_whileStreaming_offersInfoOnly() throws {
         // Given
         let conversation = Conversation(modelId: "gpt-4")
         var loadedState = ChatViewModel.LoadedState()
@@ -356,7 +374,7 @@ final class ModelChatSessionTests: XCTestCase {
         let sut = try makeSession(conversation: conversation, state: .loaded(loadedState))
 
         // When / Then
-        XCTAssertTrue(sut.optionsMenuActions().isEmpty)
+        XCTAssertEqual(sut.optionsMenuActions(), [.info])
         XCTAssertNil(sut.menuExportedData)
     }
 
@@ -370,6 +388,20 @@ final class ModelChatSessionTests: XCTestCase {
 
         // Then
         XCTAssertTrue(sut.isPickerDisabled)
+    }
+
+    func test_isPickerDisabled_withMessages_isTrue() throws {
+        var loadedState = ChatViewModel.LoadedState()
+        loadedState.messages = [ChatMessage(role: .user, content: "Hi")]
+        let sut = try makeSession(state: .loaded(loadedState))
+
+        XCTAssertTrue(sut.isPickerDisabled)
+    }
+
+    func test_isPickerDisabled_inEmptyIdleChat_isFalse() throws {
+        let sut = try makeSession(state: .loaded(ChatViewModel.LoadedState()))
+
+        XCTAssertFalse(sut.isPickerDisabled)
     }
 
     func test_availableModels_reflectTheLoadedCatalog() async throws {

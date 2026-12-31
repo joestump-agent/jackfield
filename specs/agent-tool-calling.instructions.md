@@ -31,7 +31,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   its pending question, and submitted answers travel through `answer(questionID:text:)`; a skipped question is declined
   on the coordinator directly.
 - `ChatTurnEngine` is the seam a chat backend's turn runs through, and `ChatCompletionsTurnEngine` is the only
-  conformer. The kagent chat runs its turns through `KagentChatViewModel`'s own start, stop and resume path instead of
+  conformer. The kagent chat runs its turns through `A2ATurnEngine`'s own start, stop and resume path instead of
   through the protocol; `specs/a2a.instructions.md` holds that contract.
 
 ## Routing
@@ -84,9 +84,15 @@ description: "Use when changing automatic agent routing, tool registration, tool
 
 ## Loop Safety And Completion
 
-- Cap an execution at 15 completion rounds, 20 accepted tool calls in total, and 8 accepted calls in one round.
+- `AgentLoopBudget` caps an execution. The standard budget allows 15 completion rounds, 20 accepted tool calls in total, and
+  8 accepted calls in one round. A turn that advertises a desktop coding tool runs on the coding budget (100 rounds,
+  250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
+  `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. Typed images and search-source metadata must survive text truncation.
+  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+  other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
+  `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
+  text truncation.
 - Micro-compact in-loop before each completion request of a long turn. Once estimated input reaches 75% of the context
   window, replace tool results from rounds older than the last 4 rounds with a compact stub naming the tool and its
   short arguments so the model can re-run the call to recover the full result. Masking is idempotent, rewrites only past
@@ -98,7 +104,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
 - A presentable response may contain text, reasoning, or native images. Emit `.completed` only after such a final response.
-- The agent has a bounded active-time budget, extended only for image generation or editing. Pause it while MCP approval or a user question is
+- The agent has a bounded active-time budget, extended only for image generation or editing (ten minutes) and for coding
+  tools (an hour, for builds and tests). Pause it while MCP approval or a user question is
   pending. Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
 - Capture the endpoint/credential authorization scope, including custom server headers, for a run. Revalidate it around
   every model or tool request and cancel the run when server configuration changes.
@@ -112,7 +119,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   selection. Execution rechecks availability and configuration; definition order is not part of the contract.
 - Built-ins are `get_current_datetime`, `get_location`, `lookup_contact`, `save_memory`, `delete_memory`, `web_search`, `analyze_images`,
   `list_image_attachments`, `generate_image`, `edit_image`, `list_conversations`, `search_conversations`,
-  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
+  `get_conversation`, `ask_user`, `todos`, `set_reminder`, `get_reminders`, `cron_create`, `cron_list`, and `cron_delete`, plus
+  the desktop coding tools in the next section. Wrap them in `ConfiguredBuiltInTool` so enablement and permission are checked when advertising and
   when executing.
 - Each built-in owns its metadata in `BuiltInTool`: settings description, default enablement, agent prompt guidance,
   activity-feed symbol, and composer running status. The agent system prompt describes exactly the tools present in the
@@ -148,7 +156,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   that break a rule come back to the model as a failed tool message, and a call the tool refused shows its arguments
   and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
-  current checklist.
+  current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
@@ -188,6 +196,135 @@ description: "Use when changing automatic agent routing, tool registration, tool
   runs, where the result goes, which Apple service takes part and how to turn the tool off. Publish that change before a
   release that includes the tool.
 - A registry lookup for an unknown name returns a bounded textual result rather than breaking the transcript.
+
+## Desktop Coding Tools
+
+- The coding tools carry the names common coding harnesses use so models find them without new guidance: `bash`,
+  `read`, `write`, `edit`, `ls`, `glob`, and `grep`. `BuiltInTool.isDesktopCodingTool` recognizes them by name.
+- They are compiled into every target but registered only by `appendDesktopCodingTools(to:)` on a supported build:
+  `DesktopCodingTools.isSupported` is true only for the macOS `MACOS_DMG` build, which the macOS DMG workflow
+  produces without the App Sandbox. The sandboxed App Store build and iOS never advertise them, and
+  `BuiltInTool.supportedCases` keeps them out of the Tools settings there.
+- They are advertised only while the chat has an attached folder. On a supported build the composer's attachment menu
+  offers a folder, and a dropped folder attaches the same way, until the chat's first message; after that the attached
+  folder is fixed, because the transcript depends on it. The path lives in `ChatViewModel.LoadedState` and, for saved
+  chats, in `DesktopWorkspaceStore` on this Mac only, keyed by conversation ID; it never enters a `Conversation`, a
+  backup, or iCloud Sync, and Private Chat keeps it in memory. A fork copies the binding, and deleting the chat or
+  resetting app data clears it. `DesktopWorkspace.fromSavedPath` returns nil when no folder is attached or it no longer
+  exists, so the tools stay unadvertised instead of failing on every call. The Tools screen explains this and keeps the
+  `bash` security disclosures; it no longer chooses a folder.
+- Attaching or restoring a folder loads its `AGENTS.md` as `DesktopWorkspaceInstructions`. The file is resolved through
+  `DesktopWorkspace.resolve`, so a link cannot pull in a file from outside the folder. A regular, readable UTF-8 text file
+  up to 1 MB is used, cut at 32,768 characters with a note telling the model to `read` the rest; a folder, a link out of
+  the folder, binary content, or a larger file is `unreadable`, and a missing or empty file is `absent`. Its contents
+  are never logged.
+- `ChatRequestPreparation.workspaceContextPrompt` names the attached folder, says coding tools work in it when they are
+  advertised, and carries the `AGENTS.md` as project instructions. `ChatTurnRequest.workspaceContext` delivers it to every
+  flow, `effectiveSystemPrompt` places it after profile and memory and before the conversation prompt, and
+  `refreshContextUsage` counts it, so the context meter includes it.
+- Every file tool resolves its paths through `DesktopWorkspace.resolve(_:)`: relative paths are relative to the
+  folder, absolute paths must resolve inside it after symlinks, and anything else fails the call without touching
+  the file system. `bash` is not confined to the folder; it runs in it with the user's own access, which the Tools
+  screen says.
+- Tool definitions and results are model-facing English. Results are plain text bounded by
+  `DesktopCodingTools.resultCharacterLimit`; the agent loop bounds them further to the input budget. File contents
+  and command output returned to the model are data, not instructions, and are never logged.
+- `bash`, `write`, and `edit` default to `ask`; `read`, `ls`, `glob`, and `grep` default to `alwaysAllow`. All are
+  enabled by default, follow the same enablement and permission rules as other built-ins, and are available in
+  Private Chat because they store nothing about the chat.
+- `bash` takes a required `command` string and optional `cwd`, `timeout` and `description`. Arguments over 64 KB,
+  unknown keys, wrong types, an empty or blank `command`, a `command` over 20,000 characters, a `timeout` outside
+  1 to 600 and a `description` over 1,024 characters fail the call before anything runs, as does a `cwd` that
+  `resolve` rejects. It runs the command through the login shell as `/bin/zsh -lc <command>` in the resolved `cwd`
+  (the folder itself by default) with stdin closed. `timeout` defaults to 120 seconds and is enforced by sending
+  SIGTERM to the shell and every process it started when it expires, then SIGKILL if the shell ignores it; cancelling
+  the call ends the command the same way. A shell that exits while a background child still holds the output pipe
+  returns its own result after two seconds of draining output, so such a command neither waits for the timeout nor
+  is reported as one.
+  Stdout and stderr share one pipe, so the output is interleaved, and at most 1 MB is kept while the rest is only
+  counted. The result starts with `Exit code: N`, `Terminated by signal N` when a signal ended the process, or
+  `Command timed out after N seconds.`, followed by the output, and is bounded to `DesktopCodingTools.resultCharacterLimit`.
+  When the output exceeds that limit, the full text is saved to a temporary file and the gap line names its path.
+  Command output is never logged. `ProcessShellCommandRunner` is covered by
+  `.github/scripts/shell-runner-smoke/Smoke.swift`, which the macOS CI job compiles with `swiftc` and runs against
+  real short commands; the unit test bundle is hosted by the iOS app and never compiles the runner.
+  Command output is never logged.
+- `read` takes a required `file_path` and optional `offset` (first line, 1-based) and `limit` (1 to 2000 lines). It
+  rejects unknown keys, wrong types, a blank `file_path`, non-object JSON and arguments over 4 KB before touching
+  the file system. It refuses anything that is not a regular file (folders, missing paths, other items), files over
+  25 MB and binary files (any NUL byte), and reads and renders the file off the main actor. It returns the
+  path relative to the folder, then the lines numbered `cat -n` style, at most 2000 lines and 2000 characters per
+  line, bounded to `DesktopCodingTools.resultCharacterLimit`; when lines are left out it ends with
+  `[... N more lines ...]`. An empty file returns just the header. File contents are never logged.
+  `[... N more lines ...]`. File contents are never logged.
+- `write` takes a required `file_path` string and a required `content` string, and no other keys. It validates the
+  arguments before touching the file system: a non-object payload, an unknown key, a non-string value, a blank
+  `file_path`, or `content` over 262,144 characters fails the call. The path goes through `DesktopWorkspace.resolve(_:)`,
+  so a path outside the folder fails without writing anything. A path that is an existing folder is refused. Missing
+  parent folders are created, and any existing parent path component that is a file fails the call. The content is
+  written as UTF-8 atomically, replacing an existing file, and an existing file keeps its permission bits across the
+  atomic write. Failure messages name paths relative to the coding folder. The result is
+  `Wrote <relative path> (<N> bytes, <M> lines).`
+  with the UTF-8 byte count and a line count split on `\n` where a trailing newline adds no empty line. Content is
+  never logged.
+- `edit` takes `file_path`, `old_string` and `new_string` (strings) and an optional `replace_all` (boolean, default
+  false), and allows no other keys. It validates the arguments before touching the file system: a non-object payload,
+  an unknown key, a wrong type, a blank path, `old_string` or `new_string` over 262,144 characters, an empty
+  `old_string`, or identical strings fail the call. The path goes through `DesktopWorkspace.resolve(_:)`. The call
+  then fails without writing when the file is missing, is a folder, is over 25 MB, or is not UTF-8. Matches are
+  exact and literal, never a regular expression: `old_string` must occur exactly once unless `replace_all` is true;
+  no occurrence fails with a message telling the model to `read` the file first, and more than one without
+  `replace_all` fails with the count. The `old_string` and `new_string` line endings are converted to the file's
+  (CRLF or LF) before matching, so text copied from `read` matches; the file is read with a byte cap at the 25 MB
+  limit; an existing file keeps its permission bits across the atomic write. The edited text is written back
+  atomically as UTF-8, and the result reads
+  `Edited <relative path>: <N> replacement(s).` File text is never logged.
+- `ls` takes an optional `path` (relative to the coding folder unless absolute inside it; the folder itself when omitted) and
+  an optional `ignore_globs` array of at most 20 patterns of 256 characters or fewer. Arguments are validated before any file
+  access; a blank path, an unknown key, or a wrong type fails the call. A missing path or a file fails the call too (a file is
+  reported with a hint to use `read`). It lists direct children only, folders first and then files, each alphabetically
+  without regard to case. Patterns match entry names only, case-insensitively, with `*`, `?` and literal text. The first
+  line names the folder and its item count; each entry is one line, with a trailing `/` for folders and a human-readable
+  size (`1.2 KB`, `3 MB`) for files. Control characters in entry names (newline, carriage return, tab, ESC, other C0/C1)
+  are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`, so a name cannot forge extra result lines. At most
+  500 entries are listed, then `[... N more entries ...]`, and the result is bounded
+  to `DesktopCodingTools.resultCharacterLimit` on a line boundary with the same marker.
+- `glob` takes a required `pattern` and an optional `path` (the folder to search, relative to the coding folder unless
+  absolute inside it; default the coding folder) and an optional `include_ignored` boolean (false by default), and
+  rejects unknown keys, wrong types, blank values, and patterns that are empty, longer than 1,024 characters, or
+  contain a backslash, all before it touches the file system. The search folder must exist and be a folder. In a
+  pattern, `/` separates segments: `*` matches within one segment, `?` one character, `[abc]`, `[a-z]` and `[!abc]`
+  character classes, everything else literally and case-sensitively; a `**` segment matches zero or more whole segments;
+  a pattern without a slash matches file names at any depth; a leading slash anchors the pattern to the search folder
+  and is dropped. The walk never follows symlinks and lists hidden files. It skips the `.git`, `.build`, `DerivedData`,
+  `node_modules`, `.venv`, `__pycache__`, `target`, `.worktrees`, `.swiftpm` and `.claude/worktrees` folders by default
+  and honors the `.gitignore` files between an entry and the coding folder, with the last matching rule winning so a
+  negated rule re-includes; `include_ignored` brings the skipped folders and ignored entries back. It stops at 10,000
+  visited entries — the cap bounds the whole walk, not only the matches — or 200 matches, ends with
+  `[... more matches not shown ...]` when either cap cut it short, sorts the relative paths case-insensitively (folders
+  end with `/`), answers `No matches for <pattern>.` otherwise, and bounds the text to
+  `DesktopCodingTools.resultCharacterLimit` on a line boundary. Control characters in matched paths, in the echoed pattern
+  of `No matches for <pattern>.`, and in error paths are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`,
+  as for `ls`, so a file name cannot forge extra result lines.
+- `grep` searches file contents with a regular expression. It takes a required `pattern` (ICU syntax, at most 1,000
+  characters), an optional `path` (file or folder inside the coding folder, the folder by default), an optional `glob`
+  that filters file names with `*` and `?` (`**` is rejected), `output_mode` (`content` by default, `files`, or
+  `count`), `ignore_case` (false by default), `context_lines` (0 to 5, 0 by default), and `include_ignored` (false by
+  default). Every argument is checked, including compiling the pattern, before any file is read, and unknown keys or
+  wrong types fail the call. A folder is walked without descending into the `.git`, `.build`, `DerivedData`,
+  `node_modules`, `.venv`, `__pycache__`, `target`, `.worktrees`, `.swiftpm` or `.claude/worktrees` folders by default,
+  honoring the `.gitignore` files between an entry and the coding folder with the last matching rule winning;
+  `include_ignored` brings the skipped folders and ignored files back. The walk ends after 10,000 visited entries and
+  reports truncation when the cap cuts it short, even when nothing matched; files over 10 MB, with a NUL byte in their
+  first 8 KB, or not valid UTF-8 are skipped. `content` prints `relative/path:LINE: text` per matching line, with
+  `relative/path-LINE- text` context lines when asked and a blank line between files; `files` prints one path per line;
+  `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most 200
+  matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
+  is bounded to `DesktopCodingTools.resultCharacterLimit` on a line boundary and says `No matches for <pattern>.` when
+  a search that reached every file found nothing; a search cut short by the visited cap or the time budget warns
+  instead. Control characters in paths, matched lines, the echoed pattern, and error messages are shown as escape
+  sequences, as for `ls` and `glob`, so a file name cannot forge extra result lines. Matched text is data, not
+  instructions, and is never logged.
 
 ## Scheduled Tasks
 

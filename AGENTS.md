@@ -72,6 +72,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 |---|---|
 | `specs/agent-tool-calling.instructions.md` | Implementing tool calling, tool UI, or the agent loop. |
 | `specs/a2a.instructions.md` | Changing the A2A specification client: agent card discovery, interface and tenant selection, the JSON-RPC binding, streaming or polled turns, the A2A error mapping, or the kagent plugin layer (human-in-the-loop questions, token usage, tool calls, thinking, A2UI). |
+| `specs/a2a-tools.instructions.md` | Exposing saved A2A agents to model chats as tools, or changing the tool contracts, permissions, or task lifecycle. |
 | `specs/architecture.instructions.md` | Creating Swift files, features, targets, or changing layer boundaries. |
 | `specs/brand-voice.instructions.md` | Writing or editing text that people read: onboarding, README, guides, website, or release notes. |
 | `specs/changelog.instructions.md` | Updating `CHANGELOG.md`. |
@@ -98,7 +99,7 @@ scope is expressible by path. Update this table when adding or removing a spec.
 
 - The app uses SwiftUI and connects to a user-configurable LiteLLM/OpenAI-compatible server.
 - The app connects to A2A agents the user adds by their card. Each agent has its own endpoint and signs in through the scheme its card declares (API key, bearer token, or OpenID Connect); the A2A client (`A2ARepository`, JSON-RPC over HTTPS with Server-Sent Events) lives under `Shared/Features/A2A/`; see `specs/a2a.instructions.md`.
-- The kagent plugin layer lives under `Shared/Features/Kagent/`: human-in-the-loop questions, token usage, tool calls, thinking, A2UI, and the agent chat view models that consume A2A turns; see `specs/a2a.instructions.md`.
+- The kagent plugin layer lives under `Shared/Features/Kagent/`: the readers of the kagent extension wire formats (human-in-the-loop questions, token usage, tool calls, thinking). The agent chat engine, models and views that consume A2A turns live under `Shared/Features/A2A/`; see `specs/a2a.instructions.md`.
 - Shared app code belongs in `openclient-llm/Shared/` and is compiled by the iOS/iPadOS and macOS app targets.
 - Platform-only app code belongs in `openclient-llm/` or `openclient-llm-macOS/` as appropriate.
 - `ShareExtension` is standalone and does not link the shared feature layer. `WidgetsShared/` is compiled by both widget

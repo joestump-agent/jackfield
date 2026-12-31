@@ -10,12 +10,12 @@ import Foundation
 import XCTest
 @testable import openclient_llm
 
-/// The order of the History sheet of a kagent chat.
+/// The order of the History sheet of an agent chat.
 @MainActor
 final class A2ATurnEngineHistoryTests: XCTestCase {
     // MARK: - Properties
 
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
 
     // MARK: - Tests
 
@@ -81,8 +81,8 @@ final class A2ATurnEngineHistoryTests: XCTestCase {
 
     // MARK: - Private
 
-    private func session(_ id: String, updatedAt: Date?) -> KagentSessionSummary {
-        KagentSessionSummary(
+    private func session(_ id: String, updatedAt: Date?) -> A2AContextSummary {
+        A2AContextSummary(
             id: id, agentID: "kagent/coder", name: id, state: .ready, updatedAt: updatedAt, failureMessage: nil
         )
     }

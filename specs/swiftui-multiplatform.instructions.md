@@ -38,7 +38,7 @@ description: "Use when deciding how Jackfield SwiftUI code and behavior are shar
 ## Navigation
 
 - The app has one root on iOS, iPadOS and macOS: the chat. There is no tab bar and no Mac sidebar of destinations.
-  `HomeView` owns the root, the `ConversationListViewModel` the drawer lists, and the `KagentOpenChatsViewModel` that
+  `HomeView` owns the root, the `ConversationListViewModel` the drawer lists, and the `A2AOpenChatsViewModel` that
   holds the open agent chats.
 - Everything but the chat lives in the drawer, `ChatDrawerView`, which is shared. At compact width it slides over the
   chat's leading edge; at regular width and on macOS it is the `NavigationSplitView` sidebar, beside the chat. The

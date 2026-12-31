@@ -22,23 +22,23 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
     private var repository: ScriptedA2ARepository!
     private var transport: MockA2ATransport!
     private var conversationsRepository: MockConversationRepository!
-    private let agent = KagentAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
-    private let session = KagentSessionSummary(
+    private let agent = A2AAgentSummary(id: "kagent/coder", namespace: "kagent", name: "coder")
+    private let session = A2AContextSummary(
         id: KagentTurnFixtures.sessionID, agentID: "kagent/coder", name: "Dashboards", state: .ready, updatedAt: nil,
         failureMessage: nil
     )
     private let basicCatalogID = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 
-    private var create: KagentA2UIBatch {
-        KagentA2UIBatch(
+    private var create: A2UIBatch {
+        A2UIBatch(
             id: "artifact-1/a2ui/1",
             messages: [KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.createSurface("example_surface"))],
             surfaceIDs: ["example_surface"]
         )
     }
 
-    private var update: KagentA2UIBatch {
-        KagentA2UIBatch(
+    private var update: A2UIBatch {
+        A2UIBatch(
             id: "artifact-2/a2ui/0",
             messages: [KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.updateComponents("example_surface"))],
             surfaceIDs: []
@@ -50,7 +50,6 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
     override func setUp() async throws {
         try await super.setUp()
         repository = ScriptedA2ARepository()
-        repository.willCreate(session: session)
         transport = MockA2ATransport(baseURL: URL(string: "https://kagent-a2ui.test")!)
         conversationsRepository = MockConversationRepository()
     }
@@ -95,7 +94,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
         sut.apply(.a2ui(create))
 
         // When: the same part index arrives again with another surface.
-        let rewritten = KagentA2UIBatch(
+        let rewritten = A2UIBatch(
             id: "artifact-1/a2ui/1",
             messages: [KagentTurnFixtures.a2uiJSON(KagentTurnFixtures.createSurface("other"))],
             surfaceIDs: ["other"]
@@ -103,7 +102,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
         sut.apply(.a2ui(rewritten))
 
         // Then: the row shows both surfaces, and carries the messages last applied.
-        XCTAssertEqual(sut.blocks, [.a2ui(KagentA2UIBatch(
+        XCTAssertEqual(sut.blocks, [.a2ui(A2UIBatch(
             id: "artifact-1/a2ui/1", messages: rewritten.messages, surfaceIDs: ["example_surface", "other"]
         ))])
         XCTAssertNotNil(sut.surfaceStore.surface(id: "example_surface"))
@@ -190,7 +189,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
         })
 
         // When: a batch that deletes the surface arrives.
-        viewModel.applyA2UI(KagentA2UIBatch(
+        viewModel.applyA2UI(A2UIBatch(
             id: "art-del/a2ui/0",
             messages: [Data(#"{"version": "1.0", "deleteSurface": {"surfaceId": "s1"}}"#.utf8)],
             surfaceIDs: [], deletedSurfaceIDs: ["s1"]
@@ -217,7 +216,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
         return [taskStarted, artifact, completed].map(A2AFixtures.result)
     }
 
-    private func makeViewModel() -> KagentChatViewModel {
+    private func makeViewModel() -> A2ATurnEngine {
         let endpoint = A2AAgentEndpoint(
             url: transport.baseURL.appendingPathComponent("a2a/v1"), tenant: "kagent", supportsStreaming: true
         )
@@ -226,7 +225,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
         let clientRepository = A2AClientRepository(
             endpoint: endpoint, apiClient: client, pause: clock.pause(for:), now: { clock.now }
         )
-        return KagentChatViewModel(
+        return A2ATurnEngine(
             agent: agent, session: session, conversation: nil,
             a2aRepository: clientRepository, conversationRepository: conversationsRepository
         )
@@ -234,7 +233,7 @@ final class A2ATurnEngineA2UITests: XCTestCase, @unchecked Sendable {
 
     private func makeSUT() -> A2ATurnEngine {
         A2ATurnEngine(
-            agent: agent, session: session, repository: repository, settingsManager: MockSettingsManager(),
+            agent: agent, session: session, a2aRepository: repository, settingsManager: MockSettingsManager(),
             backgroundUseCase: MockStreamingBackgroundUseCase(),
             conversationRepository: MockConversationRepository(), isSignedIn: { true }
         )

@@ -19,10 +19,24 @@ struct AgentRoundCardState: Equatable {
     let usage: TokenUsage?
     let toolCalls: [AgentToolCallState]
     let showsDebugDetails: Bool
+    var displayRows: [DisplayRow] { Self.displayRows(for: toolCalls) }
 
     struct Rounds: Equatable {
         let byMessage: [UUID: AgentRoundCardState]
         let countInLatestTurn: Int
+    }
+
+    /// A call or a stable group of adjacent calls to the same tool in a round card.
+    enum DisplayRow: Equatable, Identifiable {
+        case call(AgentToolCallState)
+        case group(id: String, calls: [AgentToolCallState])
+
+        var id: String {
+            switch self {
+            case .call(let call): return call.id
+            case .group(let id, _): return id
+            }
+        }
     }
 
     private struct OpenRound {
@@ -32,6 +46,31 @@ struct AgentRoundCardState: Equatable {
     }
 
     // MARK: - Build
+
+    /// Folds each run of two or more adjacent calls to the same tool into one row, retaining call order.
+    static func displayRows(for calls: [AgentToolCallState]) -> [DisplayRow] {
+        var rows: [DisplayRow] = []
+        var run: [AgentToolCallState] = []
+
+        func closeRun() {
+            guard let first = run.first else { return }
+            if run.count == 1 {
+                rows.append(.call(first))
+            } else {
+                rows.append(.group(id: first.id, calls: run))
+            }
+            run = []
+        }
+
+        for call in calls {
+            if let last = run.last, last.name != call.name {
+                closeRun()
+            }
+            run.append(call)
+        }
+        closeRun()
+        return rows
+    }
 
     /// Rebuilds every round from persisted transcript messages, matched by `toolCallId`.
     static func rounds(

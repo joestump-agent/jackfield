@@ -9,19 +9,23 @@
 import Foundation
 @testable import openclient_llm
 
-/// One double that is both data accesses: the `A2ARepository` the turn engine runs over, and the
-/// `KagentRepository` the owner of the open chats reconciles sessions with. Streams are built from
-/// `A2ATurnEvent`s; one left open keeps the turn running until the engine stops it.
+/// The `A2ARepository` double the agent chat tests script: the turn engine's, and the open
+/// chats owner's. A test writes what each call answers before it drives the chat, in the
+/// feature models the real client delivers. A turn is scripted either as the `A2ATurnEvent`s
+/// the client maps a stream to, or as the `AgentTurnEvent`s the chat reads, which the double
+/// turns into the artifact updates, status messages and metadata the client would have mapped
+/// them from (`ScriptedA2ARepository+EventScripts`), so the engine runs the real bridge. One
+/// stream left open keeps the turn running until the engine stops it or the test drops it.
 ///
 /// Safety: every stored property is only read or written inside `lock.withLock`, from the test's
 /// main actor and from the engine's tasks alike.
-final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked Sendable {
+final class ScriptedA2ARepository: A2ARepository, @unchecked Sendable {
     // MARK: - Types
 
     struct SentTurn: Equatable {
         /// The A2A context the turn was sent under, which is the session it runs in.
         let contextID: String
-        /// The agent the turn was sent to.
+        /// The agent the turn was sent to, which the test named with `willServe(agentID:)`.
         let agentID: String
         let text: String
         /// The A2A id the engine chose for the message, which is what a transcript that holds it
@@ -33,20 +37,23 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     }
 
     struct CancelledRun: Equatable {
-        let sessionID: String
-        let agentID: String
         let taskID: String
     }
 
+    /// An answer the chat sent to a question, read back from the message it was sent as.
     struct AnsweredQuestion: Equatable {
-        let sessionID: String
-        let agentID: String
+        let contextID: String
+        /// The request the answer repeats, with the questions it asked left out: the wire carries
+        /// the request's id and the answers only.
         let request: KagentQuestionRequest
         let answers: [KagentQuestionAnswer]
     }
 
     struct TurnScript {
+        /// The events as the client delivers them.
         var events: [A2ATurnEvent] = []
+        /// The events as the chat reads them, which the double maps before a stream yields them.
+        var agentEvents: [AgentTurnEvent] = []
         var keepsStreamOpen = false
     }
 
@@ -59,27 +66,30 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
 
     let lock = NSLock()
     var calls: [String] = []
+    /// The agent the repository serves, which a sent turn and an answer are recorded under.
+    var agentID = ""
     var streamedTurns: [SentTurn] = []
     var cancelledRuns: [CancelledRun] = []
     var answeredQuestions: [AnsweredQuestion] = []
-    var createdNames: [String] = []
-    var deletedSessionIDs: [String] = []
-    var listedAgentIDs: [String?] = []
     var isStreamCancelled = false
     var heldStreams: [HeldStream] = []
     /// Streams a call returned that stay open but whose task has not registered them yet, and the
     /// failure of a drop that came in that gap. The chat says it is streaming before the task runs.
     var unregisteredStreams = 0
     var earlyDrop: A2AError?
-    var heldKagentStreams: [(continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation)] = []
+    /// A release asked for in that same gap, which ends the stream once its task registers it.
+    var earlyRelease = false
+    /// The context the server puts a new chat's first message in, which its first frame names.
+    var namedContext: String?
     var subscribedTaskIDs: [String] = []
+    /// The `after` each activity check of a context's tasks asked for, in call order.
     var activityChecks: [Date] = []
+    /// The tasks each `getTask` read asked for, in call order.
+    var getTaskIDs: [String] = []
     var activityAnswers: [(newest: Date?, error: A2AError?)] = []
     var taskTranscripts: [String: [A2ATask]] = [:]
-    var entryTranscripts: [String: [KagentTranscriptEntry]] = [:]
-    var transcriptActivity: [String: Date?] = [:]
-    var transcriptError: KagentError?
-    var cancelError: KagentError?
+    var transcriptError: A2AError?
+    var cancelError: A2AError?
     var cancelState = A2ATaskState.canceled
     var cancelGate: (stream: AsyncStream<Void>, release: AsyncStream<Void>.Continuation)?
     /// The release of a held cancel a call already took, which `releaseCancel()` ends.
@@ -88,51 +98,36 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
     var turnScripts: [TurnScript] = []
     var subscriptions: [TurnScript] = []
     var listedTasks: [A2ATask] = []
-    var sessionToCreate: KagentSessionSummary?
-    var createGate: AsyncStream<Void>?
-    /// Armed by a test, and taken by the next `listSessions` call, which `releaseListSessions()`
-    /// then releases.
-    var listSessionsGate: ListSessionsGate?
-    var heldListSessionsGate: ListSessionsGate?
-    var cancelledListSessions = 0
-    var sessions: [KagentSessionSummary] = []
-    var getSessionError: KagentError?
-    var listSessionsError: KagentError?
-    var deleteError: KagentError?
-    var listedAgents: [KagentAgentSummary] = []
-    var activeSessionsScript: [String: [KagentActiveSession]] = [:]
-    var activeSessionsErrors: [String: KagentError] = [:]
-    var activeSessionAgentIDs: [String] = []
-    var inFlightActiveSessions = 0
-    var peakConcurrentActiveSessions = 0
-    var activeSessionsGate: ActiveSessionsGate?
+    var listTasksError: A2AError?
+    /// Armed by a test, and taken by the next task listing, which `releaseListTasks()` then
+    /// releases.
+    var listTasksGate: ListTasksGate?
+    var heldListTasksGate: ListTasksGate?
+    var cancelledListTasks = 0
 
     var recordedCalls: [String] { lock.withLock { calls } }
     var recordedTurns: [SentTurn] { lock.withLock { streamedTurns } }
     var recordedCancelledRuns: [CancelledRun] { lock.withLock { cancelledRuns } }
     var recordedAnswers: [AnsweredQuestion] { lock.withLock { answeredQuestions } }
-    /// The names `createSession` was asked for, in call order.
-    var recordedSessionNames: [String] { lock.withLock { createdNames } }
-    /// The sessions `deleteSession` was asked to delete, in call order.
-    var recordedDeletedSessionIDs: [String] { lock.withLock { deletedSessionIDs } }
-    /// The `agentID` each `listSessions` call narrowed to, in call order; `nil` is every agent.
-    var recordedListedAgentIDs: [String?] { lock.withLock { listedAgentIDs } }
     var isClientStreamCancelled: Bool { lock.withLock { isStreamCancelled } }
     /// The tasks `subscribeToTask` attached to, in call order.
     var recordedSubscribedTaskIDs: [String] { lock.withLock { subscribedTaskIDs } }
     /// The `after` the activity checks asked for, in call order.
     var recordedActivityChecks: [Date] { lock.withLock { activityChecks } }
-    /// The agents `activeSessions` asked about, in call order.
-    var recordedActiveSessionAgentIDs: [String] { lock.withLock { activeSessionAgentIDs } }
-    /// The most `activeSessions` reads that ran at the same time.
-    var recordedPeakConcurrentActiveSessions: Int { lock.withLock { peakConcurrentActiveSessions } }
-    /// How many held `listSessions` calls ended by their caller's cancellation.
-    var recordedCancelledListSessions: Int { lock.withLock { cancelledListSessions } }
+    /// The tasks the silence watch's `getTask` reads asked for, in call order.
+    var recordedGetTaskIDs: [String] { lock.withLock { getTaskIDs } }
+    /// How many held task listings ended by their caller's cancellation.
+    var recordedCancelledListTasks: Int { lock.withLock { cancelledListTasks } }
 
     // MARK: - Streams
 
-    /// The engine's stream of one scripted turn: the events in order, then held open or ended.
-    func a2aStream(for script: TurnScript) -> A2ATurnStream {
+    /// One scripted turn as the client's stream: the events in order, then held open or ended.
+    /// - parameter contextID: The context the turn was asked for; empty for a new chat's first
+    ///   message, whose context the server names.
+    func a2aStream(for script: TurnScript, contextID: String) -> A2ATurnStream {
+        let namedContext = lock.withLock { namedContext }
+        var mapping = ScriptedTurnMapping(contextID: contextID, namedContext: namedContext)
+        let events = mapping.events(for: script)
         let repository = self
         if script.keepsStreamOpen { lock.withLock { unregisteredStreams += 1 } }
         return A2ATurnStream(
@@ -142,7 +137,7 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
                 repository.releaseHeldStream()
             },
             produce: { continuation in
-            for event in script.events { continuation.yield(event) }
+            for event in events { continuation.yield(event) }
             guard script.keepsStreamOpen else { return }
             // The stream stays open until the test drops it, as a run that is still going does.
             let (gate, release) = AsyncStream<Void>.makeStream()
@@ -151,30 +146,21 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
         })
     }
 
-    /// The owner's stream of one scripted turn, carried as the events the chat reads.
-    func kagentStream(for script: TurnScript) -> KagentTurnStream {
-        let repository = self
-        if script.keepsStreamOpen { lock.withLock { unregisteredStreams += 1 } }
-        return KagentTurnStream(cancel: { repository.noteStreamCancelled() }) { continuation in
-            for event in script.events {
-                if let result = KagentTurnFixtures.result(for: Self.kagentEvent(from: event)) {
-                    continuation.yield(result)
-                }
-            }
-            guard script.keepsStreamOpen else { return }
-            // The stream stays open until the test drops it, as a run that is still going does.
-            let (gate, release) = AsyncStream<Void>.makeStream()
-            repository.holdKagentOpen(continuation: continuation, release: release)
-            for await _ in gate {}
-        }
-    }
-
     func holdOpen(
         continuation: AsyncStream<A2ATurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
     ) {
-        let drop = lock.withLock {
+        let (drop, releaseNow) = lock.withLock { () -> (A2AError?, Bool) in
+            let drop = takeEarlyDrop()
+            // The release came before the task registered the stream: nothing was held to end,
+            // so it would have stayed open for the rest of the test.
+            if earlyRelease { earlyRelease = false; return (drop, true) }
             heldStreams.append(HeldStream(continuation: continuation, release: release))
-            return takeEarlyDrop()
+            return (drop, false)
+        }
+        if releaseNow {
+            continuation.finish()
+            release.finish()
+            return
         }
         if let drop { dropOpenStreams(failingWith: drop) }
     }
@@ -186,23 +172,17 @@ final class ScriptedA2ARepository: A2ARepository, KagentRepository, @unchecked S
         return earlyDrop
     }
 
-    func holdKagentOpen(
-        continuation: AsyncStream<KagentTurnEvent>.Continuation, release: AsyncStream<Void>.Continuation
-    ) {
-        let drop = lock.withLock {
-            heldKagentStreams.append((continuation: continuation, release: release))
-            return takeEarlyDrop()
-        }
-        if let drop { dropOpenStreams(failingWith: drop) }
-    }
-
     func noteStreamCancelled() {
         lock.withLock { isStreamCancelled = true }
     }
 
     /// Ends the stream held open most recently, as the wire stream a cancel closes does.
     func releaseHeldStream() {
-        let held = lock.withLock { heldStreams.popLast() }
+        let held = lock.withLock { () -> HeldStream? in
+            if let held = heldStreams.popLast() { return held }
+            if unregisteredStreams > 0 { earlyRelease = true }
+            return nil
+        }
         guard let held else { return }
         held.continuation.finish()
         held.release.finish()

@@ -18,14 +18,14 @@ nonisolated struct ChatLastTargetStore: @unchecked Sendable {
 
     enum Target: Equatable {
         case model
-        case agent(KagentAgentSummary)
+        case agent(A2AAgentSummary)
     }
 
     /// The stored shape of a target: the agent rides inside it, so an older build that reads the
     /// record sees a plain model target rather than failing to decode it.
     struct StoredTarget: Codable {
         var kind: String
-        var agent: KagentAgentSummary?
+        var agent: A2AAgentSummary?
 
         var target: Target {
             guard kind == "agent", let agent else { return .model }

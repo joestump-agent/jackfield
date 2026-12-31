@@ -10,10 +10,10 @@ import SwiftUI
 
 // MARK: - ChatTarget
 
-/// What a chat talks to: a model of the chat server, or a kagent agent.
+/// What a chat talks to: a model of the chat server, or an agent.
 enum ChatTarget: Equatable {
     case model(LLMModel)
-    case agent(KagentAgentSummary)
+    case agent(A2AAgentSummary)
 
     /// The name the picker's label shows for this target.
     var displayName: String {
@@ -138,6 +138,8 @@ protocol ChatSession: AnyObject {
     var composerNotice: ChatComposerNotice? { get }
     /// Text the composer shows as an error banner above its controls.
     var composerErrorText: String? { get }
+    /// The checklist the agent is working through, pinned above the composer; `nil` while there is none.
+    var todoList: ChatTodoList? { get }
     /// The composer's controls, as its provider draws them.
     @ViewBuilder func composerControls(
         showImagePicker: Binding<Bool>,
@@ -179,11 +181,13 @@ protocol ChatSession: AnyObject {
     var selectedModel: LLMModel? { get }
     /// Whether the chat's model choice is still awaiting the user.
     var isAwaitingModelSelection: Bool { get }
-    /// Whether the picker is refused while the chat is busy.
+    /// Whether the picker is refused while the chat is busy, loading, or already has messages.
     var isPickerDisabled: Bool { get }
 
     // MARK: Options menu
 
+    /// The read-only metadata projected for the shared session info sheet.
+    var sessionInfo: SessionInfo? { get }
     /// The options menu's actions, in the order they show.
     func optionsMenuActions() -> [ChatView.MenuAction]
     /// The exported conversation data for the menu's share action, `nil` while it would be stale.
@@ -228,14 +232,14 @@ extension ChatSession {
 /// it.
 enum AnyChatSession {
     case model(ModelChatSession)
-    case agent(KagentChatSession)
+    case agent(AgentChatSession)
 
     var modelSession: ModelChatSession? {
         if case .model(let session) = self { return session }
         return nil
     }
 
-    var agentSession: KagentChatSession? {
+    var agentSession: AgentChatSession? {
         if case .agent(let session) = self { return session }
         return nil
     }
@@ -456,6 +460,13 @@ enum AnyChatSession {
         switch self {
         case .model(let session): session.isPickerDisabled
         case .agent(let session): session.isPickerDisabled
+        }
+    }
+
+    var sessionInfo: SessionInfo? {
+        switch self {
+        case .model(let session): session.sessionInfo
+        case .agent(let session): session.sessionInfo
         }
     }
 

@@ -12,6 +12,11 @@ importer. A single-conversation export contains one entry in `conversations`; a 
 contains every conversation and folder available at export time. Conversations, folder placement and agent session
 bindings for a full backup are read together in one local storage snapshot.
 
+A single-conversation export is encoded and written only when a share destination asks for the file
+(`ConversationExportFile`), off the main actor, and never while the history draws its rows. Each one is written to a folder
+of its own under `ConversationExports` in the temporary directory, because it is a readable copy of the chat: it is
+removed at the next launch, or by the first export made more than an hour later.
+
 ## Interoperable Contract
 
 The current document version is `3`, which a document takes when it carries an A2A context binding in
@@ -113,6 +118,11 @@ Contract rules:
 - Tag names remain strings in `tags`; optional `tagColors` maps those names to stable semantic color identifiers.
 - Preserve the optional message `generatedOnDevice` Boolean across import and branching. A true value prevents
   automatic remote Markdown image loads even after a model switch. Its absence preserves legacy rendering.
+- The optional message `agentSourceID` string is the agent transcript id a mirrored agent-chat message was written
+  from (task plus artifact or part, or the A2A id of a user message). It is written only when present, decodes as
+  `nil` when absent, is preserved across import and branching, and is `nil` for every model-chat message. It is an
+  additive field of the Version 1 message contract, so the document version does not change for it and older builds
+  ignore it.
 - The optional `imageOperationAttempted` string records `generation`, `editing`, or `unknown`. Missing values remain nil;
   unrecognized future strings decode as `unknown` without losing the reservation. Import and branching preserve this local
   metadata, which is not model-facing content. A legacy Boolean reservation without identifiable operation remains consumed.

@@ -303,9 +303,11 @@ final class CustomizationStarterPoolServiceTests: XCTestCase {
     }
 
     func test_tapToSend_agentTarget_draftAndSendTappedCreatesSessionOnFirstSend() async throws {
-        // Given
-        let repo = MockKagentSessionRepository()
-        let agent = KagentAgentSummary(
+        // Given: the server names the new chat's context in the first frame of its first turn.
+        let repo = ScriptedA2ARepository()
+        repo.willNameContext("sess-new")
+        repo.willStream(agentEvents: [.taskStarted(id: "task-1", contextID: ""), .finished(.completed)])
+        let agent = A2AAgentSummary(
             id: "kagent/coder",
             namespace: "kagent",
             name: "coder",
@@ -313,11 +315,11 @@ final class CustomizationStarterPoolServiceTests: XCTestCase {
             modelName: nil
         )
         let starterUseCase = GetConversationStartersUseCase(service: sut)
-        let agentViewModel = KagentChatViewModel(
+        let agentViewModel = A2ATurnEngine(
             agent: agent,
             session: nil,
             conversation: nil,
-            repository: repo,
+            a2aRepository: repo,
             getConversationStartersUseCase: starterUseCase
         )
         XCTAssertNil(agentViewModel.session)

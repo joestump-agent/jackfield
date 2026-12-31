@@ -8,7 +8,10 @@
 
 import Foundation
 import UniformTypeIdentifiers
-#if os(macOS)
+#if os(iOS)
+import ImageIO
+import UIKit
+#elseif os(macOS)
 import AppKit
 import SwiftUI
 #endif
@@ -35,7 +38,8 @@ protocol ChatPasteboardContents {
 /// 2. Any plain text is left to the text field, so rich text that also carries an image rendering pastes as text.
 /// 3. Image data attaches as one image; otherwise PDF data attaches as one document.
 ///
-/// Images need `canAttachImages`; PDFs need `canAttachDocuments`. A `nil` result leaves the paste to the system.
+/// Images need `canAttachImages`; PDFs need `canAttachDocuments`. A `nil` result leaves the paste to the system: on
+/// macOS the text field handles it, and on iOS the text view inserts it.
 enum ChatPasteboard {
     static func inputs(
         from contents: some ChatPasteboardContents,
@@ -75,7 +79,163 @@ enum ChatPasteboard {
     }
 }
 
-#if os(macOS)
+#if os(iOS)
+// MARK: - SystemPasteboardContents
+
+/// Reads the pasteboard's item providers for `ChatPasteboard`.
+///
+/// The pasteboard hands over item providers rather than readable bytes, so their contents are loaded once, up front,
+/// before the shared decision runs. Each provider carries a file URL, an image or a PDF; plain text is only loaded when
+/// a provider also declares it, so the composer can still insert it after the decision falls through. A copied file is
+/// only readable during its load, and arrives without its name, so it is copied under a name its bytes justify.
+struct SystemPasteboardContents: ChatPasteboardContents {
+    let fileURLs: [URL]
+    let hasText: Bool
+    let text: String?
+    private let imageBytes: (data: Data, fileExtension: String)?
+    private let pdfBytes: Data?
+
+    static func load(from providers: [NSItemProvider]) async -> SystemPasteboardContents {
+        var fileURLs: [URL] = []
+        var text: String?
+        var image: (data: Data, fileExtension: String)?
+        var pdf: Data?
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+                text = await ChatDropModifier.loadText(from: provider)
+            }
+            if let url = await temporaryCopy(ofFileIn: provider) {
+                fileURLs.append(url)
+            }
+            if let loaded = await ChatDropModifier.loadImageData(from: provider) {
+                image = (loaded.0, (loaded.1 as NSString).pathExtension)
+            }
+            if let loaded = await ChatDropModifier.loadPDFData(from: provider) {
+                pdf = loaded.0
+            }
+        }
+        return SystemPasteboardContents(
+            fileURLs: fileURLs,
+            hasText: text != nil,
+            text: text,
+            imageBytes: image,
+            pdfBytes: pdf
+        )
+    }
+
+    func imageData() -> (data: Data, fileExtension: String)? {
+        imageBytes
+    }
+
+    func pdfData() -> Data? {
+        pdfBytes
+    }
+}
+
+// MARK: - Private
+
+private extension SystemPasteboardContents {
+    /// Copies a provider's file to a temporary file the attachment can read later, since the pasteboard's own copy
+    /// is readable only during the load, which runs off the main actor. The file keeps the provider's suggested name
+    /// when that names a supported image or PDF, then its own name; otherwise its bytes decide what it is and it
+    /// takes a "Pasted" name.
+    nonisolated static func temporaryCopy(ofFileIn provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: UTType.fileURL.identifier) { url, _ in
+                guard let url else { return continuation.resume(returning: nil) }
+                continuation.resume(returning: copy(url, suggestedName: provider.suggestedName))
+            }
+        }
+    }
+
+    nonisolated private static func copy(_ url: URL, suggestedName: String?) -> URL? {
+        _ = url.startAccessingSecurityScopedResource()
+        defer { url.stopAccessingSecurityScopedResource() }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let name = suggestedName.flatMap { ($0 as NSString).pathExtension.isEmpty ? nil : $0 } ?? url.lastPathComponent
+        let fileName: String
+        if ChatDropModifier.attachmentType(forFileURL: URL(fileURLWithPath: name)) != nil {
+            fileName = name
+        } else if data.starts(with: Array("%PDF".utf8)) {
+            fileName = "\(defaultName(for: .pdf)).pdf"
+        } else if let fileExtension = imageFileExtension(of: data) {
+            fileName = "\(defaultName(for: .image)).\(fileExtension)"
+        } else {
+            return nil
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        guard (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil,
+              (try? data.write(to: directory.appending(path: fileName))) != nil else { return nil }
+        return directory.appending(path: fileName)
+    }
+
+    nonisolated static func defaultName(for type: ChatMessage.AttachmentType) -> String {
+        switch type {
+        case .image: String(localized: "Pasted Image")
+        case .pdf: String(localized: "Pasted Document")
+        }
+    }
+
+    /// The extension of the image a file's bytes hold, since a pasteboard copy has no name to go by.
+    nonisolated static func imageFileExtension(of data: Data) -> String? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let identifier = CGImageSourceGetType(source) as String?,
+              let fileType = UTType(identifier) else { return nil }
+        return fileType.preferredFilenameExtension ?? "png"
+    }
+}
+
+// MARK: - ChatComposerPasteHandler
+
+/// Answers the composer's text view when a paste would otherwise insert nothing, and attaches what `ChatPasteboard`
+/// accepts in its place.
+struct ChatComposerPasteHandler {
+    // MARK: - Properties
+
+    let canAttachImages: Bool
+    let canAttachDocuments: Bool
+    let onItems: ([ChatViewModel.AttachmentInput]) -> Void
+    let onText: (String) -> Void
+
+    // MARK: - Paste
+
+    /// Whether the composer claims the paste instead of the text view. A claimed paste offers files, or attachments
+    /// without text.
+    func claimsPaste(on pasteboard: UIPasteboard) -> Bool {
+        guard canAttachImages || canAttachDocuments else { return false }
+        let types = pasteboard.types.compactMap(UTType.init)
+        func offers(_ offered: UTType) -> Bool {
+            types.contains { $0.conforms(to: offered) }
+        }
+        if offers(.fileURL) { return true }
+        return !pasteboard.hasStrings && (offers(.image) || offers(.pdf))
+    }
+
+    /// Claims a paste for the composer when `claimsPaste(on:)` says so, and attaches what `ChatPasteboard` accepts.
+    /// The returned task is `nil` when the paste is the text view's own.
+    func handlePaste(on pasteboard: UIPasteboard) -> Task<Void, Never>? {
+        guard claimsPaste(on: pasteboard) else { return nil }
+        // Capture the providers now: the pasteboard can change before their bytes load.
+        let providers = pasteboard.itemProviders
+        return Task { await paste(from: providers) }
+    }
+
+    func paste(from providers: [NSItemProvider]) async {
+        let contents = await SystemPasteboardContents.load(from: providers)
+        guard let inputs = ChatPasteboard.inputs(
+            from: contents,
+            canAttachImages: canAttachImages,
+            canAttachDocuments: canAttachDocuments
+        ) else {
+            if let text = contents.text { onText(text) }
+            return
+        }
+        onItems(inputs)
+    }
+}
+
+#elseif os(macOS)
 // MARK: - SystemPasteboardContents
 
 /// Reads `NSPasteboard` for `ChatPasteboard`, preferring formats the image preparation keeps without re-encoding.

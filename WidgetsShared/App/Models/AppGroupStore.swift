@@ -15,7 +15,7 @@ import Foundation
 enum AppGroupStore {
     // MARK: - Properties
 
-    static let suiteName = "group.wtf.stump.jackfield"
+    static let suiteName = "group.wtf.stump.jackfield.shared"
     static let conversationsWidgetKind = "wtf.stump.jackfield.widget.conversations-overview"
     static let pinnedConversationsWidgetKind = "wtf.stump.jackfield.widget.pinned-conversations"
     static let latestConversationWidgetKind = "wtf.stump.jackfield.widget.latest-conversation"

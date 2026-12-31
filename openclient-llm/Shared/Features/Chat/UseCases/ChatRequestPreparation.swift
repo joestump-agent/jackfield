@@ -31,14 +31,16 @@ enum ChatContextError: LocalizedError {
 /// context window. The turn engine uses them to build requests, and the chat view model uses them
 /// to estimate context usage for the same requests.
 enum ChatRequestPreparation {
-    /// Composes profile, memory, and conversation prompts into one effective system prompt.
+    /// Composes profile, memory, attached-folder, and conversation prompts into one effective system prompt.
     static func effectiveSystemPrompt(
         profileContext: String,
         memoryContext: String,
+        workspaceContext: String = "",
         conversationSystemPrompt: String
     ) -> String {
         let profile = profileContext.trimmingCharacters(in: .whitespacesAndNewlines)
         let memory = memoryContext.trimmingCharacters(in: .whitespacesAndNewlines)
+        let workspace = workspaceContext.trimmingCharacters(in: .whitespacesAndNewlines)
         let conversation = conversationSystemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
 
         var parts: [String] = []
@@ -61,10 +63,43 @@ enum ChatRequestPreparation {
             """)
         }
 
+        if !workspace.isEmpty {
+            parts.append(workspace)
+        }
+
         if !conversation.isEmpty {
             parts.append(conversation)
         }
 
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// Composes the attached-folder context the model receives: the folder path, so the model knows
+    /// where it works without asking, and the folder's `AGENTS.md` when it has a readable one.
+    static func workspaceContextPrompt(
+        _ instructions: DesktopWorkspaceInstructions?,
+        advertisesCodingTools: Bool
+    ) -> String {
+        guard let instructions else { return "" }
+        var parts = ["The user attached the folder \(instructions.workspacePath) to this chat."]
+        if advertisesCodingTools {
+            parts.append("Coding tools work in that folder, and relative paths are relative to it.")
+        }
+        switch instructions.content {
+        case .text(let text, _):
+            parts.append("""
+            The folder's \(DesktopWorkspaceInstructions.fileName) holds the project instructions the user \
+            keeps for agents working in it. Follow them while working in the folder:
+            \(text)
+            """)
+        case .unreadable:
+            parts.append("""
+            The folder has an \(DesktopWorkspaceInstructions.fileName) that is not a readable text file, \
+            so its contents are not included here.
+            """)
+        case .absent:
+            break
+        }
         return parts.joined(separator: "\n\n")
     }
 
@@ -76,7 +111,7 @@ enum ChatRequestPreparation {
     ) -> String {
         let advertised = Set(advertisedTools.map(\.function.name))
         var toolDescriptions = ""
-        for tool in BuiltInTool.allCases where advertised.contains(tool.rawValue) {
+        for tool in BuiltInTool.supportedCases where advertised.contains(tool.rawValue) {
             toolDescriptions += tool.agentGuidance
         }
         toolDescriptions += """
