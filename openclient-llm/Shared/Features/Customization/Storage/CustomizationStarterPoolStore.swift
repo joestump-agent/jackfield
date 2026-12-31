@@ -46,7 +46,7 @@ final class CustomizationStarterPoolStore: CustomizationStarterPoolStoreProtocol
         baseDirectory: URL? = nil
     ) {
         self.fileManager = fileManager
-        let documentsURL = baseDirectory ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let documentsURL = baseDirectory ?? AppDataLocation.documentsURL
         self.documentsURL = documentsURL
         self.fileURL = documentsURL.appendingPathComponent(CustomizationStarterPoolRecord.fileName)
         self.cache = LockedBox(nil)

@@ -48,6 +48,7 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var enabledMCPToolIds: [String] = []
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
+    private(set) var personalMCPServersReadCount = 0
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
     var a2aAgents: [A2AAgentRecord] = []
     var a2aHostSignIns: [A2AHostSignIn] = []
@@ -500,7 +501,8 @@ extension MockSettingsManager {
     }
 
     func getPersonalMCPServers() -> [MCPServerConfiguration] {
-        personalMCPServers
+        personalMCPServersReadCount += 1
+        return personalMCPServers
     }
 
     func setPersonalMCPServers(_ servers: [MCPServerConfiguration]) {

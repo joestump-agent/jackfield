@@ -85,7 +85,9 @@ extension SettingsViewModel {
         guard case .loaded(var loadedState) = state else { return }
         let tools = configurableMCPTools(toolIds: toolIds, state: loadedState)
         guard !tools.isEmpty else { return }
-        settingsManager.setMCPToolPermission(permission, for: tools.map(permissionKey))
+        settingsManager.setMCPToolPermission(
+            permission, for: tools.map(MCPToolPermissionKeys(settingsManager: settingsManager).key)
+        )
         for tool in tools {
             loadedState.mcpToolPermissions[tool.id] = permission
         }
@@ -164,25 +166,16 @@ extension SettingsViewModel {
     }
 
     func mcpToolPermissions(for tools: [MCPToolInfo]) -> [String: MCPToolPermission] {
-        tools.reduce(into: [String: MCPToolPermission]()) { result, tool in
-            result[tool.id] = settingsManager.getMCPToolPermission(for: permissionKey(for: tool))
+        let permissionKeys = MCPToolPermissionKeys(settingsManager: settingsManager)
+        return tools.reduce(into: [String: MCPToolPermission]()) { result, tool in
+            result[tool.id] = settingsManager.getMCPToolPermission(for: permissionKeys.key(for: tool))
         }
     }
 
-    func permissionKey(for tool: MCPToolInfo) -> String {
-        let personalServer = settingsManager.getPersonalMCPServers()
-            .first { $0.id.uuidString == tool.serverId }
-        return tool.permissionKey(
-            serverBaseURL: personalServer?.url ?? settingsManager.getServerBaseURL(),
-            authorizationScope: personalServer
-                .map { "personal.\($0.id.uuidString)" }
-                ?? settingsManager.getMCPAuthorizationScope()
-        )
-    }
-
     func mcpToolConfigurationKeys(for tools: [MCPToolInfo]) -> [String: String] {
-        tools.reduce(into: [String: String]()) { result, tool in
-            result[tool.id] = permissionKey(for: tool)
+        let permissionKeys = MCPToolPermissionKeys(settingsManager: settingsManager)
+        return tools.reduce(into: [String: String]()) { result, tool in
+            result[tool.id] = permissionKeys.key(for: tool)
         }
     }
 
@@ -220,8 +213,9 @@ extension SettingsViewModel {
         if loadedState.mcpDiscoveryRevision < settingsManager.getPublishedMCPToolDiscoveryRevision() {
             return true
         }
+        let permissionKeys = MCPToolPermissionKeys(settingsManager: settingsManager)
         return loadedState.availableMCPTools.contains { tool in
-            settingsManager.getMCPToolConfigurationKey(for: tool.id) != permissionKey(for: tool)
+            settingsManager.getMCPToolConfigurationKey(for: tool.id) != permissionKeys.key(for: tool)
         }
     }
 }

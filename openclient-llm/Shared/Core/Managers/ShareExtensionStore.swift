@@ -24,7 +24,8 @@ enum ShareExtensionStore {
     // MARK: - Private
 
     private static var containerURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier)
+        guard !AppDataLocation.isSeeded else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupIdentifier)
     }
 
     // MARK: - Public

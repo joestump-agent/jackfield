@@ -272,6 +272,8 @@ final class ConversationListViewModel {
 
     func reloadConversations() async {
         guard isLoaded else { return }
+        let span = PerformanceSignpost.start(.historyReload)
+        defer { span.end() }
         do {
             let conversations = try await loadConversationsUseCase.executeLocally()
             guard isLoaded else { return }

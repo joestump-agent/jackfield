@@ -77,7 +77,8 @@ struct AgentRoundCardState: Equatable {
         in messages: [ChatMessage],
         usages: [UUID: TokenUsage],
         mcpTools: [String: MCPToolInfo],
-        showsDebugDetails: Bool
+        showsDebugDetails: Bool,
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
     ) -> Rounds {
         var rounds: [UUID: AgentRoundCardState] = [:]
         var openRound: OpenRound?
@@ -91,13 +92,9 @@ struct AgentRoundCardState: Equatable {
                 reasoning: round.reasoning,
                 usage: usages[round.id],
                 toolCalls: round.toolCalls.map { toolCall in
-                    toolCallState(
-                        id: toolCall.id,
-                        name: toolCall.function.name,
-                        arguments: toolCall.function.arguments,
-                        result: results[toolCall.id],
-                        mcpTools: mcpTools
-                    )
+                    callStates.state(for: AgentToolCallState.Source(
+                        toolCall, result: results[toolCall.id], mcpTools: mcpTools
+                    ))
                 },
                 showsDebugDetails: showsDebugDetails
             )
@@ -137,7 +134,8 @@ struct AgentRoundCardState: Equatable {
         roundIndex: Int,
         usage: TokenUsage?,
         mcpTools: [String: MCPToolInfo],
-        showsDebugDetails: Bool
+        showsDebugDetails: Bool,
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
     ) -> AgentRoundCardState? {
         guard !calls.isEmpty else { return nil }
         return AgentRoundCardState(
@@ -145,56 +143,36 @@ struct AgentRoundCardState: Equatable {
             reasoning: nil,
             usage: usage,
             toolCalls: calls.map { call in
-                toolCallState(
-                    id: call.toolCall.id,
-                    name: call.toolCall.function.name,
-                    arguments: call.toolCall.function.arguments,
-                    result: call.result,
-                    mcpTools: mcpTools
-                )
+                callStates.state(for: AgentToolCallState.Source(
+                    call.toolCall, result: call.result, mcpTools: mcpTools
+                ))
             },
             showsDebugDetails: showsDebugDetails
         )
     }
+}
 
-    // MARK: - Private
+// MARK: - Tool call names
 
-    private static func toolCallState(
-        id: String,
-        name: String,
-        arguments: String,
-        result: String?,
-        mcpTools: [String: MCPToolInfo]
-    ) -> AgentToolCallState {
+extension AgentToolCallState.Source {
+    /// A call of the chat's own tool loop, named after the built-in tool or the MCP tool it calls.
+    init(_ toolCall: ToolCall, result: String?, mcpTools: [String: MCPToolInfo]) {
+        let name = toolCall.function.name
+        id = toolCall.id
+        self.name = name
+        arguments = toolCall.function.arguments
+        self.result = result
         if let builtIn = BuiltInTool(rawValue: name) {
-            return AgentToolCallState(
-                id: id,
-                name: name,
-                displayName: builtIn.displayName,
-                arguments: arguments,
-                result: result
-            )
+            displayName = builtIn.displayName
+        } else if name == MCPToolSearchTool.name {
+            displayName = String(localized: "Search MCP Tools")
+        } else {
+            let mcpTool = mcpTools[name]
+            displayName = mcpTool?.chatDisplayName
+                ?? MCPDisplayText.sanitize(name, fallback: String(localized: "External tool"), maximumLength: 160)
+            showsMonospacedName = mcpTool?.hasDisplayTitle != true
+            displayDescription = mcpTool?.displayDescription
+            serverIconReference = mcpTool?.serverIconReference
         }
-        if name == MCPToolSearchTool.name {
-            return AgentToolCallState(
-                id: id,
-                name: name,
-                displayName: String(localized: "Search MCP Tools"),
-                arguments: arguments,
-                result: result
-            )
-        }
-        let mcpTool = mcpTools[name]
-        return AgentToolCallState(
-            id: id,
-            name: name,
-            displayName: mcpTool?.chatDisplayName
-                ?? MCPDisplayText.sanitize(name, fallback: String(localized: "External tool"), maximumLength: 160),
-            arguments: arguments,
-            result: result,
-            showsMonospacedName: mcpTool?.hasDisplayTitle != true,
-            displayDescription: mcpTool?.displayDescription,
-            serverIconReference: mcpTool?.serverIconReference
-        )
     }
 }

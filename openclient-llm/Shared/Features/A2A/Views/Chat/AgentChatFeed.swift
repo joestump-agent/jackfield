@@ -120,7 +120,8 @@ extension AgentChatFeed {
     static func transcriptItems(
         for blocks: [AgentChatBlock],
         isTurnActive: Bool,
-        showsDebugDetails: Bool
+        showsDebugDetails: Bool,
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
     ) -> [ChatTranscriptItem<AgentChatMessage>] {
         let feed = items(for: blocks)
         return feed.enumerated().map { index, item in
@@ -144,7 +145,7 @@ extension AgentChatFeed {
                     roundIndex: round.index,
                     reasoning: round.reasoning,
                     usage: round.usage,
-                    toolCalls: round.tools.map(\.callState),
+                    toolCalls: round.tools.map { callStates.state(for: $0.callSource) },
                     showsDebugDetails: showsDebugDetails
                 ))
             case .thinking(let id, let text):
