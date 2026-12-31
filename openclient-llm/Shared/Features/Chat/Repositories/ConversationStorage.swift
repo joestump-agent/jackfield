@@ -24,6 +24,8 @@ actor ConversationStorage {
     let attachmentRepository: AttachmentRepositoryProtocol
     /// See `loadSummaries()`.
     var storedSummaries: [UUID: StoredSummary] = [:]
+    /// See `loadLocalConversations()`.
+    var decodedChats: [UUID: DecodedChat] = [:]
 
     // MARK: - Init
 
