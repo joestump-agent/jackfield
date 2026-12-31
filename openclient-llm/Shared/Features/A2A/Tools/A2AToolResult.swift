@@ -73,6 +73,54 @@ nonisolated extension A2AToolResult {
         )
     }
 
+    /// The result of a wait that ended before the turn did. The agent's task goes on, so the ids,
+    /// the state it was last seen in, and what it produced so far are kept. A turn that settled
+    /// just then is a finished one.
+    static func timedOut(after events: [A2ATurnEvent]) -> A2AToolResult {
+        let seen = fold(events)
+        let hasSettled = events.contains { event in
+            if case .finished = event { return true }
+            return false
+        }
+        guard !hasSettled, seen.error == nil else { return seen }
+        guard !seen.taskId.isEmpty else {
+            return A2AToolResult(error: A2AToolError.timeout, contextId: seen.contextId)
+        }
+        return A2AToolResult(
+            taskId: seen.taskId,
+            contextId: seen.contextId,
+            state: seen.state,
+            finalResponse: nil,
+            artifacts: seen.artifacts,
+            a2uiSurfaces: seen.a2uiSurfaces,
+            inputRequired: nil,
+            openInAgentChat: seen.openInAgentChat,
+            error: A2AToolError.timeout.info
+        )
+    }
+
+    /// The result of a turn, naming the task and context its message was sent to when the turn
+    /// ended before the agent named them. A wait that ran out says nothing about the task, so a
+    /// known one stays in the state it was last seen in. A direct reply runs as no task and is
+    /// given none.
+    func naming(taskId sentTaskID: String, contextId sentContextID: String, lastState: A2AToolTaskState) -> Self {
+        let isDirectReply = taskId.isEmpty && error == nil && state == .completed
+        let isTaskFromMessage = taskId.isEmpty && !isDirectReply && !sentTaskID.isEmpty
+        let hasTimedOut = error?.code == A2AToolError.timeout.code
+        let state = isTaskFromMessage && hasTimedOut ? lastState : state
+        return A2AToolResult(
+            taskId: isTaskFromMessage ? sentTaskID : taskId,
+            contextId: contextId ?? (sentContextID.isEmpty ? nil : sentContextID),
+            state: state,
+            finalResponse: finalResponse,
+            artifacts: artifacts,
+            a2uiSurfaces: a2uiSurfaces,
+            inputRequired: inputRequired,
+            openInAgentChat: state.isOpenable,
+            error: error
+        )
+    }
+
     /// What the agent answered with, once it has stopped. A finished task answers with its
     /// artifacts' text and then its last message, unless that repeats an artifact: an artifact of
     /// an earlier turn must not hide what the agent said to close this one. A task that waits or
@@ -155,8 +203,7 @@ private nonisolated struct FoldedTurn {
         case .questionAsked(let request):
             inputRequired = A2AToolInputRequired(request: request)
         case .failed(let failure):
-            error = A2AToolError(a2a: failure).info
-            state = .failed
+            noteFailure(failure)
         }
     }
 
@@ -182,6 +229,12 @@ private nonisolated struct FoldedTurn {
     }
 
     // MARK: - Private
+
+    /// Giving up on a wait does not end the task, which stays in the state it was seen in.
+    private mutating func noteFailure(_ failure: A2AError) {
+        error = A2AToolError(a2a: failure).info
+        if failure != .timedOut || taskID.isEmpty { state = .failed }
+    }
 
     private mutating func artifactIndex(_ id: String) -> Int {
         if let index = artifacts.firstIndex(where: { $0.id == id }) { return index }

@@ -137,9 +137,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   remain consistent with the hard limit, while the final explanation names the resource that ran out.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
 - A presentable response may contain text, reasoning, or native images. Emit `.completed` only after such a final response.
-- The agent has a bounded active-time budget, extended only for image generation or editing (ten minutes) and for coding
-  tools (an hour, for builds and tests). Pause it while MCP approval or a user question is
-  pending. Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
+- The agent has a bounded active-time budget, extended only for image generation or editing, enabled skills, and A2A agent
+  calls (ten minutes) and for coding tools (an hour, for builds and tests). Pause it while MCP approval or a user question is
+  pending; a tool that asks while it runs reaches it through `AgentTimeoutController.current`.
+  Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
 - Capture the endpoint/credential authorization scope, including custom server headers, for a run. Revalidate it around
   every model or tool request and cancel the run when server configuration changes.
 - Capture the existing chat UUID for model and server-backed tool requests, including delegated work. The optional automatic

@@ -112,7 +112,8 @@ struct ToolRegistry: Sendable {
     init(
         tools: [any ChatToolProtocol],
         servers: [MCPServerInfo] = [],
-        mcpAuthorizer: (any MCPToolAuthorizing)? = nil
+        mcpAuthorizer: (any MCPToolAuthorizing)? = nil,
+        a2a: A2AToolContext? = nil
     ) {
         var registered: [String: any ChatToolProtocol] = [:]
         var order: [String] = []
@@ -127,6 +128,18 @@ struct ToolRegistry: Sendable {
         if !catalog.isEmpty {
             registered[MCPToolSearchTool.name] = MCPToolSearchTool(catalog: catalog, servers: servers)
             if !order.contains(MCPToolSearchTool.name) { order.append(MCPToolSearchTool.name) }
+        }
+        if let a2a, !a2a.agents.isEmpty {
+            let agentTools: [(A2AToolName, any ChatToolProtocol)] = [
+                (.listAgents, A2AListAgentsTool(context: a2a)),
+                (.callAgent, A2ACallAgentTool(context: a2a)),
+                (.taskStatus, A2ATaskStatusTool(context: a2a)),
+                (.cancelTask, A2ACancelTaskTool(context: a2a))
+            ]
+            for (name, tool) in agentTools {
+                registered[name.rawValue] = tool
+                if !order.contains(name.rawValue) { order.append(name.rawValue) }
+            }
         }
         self.tools = registered
         self.definitionOrder = order
@@ -267,7 +280,8 @@ struct ToolRegistry: Sendable {
         contactTool: LookupContactTool = LookupContactTool(),
         reminderTool: SetReminderTool = SetReminderTool(),
         getRemindersTool: GetRemindersTool = GetRemindersTool(),
-        scheduledTaskStore: ScheduledTaskStore = .shared
+        scheduledTaskStore: ScheduledTaskStore = .shared,
+        a2a: A2AToolContext? = nil
     ) -> ToolRegistry {
         var tools: [any ChatToolProtocol] = [
             GetCurrentDatetimeTool(), locationTool, contactTool, reminderTool, getRemindersTool, TodosTool(),
@@ -283,7 +297,7 @@ struct ToolRegistry: Sendable {
         if webSearchEnabled {
             tools.append(WebSearchTool(webSearchUseCase: webSearchUseCase))
         }
-        return ToolRegistry(tools: tools)
+        return ToolRegistry(tools: tools, a2a: a2a)
     }
 }
 

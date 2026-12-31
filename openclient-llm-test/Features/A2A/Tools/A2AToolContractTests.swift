@@ -213,7 +213,7 @@ final class A2AToolContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(result.finalResponse, "Two questions")
     }
 
-    func test_callAgent_polledTurnThatNeverSettles_failsWithTimeout() async throws {
+    func test_callAgent_polledTurnThatNeverSettles_timesOutWithTheTaskStillWorking() async throws {
         // Given
         let repository = makeRepository(streaming: false)
         let running = #"{"task": \#(A2AFixtures.taskResult("working", artifactText: "Working"))}"#
@@ -227,9 +227,11 @@ final class A2AToolContractTests: XCTestCase, @unchecked Sendable {
         let result = await callResult(repository)
 
         // Then
-        XCTAssertEqual(result.state, .failed)
+        XCTAssertEqual(result.taskId, A2AFixtures.taskID)
+        XCTAssertEqual(result.state, .working)
         XCTAssertEqual(result.error?.code, "timeout")
-        XCTAssertFalse(result.openInAgentChat)
+        XCTAssertNil(result.finalResponse)
+        XCTAssertTrue(result.openInAgentChat)
     }
 
     func test_callAgent_unreachableAgent_failsWithNetworkError() async throws {

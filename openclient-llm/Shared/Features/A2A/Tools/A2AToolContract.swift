@@ -261,6 +261,14 @@ private nonisolated extension KeyedDecodingContainer {
     }
 }
 
+// MARK: - A2AToolRequest
+/// What a tool is about to ask of an agent, as the user is told when the permission is `ask`.
+nonisolated enum A2AToolRequest: Equatable, Sendable {
+    case call(A2ACallAgentInput)
+    case readTask(id: String)
+    case cancelTask(id: String)
+}
+
 // MARK: - A2ATaskInput
 /// The input shared by `a2a_task_status` and `a2a_cancel_task`.
 nonisolated struct A2ATaskInput: Codable, Equatable, Sendable {
@@ -339,7 +347,7 @@ nonisolated extension A2AToolArtifact {
 }
 
 // MARK: - A2AToolFile
-/// A file an artifact carries, by URL or as inline bytes.
+/// A file an artifact carries, by URL or as inline bytes. One with neither was too large to carry.
 nonisolated struct A2AToolFile: Codable, Equatable, Sendable {
     let filename: String
     let mediaType: String
@@ -348,6 +356,10 @@ nonisolated struct A2AToolFile: Codable, Equatable, Sendable {
 }
 
 nonisolated extension A2AToolFile {
+    /// The most inline bytes a result carries. A larger file is named without its content, which
+    /// would only fill the model's context.
+    static let maximumInlineBytes = 8 * 1_024
+
     /// Maps a file part onto the tool's file.
     init(file: A2AFilePart) {
         filename = file.filename
@@ -358,7 +370,7 @@ nonisolated extension A2AToolFile {
             base64 = nil
         case .bytes(let value):
             url = nil
-            base64 = value.base64EncodedString()
+            base64 = value.count <= Self.maximumInlineBytes ? value.base64EncodedString() : nil
         }
     }
 }

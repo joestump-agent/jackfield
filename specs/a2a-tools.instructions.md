@@ -114,8 +114,13 @@ from before the user's latest one, all of which a task's history repeats.
   there is none. The artifacts are still reported in `artifacts`.
 - `working`, and a turn that broke off with an `error`: absent. Partial output is reported in `artifacts`.
 
+A file's inline bytes are carried up to 8 KB; a larger file is reported by name and media type, with neither `url` nor `base64`. The JSON of a
+result starts with `contextId`, `state`, and `taskId`, then `error` and `inputRequired`, so that a result the agent loop cuts short loses
+artifact content rather than those.
+
 Reasoning, tool calls, and A2UI messages are not artifact content; an artifact that holds nothing else is left out of `artifacts`. A direct
-reply that runs as no task has an empty `taskId` and keeps its `contextId`.
+reply that runs as no task has an empty `taskId` and keeps its `contextId`. Any other result whose turn ended before the agent named its task
+or context carries the ones the message was sent to.
 
 The `state` values are tool-facing names, not a new A2A wire enum. `inputRequired` is a waiting state for questions; it is not a completed
 response. `openInAgentChat` is a hint only and does not itself perform navigation.
@@ -134,6 +139,26 @@ Permission is resolved per agent before any network call. The decision is one of
 A saved credential is used only for that agent's saved origin. `A2AAuthenticatedTransport` and `A2AAgentOrigin` checks remain mandatory;
 no tool argument can redirect a credential to another origin. If sign-in is required but no usable saved credential exists, return
 `notSignedIn` rather than creating or substituting credentials.
+
+`a2a_task_status` and `a2a_cancel_task` take no agent, so the app resolves one before any network call: the agent whose call started the task,
+or that the given `contextId` belongs to, and otherwise the only saved agent. A task id is never tried on several agents. With no such agent
+the call returns `agentNotFound`, and a `contextId` that is not the task's returns `invalidArguments`. The resolved agent then passes the same
+permission and sign-in checks as a call. When the user allowed the call that started the task, an `ask` permission is not asked again to read
+or cancel it while the chat stays open.
+
+The permission question says what it allows. For a call it shows the message the agent will receive as plain text, with hidden control and
+formatting characters written out, and the task and context ids sent with it. It shows at most 2,000 characters of the message; the line above
+a longer one says that it was shortened and how long it is. For `a2a_task_status` and `a2a_cancel_task` it names the action and the task.
+
+An abandoned question, such as one that Stop closes, returns `cancelled`, not `permissionDenied`. Where nothing can put a question to the
+user, an `ask` permission returns `permissionDenied`.
+
+## Questions from the agent
+
+When a call's turn stops with `inputRequired`, the questions go to the user's question sheet, named as the agent's, and the answers continue the
+same task as the agent chat sends them (see `a2a.instructions.md`). The call answers with the result of the continued turn. A skipped question
+is answered as skipped. The sheet shows one question at a time: calls that run side by side wait for each other's, and the agent loop's time
+budget is paused meanwhile. A status read never asks; it reports the questions in `inputRequired`.
 
 ## Errors
 
@@ -163,7 +188,10 @@ error's message.
   `A2ATurnEventMapper`; do not invent a second event mapping or duplicate delivered content.
 - With `wait: return`, return a `working` result when the task is still running. The model can poll `a2a_task_status` or call
   `a2a_cancel_task`; returning early does not cancel the server-side task.
-- A timeout ends the tool wait, not necessarily the agent's task. A later status call can observe the task's current state.
+- A timeout ends the tool wait, not necessarily the agent's task. A later status call can observe the task's current state. The result carries
+  error `timeout` with the task and context ids, the last seen `state`, and the artifacts that arrived. A task that was named but not seen in
+  that wait keeps its state from before it, or `working`; only a wait on no known task is `failed`. `timeoutSeconds` bounds each wait on the
+  agent in both `wait` modes, and never the time the user takes to answer.
 - `a2a_task_status` never sends a message, and a status read does not create a new context or task.
 
 ## Task and context lifecycle
@@ -178,8 +206,15 @@ error's message.
 
 ## Implementation status
 
-The Swift contract types, the tool definitions, and the permission resolver live in `openclient-llm/Shared/Features/A2A/Tools/`. Chat
-wiring — dynamic discovery, progress events, the question sheet, and Open in Agent Chat handoff — is tracked in issue #388.
+The contract types, the tool definitions, the permission resolver, and the four tools live in `openclient-llm/Shared/Features/A2A/Tools/`:
+`A2ATools.swift` holds the tools, `A2AToolTurn` sends one message and waits, `A2AToolQuestionAsker` reaches the question sheet, and
+`A2AToolTaskLedger` remembers which agent runs which task, restored from the chat's transcript when it is reopened. Restoring reads only the
+ids at the start of a stored result, so a shortened one still counts and an agent's text is never read as an id. `ToolRegistry` registers
+the tools when agents are saved, and `ChatViewModel` supplies the saved agents, permissions, sign-in state, and repositories.
+
+Not implemented yet, tracked in issue #388: progress events while a call streams (the agent loop has no such event, so a call answers once, with
+the whole result), a setting for an agent's permission (every agent is `ask` until one exists), and the Open in Agent Chat handoff behind
+`openInAgentChat`.
 
 ## Testing guidance
 
