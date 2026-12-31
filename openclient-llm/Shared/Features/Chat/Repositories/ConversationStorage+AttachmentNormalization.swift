@@ -12,7 +12,7 @@ import Foundation
 
 extension ConversationStorage {
     struct AttachmentNormalizationContext {
-        let sourceData: [CloudAttachmentKey: Data]
+        let sourceData: (CloudAttachmentKey) throws -> Data?
         let sourcePlaceholders: Set<CloudAttachmentKey>
         let knownConversationIds: Set<UUID>
     }
@@ -99,7 +99,7 @@ extension ConversationStorage {
             if context.sourcePlaceholders.contains(sourceKey) {
                 throw CloudSyncError.requiredDownloadPending
             }
-            data = data ?? context.sourceData[sourceKey]
+            data = try data ?? context.sourceData(sourceKey)
             guard data != nil else { throw CloudSyncError.missingAttachment }
             key = CloudAttachmentKey(conversationId: conversationId, fileName: sourceKey.fileName)
         } else if let sourceKey {
@@ -115,6 +115,18 @@ extension ConversationStorage {
             fileRelativePath: ConversationAttachmentPath.relativePath(for: key)
         )
         return NormalizedAttachment(attachment: normalizedAttachment, key: key, data: data)
+    }
+
+    func hasStoredAttachment(for key: CloudAttachmentKey) throws -> Bool {
+        let relativePath = ConversationAttachmentPath.relativePath(for: key)
+        let url = try attachmentFileResolver().resolve(relativePath: relativePath)
+        var isDirectory: ObjCBool = false
+        return fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+    }
+
+    func storedAttachmentData(for key: CloudAttachmentKey) throws -> Data? {
+        guard try hasStoredAttachment(for: key) else { return nil }
+        return try localAttachmentData(for: key)
     }
 
     func generatedAttachmentKey(
