@@ -11,6 +11,10 @@ import Foundation
 // MARK: - Synchronization Models
 
 extension ConversationStorage {
+    /// Changes one conversation. The second argument loads every conversation, so only a change
+    /// that needs the whole library pays for reading it.
+    typealias ConversationMutation = (inout Conversation, () throws -> [Conversation]) throws -> Void
+
     struct ConversationFiles {
         var values: [UUID: Conversation] = [:]
         var data: [UUID: Data] = [:]

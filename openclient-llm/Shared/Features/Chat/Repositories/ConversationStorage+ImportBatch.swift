@@ -17,7 +17,7 @@ extension ConversationStorage {
         agentBindings: [ConversationAgentBinding] = []
     ) throws -> [Conversation] {
         try ensureDirectoryExists()
-        let existingIds = Set(try loadLocalConversations().map(\.id))
+        let existingIds = try localConversationIds()
         let importedIds = conversations.map(\.id)
         guard Set(importedIds).count == importedIds.count,
               importedIds.allSatisfy({ !existingIds.contains($0) }) else {
@@ -31,7 +31,7 @@ extension ConversationStorage {
             if let minimumRevision {
                 conversation.updatedAt = max(conversation.updatedAt, minimumRevision)
             }
-            return try canonicalConversation(conversation)
+            return try canonicalConversation(conversation, knownIds: existingIds)
         }
         let attachmentKeys = try canonical.reduce(into: Set<CloudAttachmentKey>()) { keys, item in
             keys.formUnion(try self.attachmentKeys(in: [item.conversation]))

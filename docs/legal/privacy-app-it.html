@@ -141,19 +141,28 @@
       <p>Quella versione offre ai modelli strumenti di codice: <code>bash</code>, <code>read</code>,
         <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code> e <code>grep</code>. Permettono al
         modello di eseguire comandi di shell e di leggere, cercare e modificare file sul tuo Mac.</p>
-      <p>Gli strumenti vengono offerti solo dopo che hai scelto una cartella in Impostazioni &rarr; Strumenti (la
-        «Coding folder»). Gli strumenti per file (<code>read</code>, <code>write</code>, <code>edit</code>,
-        <code>ls</code>, <code>glob</code>, <code>grep</code>) agiscono solo sui file dentro quella cartella.
-        <code>bash</code> esegue i comandi con i tuoi stessi privilegi e non è limitato alla cartella; puoi
+      <p>Gli strumenti vengono offerti solo in una chat a cui alleghi una cartella, dal menu degli allegati della chat o
+        trascinandovi sopra la cartella. Gli strumenti per file (<code>read</code>, <code>write</code>,
+        <code>edit</code>, <code>ls</code>, <code>glob</code>, <code>grep</code>) agiscono solo sui file dentro quella
+        cartella. <code>bash</code> esegue i comandi con i tuoi stessi privilegi e non è limitato alla cartella; puoi
         disattivarlo a parte.</p>
       <p>Non viene eseguito nulla finché il modello non richiama uno strumento. I comandi e le modifiche ai file
         chiedono prima la tua approvazione, a meno che tu non imposti lo strumento su «Always Allow»; gli strumenti di
         sola lettura vengono eseguiti senza chiedere.</p>
+      <p>Anche l'app stessa consulta la cartella. A ogni messaggio in una chat che ha una cartella, Jackfield esegue
+        <code>git</code> per leggere il branch corrente e se ci sono file con modifiche non ancora sottoposte a commit, e
+        lo invia al server di chat che hai configurato, insieme al percorso della cartella, alla versione di macOS, al
+        tipo di processore, alla shell, alla data e al fuso orario. Se la cartella non ha un <code>AGENTS.md</code>, il
+        testo del suo <code>CLAUDE.md</code> viene inviato allo stesso modo.</p>
       <p>I risultati degli strumenti (output dei comandi, contenuto dei file) vengono inviati al server di chat che
         hai configurato come parte della conversazione, come un messaggio digitato. Jackfield stesso non li invia
         altrove.</p>
-      <p>Puoi disattivare ogni strumento, o rimuovere la cartella di codice, in Impostazioni &rarr; Strumenti.
-        Jackfield non registra l'output dei comandi né il contenuto dei file.</p>
+      <p>Se la cartella allegata contiene un file <code>AGENTS.md</code>, Jackfield lo legge e ne invia il testo, fino a
+        32.768 caratteri, al server di chat che hai configurato con ogni messaggio di quella chat, senza chiedere prima.
+        Viene inviato anche il percorso della cartella. Jackfield ricorda quale cartella usa una chat solo su quel Mac;
+        il dato non fa parte dei backup né della sincronizzazione iCloud, e la chat privata non lo salva.</p>
+      <p>Puoi disattivare ogni strumento in Impostazioni &rarr; Strumenti e rimuovere la cartella da una chat prima del
+        suo primo messaggio. Jackfield non registra l'output dei comandi né il contenuto dei file.</p>
 
       <h2>Modifiche a questa informativa</h2>
       <p>Se questa informativa viene aggiornata, le modifiche verranno pubblicate su questa pagina con una data di
@@ -165,7 +174,7 @@
         pubblicarvi credenziali, identificativi o dati personali.</p>
     </div>
 
-    <p class="legal-updated">Ultimo aggiornamento: 29 dicembre 2026</p>
+    <p class="legal-updated">Ultimo aggiornamento: 30 dicembre 2026</p>
   </div>
 </body>
 
