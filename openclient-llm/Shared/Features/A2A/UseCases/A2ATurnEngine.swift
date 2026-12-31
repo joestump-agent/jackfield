@@ -10,14 +10,9 @@ import A2UICore
 import Foundation
 import Observation
 
-/// The agent chat's turn engine, under the two names the feature uses. `KagentChatViewModel` is
-/// the name the kagent feature, its views and its tests use; `A2ATurnEngine` is the name the A2A
-/// feature and the `ChatTurnEngine` seam use. They are one type.
-typealias KagentChatViewModel = A2ATurnEngine
+// MARK: - AgentTurnState from A2A
 
-// MARK: - KagentTurnState from A2A
-
-extension KagentTurnState {
+extension AgentTurnState {
     /// What an A2A task's state means to a turn. The states a turn's UI distinguishes are kept,
     /// and the rest fall into `.unknown`.
     nonisolated init(_ state: A2ATaskState) {
@@ -42,8 +37,8 @@ extension KagentTurnState {
 /// `ChatTurnEngine`. The engine holds one chat's turn state: the context its turns run in, the
 /// task of the turn under way, the generation its tasks act under, and the stream it follows.
 ///
-/// The session is created inside the first turn: the context id is named by the chat when no
-/// session is open on it yet, and A2A needs no call to make one. Every turn is one A2A stream,
+/// The session is named by the server inside the first turn: a new chat has no context until
+/// the agent's first answer carries one. Every turn is one A2A stream,
 /// and only Stop ends an agent's run: leaving the chat closes the stream, and the chat attaches
 /// to the run again when it is back in front.
 ///
@@ -56,7 +51,7 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     enum Phase: Equatable {
         case idle
-        /// The session is being created or the stream is being opened.
+        /// The stream is being opened.
         case sending
         case streaming
         /// The user stopped the turn and the run is being stopped on the server.
@@ -101,7 +96,7 @@ final class A2ATurnEngine: ChatTurnEngine {
         /// The refusal belonged to a pending send, which took the turn over.
         case retried
         /// The turn ends as usual, with this failure or none.
-        case ends(KagentError?)
+        case ends(AgentChatError?)
     }
 
     /// A turn whose stream closed before any frame named the task it runs as, which the chat looks
@@ -113,7 +108,7 @@ final class A2ATurnEngine: ChatTurnEngine {
         let messageID: String
         /// The error the stream failed with, when it failed with one. Nothing means the run simply
         /// went quiet, which the chat reports as an interrupted turn.
-        let failure: KagentError?
+        let failure: AgentChatError?
     }
 
     enum HistoryState: Equatable {
@@ -126,7 +121,7 @@ final class A2ATurnEngine: ChatTurnEngine {
     // MARK: - Properties
 
     /// The agent the chat talks to.
-    let agent: KagentAgentSummary
+    let agent: A2AAgentSummary
 
     /// The `namespace/name` of the agent the chat talks to, which the local binding records.
     var agentID: String { agent.id }
@@ -142,12 +137,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// Writes the conversation metadata the customization ledger keeps.
     let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
 
-    /// The kagent data access the tests inject in place of A2A. The app builds none, so every
-    /// engine the app holds takes the `a2aRepository` path.
-    private let injectedRepository: any KagentRepository
-    /// The agent's A2A data access, present when the chat runs against an A2A endpoint. A2A agents
-    /// are reached through it; kagent ones through `activeRepository()`.
-    var a2aRepository: (any A2ARepository)?
+    /// The agent's A2A data access, built for the agent card the chat talks to. It is the one
+    /// way the chat reaches the server.
+    let a2aRepository: any A2ARepository
 
     /// Keeps a turn going for a while once the app leaves the foreground.
     let backgroundUseCase: StreamingBackgroundUseCaseProtocol
@@ -159,8 +151,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     private let isSignedIn: @MainActor () -> Bool
 
     /// The session the chat is on. `nil` until the first message names a context.
-    var session: KagentSessionSummary?
-    var blocks: [KagentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
+    var session: A2AContextSummary?
+    var blocks: [AgentChatBlock] = [] { didSet { transcriptRevision &+= 1 } }
     /// Advances with every change to `blocks`, so the transcript can follow its bottom as it grows.
     private(set) var transcriptRevision = 0
     // The send retry keeps the phase across attempts and returns the draft when a send never
@@ -179,13 +171,13 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// and of the transcript. Replaced whenever the transcript is, which rebuilds them from the start.
     private(set) var surfaceStore = A2UISurfaceStore()
     /// Every A2UI batch the store was fed, with the turn each arrived in, in order.
-    var appliedA2UIBatches: [KagentA2UIAppliedBatch] = []
+    var appliedA2UIBatches: [A2UIAppliedBatch] = []
     /// The questions a parked turn waits on, when the chat can answer them.
     var pendingQuestion: KagentQuestionRequest?
     /// The answers given so far to the waiting questions, in their order.
     var questionAnswers: [KagentQuestionAnswer] = []
-    /// Whether the question on screen is being asked. A question read back with its session
-    /// waits in the transcript until the user asks to answer it.
+    /// Whether the question sheet is open. A restored question opens automatically; dismissing
+    /// the sheet leaves the question waiting so the transcript's Answer row can reopen it.
     var isQuestionPresented = false
 
     /// The A2A task the current turn runs as, known once a frame names it.
@@ -196,8 +188,8 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// A turn lost before any frame named its task, looked for by the message it sent. Nothing
     /// once the chat has found the turn or reported how it ended.
     var lostTurn: LostTurn?
-    var turnOutcome: KagentTurnState?
-    var turnFailure: KagentError?
+    var turnOutcome: AgentTurnState?
+    var turnFailure: AgentChatError?
     /// A message a send refused, kept so it can be tried again under the same id and, when it
     /// never lands, handed back to the composer exactly as the user typed it. Nothing once the
     /// turn ends for good.
@@ -208,6 +200,16 @@ final class A2ATurnEngine: ChatTurnEngine {
     /// The tokens the current turn used, as its latest frame that said so counted them.
     var turnUsage: TokenUsage?
     var isCancelRequested = false
+    /// The stop of a run the server has not answered yet, which the next message waits for.
+    var stopTask: Task<Void, Never>?
+    /// Whether the turn's message is waiting to be sent, so that the server holds nothing of it.
+    var isSendHeld = false
+    /// Whether the draft waits to replace the turn that is running.
+    var isSteering = false
+    /// How long a stopped turn is followed for the frame that names its task, without which there
+    /// is nothing to stop on the server. It outlasts the ten seconds an agent may hold a message
+    /// before it refuses it.
+    var stopNamingWait: Duration = .seconds(15)
     /// The beat that watches a streaming turn's silence; `nil` when nothing is watched.
     var streamWatchdogTask: Task<Void, Never>?
     /// How many events of the current turn's stream arrived, which the silence watch compares with
@@ -247,17 +249,23 @@ final class A2ATurnEngine: ChatTurnEngine {
     var settledTaskID: String?
     /// The last durable state of the mirrored conversation, which the next save uses as its base.
     var mirroredConversation: Conversation?
+    /// The message UUIDs given this chat to agent transcript ids that the mirrored conversation
+    /// did not already hold one for, so a row keeps the message it was first written as. It is a
+    /// memo rather than state a view draws from, and the chat session fills it while a view's body
+    /// runs, so observation ignores it: a write made during `body` would otherwise invalidate the
+    /// view that just read it and cost a second render pass.
+    @ObservationIgnored var agentMessageIDs: [String: UUID] = [:]
     /// Coalesces mirror writes, so a fast turn does not write twice at once.
     var mirrorTask: Task<Void, Never>?
     /// Connects the chat to its session when it was opened from a recents row.
     var resolveSessionTask: Task<Void, Never>?
 
-    var activeTurn: KagentTurnStream?
+    var activeTurn: AgentTurnStream?
     var turnTask: Task<Void, Never>?
     var transcriptTask: Task<Void, Never>?
     var historyTask: Task<Void, Never>?
     /// The sessions of the History sheet.
-    var historySessions: [KagentSessionSummary] = []
+    var historySessions: [A2AContextSummary] = []
     var historyState = HistoryState.idle
 
     /// Called when a turn starts streaming, which the owner of the open chats uses to cap how many
@@ -307,14 +315,18 @@ final class A2ATurnEngine: ChatTurnEngine {
     }
 
     var canSend: Bool {
+        phase == .idle && acceptsDraft
+    }
+
+    /// Whether the chat could take the draft, whatever its turn is doing.
+    var acceptsDraft: Bool {
         // A transcript still loading would replace the turn when it arrives, and a turn that
         // waits for an answer is not over: a new message would leave it parked for good. And a
         // session whose lifecycle refuses messages, such as one that failed, is not offered a
         // send the server would reject. And a chat still waiting for the session its conversation
         // is bound to waits as well: a send would start a new session under the old transcript.
-        phase == .idle && transcript != .loading && !isSignedOut && pendingQuestion == nil
-            && !sessionRefusesMessages && !awaitsBoundSession
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        transcript != .loading && !isSignedOut && pendingQuestion == nil && !sessionRefusesMessages
+            && !awaitsBoundSession && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether a turn is parked on a question and nothing is streaming.
@@ -350,14 +362,13 @@ final class A2ATurnEngine: ChatTurnEngine {
     // MARK: - Init
 
     /// - Parameters:
-    ///   - repository: The agent's kagent data access. With none injected an unavailable one stands
-    ///     in, so every call over it fails as unconfigured.
+    ///   - a2aRepository: The agent's A2A data access, built for its card. A chat always has one:
+    ///     there is nothing behind a chat whose agent cannot be reached.
     init(
-        agent: KagentAgentSummary,
-        session: KagentSessionSummary? = nil,
+        agent: A2AAgentSummary,
+        session: A2AContextSummary? = nil,
         conversation: Conversation? = nil,
-        repository: (any KagentRepository)? = nil,
-        a2aRepository: (any A2ARepository)? = nil,
+        a2aRepository: any A2ARepository,
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         backgroundUseCase: StreamingBackgroundUseCaseProtocol = StreamingBackgroundUseCase(),
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
@@ -371,7 +382,6 @@ final class A2ATurnEngine: ChatTurnEngine {
         conversationID = conversation?.id ?? UUID()
         mirroredConversation = conversation
         awaitsBoundSession = conversation != nil && session == nil
-        self.injectedRepository = repository ?? UnavailableKagentRepository()
         self.a2aRepository = a2aRepository
         self.conversationRepository = conversationRepository
         self.settingsManager = settingsManager
@@ -397,13 +407,4 @@ final class A2ATurnEngine: ChatTurnEngine {
         resolveSessionTask?.cancel()
         backgroundUseCase.end(success: false)
     }
-
-    // MARK: - Repository
-
-    /// The kagent data access the chat holds, which stands in for A2A nowhere but the tests. It
-    /// never fails: there is nothing left to resolve.
-    func activeRepository() async throws -> any KagentRepository {
-        injectedRepository
-    }
-
 }

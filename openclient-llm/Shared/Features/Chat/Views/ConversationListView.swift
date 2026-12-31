@@ -37,10 +37,12 @@ struct ConversationListView: View {
     var activeConversationId: UUID?
     let onPrivateChatSelected: () -> Void
     var onRegenerateCustomization: ((Conversation) -> Void)?
+    /// Puts a tapped row tag into the search, which then narrows the list to the chats carrying it.
+    var onTagSearch: ((ConversationTag) -> Void)?
 
     /// What the owner of the open agent chats says about a session, which recents rows use for
     /// their running marks. The server's answer is used when no open chat holds the session.
-    var kagentActivity: ((String, String) -> KagentActiveSession?)?
+    var a2aActivity: ((String, String) -> A2AActiveContext?)?
     var a2aAgentName: ((String) -> String?)? = { agentID in
         A2AAgentStore.shared.listAgents().record(named: agentID)?.name
     }
@@ -109,29 +111,28 @@ private extension ConversationListView {
             }
     }
 
-    /// Pinned, then one Recents header over the groups by day. A search or a tag filter narrows
-    /// the same list, and reads its header as Results.
+    /// Pinned, then the groups by day. A search or a tag filter narrows the same list, which
+    /// then carries a Results header over its groups.
     func conversationList(_ loadedState: ConversationListViewModel.LoadedState) -> some View {
         let isFiltering = !loadedState.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || loadedState.activeTagFilter != nil
         let sections = loadedState.groupedConversations
-        let hasRecents = sections.contains { $0.period != .pinned }
         return List {
-            // One header over the day groups, not one before each of them.
-            if hasRecents {
+            if isFiltering, sections.contains(where: { $0.period != .pinned }) {
                 Section {
                     EmptyView()
                 } header: {
-                    ConversationSectionHeader(isFiltering ? "Results" : "Recents")
+                    ConversationSectionHeader("Results")
                 }
                 .listRowBackground(Color.clear)
             }
             ForEach(sections) { section in
                 Section {
-                    ForEach(section.conversations) { conversation in
+                    ForEach(Array(section.conversations.enumerated()), id: \.element.id) { index, conversation in
                         conversationRow(conversation, loadedState: loadedState)
                             .listRowBackground(Color.clear)
                             .listRowInsets(EdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2))
+                            .listRowSeparator(index == section.conversations.count - 1 ? .hidden : .automatic)
                             .contextMenu {
                                 moveMenu(ids: [conversation.id], loaded: loadedState)
                                 conversationContextMenu(conversation)
@@ -190,22 +191,13 @@ private extension ConversationListView {
 
         Button {
             AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
-            viewModel.send(.updateMetadata(conversation.id))
-        } label: {
-            Label(String(localized: "Update Metadata"), systemImage: "sparkles")
-        }
-
-        Button {
-            AppTips.conversationOrganization.invalidate(reason: .actionPerformed)
             regenerateCustomization(conversation)
         } label: {
             Label(regenerateAction.title, systemImage: regenerateAction.systemImage)
         }
 
-        if let url = exportURL(for: conversation) {
-            ShareLink(item: url) {
-                Label(String(localized: "Export"), systemImage: "square.and.arrow.up")
-            }
+        ShareLink(item: exportFile(for: conversation), preview: SharePreview(conversationTitle(conversation))) {
+            Label(String(localized: "Export"), systemImage: "square.and.arrow.up")
         }
 
         Divider()

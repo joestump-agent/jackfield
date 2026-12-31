@@ -165,8 +165,11 @@ nonisolated enum A2ATurnEventMapper {
         /// The events of an artifact's content. An update that appends adds to what was told; one
         /// that does not, and a snapshot, state the whole of it, and say nothing when that is
         /// what was already told. The agent's thinking goes by an id of its own, beside the reply.
+        /// A data part is named by its place in the whole artifact, as a reloaded task names it, so
+        /// a snapshot lands on the rows the stream already made; the bridge scopes it to the task.
         private mutating func artifactEvents(_ artifact: A2AArtifact, appends: Bool) -> [A2ATurnEvent] {
             let known = artifactParts[artifact.artifactID] ?? []
+            let firstIndex = appends ? known.count : 0
             if appends {
                 artifactParts[artifact.artifactID] = known + artifact.parts
             } else {
@@ -194,20 +197,13 @@ nonisolated enum A2ATurnEventMapper {
             }
             for (index, part) in artifact.parts.enumerated() where part.text == nil {
                 // A part carries no id of its own; its place in the artifact is what names it.
-                let id = artifact.parts.count == 1 ? artifact.artifactID : "\(artifact.artifactID)#\(index)"
+                let id = AgentTranscriptID.tool(
+                    taskID: nil, artifactID: artifact.artifactID, index: firstIndex + index
+                )
                 if KagentTurnEventMapper.isA2UI(part) {
-                    let messages = KagentTurnEventMapper.a2uiMessages(in: part)
-                    if !messages.isEmpty {
-                        events.append(.a2ui(KagentA2UIBatch(
-                            id: "\(artifact.artifactID)/a2ui/\(index)",
-                            messages: messages,
-                            surfaceIDs: messages.compactMap {
-                                KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.createSurfaceKey)
-                            },
-                            deletedSurfaceIDs: messages.compactMap {
-                                KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.deleteSurfaceKey)
-                            }
-                        )))
+                    let batch = a2uiBatch(in: part, artifactID: artifact.artifactID, index: firstIndex + index)
+                    if let batch {
+                        events.append(.a2ui(batch))
                         continue
                     }
                 }
@@ -218,6 +214,23 @@ nonisolated enum A2ATurnEventMapper {
     }
 
     // MARK: - Readers
+
+    /// The A2UI batch a part holds, named by the artifact and its place in it, or `nil` when the
+    /// part holds no messages.
+    private static func a2uiBatch(in part: A2APart, artifactID: String, index: Int) -> A2UIBatch? {
+        let messages = KagentTurnEventMapper.a2uiMessages(in: part)
+        guard !messages.isEmpty else { return nil }
+        return A2UIBatch(
+            id: AgentTranscriptID.a2ui(taskID: nil, artifactID: artifactID, index: index),
+            messages: messages,
+            surfaceIDs: messages.compactMap {
+                KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.createSurfaceKey)
+            },
+            deletedSurfaceIDs: messages.compactMap {
+                KagentTurnEventMapper.surfaceID(in: $0, named: KagentTurnEventMapper.deleteSurfaceKey)
+            }
+        )
+    }
 
     /// A text part that is the model's reasoning rather than its answer, as kagent marks it.
     static func isThoughtPart(_ part: A2APart) -> Bool {

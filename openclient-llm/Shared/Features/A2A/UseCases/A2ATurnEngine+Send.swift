@@ -24,21 +24,21 @@ extension A2ATurnEngine {
     /// precondition it was before refusals were read: an agent answers an attach to a run that
     /// already ended with the same detail, and that run took its message long ago, so no notice
     /// may say the message went unsent.
-    func settleSendRefusal(_ failure: KagentError?, wasCancelled: Bool) -> SendRefusalOutcome {
-        guard !wasCancelled, let failure else {
-            return .ends(failure)
-        }
+    func settleSendRefusal(_ failure: AgentChatError?, wasCancelled: Bool) -> SendRefusalOutcome {
         // A send the server refused to take is tried again under the same id: an agent answers it
-        // with a refusal of the parameters, or with a send-not-accepted that names a pause.
+        // with a refusal of the parameters, with a send-not-accepted that names a pause, or, while
+        // the context's previous task is still running, as an operation it does not support.
         let retryAfter: TimeInterval?
         switch failure {
-        case .failedPrecondition:
+        case .failedPrecondition?, .unsupportedOperation?:
             retryAfter = nil
-        case .sendNotAccepted(let hint):
+        case .sendNotAccepted(let hint)?:
             retryAfter = hint
         default:
             return .ends(failure)
         }
+        // A refusal that answers a turn the user stopped is the stop itself: nothing was taken.
+        guard !wasCancelled, let failure else { return .ends(nil) }
         return handleSendRefusal(retryAfter: retryAfter, failingWith: failure) ? .retried : .ends(.failedPrecondition)
     }
 
@@ -48,12 +48,19 @@ extension A2ATurnEngine {
     /// the refusal itself says the session may take the message later.
     /// - returns: Whether the refusal belongs to a retried send, which the plain end of a turn
     ///   must then not report again.
-    func handleSendRefusal(retryAfter: TimeInterval?, failingWith failure: KagentError) -> Bool {
-        guard let send = sendRetry, send.messageID == turnMessageID else { return false }
+    func handleSendRefusal(retryAfter: TimeInterval?, failingWith failure: AgentChatError) -> Bool {
+        // A turn the server named a task for took its message, whatever the turn failed with later.
+        guard let send = sendRetry, send.messageID == turnMessageID, taskID == nil else { return false }
         let delay = send.nextDelay(after: retryAfter)
-        guard let contextID = session?.id ?? self.agentContextID,
-              send.waited + delay <= Self.maximumSendRetryWindow else {
+        guard let contextID = session?.id ?? self.agentContextID else {
             giveUpSend(send, failingWith: failure)
+            return true
+        }
+        guard send.waited + delay <= Self.maximumSendRetryWindow else {
+            // An agent that already took a message of this chat does support them: it stayed busy.
+            giveUpSend(
+                send, failingWith: failure == .unsupportedOperation ? .sendNotAccepted(retryAfter: nil) : failure
+            )
             return true
         }
         var retrying = send
@@ -92,6 +99,8 @@ extension A2ATurnEngine {
         taskID = nil
         turnMessageID = nil
         sendRetry = nil
+        isSendHeld = false
+        isSteering = false
         phase = .idle
         rebuildsReplyOnFirstEvent = false
         backgroundUseCase.end(success: succeeded)
@@ -109,6 +118,7 @@ extension A2ATurnEngine {
         turnUsage = nil
         taskID = nil
         phase = .sending
+        isSendHeld = true
         let generation = turnGeneration
         turnTask = Task { [weak self] in
             guard let self else { return }
@@ -120,6 +130,7 @@ extension A2ATurnEngine {
                 self.turnDidEnd(for: generation, failingWith: CancellationError())
                 return
             }
+            self.isSendHeld = false
             do {
                 let turn = try await self.openTurn(text: send.text, messageID: send.messageID, in: contextID)
                 guard self.turnGeneration == generation else {
@@ -137,10 +148,13 @@ extension A2ATurnEngine {
 
     /// Hands a message the server never took back where it came from: the row shown for it goes,
     /// the composer gets the draft again, and a notice says why the send did not land.
-    private func giveUpSend(_ send: PendingSend, failingWith failure: KagentError) {
+    private func giveUpSend(_ send: PendingSend, failingWith failure: AgentChatError) {
         clearTurn(succeeded: false)
         blocks.removeAll { $0.id == send.messageID }
-        draft = send.draft
+        // What the user typed while the send was tried stays, after the message that came back.
+        let typedSince = draft
+        draft = typedSince.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? send.draft : send.draft + "\n\n" + typedSince
         appendFailure(failure.localizedDescription)
     }
 }
@@ -235,20 +249,12 @@ extension A2ATurnEngine {
         blocks.append(.userMessage(id: messageID, text: text, sentAt: userMessage?.timestamp ?? Date()))
         sendRetry = PendingSend(draft: userMessage?.content ?? text, text: text, messageID: messageID)
         let generation = turnGeneration
-        let target: String
-        if let existingSessionID = session?.id {
-            target = existingSessionID
-        } else if a2aRepository != nil {
-            // The server names the context of a first message, so there is no session to create.
-            target = agentContextID ?? ""
-            if transcript == .notLoaded { transcript = .loaded }
-        } else {
-            let created = try await activeRepository().createSession(
-                agentID: agentID, name: Self.sessionName(for: text)
-            )
-            guard adopt(created, for: generation) else { throw CancellationError() }
-            target = created.id
-        }
+        isSendHeld = true
+        try await waitForStoppedRun()
+        // The server names the context of a first message: a chat with no context yet sends
+        // an empty one and takes the context its first frame carries.
+        let target = session?.id ?? agentContextID ?? ""
+        if session == nil, agentContextID == nil, transcript == .notLoaded { transcript = .loaded }
         let turn = try await openTurn(text: text, messageID: messageID, in: target)
         guard turnGeneration == generation else {
             turn.cancel()
@@ -257,16 +263,10 @@ extension A2ATurnEngine {
         await follow(turn, for: generation, into: continuation)
     }
 
-    /// Sends one message and opens the stream of the turn it starts, over A2A when the chat has an
-    /// agent's repository.
-    private func openTurn(text: String, messageID: String, in contextID: String) async throws -> KagentTurnStream {
-        if let a2aRepository {
-            let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
-            return try await A2ATask.kagentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
-        }
-        return try await activeRepository().streamTurn(
-            sessionID: contextID, agentID: agentID, text: text, messageID: messageID
-        )
+    /// Sends one message and opens the stream of the turn it starts.
+    private func openTurn(text: String, messageID: String, in contextID: String) async throws -> AgentTurnStream {
+        let message = A2AMessage(messageID: messageID, contextID: contextID, text: text)
+        return try await A2ATask.agentTurnStream(from: a2aRepository.startTurn(A2ASendRequest(message)))
     }
 
     /// The A2UI renderer capabilities the message advertises, keyed by protocol version.

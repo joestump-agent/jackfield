@@ -32,6 +32,11 @@ extension ChatViewModel {
         var systemPrompt: String = ""
         var pendingAttachments: [ChatMessage.Attachment] = []
         var isPreparingAttachment: Bool = false
+        /// The folder attached to this chat for coding tools. Only this Mac knows the path: it stays
+        /// out of the conversation, so it is never synced or backed up.
+        var attachedWorkspacePath: String?
+        /// The attached folder's project instructions, loaded when the folder is attached or restored.
+        var workspaceInstructions: DesktopWorkspaceInstructions?
         var pendingSessionId: UUID = UUID()
         var modelParameters: ModelParameters = .default
         var contextWindowTokens: Int?
@@ -81,6 +86,16 @@ extension ChatViewModel {
 }
 
 extension ChatViewModel.LoadedState {
+    var attachedWorkspace: DesktopWorkspace? {
+        DesktopWorkspace.fromSavedPath(attachedWorkspacePath)
+    }
+
+    /// The folder can still be attached, replaced or removed: the chat holds no message, so no turn
+    /// has run against the folder and the transcript does not depend on it.
+    var canChangeAttachedWorkspace: Bool {
+        messages.isEmpty && !isStreaming
+    }
+
     var canAttachImages: Bool {
         guard !awaitingModelSelection else { return false }
         return selectedModel?.mode != .imageGeneration || selectedModel?.supportsNativeVision == true
@@ -146,6 +161,7 @@ extension ChatViewModel {
             loadedState.pendingAttachments = []
             loadedState.inputText = ""
             restoreDraft(in: &loadedState)
+            restoreAttachedWorkspace(in: &loadedState)
         }
         loadedState.inputRevision += 1
         refreshContextUsage(in: &loadedState)

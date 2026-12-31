@@ -27,7 +27,6 @@ final class ConversationListViewModel {
         static func pinToggled(_ id: UUID) -> Self { .conversation(.pinToggled(id)) }
         static func tagsUpdated(_ id: UUID, _ tags: [ConversationTag]) -> Self { .conversation(.tagsUpdated(id, tags)) }
         static func titleEdited(_ id: UUID, _ title: String) -> Self { .conversation(.titleEdited(id, title)) }
-        static func updateMetadata(_ id: UUID) -> Self { .conversation(.updateMetadata(id)) }
         static func searchChanged(_ query: String) -> Self { .filter(.searchChanged(query)) }
         static func tagFilterChanged(_ tag: String?) -> Self { .filter(.tagChanged(tag)) }
         static var exportBackupTapped: Self { .backup(.exportTapped) }
@@ -45,7 +44,6 @@ final class ConversationListViewModel {
         case pinToggled(UUID)
         case tagsUpdated(UUID, [ConversationTag])
         case titleEdited(UUID, String)
-        case updateMetadata(UUID)
     }
 
     enum BackupEvent {
@@ -92,10 +90,11 @@ final class ConversationListViewModel {
 
     private let loadConversationsUseCase: LoadConversationsUseCaseProtocol
     private let deleteConversationUseCase: DeleteConversationUseCaseProtocol
+    /// Forgets the folder a deleted chat attached for coding tools, which lives only on this Mac.
+    private let workspaceStore: DesktopWorkspaceStore
     private let pinConversationUseCase: PinConversationUseCaseProtocol
     private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
     private let renameConversationUseCase: RenameConversationUseCaseProtocol
-    private let updateConversationMetadataUseCase: UpdateConversationMetadataProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
     private let exportBackupUseCase: ExportBackupUseCaseProtocol
@@ -111,11 +110,11 @@ final class ConversationListViewModel {
 
     /// The session each agent chat in the list is bound to, by conversation id.
     var agentBindings: [UUID: ConversationAgentBinding] = [:]
-    /// The kagent sessions the list's agent chats match with, by session id.
-    var agentSessions: [String: KagentSessionSummary] = [:]
+    /// The A2A contexts the list's agent chats match with, by session id.
+    var agentSessions: [String: A2AContextSummary] = [:]
     /// What the kagent server says is running or waiting, by agent, for the agents the list holds
     /// chats with.
-    var agentActivity: [String: [KagentActiveSession]] = [:]
+    var agentActivity: [String: [A2AActiveContext]] = [:]
     /// The running and waiting state of each A2A context the list holds chats with, derived from
     /// the contexts' tasks, by context id.
     var a2aContextActivity: [String: A2AContextActivity] = [:]
@@ -139,8 +138,6 @@ final class ConversationListViewModel {
         pinConversationUseCase: PinConversationUseCaseProtocol = PinConversationUseCase(),
         updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol = UpdateConversationTagsUseCase(),
         renameConversationUseCase: RenameConversationUseCaseProtocol = RenameConversationUseCase(),
-        updateConversationMetadataUseCase: UpdateConversationMetadataProtocol =
-            UpdateConversationMetadataUseCase(),
         fetchModelsUseCase: FetchModelsUseCaseProtocol = FetchModelsUseCase(),
         syncConversationsUseCase: SyncConversationsUseCaseProtocol = SyncConversationsUseCase(),
         exportBackupUseCase: ExportBackupUseCaseProtocol = ExportBackupUseCase(),
@@ -152,6 +149,7 @@ final class ConversationListViewModel {
             try await ConversationListViewModel.liveA2ARepository(for: agentID)
         },
         agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
+        workspaceStore: DesktopWorkspaceStore = .shared,
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
         self.state = state
@@ -160,7 +158,6 @@ final class ConversationListViewModel {
         self.pinConversationUseCase = pinConversationUseCase
         self.updateConversationTagsUseCase = updateConversationTagsUseCase
         self.renameConversationUseCase = renameConversationUseCase
-        self.updateConversationMetadataUseCase = updateConversationMetadataUseCase
         self.fetchModelsUseCase = fetchModelsUseCase
         self.syncConversationsUseCase = syncConversationsUseCase
         self.exportBackupUseCase = exportBackupUseCase
@@ -170,6 +167,7 @@ final class ConversationListViewModel {
         self.a2aAgentStore = a2aAgentStore
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
+        self.workspaceStore = workspaceStore
         self.cloudRetryDelays = cloudRetryDelays
         observeAppDataReset()
         observeConversationUpdated()
@@ -313,8 +311,6 @@ private extension ConversationListViewModel {
             Task { await updateTags(id, tags: tags) }
         case .titleEdited(let id, let title):
             Task { await renameConversation(id, newTitle: title) }
-        case .updateMetadata(let id):
-            Task { await updateMetadata(id) }
         }
     }
 
@@ -372,6 +368,7 @@ private extension ConversationListViewModel {
             // row stops carrying its mark. A context the server no longer returns keeps the chat's
             // local place for the same reason: nothing on the server says a context was deleted.
             try await deleteConversationUseCase.execute(id)
+            workspaceStore.setWorkspacePath(nil, for: id)
             guard case .loaded(var loadedState) = state else { return }
             loadedState.conversations.removeAll { $0.id == id }
             if loadedState.selectedConversation?.id == id {
@@ -451,28 +448,6 @@ private extension ConversationListViewModel {
             loadedState.conversations[index].updatedAt = Date()
             applySearchFilter(&loadedState)
             state = .loaded(loadedState)
-        } catch {
-            guard case .loaded(var loadedState) = state else { return }
-            loadedState.errorMessage = error.localizedDescription
-            state = .loaded(loadedState)
-            scheduleErrorDismiss()
-        }
-    }
-
-    func updateMetadata(_ id: UUID) async {
-        guard case .loaded(let initialState) = state,
-              initialState.conversations.contains(where: { $0.id == id }) else { return }
-        do {
-            if let updated = try await updateConversationMetadataUseCase.execute(
-                conversationId: id,
-                isAutomaticRun: false
-            ) {
-                guard case .loaded(var loadedState) = state,
-                      let index = loadedState.conversations.firstIndex(where: { $0.id == id }) else { return }
-                loadedState.conversations[index] = updated
-                applySearchFilter(&loadedState)
-                state = .loaded(loadedState)
-            }
         } catch {
             guard case .loaded(var loadedState) = state else { return }
             loadedState.errorMessage = error.localizedDescription

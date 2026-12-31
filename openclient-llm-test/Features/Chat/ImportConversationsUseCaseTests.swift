@@ -60,7 +60,9 @@ final class ImportConversationsUseCaseTests: XCTestCase {
     func test_execute_validDocument_restoresConversationWithNewIdentifiers() async throws {
         // Given
         let attachment = makeAttachment()
-        let message = ChatMessage(role: .user, content: "Hello", attachments: [attachment])
+        let message = ChatMessage(
+            role: .user, content: "Hello", attachments: [attachment], agentSourceID: "a2a/message-1"
+        )
         let oldDate = Date(timeIntervalSince1970: 1_000_000)
         let conversation = Conversation(modelId: "gpt-4", messages: [message], updatedAt: oldDate)
         let document = ConversationExportDocument(conversations: [
@@ -79,6 +81,7 @@ final class ImportConversationsUseCaseTests: XCTestCase {
         XCTAssertEqual(result.restoredAttachmentCount, 1)
         XCTAssertNotEqual(imported.id, conversation.id)
         XCTAssertNotEqual(imported.messages[0].id, message.id)
+        XCTAssertEqual(imported.messages[0].agentSourceID, "a2a/message-1")
         XCTAssertEqual(imported.messages[0].attachments[0].transientData, Data("hello".utf8))
         XCTAssertTrue(imported.messages[0].attachments[0].fileRelativePath.isEmpty)
         XCTAssertGreaterThan(imported.updatedAt, oldDate)

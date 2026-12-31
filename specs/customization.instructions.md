@@ -57,6 +57,8 @@ context, or a remote session.
   generation for fields that are not user-owned when a saved local conversation exists, then regenerates the starter pool
   for the same context; starter regeneration can run without a saved or mirrored conversation. The menu shows progress
   until both paths finish, and each path applies only successful results and leaves current values in place on failure.
+- When the action writes a new title or tags for a saved conversation, the chat says so on its conversation-updated
+  callback and posts `conversationDidUpdate`, so other open surfaces, such as the drawer's list, reload it.
 - Generation receives the bounded transcript excerpt, the target's context (the model's name, or the agent's name,
   description and skills from its stored record), the existing tag names and the existing project names. It proposes:
   - a single-line title of at most 60 characters in the conversation's language;

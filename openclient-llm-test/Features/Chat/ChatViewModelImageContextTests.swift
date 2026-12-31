@@ -133,6 +133,7 @@ final class ChatViewModelImageContextTests: XCTestCase {
             contextSummaryCursorMessageID: cursorMessageId,
             isPrivateChat: false,
             toolRegistry: ToolRegistry(tools: []),
+            workspaceContext: "",
             applyCompaction: { _, _, _ in throw URLError(.unsupportedURL) }
         )
         let engine = try XCTUnwrap(sut.turnEngine as? ChatCompletionsTurnEngine)

@@ -19,7 +19,7 @@ struct HomeView: View {
     /// The history the drawer lists, and the one that makes a new chat.
     @State private var history = ConversationListViewModel()
     /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
-    @State private var agentChats = KagentOpenChatsViewModel()
+    @State private var agentChats = A2AOpenChatsViewModel()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
@@ -30,6 +30,8 @@ struct HomeView: View {
     /// Whether the drawer shows over the chat rather than beside it.
     private var isCompact: Bool { horizontalSizeClass == .compact }
     @State private var isDrawerOpen = false
+    /// The compact drawer's width where the screen has it, before it is narrowed to the screen.
+    @ScaledMetric(relativeTo: .body) private var drawerPreferredWidth: CGFloat = 360
     #else
     private let isCompact = false
     #endif
@@ -44,7 +46,7 @@ struct HomeView: View {
     @State var isPrivateChatActive: Bool = false
     /// The agent a new chat opens with, when the last target used was an agent. It is read when
     /// New Chat is tapped and cleared when a chat is opened from the history.
-    @State private var newChatAgent: KagentAgentSummary?
+    @State private var newChatAgent: A2AAgentSummary?
     /// The drawer's search, kept here so it survives the drawer closing and layout changes.
     @State private var searchText = ""
     /// Changes each time the drawer's search field is asked to take the focus.
@@ -85,7 +87,7 @@ struct HomeView: View {
                 agentChats.send(.viewAppeared)
             }
             // The agent chats stay open while the user is elsewhere, so they hear from here when
-            // the app comes and goes and when the kagent session ends.
+            // the app comes and goes and when the A2A context ends.
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: agentChats.send(.sceneBecameActive)
@@ -169,7 +171,7 @@ struct HomeView: View {
     /// The chat, with the drawer over its leading edge when it is open.
     private var compactLayout: some View {
         GeometryReader { geometry in
-            let drawerWidth = max(0, min(320, geometry.size.width - 44))
+            let drawerWidth = ChatDrawerView.compactWidth(drawerPreferredWidth, in: geometry.size.width)
             ZStack(alignment: .leading) {
                 chatRoot
                     .frame(width: geometry.size.width, height: geometry.size.height)
@@ -206,7 +208,7 @@ struct HomeView: View {
             onRegenerateCustomization: requestCustomizationRegeneration,
             onOpenSettings: { openSettings() },
             onClose: closeDrawer,
-            kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
+            a2aActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
             activeConversationId: selectedConversation?.id,
             searchText: $searchText,
             searchFocusRequest: searchFocusRequest
@@ -236,7 +238,7 @@ struct HomeView: View {
                 onRegenerateCustomization: requestCustomizationRegeneration,
                 onOpenSettings: { openSettings() },
                 onClose: {},
-                kagentActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
+                a2aActivity: { agentID, sessionID in agentChats.activity(agentID: agentID, contextID: sessionID) },
                 activeConversationId: selectedConversation?.id,
                 searchText: $searchText,
                 searchFocusRequest: searchFocusRequest
@@ -300,6 +302,7 @@ struct HomeView: View {
                 onOpenDrawer: openDrawerButton,
                 onCustomizationSettingsTapped: { openSettings(destination: .modelsCustomization) },
                 agentChatsOwner: agentChats,
+                onTargetSwitched: openSwitchedChat,
                 customizationRegenerationConversationID: customizationRegenerationConversationID,
                 onCustomizationRegenerationConsumed: { customizationRegenerationConversationID = nil }
             )
@@ -368,12 +371,12 @@ struct HomeView: View {
 // MARK: - Actions
 
 extension HomeView {
-    func agentTarget(for conversation: Conversation) -> KagentAgentSummary? {
+    func agentTarget(for conversation: Conversation) -> A2AAgentSummary? {
         if let agentID = conversation.a2aAgentID,
            let record = A2AAgentStore.shared.listAgents().record(named: agentID) {
-            return KagentAgentSummary(id: record.id, namespace: record.id, name: record.name)
+            return A2AAgentSummary(id: record.id, namespace: record.id, name: record.name)
         }
-        return conversation.kagentChatTarget
+        return conversation.a2aChatTarget
     }
 
     func requestCustomizationRegeneration(for conversation: Conversation) {
@@ -416,6 +419,16 @@ extension HomeView {
         newChatAgent = nil
         isPrivateChatActive = false
         selectedConversation = conversation
+    }
+
+    /// The target picker changed the kind of chat on screen. The root follows it, so the chat on
+    /// screen is the one the drawer marks, New Chat leaves behind and reopening from the drawer
+    /// finds; a model chat the picker started is opened on its own conversation, and an agent chat
+    /// on the one its open chat already runs on, so the same chat stays on screen.
+    func openSwitchedChat(_ opened: ChatTargetSwitchOpenedChat) {
+        newChatAgent = opened.agent
+        isPrivateChatActive = false
+        selectedConversation = opened.conversation
     }
 }
 

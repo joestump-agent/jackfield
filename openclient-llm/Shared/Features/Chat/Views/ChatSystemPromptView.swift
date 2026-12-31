@@ -14,7 +14,20 @@ struct ChatSystemPromptView: View {
     var viewModel: ChatViewModel
     @Binding var isPresented: Bool
 
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var editorViewModel: ChatSystemPromptEditorViewModel
     @State private var showTemplateLibrary = false
+
+    // MARK: - Init
+
+    init(viewModel: ChatViewModel, isPresented: Binding<Bool>) {
+        self.viewModel = viewModel
+        _isPresented = isPresented
+        _editorViewModel = State(initialValue: ChatSystemPromptEditorViewModel(
+            text: Self.systemPrompt(of: viewModel) ?? "",
+            save: { viewModel.send(.systemPromptChanged($0)) }
+        ))
+    }
 
     // MARK: - View
 
@@ -30,7 +43,7 @@ struct ChatSystemPromptView: View {
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(String(localized: "Done")) {
-                                isPresented = false
+                                finishEditing()
                             }
                         }
                     }
@@ -42,15 +55,33 @@ struct ChatSystemPromptView: View {
         #endif
         .sheet(isPresented: $showTemplateLibrary) {
             PromptTemplatesView { template in
-                viewModel.send(.systemPromptChanged(template.content))
+                editorViewModel.send(.templateSelected(template.content))
             }
         }
+        .onChange(of: Self.systemPrompt(of: viewModel)) { _, prompt in
+            if let prompt { editorViewModel.send(.chatPromptChanged(prompt)) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { editorViewModel.send(.editingEnded) }
+        }
+        .onDisappear { editorViewModel.send(.editingEnded) }
     }
 }
 
 // MARK: - Private
 
 private extension ChatSystemPromptView {
+    static func systemPrompt(of viewModel: ChatViewModel) -> String? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        return loadedState.systemPrompt
+    }
+
+    /// Saves before the sheet starts to close, so a message sent right away uses the new prompt.
+    func finishEditing() {
+        editorViewModel.send(.editingEnded)
+        isPresented = false
+    }
+
     #if os(macOS)
     var macOSBody: some View {
         VStack(spacing: 0) {
@@ -63,7 +94,7 @@ private extension ChatSystemPromptView {
                 Spacer()
 
                 Button(String(localized: "Done")) {
-                    isPresented = false
+                    finishEditing()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
@@ -80,7 +111,7 @@ private extension ChatSystemPromptView {
 
     @ViewBuilder
     var editor: some View {
-        if case .loaded(let loadedState) = viewModel.state {
+        if case .loaded = viewModel.state {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
                     Text(String(localized: "Set instructions for the assistant's behavior in this conversation."))
@@ -101,8 +132,8 @@ private extension ChatSystemPromptView {
                 .padding(.horizontal)
 
                 TextEditor(text: Binding(
-                    get: { loadedState.systemPrompt },
-                    set: { viewModel.send(.systemPromptChanged($0)) }
+                    get: { editorViewModel.text },
+                    set: { editorViewModel.send(.textChanged($0)) }
                 ))
                 .accessibilityLabel(String(localized: "System Prompt"))
                 .font(.body)

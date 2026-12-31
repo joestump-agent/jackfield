@@ -19,10 +19,10 @@ extension ChatViewModelImageToolsTests {
         var state = try loadedState(sut)
         state.isWebSearchEnabled = true
         sut.state = .loaded(state)
-        let allNames = Set(BuiltInTool.allCases.map(\.rawValue))
+        let allNames = Set(BuiltInTool.supportedCases.map(\.rawValue))
         XCTAssertEqual(Set(sut.agentToolDefinitions(for: state).map(\.function.name)), allNames)
 
-        for tool in BuiltInTool.allCases {
+        for tool in BuiltInTool.supportedCases {
             // When
             settings.disabledBuiltInTools = [tool]
             let names = Set(sut.agentToolDefinitions(for: state).map(\.function.name))
@@ -34,7 +34,7 @@ extension ChatViewModelImageToolsTests {
 
     func test_requestSystemPrompt_allBuiltInsDisabled_omitsTheirInstructions() throws {
         // Given
-        settings.disabledBuiltInTools = Set(BuiltInTool.allCases)
+        settings.disabledBuiltInTools = Set(BuiltInTool.supportedCases)
         let sut = makeViewModel()
 
         // When
@@ -46,7 +46,7 @@ extension ChatViewModelImageToolsTests {
         )
 
         // Then
-        for tool in BuiltInTool.allCases {
+        for tool in BuiltInTool.supportedCases {
             XCTAssertFalse(prompt.contains(tool.rawValue))
         }
     }
@@ -69,7 +69,7 @@ extension ChatViewModelImageToolsTests {
         )
 
         // Then
-        for tool in BuiltInTool.allCases {
+        for tool in BuiltInTool.supportedCases {
             let isAdvertised = advertisedNames.contains(tool.rawValue)
             XCTAssertEqual(prompt.contains(tool.agentGuidance), isAdvertised)
         }
@@ -109,7 +109,7 @@ extension ChatViewModelImageToolsTests {
 
     func test_agentToolDefinitions_allBuiltInsDisabled_keepsMCPSearch() throws {
         // Given
-        settings.disabledBuiltInTools = Set(BuiltInTool.allCases)
+        settings.disabledBuiltInTools = Set(BuiltInTool.supportedCases)
         let tool = MCPToolInfo(
             name: "current", description: nil, serverId: "server", serverName: "Server", inputSchema: nil
         )

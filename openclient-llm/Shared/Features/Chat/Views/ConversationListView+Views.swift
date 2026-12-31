@@ -19,12 +19,13 @@ extension ConversationListView {
     ) -> some View {
         let isSelecting = viewModel.moveSelection != nil
         let isSelected = viewModel.moveSelection?.contains(conversation.id) ?? (activeConversationId == conversation.id)
-        let rowSymbol = isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle")
-            : (conversation.isPinned ? "pin.fill" : "sparkles")
+        let rowSymbol: String? = isSelecting ? (isSelected ? "checkmark.circle.fill" : "circle") : nil
 
         return Button { viewModel.activateRow(conversation) } label: {
             HStack(alignment: .top, spacing: 10) {
-                rowIcon(rowSymbol, isPinned: conversation.isPinned, isSelected: isSelected)
+                if let rowSymbol {
+                    rowIcon(rowSymbol, isPinned: conversation.isPinned, isSelected: isSelected)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(conversationTitle(conversation))
                         .font(.headline)
@@ -43,6 +44,15 @@ extension ConversationListView {
                    let session = viewModel.agentSession(for: conversation),
                    let mark = session.activityMark(for: rowActivity(conversation)) {
                     agentRowMark(mark)
+                        .padding(.top, 3)
+                }
+                // A pin is a trailing mark: in the leading slot it moved a pinned row's title
+                // beside the unpinned ones, which have no icon any more.
+                if conversation.isPinned, !isSelecting {
+                    Image(systemName: "pin.fill")
+                        .accessibilityHidden(true)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
                         .padding(.top, 3)
                 }
             }
@@ -129,7 +139,7 @@ extension ConversationListView {
             if let agentID = conversation.a2aAgentID {
                 return a2aAgentName?(agentID) ?? conversation.agentName ?? String(localized: "Agent")
             }
-            let agentID = conversation.kagentAgentID ?? conversation.agentName ?? conversation.modelId
+            let agentID = conversation.legacyKagentAgentID ?? conversation.agentName ?? conversation.modelId
             return agentID.split(separator: "/").last.map(String.init) ?? agentID
         }
         return conversation.modelId == LLMModel.appleDeviceID
@@ -141,7 +151,7 @@ extension ConversationListView {
     /// A session that is not plainly ready gets a badge: its state, or the lifecycle operation in
     /// progress that explains it. A session that is running or waiting shows that in the mark.
     func lifecycleBadge(for conversation: Conversation) -> String? {
-        guard conversation.isKagentChat,
+        guard conversation.isLegacyKagentChat,
               let session = viewModel.agentSession(for: conversation),
               session.activityMark(for: viewModel.agentActivity(for: conversation)) == nil else { return nil }
         return session.lifecycleBadge
@@ -149,17 +159,17 @@ extension ConversationListView {
 
     /// What a row shows as running or waiting: the chat the owner of the open agent chats holds for
     /// the session when there is one, and the server's answer otherwise.
-    func rowActivity(_ conversation: Conversation) -> KagentActiveSession? {
+    func rowActivity(_ conversation: Conversation) -> A2AActiveContext? {
         guard let binding = viewModel.agentBindings[conversation.id] else { return nil }
         let key = binding.contextID ?? binding.sessionID
-        let openActivity = key.flatMap { contextID in kagentActivity?(binding.agentID, contextID) }
+        let openActivity = key.flatMap { contextID in a2aActivity?(binding.agentID, contextID) }
         return openActivity ?? viewModel.agentActivity(for: conversation)
     }
 
     /// A run going on spins; under Reduce Motion it is a word instead. A run waiting for the user
     /// is a word the whole time.
     @ViewBuilder
-    func agentRowMark(_ mark: KagentSessionActivityMark) -> some View {
+    func agentRowMark(_ mark: A2AContextActivityMark) -> some View {
         if mark == .running && !reduceMotion {
             ProgressView()
                 .controlSize(.small)
@@ -182,22 +192,19 @@ extension ConversationListView {
         loaded.hasLoadedFolders && loaded.projectScope.projectIDs.isEmpty
     }
 
+    /// A tag as a badge, and a button that searches for the tag.
     func tagBadge(_ tag: ConversationTag) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: "tag.fill")
-                .foregroundStyle(tag.color.displayColor)
-            Text(tag.name)
-                .foregroundStyle(.primary)
+        Button {
+            onTagSearch?(tag)
+        } label: {
+            ConversationTagLabel(name: tag.name)
+                .frame(minHeight: 24, alignment: .leading)
         }
-        .font(.caption2)
-        .fontWeight(.medium)
-        .lineLimit(1)
-        .frame(maxWidth: 180, alignment: .leading)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(tag.color.displayColor.opacity(0.12), in: .capsule)
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(tag.name), \(tag.color.localizedName)"))
+        .accessibilityLabel(Text(verbatim: "#\(tag.name)"))
+        .accessibilityHint("Searches chats with this tag.")
     }
 
     @ViewBuilder
@@ -225,6 +232,22 @@ struct ConversationFolderCaption: View {
         .lineLimit(1)
         .frame(maxWidth: 180, alignment: .leading)
         .padding(.vertical, 2)
+    }
+}
+
+struct ConversationTagLabel: View {
+    let name: String
+
+    var body: some View {
+        Text(verbatim: "#\(name)")
+            .font(.caption2)
+            .fontWeight(.medium)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: 180, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.secondary.opacity(0.12), in: .capsule)
     }
 }
 

@@ -44,6 +44,62 @@ final class AgentToolGroupSummaryTests: XCTestCase {
         XCTAssertEqual(AgentToolGroupSummary.outcome(of: [.completed, .skipped]), .completed)
     }
 
+    func test_displayRows_sameToolRun_groupsCallsAndPreservesTheirState() {
+        // Given
+        let calls = [
+            makeCall(id: "a", name: "search", result: "first"),
+            makeCall(id: "b", name: "search", result: nil),
+            makeCall(id: "c", name: "search", result: "Error executing search")
+        ]
+
+        // When
+        let rows = AgentRoundCardState.displayRows(for: calls)
+
+        // Then
+        XCTAssertEqual(rows, [.group(id: "a", calls: calls)])
+        guard let first = rows.first, case .group(_, let groupedCalls) = first else {
+            return XCTFail("Expected one tool group")
+        }
+        XCTAssertEqual(groupedCalls.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(groupedCalls.map(\.outcome), [.completed, .running, .failed])
+    }
+
+    func test_displayRows_differentToolsBreakRunsAndPreserveCallOrder() {
+        // Given
+        let callA = makeCall(id: "a", name: "search")
+        let callB = makeCall(id: "b", name: "search")
+        let callC = makeCall(id: "c", name: "date")
+        let callD = makeCall(id: "d", name: "date")
+        let callE = makeCall(id: "e", name: "search")
+        let callF = makeCall(id: "f", name: "date")
+
+        // When
+        let rows = AgentRoundCardState.displayRows(for: [callA, callB, callC, callD, callE, callF])
+
+        // Then
+        XCTAssertEqual(rows, [
+            .group(id: "a", calls: [callA, callB]),
+            .group(id: "c", calls: [callC, callD]),
+            .call(callE),
+            .call(callF)
+        ])
+    }
+
+    func test_displayRows_callJoiningRun_keepsTheGroupID() {
+        // Given
+        let callA = makeCall(id: "a", name: "search")
+        let callB = makeCall(id: "b", name: "search")
+        let callC = makeCall(id: "c", name: "search")
+        let before = AgentRoundCardState.displayRows(for: [callA, callB])
+
+        // When
+        let after = AgentRoundCardState.displayRows(for: [callA, callB, callC])
+
+        // Then
+        XCTAssertEqual(before.map(\.id), ["a"])
+        XCTAssertEqual(after.map(\.id), before.map(\.id))
+    }
+
     // MARK: - Private
 
     private func makeCall(

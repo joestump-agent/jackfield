@@ -97,8 +97,8 @@ final class A2ATurnEventMapperTests: XCTestCase {
 
         // Then
         XCTAssertEqual(events.suffix(2), [
-            .part(id: "\(Self.artifactID)#0", part: parts[0]),
-            .part(id: "\(Self.artifactID)#1", part: parts[1])
+            .part(id: "\(Self.artifactID)/0", part: parts[0]),
+            .part(id: "\(Self.artifactID)/1", part: parts[1])
         ])
     }
 

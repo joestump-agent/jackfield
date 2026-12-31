@@ -41,7 +41,7 @@ xcodebuild build -project openclient-llm.xcodeproj -scheme openclient-llm \
 
 Simulator builds need no Apple developer account. To run on a device, or to test iCloud, widgets or sharing in a signed build,
 choose your own team in **Signing & Capabilities** for each target. The bundle ID, app group and iCloud container
-(`wtf.stump.jackfield`, `group.wtf.stump.jackfield` and `iCloud.wtf.stump.jackfield`) belong to the maintainer's account. Use your
+(`wtf.stump.jackfield`, `group.wtf.stump.jackfield.shared` and `iCloud.wtf.stump.jackfield`) belong to the maintainer's account. Use your
 own while you work, and leave them out of your pull request.
 
 The Mac app keeps server settings and other credentials in the data protection keychain, which only accepts a build signed

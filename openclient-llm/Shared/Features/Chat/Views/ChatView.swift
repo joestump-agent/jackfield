@@ -21,6 +21,7 @@ struct ChatView: View {
     @State var session: AnyChatSession
     @Environment(\.scenePhase) var scenePhase
     @State var showSystemPromptSheet: Bool = false
+    @State var showSessionInfoSheet: Bool = false
     @State var showModelParametersSheet: Bool = false
     @State var showFavouritesSheet: Bool = false
     @State var showMediaGallery: Bool = false
@@ -31,6 +32,9 @@ struct ChatView: View {
     @State var showImageFilePicker: Bool = false
     @State var showMCPSheet: Bool = false
     @State var showActions: Bool = false
+    @State var showsAllTodos: Bool = false
+    /// Bumped when the pinned checklist changes height, so a followed bottom stays in view.
+    @State var todoPanelRevision = 0
     @State var pendingModelSwitch: PendingModelSwitch?
     @FocusState var composerIsFocused: Bool
     /// The Agents section of the target picker, read from the signed-in kagent server.
@@ -52,7 +56,11 @@ struct ChatView: View {
     /// The owner of the open agent chats, which keeps agent chats built here and by the target
     /// picker under one roof: one chat per context, the stream cap, and the releases. `nil` for
     /// the presentations that own no root, such as previews.
-    var agentChatsOwner: KagentOpenChatsViewModel?
+    var agentChatsOwner: A2AOpenChatsViewModel?
+    /// Tells the root that the picker moved this chat to another kind of chat, so the root opens
+    /// the chat the shell now shows. `nil` where the shell is the whole presentation, which keeps
+    /// the switch to itself.
+    var onTargetSwitched: ((ChatTargetSwitchOpenedChat) -> Void)?
     /// A drawer request waiting for this conversation's session to finish loading.
     var customizationRegenerationConversationID: UUID?
     var onCustomizationRegenerationConsumed: (() -> Void)?
@@ -60,8 +68,10 @@ struct ChatView: View {
 
     // MARK: - Init
 
-    /// - parameter agent: The kagent agent the chat talks to. With one, the chat is an agent chat
-    ///   and `agentSession` reopens one of its earlier sessions; without, it is a model chat.
+    /// - parameter agent: The agent the chat talks to, which the agent store must hold: its card
+    ///   is what the agent's repository is built from. With one, the chat is an agent chat and
+    ///   `agentSession` reopens one of its earlier sessions; without, or for an agent the store no
+    ///   longer holds, it is a model chat.
     /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
     ///   shell renders as it is so the same chat is the one when it is opened again.
     init(
@@ -73,27 +83,26 @@ struct ChatView: View {
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
-        agent: KagentAgentSummary? = nil,
-        agentSession: KagentSessionSummary? = nil,
-        agentChat: KagentChatSession? = nil,
+        agent: A2AAgentSummary? = nil,
+        agentSession: A2AContextSummary? = nil,
+        agentChat: AgentChatSession? = nil,
         onConversationUpdated: (() -> Void)? = nil,
         onForkCreated: ((Conversation) -> Void)? = nil,
         onShareItemProcessed: (() -> Void)? = nil,
         onURLSchemeTextProcessed: (() -> Void)? = nil,
         onOpenDrawer: (() -> Void)? = nil,
         onCustomizationSettingsTapped: (() -> Void)? = nil,
-        agentChatsOwner: KagentOpenChatsViewModel? = nil,
+        agentChatsOwner: A2AOpenChatsViewModel? = nil,
+        onTargetSwitched: ((ChatTargetSwitchOpenedChat) -> Void)? = nil,
         customizationRegenerationConversationID: UUID? = nil,
         onCustomizationRegenerationConsumed: (() -> Void)? = nil
     ) {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
-            ChatLastTargetStore.shared.save(.agent(agentChat.agent))
-        } else if let agent {
-            let engine = A2ATurnEngine(agent: agent, session: agentSession, conversation: conversation)
+        } else if let agent,
+                  let engine = Self.agentEngine(for: agent, session: agentSession, conversation: conversation) {
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
-            _session = State(initialValue: .agent(KagentChatSession(chat, engine: engine, agent: agent)))
-            ChatLastTargetStore.shared.save(.agent(agent))
+            _session = State(initialValue: .agent(AgentChatSession(chat, engine: engine, agent: agent)))
         } else {
             let chat = viewModel ?? ChatViewModel(
                 conversation: conversation,
@@ -102,7 +111,6 @@ struct ChatView: View {
                 isPrivateChat: isPrivateChat
             )
             _session = State(initialValue: .model(ModelChatSession(chat)))
-            ChatLastTargetStore.shared.save(.model)
         }
         conversationInput = conversation.map(ChatConversationInput.init)
         self.shareItem = shareItem
@@ -116,8 +124,24 @@ struct ChatView: View {
         self.onOpenDrawer = onOpenDrawer
         self.onCustomizationSettingsTapped = onCustomizationSettingsTapped
         self.agentChatsOwner = agentChatsOwner
+        self.onTargetSwitched = onTargetSwitched
         self.customizationRegenerationConversationID = customizationRegenerationConversationID
         self.onCustomizationRegenerationConsumed = onCustomizationRegenerationConsumed
+    }
+    /// The turn engine of an agent chat opened here: the agent's repository is built from its
+    /// saved card, the way every agent chat's is. An agent the store no longer holds has nothing
+    /// to reach it, so the chat is not opened on it.
+    @MainActor
+    private static func agentEngine(
+        for agent: A2AAgentSummary, session: A2AContextSummary?, conversation: Conversation?
+    ) -> A2ATurnEngine? {
+        let store = A2AAgentStore.shared
+        guard let record = store.listAgents().record(named: agent.id) else { return nil }
+        return A2ATurnEngine(
+            agent: agent, session: session, conversation: conversation,
+            a2aRepository: store.repository(for: record),
+            isSignedIn: { store.isSignedIn(record) }
+        )
     }
 
     // MARK: - View
@@ -138,6 +162,11 @@ struct ChatView: View {
             }
             .onChange(of: session.chatTarget) { _, _ in
                 session.modelSession?.reevaluateStarters()
+            }
+            .sheet(isPresented: $showSessionInfoSheet) {
+                if let info = session.sessionInfo {
+                    SessionInfoView(info: info)
+                }
             }
     }
 
@@ -270,7 +299,7 @@ private extension ChatView {
             pickerAgents.load(force: true)
         }
         .onAppear(perform: markConversationVisible)
-        .onDisappear(perform: handleViewDisappeared)
+        .onDisappear { handleViewDisappeared(session) }
     }
 #endif
 
@@ -335,7 +364,7 @@ private extension ChatView {
             }
         }
         .onAppear(perform: markConversationVisible)
-        .onDisappear(perform: handleViewDisappeared)
+        .onDisappear { handleViewDisappeared(session) }
         .imagePicker(isPresented: $showImagePicker) { images in
             session.modelViewModel?.send(.imagesSelected(images))
         }
@@ -357,12 +386,16 @@ private extension ChatView {
         )
     }
 
-    /// The binding the agent chat's question sheet opens and closes on. It stays up until the
-    /// question is answered, skipped, or stopped, as the regular chat's question sheet does.
-    func agentQuestionBinding<S: ChatSession>(_ session: S) -> Binding<Bool> {
+    /// The binding the agent chat's question sheet opens and closes on. Dismissing the sheet only
+    /// lowers it; Skip Question remains the explicit way to decline the question.
+    func agentQuestionBinding(_ session: AgentChatSession) -> Binding<Bool> {
         Binding(
             get: { session.presentedQuestion != nil },
-            set: { _ in }
+            set: { isPresented in
+                if !isPresented {
+                    session.engine.send(.dismissed)
+                }
+            }
         )
     }
 
@@ -380,7 +413,6 @@ private extension ChatView {
         )
         // Each question of a request starts with an empty answer.
         .id(question.id)
-        .interactiveDismissDisabled()
 #if os(macOS)
         .frame(minWidth: 480, maxWidth: 480, minHeight: 360, maxHeight: 520)
 #else
@@ -416,7 +448,11 @@ private extension ChatView {
         ConversationVisibilityTracker.shared.markVisible(conversationID)
     }
 
-    func handleViewDisappeared() {
+    /// Tells the session this view rendered that it is gone off screen. That is the session the
+    /// body was built with, not the shell's current one: after the picker changes the kind of
+    /// chat, the view of the chat left behind disappears once the new chat's view is up, and its
+    /// `viewDisappeared` reaching the new chat would cancel the load and leave it spinning.
+    func handleViewDisappeared(_ session: some ChatSession) {
         if let conversationID = conversationInput?.conversation.id {
             ConversationVisibilityTracker.shared.markHidden(conversationID)
         }

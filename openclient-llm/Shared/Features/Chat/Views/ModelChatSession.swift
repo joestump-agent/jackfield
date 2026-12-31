@@ -61,7 +61,11 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var navigationTitle: String {
         guard case .loaded(let loadedState) = viewModel.state else { return "" }
-        return loadedState.conversation?.title ?? ""
+        if let title = loadedState.conversation?.title, !title.isEmpty { return title }
+        guard let firstUserMessage = loadedState.messages.first(where: { $0.role == .user }) else {
+            return ""
+        }
+        return String(firstUserMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
     }
 
     var navigationSubtitle: String? { nil }
@@ -182,6 +186,11 @@ final class ModelChatSession: @MainActor ChatSession {
         return loadedState.errorMessage
     }
 
+    var todoList: ChatTodoList? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        return ChatTodoList.current(messages: loadedState.messages, liveCalls: loadedState.liveAgentToolCalls)
+    }
+
     @ViewBuilder
     func composerControls(
         showImagePicker: Binding<Bool>,
@@ -193,6 +202,20 @@ final class ModelChatSession: @MainActor ChatSession {
         isFocused: FocusState<Bool>.Binding
     ) -> some View {
         if case .loaded(let loadedState) = viewModel.state {
+            if let path = loadedState.attachedWorkspacePath {
+                HStack {
+                    attachedWorkspaceChip(
+                        path: path,
+                        isLocked: !loadedState.canChangeAttachedWorkspace,
+                        isMissing: loadedState.attachedWorkspace == nil,
+                        hasInstructions: loadedState.workspaceInstructions?.text != nil,
+                        onRemove: { self.viewModel.send(.codingFolderAttached(nil)) }
+                    )
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
             attachmentPreview(loadedState.pendingAttachments, send: { self.viewModel.send($0) })
             ChatInputBarView(
                 showImagePicker: showImagePicker,
@@ -221,10 +244,22 @@ final class ModelChatSession: @MainActor ChatSession {
                     AppTips.chatAttachments.invalidate(reason: .actionPerformed)
                     self.viewModel.send(.itemsPasted($0))
                 },
+                onAttachFolder: { self.chooseAttachedFolder() },
                 showActions: showActions,
                 showImageFilePicker: showImageFilePicker
             )
         }
+    }
+
+    /// Asks for the folder the chat's coding tools work in. Only the direct-download Mac app has the
+    /// picker, and there the chat takes the chosen folder unless the user cancels.
+    private func chooseAttachedFolder() {
+#if os(macOS)
+        Task {
+            guard let url = await DesktopWorkspacePicker.chooseFolder() else { return }
+            viewModel.send(.codingFolderAttached(url))
+        }
+#endif
     }
 
     // MARK: Questions
@@ -278,16 +313,33 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var isPickerDisabled: Bool {
         guard case .loaded(let loadedState) = viewModel.state else { return true }
-        return loadedState.isStreaming || loadedState.isRecording || loadedState.isStartingRecording
-            || loadedState.isTranscribing
+        return !loadedState.messages.isEmpty || loadedState.isStreaming || loadedState.isRecording
+            || loadedState.isStartingRecording || loadedState.isTranscribing
     }
 
     // MARK: Options menu
 
+    var sessionInfo: SessionInfo? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        let configuration = viewModel.activeModelConfiguration
+            ?? viewModel.effectiveModelConfiguration(for: loadedState)
+        return SessionInfoProjection.model(input: ModelSessionInfoInput(
+            localID: loadedState.conversation?.id ?? loadedState.pendingSessionId,
+            conversation: loadedState.conversation,
+            messages: loadedState.messages,
+            selectedModel: loadedState.selectedModel,
+            storedModelID: loadedState.conversation?.modelId ?? "",
+            configuration: configuration,
+            contextUsage: loadedState.contextUsage,
+            showsTokenUsage: loadedState.showTokenUsage,
+            isPrivate: viewModel.isPrivateChat
+        ))
+    }
+
     func optionsMenuActions() -> [ChatView.MenuAction] {
         guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        guard !loadedState.isStreaming else { return [] }
-        var items: [ChatView.MenuAction] = []
+        guard !loadedState.isStreaming else { return [.info] }
+        var items: [ChatView.MenuAction] = [.info]
         if loadedState.conversation != nil, !loadedState.messages.isEmpty {
             items.append(.export)
         }
