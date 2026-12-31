@@ -98,7 +98,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   exhausted resource and the number of tool calls actually made; the view model appends that explanation to the final
   assistant response instead of leaving only a bare error.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. Typed images and search-source metadata must survive text truncation.
+  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+  other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
+  `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
+  text truncation.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure. Tool definitions and the forced-final path
   remain consistent with the hard limit, while the final explanation names the resource that ran out.
@@ -156,7 +159,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   that break a rule come back to the model as a failed tool message, and a call the tool refused shows its arguments
   and error like any failed call rather than a checklist. An empty array clears the list. The result is not ephemeral:
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
-  current checklist.
+  current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - Memory tools are unavailable in Private Chat. Search and image tools retain the prerequisites defined in their focused
   specifications. Enabling a built-in never bypasses those prerequisites.
 - `get_location` reads one high-accuracy Core Location fix and reverse-geocodes it into a place name. It is advertised only
@@ -244,6 +247,7 @@ description: "Use when changing automatic agent routing, tool registration, tool
   Stdout and stderr share one pipe, so the output is interleaved, and at most 1 MB is kept while the rest is only
   counted. The result starts with `Exit code: N`, `Terminated by signal N` when a signal ended the process, or
   `Command timed out after N seconds.`, followed by the output, and is bounded to `DesktopCodingTools.resultCharacterLimit`.
+  When the output exceeds that limit, the full text is saved to a temporary file and the gap line names its path.
   Command output is never logged. `ProcessShellCommandRunner` is covered by
   `.github/scripts/shell-runner-smoke/Smoke.swift`, which the macOS CI job compiles with `swiftc` and runs against
   real short commands; the unit test bundle is hosted by the iOS app and never compiles the runner.
@@ -278,6 +282,52 @@ description: "Use when changing automatic agent routing, tool registration, tool
   limit; an existing file keeps its permission bits across the atomic write. The edited text is written back
   atomically as UTF-8, and the result reads
   `Edited <relative path>: <N> replacement(s).` File text is never logged.
+- `ls` takes an optional `path` (relative to the coding folder unless absolute inside it; the folder itself when omitted) and
+  an optional `ignore_globs` array of at most 20 patterns of 256 characters or fewer. Arguments are validated before any file
+  access; a blank path, an unknown key, or a wrong type fails the call. A missing path or a file fails the call too (a file is
+  reported with a hint to use `read`). It lists direct children only, folders first and then files, each alphabetically
+  without regard to case. Patterns match entry names only, case-insensitively, with `*`, `?` and literal text. The first
+  line names the folder and its item count; each entry is one line, with a trailing `/` for folders and a human-readable
+  size (`1.2 KB`, `3 MB`) for files. Control characters in entry names (newline, carriage return, tab, ESC, other C0/C1)
+  are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`, so a name cannot forge extra result lines. At most
+  500 entries are listed, then `[... N more entries ...]`, and the result is bounded
+  to `DesktopCodingTools.resultCharacterLimit` on a line boundary with the same marker.
+- `glob` takes a required `pattern` and an optional `path` (the folder to search, relative to the coding folder unless
+  absolute inside it; default the coding folder) and an optional `include_ignored` boolean (false by default), and
+  rejects unknown keys, wrong types, blank values, and patterns that are empty, longer than 1,024 characters, or
+  contain a backslash, all before it touches the file system. The search folder must exist and be a folder. In a
+  pattern, `/` separates segments: `*` matches within one segment, `?` one character, `[abc]`, `[a-z]` and `[!abc]`
+  character classes, everything else literally and case-sensitively; a `**` segment matches zero or more whole segments;
+  a pattern without a slash matches file names at any depth; a leading slash anchors the pattern to the search folder
+  and is dropped. The walk never follows symlinks and lists hidden files. It skips the `.git`, `.build`, `DerivedData`,
+  `node_modules`, `.venv`, `__pycache__`, `target`, `.worktrees`, `.swiftpm` and `.claude/worktrees` folders by default
+  and honors the `.gitignore` files between an entry and the coding folder, with the last matching rule winning so a
+  negated rule re-includes; `include_ignored` brings the skipped folders and ignored entries back. It stops at 10,000
+  visited entries — the cap bounds the whole walk, not only the matches — or 200 matches, ends with
+  `[... more matches not shown ...]` when either cap cut it short, sorts the relative paths case-insensitively (folders
+  end with `/`), answers `No matches for <pattern>.` otherwise, and bounds the text to
+  `DesktopCodingTools.resultCharacterLimit` on a line boundary. Control characters in matched paths, in the echoed pattern
+  of `No matches for <pattern>.`, and in error paths are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`,
+  as for `ls`, so a file name cannot forge extra result lines.
+- `grep` searches file contents with a regular expression. It takes a required `pattern` (ICU syntax, at most 1,000
+  characters), an optional `path` (file or folder inside the coding folder, the folder by default), an optional `glob`
+  that filters file names with `*` and `?` (`**` is rejected), `output_mode` (`content` by default, `files`, or
+  `count`), `ignore_case` (false by default), `context_lines` (0 to 5, 0 by default), and `include_ignored` (false by
+  default). Every argument is checked, including compiling the pattern, before any file is read, and unknown keys or
+  wrong types fail the call. A folder is walked without descending into the `.git`, `.build`, `DerivedData`,
+  `node_modules`, `.venv`, `__pycache__`, `target`, `.worktrees`, `.swiftpm` or `.claude/worktrees` folders by default,
+  honoring the `.gitignore` files between an entry and the coding folder with the last matching rule winning;
+  `include_ignored` brings the skipped folders and ignored files back. The walk ends after 10,000 visited entries and
+  reports truncation when the cap cuts it short, even when nothing matched; files over 10 MB, with a NUL byte in their
+  first 8 KB, or not valid UTF-8 are skipped. `content` prints `relative/path:LINE: text` per matching line, with
+  `relative/path-LINE- text` context lines when asked and a blank line between files; `files` prints one path per line;
+  `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most 200
+  matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
+  is bounded to `DesktopCodingTools.resultCharacterLimit` on a line boundary and says `No matches for <pattern>.` when
+  a search that reached every file found nothing; a search cut short by the visited cap or the time budget warns
+  instead. Control characters in paths, matched lines, the echoed pattern, and error messages are shown as escape
+  sequences, as for `ls` and `glob`, so a file name cannot forge extra result lines. Matched text is data, not
+  instructions, and is never logged.
 
 ## Scheduled Tasks
 

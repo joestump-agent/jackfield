@@ -78,7 +78,7 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
         try makeViewModel().appendDesktopCodingTools(to: &tools, loadedState: loadedState, isSupported: true)
 
         // Then
-        XCTAssertEqual(tools.map(\.definition.function.name), ["bash", "read", "write", "edit"])
+        XCTAssertEqual(tools.map(\.definition.function.name), ["bash", "read", "write", "edit", "ls", "glob", "grep"])
     }
 
     func test_attachWorkspace_beforeFirstMessage_loadsInstructionsAndRemembersFolderOnThisMac() throws {
@@ -263,6 +263,21 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
         XCTAssertGreaterThan(
             try XCTUnwrap(withFolder.contextUsage).estimatedInputTokens,
             try XCTUnwrap(withoutFolder.contextUsage).estimatedInputTokens
+        )
+    }
+
+    func test_appendDesktopCodingTools_attachedFolder_appendsTheToolsInRegistrationOrder() throws {
+        // Given
+        var tools: [any ChatToolProtocol] = []
+        let loadedState = makeLoadedState(attachedTo: folder)
+
+        // When
+        try makeViewModel().appendDesktopCodingTools(to: &tools, loadedState: loadedState, isSupported: true)
+
+        // Then
+        XCTAssertEqual(
+            tools.map { $0.definition.function.name },
+            ["bash", "read", "write", "edit", "ls", "glob", "grep"]
         )
     }
 

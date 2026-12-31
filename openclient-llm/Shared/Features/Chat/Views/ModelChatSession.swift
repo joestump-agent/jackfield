@@ -61,7 +61,11 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var navigationTitle: String {
         guard case .loaded(let loadedState) = viewModel.state else { return "" }
-        return loadedState.conversation?.title ?? ""
+        if let title = loadedState.conversation?.title, !title.isEmpty { return title }
+        guard let firstUserMessage = loadedState.messages.first(where: { $0.role == .user }) else {
+            return ""
+        }
+        return String(firstUserMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
     }
 
     var navigationSubtitle: String? { nil }
@@ -180,6 +184,11 @@ final class ModelChatSession: @MainActor ChatSession {
     var composerErrorText: String? {
         guard case .loaded(let loadedState) = viewModel.state else { return nil }
         return loadedState.errorMessage
+    }
+
+    var todoList: ChatTodoList? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        return ChatTodoList.current(messages: loadedState.messages, liveCalls: loadedState.liveAgentToolCalls)
     }
 
     @ViewBuilder
@@ -310,10 +319,27 @@ final class ModelChatSession: @MainActor ChatSession {
 
     // MARK: Options menu
 
+    var sessionInfo: SessionInfo? {
+        guard case .loaded(let loadedState) = viewModel.state else { return nil }
+        let configuration = viewModel.activeModelConfiguration
+            ?? viewModel.effectiveModelConfiguration(for: loadedState)
+        return SessionInfoProjection.model(input: ModelSessionInfoInput(
+            localID: loadedState.conversation?.id ?? loadedState.pendingSessionId,
+            conversation: loadedState.conversation,
+            messages: loadedState.messages,
+            selectedModel: loadedState.selectedModel,
+            storedModelID: loadedState.conversation?.modelId ?? "",
+            configuration: configuration,
+            contextUsage: loadedState.contextUsage,
+            showsTokenUsage: loadedState.showTokenUsage,
+            isPrivate: viewModel.isPrivateChat
+        ))
+    }
+
     func optionsMenuActions() -> [ChatView.MenuAction] {
         guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        guard !loadedState.isStreaming else { return [] }
-        var items: [ChatView.MenuAction] = []
+        guard !loadedState.isStreaming else { return [.info] }
+        var items: [ChatView.MenuAction] = [.info]
         if loadedState.conversation != nil, !loadedState.messages.isEmpty {
             items.append(.export)
         }
