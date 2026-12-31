@@ -32,7 +32,7 @@ actor ConversationStorage {
     ) {
         let fileManager = FileManager.default
         self.fileManager = fileManager
-        let documentsURL = baseDirectory ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let documentsURL = baseDirectory ?? AppDataLocation.documentsURL
         self.documentsURL = documentsURL
         self.directoryURL = documentsURL.appendingPathComponent("Conversations", isDirectory: true)
         self.tombstonesURL = documentsURL.appendingPathComponent("ConversationTombstones.json")
@@ -145,11 +145,7 @@ actor ConversationStorage {
         } else {
             attachmentKeys = []
         }
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            backsUpAllAttachments: true
-        )
+        let transaction = try beginTransaction(changing: deletionPaths(conversationId))
         do {
             try applyLocalDelete(conversationId)
             try transaction.commit(verifying: .init(

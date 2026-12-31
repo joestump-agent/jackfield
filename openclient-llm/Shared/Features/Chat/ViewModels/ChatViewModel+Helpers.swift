@@ -39,6 +39,7 @@ extension ChatViewModel {
 
     func completeActiveStream(_ assistantMessageId: UUID) {
         guard isActiveStream(assistantMessageId) else { return }
+        PerformanceSignpost.cancel(.firstToken)
         stopBackgroundPersistenceCheckpoints()
         resetStreamingTextUpdates()
         activeAssistantMessageId = nil

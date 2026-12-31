@@ -90,6 +90,7 @@ openclient-llm/                    # iOS/iPadOS app and shared app code
 │   │   ├── Models/                # App-side share payload and other core models
 │   │   ├── Networking/
 │   │   │   └── Models/
+│   │   ├── Performance/           # Signposts, work counters and the seeded library
 │   │   ├── Tips/
 │   │   ├── Utils/
 │   │   └── Views/
@@ -125,6 +126,7 @@ openclient-llm-test/               # iOS-hosted unit tests
 │   ├── Managers/
 │   ├── Models/
 │   ├── Networking/
+│   ├── Performance/
 │   ├── Tips/
 │   └── Utils/
 ├── Features/

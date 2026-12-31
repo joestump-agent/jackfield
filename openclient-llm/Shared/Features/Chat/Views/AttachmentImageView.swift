@@ -15,8 +15,9 @@ import AppKit
 
 /// Async image thumbnail for a `ChatMessage.Attachment` stored on disk.
 ///
-/// Loads `Data` from disk only when needed (on `.task` appearance). Shows a
-/// loading placeholder, then the image or a fallback document card on failure.
+/// Shows a loading placeholder of the thumbnail's size while `ImageLoader` reads and decodes the file off the main
+/// actor, then the thumbnail or a fallback document card on failure. The view never holds the full-size image: the
+/// preview, saving, and copying read the original file again.
 struct AttachmentImageView: View {
     // MARK: - Properties
 
@@ -25,10 +26,11 @@ struct AttachmentImageView: View {
     var onReattach: (() -> Void)?
 
     private let repository: AttachmentRepositoryProtocol
+    private let loader: ImageLoader
 
-    @State private var loadedData: Data?
-    @State private var isLoaded: Bool = false
-    @State private var showPreview: Bool = false
+    @Environment(\.displayScale) private var displayScale
+    @State private var result: ImageLoadResult?
+    @State private var expandedImage: ExpandedImage?
 #if os(macOS)
     @State private var imageToExport: Data?
 #endif
@@ -39,38 +41,43 @@ struct AttachmentImageView: View {
         attachment: ChatMessage.Attachment,
         thumbnailSize: CGFloat = 175,
         onReattach: (() -> Void)? = nil,
-        repository: AttachmentRepositoryProtocol = AttachmentRepository()
+        repository: AttachmentRepositoryProtocol = AttachmentRepository(),
+        loader: ImageLoader = .shared
     ) {
         self.attachment = attachment
         self.thumbnailSize = thumbnailSize
         self.onReattach = onReattach
         self.repository = repository
+        self.loader = loader
     }
 
     // MARK: - View
 
     var body: some View {
         Group {
-            if let data = loadedData {
-                thumbnail(data: data)
-            } else if isLoaded {
+            switch displayedResult {
+            case .image(let image):
+                thumbnail(image)
+            case .undecodable, .unreadable:
                 fallbackCard
-            } else {
+            case nil:
                 loadingPlaceholder
             }
         }
         .task(id: attachment.id) {
-            guard loadedData == nil else { return }
-            loadedData = attachment.transientData ?? (try? repository.load(attachment: attachment))
-            isLoaded = true
+            if case .image = result { return }
+            guard let loaded = await loader.thumbnail(
+                for: attachment,
+                pixelSide: pixelSide,
+                repository: repository
+            ), !Task.isCancelled else { return }
+            result = loaded
         }
-        .sheet(isPresented: $showPreview) {
-            if let data = loadedData {
-                ImagePreviewView(data: data)
-            }
+        .sheet(item: $expandedImage) { image in
+            ImagePreviewView(image: image)
         }
         .overlay(alignment: .bottomTrailing) {
-            if let onReattach, loadedData != nil {
+            if let onReattach, canReattach {
                 Button(action: onReattach) {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3)
@@ -92,41 +99,34 @@ struct AttachmentImageView: View {
 // MARK: - Private
 
 private extension AttachmentImageView {
-    @ViewBuilder
-    func thumbnail(data: Data) -> some View {
-        #if os(iOS)
-        if let image = UIImage(data: data) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: thumbnailSize, height: thumbnailSize)
-                .clipShape(.rect(cornerRadius: 12))
-                .contentShape(.rect(cornerRadius: 12))
-                .onTapGesture { showPreview = true }
-                .contextMenu { imageContextMenu(data: data) }
-                .accessibilityLabel(Text("Image attachment \(attachment.fileName)"))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(String(localized: "Opens the image preview"))
-        } else {
-            fallbackCard
+    var pixelSide: Int {
+        Int((thumbnailSize * displayScale).rounded(.up))
+    }
+
+    /// A cached thumbnail shows in the first frame, so a row that scrolls back into view does not flash.
+    var displayedResult: ImageLoadResult? {
+        result ?? loader.cachedThumbnail(for: attachment, pixelSide: pixelSide).map(ImageLoadResult.image)
+    }
+
+    var canReattach: Bool {
+        switch displayedResult {
+        case .image, .undecodable: true
+        case .unreadable, nil: false
         }
-        #elseif os(macOS)
-        if let image = NSImage(data: data) {
-            Image(nsImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: thumbnailSize, height: thumbnailSize)
-                .clipShape(.rect(cornerRadius: 12))
-                .contentShape(.rect(cornerRadius: 12))
-                .onTapGesture { showPreview = true }
-                .contextMenu { imageContextMenu(data: data) }
-                .accessibilityLabel(Text("Image attachment \(attachment.fileName)"))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint(String(localized: "Opens the image preview"))
-        } else {
-            fallbackCard
-        }
-        #endif
+    }
+
+    func thumbnail(_ image: DecodedImage) -> some View {
+        Image(image.cgImage, scale: image.scale, label: Text("Image attachment \(attachment.fileName)"))
+            .resizable()
+            .scaledToFill()
+            .frame(width: thumbnailSize, height: thumbnailSize)
+            .clipShape(.rect(cornerRadius: 12))
+            .contentShape(.rect(cornerRadius: 12))
+            .onTapGesture { openPreview() }
+            .contextMenu { imageContextMenu }
+            .accessibilityLabel(Text("Image attachment \(attachment.fileName)"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(String(localized: "Opens the image preview"))
     }
 
     var loadingPlaceholder: some View {
@@ -161,7 +161,7 @@ private extension AttachmentImageView {
     }
 
     @ViewBuilder
-    func imageContextMenu(data: Data) -> some View {
+    var imageContextMenu: some View {
         if let onReattach {
             Button(action: onReattach) {
                 Label(String(localized: "Attach Again"), systemImage: "plus.circle")
@@ -169,21 +169,35 @@ private extension AttachmentImageView {
         }
         #if os(iOS)
         Button {
-            saveImageToPhotos(data)
+            withOriginalData(saveImageToPhotos)
         } label: {
             Label(String(localized: "Save to Photos"), systemImage: "photo.badge.plus")
         }
         #elseif os(macOS)
         Button {
-            imageToExport = data
+            withOriginalData { imageToExport = $0 }
         } label: {
             Label(String(localized: "Save Image..."), systemImage: "arrow.down.circle")
         }
         #endif
         Button {
-            copyImageToClipboard(data)
+            withOriginalData(copyImageToClipboard)
         } label: {
             Label(String(localized: "Copy Image"), systemImage: "doc.on.doc")
+        }
+    }
+
+    func openPreview() {
+        withOriginalData { data in
+            guard let bitmap = await loader.decoded(data, target: .full), expandedImage == nil else { return }
+            expandedImage = ExpandedImage(data: data, bitmap: bitmap)
+        }
+    }
+
+    func withOriginalData(_ action: @escaping (Data) async -> Void) {
+        Task {
+            guard let data = await loader.originalData(for: attachment, repository: repository) else { return }
+            await action(data)
         }
     }
 

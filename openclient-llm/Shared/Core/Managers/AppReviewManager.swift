@@ -50,7 +50,7 @@ struct AppReviewThrottle {
     // MARK: - Init
 
     init(
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults = AppDataLocation.defaults,
         appVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
         now: @escaping () -> Date = Date.init
     ) {

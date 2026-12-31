@@ -8,21 +8,43 @@
 
 import SwiftUI
 
+/// A remote image, downloaded once and decoded off the main actor for the width it is shown at.
 struct MarkdownImageView: View {
     // MARK: - Properties
+
+    /// Widths are rounded up to a multiple of this, so resizing a window rarely decodes again.
+    private static let pixelWidthStep = 512
 
     let alt: String
     let urlString: String
     var onLayoutChanged: (() -> Void)?
 
+    private let loader: ImageLoader
+    @Environment(\.displayScale) private var displayScale
     @State private var loadState: LoadState = .loading
+    @State private var download: Download?
+    @State private var width: CGFloat = 0
+
+    // MARK: - Init
+
+    init(
+        alt: String,
+        urlString: String,
+        onLayoutChanged: (() -> Void)? = nil,
+        loader: ImageLoader = .shared
+    ) {
+        self.alt = alt
+        self.urlString = urlString
+        self.onLayoutChanged = onLayoutChanged
+        self.loader = loader
+    }
 
     // MARK: - View
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Group {
-                switch loadState {
+                switch displayedState {
                 case .loading:
                     ProgressView()
                         .accessibilityLabel(String(localized: "Loading image..."))
@@ -30,7 +52,7 @@ struct MarkdownImageView: View {
                         .background(.ultraThinMaterial)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 case .loaded(let image):
-                    image
+                    Image(image.cgImage, scale: image.scale, label: Text(alt))
                         .resizable()
                         .scaledToFit()
                         .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -59,8 +81,16 @@ struct MarkdownImageView: View {
                     .padding(.horizontal, 4)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.width
+        } action: { newWidth in
+            width = newWidth
+        }
         .task {
             await loadImage()
+        }
+        .task(id: decodeRequest) {
+            await decodeImage()
         }
     }
 }
@@ -68,46 +98,69 @@ struct MarkdownImageView: View {
 // MARK: - Load State
 
 private extension MarkdownImageView {
-    enum LoadState: Equatable {
-        case loading
-        case loaded(Image)
-        case failed
+    struct Download {
+        let url: URL
+        let data: Data
+    }
 
-        static func == (lhs: LoadState, rhs: LoadState) -> Bool {
-            switch (lhs, rhs) {
-            case (.loading, .loading), (.failed, .failed):
-                return true
-            case (.loaded, .loaded):
-                return true
-            default:
-                return false
-            }
-        }
+    struct DecodeRequest: Equatable {
+        let hasDownload: Bool
+        let pixelWidth: Int
+    }
+
+    enum LoadState {
+        case loading
+        case loaded(DecodedImage)
+        case failed
+    }
+
+    /// An image that is already cached shows in the first frame, so a row that scrolls back into view keeps its height.
+    var displayedState: LoadState {
+        guard case .loading = loadState,
+              let url = URL(string: urlString),
+              let cached = loader.cachedRemoteImage(for: url) else { return loadState }
+        return .loaded(cached.image)
+    }
+
+    var decodeRequest: DecodeRequest {
+        let steps = (width * displayScale / CGFloat(Self.pixelWidthStep)).rounded(.up)
+        return DecodeRequest(hasDownload: download != nil, pixelWidth: Int(steps) * Self.pixelWidthStep)
     }
 
     func loadImage() async {
+        guard download == nil else { return }
         guard let url = URL(string: urlString) else {
             finishLoading(with: .failed)
+            return
+        }
+        if let cached = loader.cachedRemoteImage(for: url) {
+            download = Download(url: url, data: cached.data)
+            finishLoading(with: .loaded(cached.image))
             return
         }
 
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
-            #if os(macOS)
-            if let nsImage = NSImage(data: data) {
-                finishLoading(with: .loaded(Image(nsImage: nsImage)))
-            } else {
-                finishLoading(with: .failed)
-            }
-            #else
-            if let uiImage = UIImage(data: data) {
-                finishLoading(with: .loaded(Image(uiImage: uiImage)))
-            } else {
-                finishLoading(with: .failed)
-            }
-            #endif
+            download = Download(url: url, data: data)
         } catch {
             finishLoading(with: .failed)
+        }
+    }
+
+    func decodeImage() async {
+        let pixelWidth = decodeRequest.pixelWidth
+        guard let download, pixelWidth > 0 else { return }
+        var isFirstImage = true
+        if case .loaded(let image) = loadState {
+            if image.isFullSize || image.cgImage.width >= pixelWidth { return }
+            isFirstImage = false
+        }
+        let image = await loader.remoteImage(from: download.data, url: download.url, pixelWidth: pixelWidth)
+        guard !Task.isCancelled else { return }
+        if isFirstImage {
+            finishLoading(with: image.map(LoadState.loaded) ?? .failed)
+        } else if let image {
+            loadState = .loaded(image)
         }
     }
 

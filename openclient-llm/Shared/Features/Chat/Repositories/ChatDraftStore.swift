@@ -30,7 +30,7 @@ nonisolated struct ChatDraftStore: Sendable {
         let updatedAt: Date
     }
 
-    static let shared = ChatDraftStore(baseDirectory: URL.documentsDirectory)
+    static let shared = ChatDraftStore(baseDirectory: AppDataLocation.documentsURL)
     private static let fileLock = NSLock()
     private let fileURL: URL
     private let notificationCenter: NotificationCenter
