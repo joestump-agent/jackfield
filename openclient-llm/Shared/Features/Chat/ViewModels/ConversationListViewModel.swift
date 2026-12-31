@@ -117,8 +117,10 @@ final class ConversationListViewModel {
     var hasStartedInitialLoad = false
 
     var cloudRetryTask: Task<Void, Never>?
-    /// The reload that waits for the one under way, and the newest of the two. See `requestReload`.
+    /// The reload that waits for the one under way with what it has to read, and the newest of the
+    /// two. See `requestReload(of:)`.
     @ObservationIgnored var queuedReload: Task<Void, Never>?
+    @ObservationIgnored var queuedReloadScope: ReloadScope = .everything
     @ObservationIgnored var lastReload: Task<Void, Never>?
     var onConversationSelected: ((Conversation?) -> Void)?
     var onPrivateChatSelected: (() -> Void)?
@@ -357,6 +359,7 @@ private extension ConversationListViewModel {
             // local place for the same reason: nothing on the server says a context was deleted.
             try await deleteConversationUseCase.execute(id)
             workspaceStore.setWorkspacePath(nil, for: id)
+            NotificationCenter.default.postConversationDidUpdate(id, from: self)
             guard isLoaded else { return }
             conversations.removeAll { $0.id == id }
             if selectedConversation?.id == id {
@@ -375,6 +378,7 @@ private extension ConversationListViewModel {
         let newValue = !conversation.isPinned
         do {
             try await pinConversationUseCase.execute(id, isPinned: newValue)
+            NotificationCenter.default.postConversationDidUpdate(id, from: self)
             guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
             conversations[index].isPinned = newValue
             applySearchFilter()
@@ -386,6 +390,7 @@ private extension ConversationListViewModel {
     func updateTags(_ id: UUID, tags: [ConversationTag]) async {
         do {
             let savedTags = try await updateConversationTagsUseCase.execute(id, tags: tags)
+            NotificationCenter.default.postConversationDidUpdate(id, from: self)
             guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
             conversations[index].tags = savedTags
             runSearch()
@@ -405,6 +410,7 @@ private extension ConversationListViewModel {
         guard !trimmed.isEmpty, isLoaded, conversations.contains(where: { $0.id == id }) else { return }
         do {
             try await renameConversationUseCase.execute(id, newTitle: trimmed)
+            NotificationCenter.default.postConversationDidUpdate(id, from: self)
             guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
             conversations[index].title = trimmed
             conversations[index].updatedAt = Date()

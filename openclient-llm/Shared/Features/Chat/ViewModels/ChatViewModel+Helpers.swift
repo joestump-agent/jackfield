@@ -278,7 +278,7 @@ extension ChatViewModel {
             )
             guard !Task.isCancelled, resetGeneration == persistenceResetGeneration else { return nil }
             applyPersistedConversation(persisted, submittedConversation: submittedConversation)
-            NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+            NotificationCenter.default.postConversationDidUpdate(persisted.id)
             onConversationUpdated?()
             return persisted
         } catch {

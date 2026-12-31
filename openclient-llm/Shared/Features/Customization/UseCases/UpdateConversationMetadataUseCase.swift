@@ -177,6 +177,9 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
         existingConversations: [Conversation]
     ) async -> Conversation {
         var updatedConv = conversation
+        var didChange = false
+        // A project move announces itself.
+        defer { if didChange { NotificationCenter.default.postConversationDidUpdate(conversation.id) } }
 
         if eligibleFields.isTitleEligible,
            let proposedTitle = metadata.title,
@@ -184,6 +187,7 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
            proposedTitle != conversation.title {
             if let updated = try? await repository.rename(conversation.id, title: proposedTitle) {
                 updatedConv = updated
+                didChange = true
             }
         }
 
@@ -191,6 +195,7 @@ struct UpdateConversationMetadataUseCase: UpdateConversationMetadataProtocol {
             let mappedTags = mapTags(metadata.tags, existingConversations: existingConversations)
             if let updated = try? await repository.updateTags(conversation.id, tags: mappedTags) {
                 updatedConv = updated
+                didChange = true
             }
         }
 
