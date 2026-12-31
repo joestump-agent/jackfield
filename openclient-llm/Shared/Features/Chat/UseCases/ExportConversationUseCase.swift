@@ -8,7 +8,7 @@
 
 import Foundation
 
-protocol ExportConversationUseCaseProtocol: Sendable {
+nonisolated protocol ExportConversationUseCaseProtocol: Sendable {
     func execute(_ conversation: Conversation) throws -> Data
 }
 
@@ -16,7 +16,7 @@ protocol ExportConversationUseCaseProtocol: Sendable {
 ///
 /// Attachment files stored on disk are loaded and stored as base64 strings so the
 /// exported document remains portable across devices.
-struct ExportConversationUseCase: ExportConversationUseCaseProtocol {
+nonisolated struct ExportConversationUseCase: ExportConversationUseCaseProtocol {
     // MARK: - Properties
 
     private let exportConversationsUseCase: ExportConversationsUseCaseProtocol

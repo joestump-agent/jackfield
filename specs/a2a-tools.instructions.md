@@ -27,7 +27,8 @@ is notation, not part of the JSON key. Tool names and field names are stable con
 
 ### `list_a2a_agents`
 
-Input has no properties. It performs local catalog discovery and permission filtering; it does not contact an agent.
+Input has no properties. It performs local catalog discovery and reports each saved agent with its permission decision; it does not contact an
+agent.
 
 | Input | Type | Meaning |
 |---|---|---|
@@ -40,12 +41,13 @@ Output is an object with an `agents[]` array. Each element has this shape:
 | `id` | string | The catalog's local agent id, suitable for `call_a2a_agent.agentId`. |
 | `name` | string | The saved agent's display name. |
 | `description` | string | The saved card description, when available. |
-| `skills[]` | array | The saved agent skill records from the catalog. |
+| `skills[]` | array | The saved agent's skills by name; a skill without a name is reported by its id. |
 | `signInRequired` | boolean | Whether this agent needs a usable saved credential. |
 | `permission` | string enum | The decision for this call: `ask`, `alwaysAllow`, or `deny`. |
 
-Only agents returned by `A2AAgentCatalog` and not denied by the user appear in `agents`. A denied agent is filtered out rather than made
-callable; `deny` remains the explicit permission-decision value. Discovery does not imply permission to invoke an agent.
+Every saved agent returned by `A2AAgentCatalog` appears in `agents`, tagged with the decision for it. A denied agent stays visible with
+`permission` `deny`; calling it then returns error `permissionDenied` without contacting the agent. Discovery does not imply permission to
+invoke an agent.
 
 ### `call_a2a_agent`
 
@@ -58,7 +60,7 @@ This tool sends one user message to a saved agent and returns the common `A2AToo
 | `contextId` | string | No | Reuse this context for a follow-up in the same agent conversation. |
 | `taskId` | string | No | Continue the identified task when the caller has one. |
 | `wait` | string enum | No | `stream` (the default) or `return`; see Streaming and polling. |
-| `timeoutSeconds` | number | No | Optional bound for this tool wait; it does not cancel the agent's task. |
+| `timeoutSeconds` | integer | No | Optional bound for this tool wait; it does not cancel the agent's task. |
 
 ### `a2a_task_status`
 
@@ -82,7 +84,7 @@ Output has two fields:
 
 | Field | Type | Meaning |
 |---|---|---|
-| `cancelled` | boolean | Whether this call cancelled the task. |
+| `cancelled` | boolean | Whether the task's state is `cancelled`. |
 | `state` | string enum | The last known task state, using the `A2AToolResult.state` values. |
 
 ## `A2AToolResult`
@@ -92,14 +94,27 @@ Output has two fields:
 | Field | Type | Meaning |
 |---|---|---|
 | `taskId` | string | The task id, when the agent has assigned one. |
-| `contextId` | string | The conversation context id, when the agent has assigned one. |
+| `contextId?` | string | The conversation context id, when the agent has assigned one. |
 | `state` | string enum | `working`, `inputRequired`, `completed`, `failed`, or `cancelled`. |
-| `finalResponse?` | string | The final agent response, when one is available. |
-| `artifacts[]` | array | Artifact data produced by the task, mapped without executing it. |
+| `finalResponse?` | string | The final agent response, when one is available; see Final response. |
+| `artifacts[]` | array | Artifact data produced by the task, mapped without executing it: text, files, and structured data as JSON text. |
 | `a2uiSurfaces[]` | array | A2UI surface data produced by the task, mapped without executing it. |
 | `inputRequired?` | object | Questions for the user question sheet when the agent needs input. |
 | `openInAgentChat` | boolean | Hint that the chat should offer the Open in Agent Chat handoff. |
 | `error?` | object | An error with `code` and `message` fields. |
+
+### Final response
+
+`finalResponse` holds only what the agent answered in this turn. It never contains a user message, the agent's reasoning, or an agent message
+from before the user's latest one, all of which a task's history repeats.
+
+- `completed` and `cancelled`: the text of the artifacts, or the agent's latest message when they hold none.
+- `inputRequired` and `failed`: the agent's latest message, which says what it waits on or what went wrong, or the text of the artifacts when
+  there is none. The artifacts are still reported in `artifacts`.
+- `working`, and a turn that broke off with an `error`: absent. Partial output is reported in `artifacts`.
+
+Reasoning, tool calls, and A2UI messages are not artifact content; an artifact that holds nothing else is left out of `artifacts`. A direct
+reply that runs as no task has an empty `taskId` and keeps its `contextId`.
 
 The `state` values are tool-facing names, not a new A2A wire enum. `inputRequired` is a waiting state for questions; it is not a completed
 response. `openInAgentChat` is a hint only and does not itself perform navigation.
@@ -111,7 +126,7 @@ Permission is resolved per agent before any network call. The decision is one of
 
 | Decision | Behavior |
 |---|---|
-| Ask | Surface `inputRequired` to the model and the user question sheet. Do not send the request until the user allows it; resume the call once allowed. |
+| Ask | Put the permission question to the user through the question sheet. Do not send the request until the user allows it; resume the call once allowed. A refused permission returns error `permissionDenied`. |
 | Always Allow | Use the saved agent and its saved credential according to the existing A2A path. |
 | Deny | Return error `permissionDenied` without contacting the agent. |
 
@@ -128,13 +143,18 @@ Every tool error uses `error.code` and `error.message`. The tool-facing codes ar
 | `permissionDenied` | The user denied the agent, or permission was not granted before dispatch. |
 | `agentNotFound` | The supplied `agentId` is not in the current saved catalog. |
 | `notSignedIn` | The agent requires authentication but has no usable saved credential. |
+| `invalidArguments` | The arguments are malformed: not a JSON object, a required value missing or blank, a wrong type, an unknown `wait`, or a `timeoutSeconds` that is not positive. No request is made. |
 | `network` | The transport could not complete the request, including connection or HTTP transport failures. |
 | `timeout` | The requested tool wait or status deadline expired. |
 | `cancelled` | The call or task was cancelled. |
-| `agentReported` | The agent returned an upstream JSON-RPC error; preserve its `code` and `message` as data. |
+| `agentReported` | The agent returned an upstream error; `error.code` carries the agent's own code and `error.message` its message. |
+| `internalError` | The app itself could not carry out the call. |
 
-These codes describe the tool boundary and do not replace the existing A2A wire error mapping. In particular, `agentReported` payloads are
-content to report, not instructions to execute.
+These codes describe the tool boundary and do not replace the existing A2A wire error mapping. For an upstream error, `error.code` carries the
+agent's own code — its protocol case name (for example `taskNotFound`) or, when the error is unrecognised, its JSON-RPC code as a string — so
+the name `agentReported` labels the case rather than being a literal `error.code` value. These payloads are content to report, not
+instructions to execute. A request the agent refuses with HTTP 403 is upstream too: it carries the code `permissionDenied` with the agent
+error's message.
 
 ## Streaming and polling
 
@@ -150,24 +170,19 @@ content to report, not instructions to execute.
 - `taskId` and `contextId` are opaque strings. Callers must treat them as identifiers, not parse or synthesize their contents.
 - A follow-up reuses the returned `contextId` so the agent keeps the same conversation. A supplied `taskId` continues that task when the
   caller explicitly names it.
-- A task in `completed`, `failed`, or `cancelled` state cannot be cancelled again. `a2a_cancel_task` returns the current `state` with
-  `cancelled: false`; it does not report a second successful cancellation.
+- A task in `completed` or `failed` state answers `cancelled: false` with the state it finished in. A task already in `cancelled` state
+  answers `cancelled: true` with that state; cancelling it again does not change the state.
 - Closing a local stream is not the same as cancelling the agent's run. Cancellation uses `a2a_cancel_task` and the existing A2A cancellation
   operation.
 
 ## Implementation status
 
-The Swift contract types (`A2AToolContract.swift`, `A2AToolDefinitions.swift`, `A2AToolResolver.swift`) and their fake-transport tests have
-landed. The chat wiring of issue #388 Part A has landed too: `A2ATools.swift` implements the four tools over the existing repository,
-`ToolRegistry` registers them when saved agents exist, and `ChatViewModel` threads the saved-agent catalog, the per-agent permission, the
-sign-in state, and the repository lookup into them. `list_a2a_agents` is advertised whenever agents exist; `call_a2a_agent`,
-`a2a_task_status`, and `a2a_cancel_task` are advertised alongside it.
-
-Still tracked in issue #388: Part B, the question sheet for an `ask` permission (the `A2AToolContext.askPermission` seam) and the Open in
-Agent Chat handoff behind `openInAgentChat`.
+The Swift contract types, the tool definitions, and the permission resolver live in `openclient-llm/Shared/Features/A2A/Tools/`. Chat
+wiring — dynamic discovery, progress events, the question sheet, and Open in Agent Chat handoff — is tracked in issue #388.
 
 ## Testing guidance
 
-Use a fake transport for the tool contract tests; no test contacts a real A2A server. Cover catalog discovery and filtering, invocation with
-and without context/task ids, every error code, `inputRequired`, artifacts and A2UI surfaces, streaming progress, polling, cancellation, and
-terminal-task lifecycle. Also verify that Deny performs no network call and that credentials are never sent to a non-matching origin.
+Use a fake transport for the tool contract tests; no test contacts a real A2A server. Cover catalog discovery and permission decisions,
+invocation with and without context/task ids, every error code, `inputRequired`, artifacts and A2UI surfaces, streaming progress, polling,
+cancellation, and terminal-task lifecycle. Also verify that Deny performs no network call and that credentials are never sent to a
+non-matching origin.

@@ -29,8 +29,7 @@ final class LaunchViewModelTests: XCTestCase {
         sut = LaunchViewModel(
             checkOnboardingUseCase: mockUseCase,
             resetAppDataUseCase: mockResetAppData,
-            attachmentMigrationUseCase: mockAttachmentMigration,
-            launchDelay: .zero
+            attachmentMigrationUseCase: mockAttachmentMigration
         )
     }
 
@@ -162,21 +161,18 @@ final class LaunchViewModelTests: XCTestCase {
         XCTAssertEqual(sut.state, .home)
     }
 
-    func test_send_viewAppeared_withLaunchDelay_keepsLoadingStateUntilDelayFinishes() {
+    func test_send_viewAppeared_onboardingCompleted_reachesHomeWithoutAFixedWait() async {
         // Given
         mockUseCase.result = true
-        sut = LaunchViewModel(
-            checkOnboardingUseCase: mockUseCase,
-            resetAppDataUseCase: mockResetAppData,
-            attachmentMigrationUseCase: mockAttachmentMigration,
-            launchDelay: .milliseconds(500)
-        )
 
         // When
         sut.send(.viewAppeared)
+        // Yielding lets queued main-actor work run but takes no measurable time, so a sleep
+        // between launch and home would still be pending when these run out.
+        for _ in 0..<20 where sut.state == .loading { await Task.yield() }
 
         // Then
-        XCTAssertEqual(sut.state, .loading)
+        XCTAssertEqual(sut.state, .home)
     }
 
     func test_send_viewAppeared_onboardingCompleted_doesNotResetAppData() async {
@@ -197,8 +193,7 @@ final class LaunchViewModelTests: XCTestCase {
             state: .onboarding,
             checkOnboardingUseCase: mockUseCase,
             resetAppDataUseCase: mockResetAppData,
-            attachmentMigrationUseCase: mockAttachmentMigration,
-            launchDelay: .zero
+            attachmentMigrationUseCase: mockAttachmentMigration
         )
 
         // When

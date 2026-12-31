@@ -122,7 +122,12 @@ final class A2AToolContractTests: XCTestCase, @unchecked Sendable {
     func test_toolError_everyA2AError_mapsToTheContractError() {
         // When / Then
         XCTAssertEqual(A2AToolError(a2a: .authenticationRequired), .notSignedIn)
-        XCTAssertEqual(A2AToolError(a2a: .permissionDenied), .permissionDenied)
+        XCTAssertEqual(
+            A2AToolError(a2a: .permissionDenied),
+            .agentReported(
+                code: "permissionDenied", message: A2AError.permissionDenied.localizedDescription
+            )
+        )
         XCTAssertEqual(A2AToolError(a2a: .timedOut), .timeout)
         XCTAssertEqual(A2AToolError(a2a: .transportFailure), .network)
         let taskNotFound = A2AError.taskNotFound
@@ -142,7 +147,7 @@ final class A2AToolContractTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(A2AToolError(CancellationError()), .cancelled)
         XCTAssertEqual(A2AToolError(URLError(.cancelled)), .cancelled)
         XCTAssertEqual(A2AToolError(URLError(.notConnectedToInternet)), .network)
-        XCTAssertEqual(A2AToolError(NSError(domain: "test", code: 1)), .network)
+        XCTAssertEqual(A2AToolError(NSError(domain: "test", code: 1)), .internalError)
         XCTAssertEqual(A2AToolError.timeout.code, "timeout")
         XCTAssertEqual(A2AToolError.permissionDenied.code, "permissionDenied")
     }
@@ -177,7 +182,8 @@ final class A2AToolContractTests: XCTestCase, @unchecked Sendable {
         // Given
         let repository = makeRepository(streaming: true)
         let task = A2AFixtures.taskID
-        let taskStarted = #"{"task": {"id": "\#(task)", "contextId": "ctx-1", "status": {"state": "TASK_STATE_WORKING"}}}"#
+        let taskStarted = #"{"task": {"id": "\#(task)", "contextId": "ctx-1","#
+            + #""status": {"state": "TASK_STATE_WORKING"}}}"#
         let inputRequired = #"{"statusUpdate": {"taskId": "\#(task)", "contextId": "ctx-1","#
             + #""status": {"state": "TASK_STATE_INPUT_REQUIRED", "timestamp": "2025-10-28T10:30:00.000Z","#
             + #""message": {"messageId": "msg-q", "contextId": "ctx-1", "taskId": "\#(task)", "role": "ROLE_AGENT","#

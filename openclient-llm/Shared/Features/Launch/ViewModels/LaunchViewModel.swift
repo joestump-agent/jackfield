@@ -36,7 +36,6 @@ final class LaunchViewModel {
     private let checkOnboardingUseCase: CheckOnboardingUseCaseProtocol
     private let resetAppDataUseCase: ResetAppDataUseCaseProtocol
     private let attachmentMigrationUseCase: AttachmentMigrationUseCaseProtocol
-    private let launchDelay: Duration
 
     // MARK: - Init
 
@@ -44,14 +43,12 @@ final class LaunchViewModel {
         state: State = .loading,
         checkOnboardingUseCase: CheckOnboardingUseCaseProtocol = CheckOnboardingUseCase(),
         resetAppDataUseCase: ResetAppDataUseCaseProtocol = ResetAppDataUseCase(),
-        attachmentMigrationUseCase: AttachmentMigrationUseCaseProtocol = AttachmentMigrationUseCase(),
-        launchDelay: Duration = .milliseconds(1000)
+        attachmentMigrationUseCase: AttachmentMigrationUseCaseProtocol = AttachmentMigrationUseCase()
     ) {
         self.state = state
         self.checkOnboardingUseCase = checkOnboardingUseCase
         self.resetAppDataUseCase = resetAppDataUseCase
         self.attachmentMigrationUseCase = attachmentMigrationUseCase
-        self.launchDelay = launchDelay
     }
 
     // MARK: - Input functions
@@ -104,14 +101,8 @@ final class LaunchViewModel {
                 return
             }
             guard !Task.isCancelled else { return }
-            await Self.waitForLaunchDelay(launchDelay)
-            guard !Task.isCancelled else { return }
+            // The splash fades out over the destination, so launch never waits for its animation.
             state = isOnboardingCompleted ? .home : .onboarding
         }
-    }
-
-    nonisolated static func waitForLaunchDelay(_ launchDelay: Duration) async {
-        guard launchDelay > .zero else { return }
-        try? await Task.sleep(for: launchDelay)
     }
 }
