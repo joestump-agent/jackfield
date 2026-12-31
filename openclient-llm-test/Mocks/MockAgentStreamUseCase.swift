@@ -24,7 +24,7 @@ final class MockAgentStreamUseCase: AgentStreamUseCaseProtocol, @unchecked Senda
     var waitsForCancellation = false
     private(set) var executeCallCount = 0
     private(set) var didTerminate = false
-    private var activeContinuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    private(set) var activeContinuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
 
     // MARK: - Execute
 

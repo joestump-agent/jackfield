@@ -265,7 +265,8 @@ private extension ChatViewModel {
         if checkpointsTranscript {
             switch event {
             case .transcriptAppended, .generatedImage, .image, .skillGeneratedFiles:
-                await persistConversation()
+                // The turn goes on while this saves and waits for the last save when it ends.
+                scheduleConversationPersistence()
             default:
                 break
             }
