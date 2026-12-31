@@ -39,7 +39,11 @@ final class StubA2AAgentStore: A2AAgentStoreProtocol {
         agents.append(agent)
         return agent
     }
-    func delete(agentID: String) { agents.removeAll { $0.id == agentID } }
+    @discardableResult
+    func delete(agentID: String) -> Bool {
+        agents.removeAll { $0.id == agentID }
+        return true
+    }
 
     func setCredential(for agent: A2AAgentRecord, token: String) -> Bool {
         guard let credentialKey = agent.credentialKey else { return false }
