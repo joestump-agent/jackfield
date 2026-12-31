@@ -110,6 +110,7 @@ extension A2ATurnEngine {
     }
 
     private func show(_ update: AgentTextBatch.Update) {
+        if growLiveReply(with: update) { return }
         guard !update.isWhole, let index = blocks.lastIndex(where: { $0.id == update.blockID }) else {
             return replaceText(of: update.blockID, isThought: update.isThought, with: update.text)
         }
