@@ -20,6 +20,7 @@ final class ResetAppDataUseCaseTests: XCTestCase {
     private var mockMemoryManager: MockMemoryManager!
     private var mockPromptTemplateRepository: MockPromptTemplateRepository!
     private var categoryOperationGate: CloudCategoryOperationGate!
+    private var agentStore: StubA2AAgentStore!
 
     // MARK: - Setup
 
@@ -32,6 +33,7 @@ final class ResetAppDataUseCaseTests: XCTestCase {
         mockMemoryManager = MockMemoryManager()
         mockPromptTemplateRepository = MockPromptTemplateRepository()
         categoryOperationGate = CloudCategoryOperationGate()
+        agentStore = StubA2AAgentStore()
         sut = ResetAppDataUseCase(
             settingsManager: mockSettingsManager,
             conversationRepository: mockConversationRepository,
@@ -39,7 +41,8 @@ final class ResetAppDataUseCaseTests: XCTestCase {
             memoryManager: mockMemoryManager,
             promptTemplateRepository: mockPromptTemplateRepository,
             categoryOperationGate: categoryOperationGate,
-            mutationGate: CloudSynchronizationMutationGate()
+            mutationGate: CloudSynchronizationMutationGate(),
+            a2aAgentStore: agentStore
         )
     }
 
@@ -51,6 +54,7 @@ final class ResetAppDataUseCaseTests: XCTestCase {
         mockMemoryManager = nil
         mockPromptTemplateRepository = nil
         categoryOperationGate = nil
+        agentStore = nil
 
         try await super.tearDown()
     }
@@ -87,6 +91,12 @@ final class ResetAppDataUseCaseTests: XCTestCase {
 
         // Then
         XCTAssertTrue(mockSettingsManager.deleteAllCalled)
+    }
+
+    func test_execute_refreshesTheAgentsOnceTheyAreDeleted() async throws {
+        try await sut.execute()
+
+        XCTAssertEqual(agentStore.refreshCount, 1)
     }
 
     func test_execute_deletesAllConversations() async throws {

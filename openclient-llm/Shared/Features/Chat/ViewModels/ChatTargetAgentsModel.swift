@@ -26,9 +26,6 @@ final class ChatTargetAgentsModel {
     /// The agent whose OpenID Connect sign-in is in flight, if any. Only one browser flow runs at
     /// a time, so a single id names the agent being signed in.
     private(set) var signingInAgentID: String?
-    /// The agents that hold a credential the send path can use, read on every load and after a
-    /// sign-in, so the picker offers Sign In only to the agents that need it.
-    private(set) var signedInAgentIDs: Set<String> = []
 
     private let a2aAgentStore: A2AAgentStoreProtocol
 
@@ -45,19 +42,14 @@ final class ChatTargetAgentsModel {
         let records = a2aAgentStore.listAgents()
         let agents = records.map(ChatTargetAgent.a2a)
         state = agents.isEmpty ? .unconfigured : .loaded(agents)
-        refreshSignedIn(records)
     }
 
     /// Whether the picker offers Sign In for the agent: an OpenID Connect agent with no
-    /// credential the send path can use. The lookup is the store's, which the send path's header
-    /// reads under the same credential key.
+    /// credential the send path can use. The store's answer is observed, so the row follows a
+    /// sign-in or sign-out made anywhere in the app.
     func needsSignIn(_ agent: ChatTargetAgent) -> Bool {
         guard case .a2a(let record) = agent, record.authentication == .openIDConnect else { return false }
-        return !signedInAgentIDs.contains(record.id)
-    }
-
-    private func refreshSignedIn(_ records: [A2AAgentRecord]) {
-        signedInAgentIDs = Set(records.filter { a2aAgentStore.isSignedIn($0) }.map(\.id))
+        return !a2aAgentStore.isSignedIn(record)
     }
 
     /// Starts the OpenID Connect sign-in for an agent that needs it. The callback arrives through
@@ -70,10 +62,7 @@ final class ChatTargetAgentsModel {
         let store = a2aAgentStore
         Task { [weak self] in
             defer {
-                Task { @MainActor in
-                    self?.signingInAgentID = nil
-                    self?.refreshSignedIn(store.listAgents())
-                }
+                Task { @MainActor in self?.signingInAgentID = nil }
             }
             _ = try? await store.oidcManager(for: record).signIn()
         }
