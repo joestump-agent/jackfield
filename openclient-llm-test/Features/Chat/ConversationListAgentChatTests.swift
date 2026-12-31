@@ -552,6 +552,8 @@ extension ConversationListAgentChatTests {
             a2aAgentStore: agentStore,
             makeA2ARepository: { agentID in
                 if let a2aRepository { return a2aRepository }
+                // A reload may still ask once the test is over.
+                guard self.a2aTransport != nil else { throw CancellationError() }
                 return self.makeA2ARepository(for: agentID)
             },
             agentConversationRepository: agentRepository ?? conversationsRepository,
