@@ -165,7 +165,7 @@ final class SkillPromptInjectionTests: XCTestCase {
         try "---\nname: Alpha\ndescription: Does alpha things\n---\nSecret body".write(
             to: folder.appending(path: "SKILL.md"), atomically: true, encoding: .utf8
         )
-        let store = LocalSkillStore(homeDirectory: home)
+        let store = LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
 
         // When
         let withTool = try await systemPrompt(store: store, tools: [ReadSkillTool(store: store)])

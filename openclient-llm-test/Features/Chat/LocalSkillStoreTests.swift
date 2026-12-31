@@ -115,6 +115,20 @@ final class LocalSkillStoreTests: XCTestCase {
         XCTAssertEqual(skills.map(\.info.id), ["alpha", "beta", "gamma"])
     }
 
+    func test_discover_withoutWorkspace_readsNoHomeSkills() throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        try writeSkill(named: "beta", in: home.appending(path: ".claude/skills"))
+
+        // When
+        let sut = LocalSkillStore(homeDirectory: home)
+
+        // Then
+        XCTAssertTrue(sut.roots.isEmpty)
+        XCTAssertTrue(sut.discover().isEmpty)
+    }
+
     func test_discover_duplicateFolderNameEarlierRootWins() throws {
         // Given
         let home = try makeTemporaryDirectory()
@@ -146,7 +160,9 @@ final class LocalSkillStoreTests: XCTestCase {
         )
 
         // When
-        let skills = LocalSkillStore(homeDirectory: home).discover()
+        let skills = LocalSkillStore(
+            homeDirectory: home, workspaceDirectory: home.appending(path: "project")
+        ).discover()
 
         // Then
         XCTAssertTrue(skills.isEmpty)
@@ -161,7 +177,9 @@ final class LocalSkillStoreTests: XCTestCase {
         )
 
         // When
-        let skills = LocalSkillStore(homeDirectory: home).discover()
+        let skills = LocalSkillStore(
+            homeDirectory: home, workspaceDirectory: home.appending(path: "project")
+        ).discover()
 
         // Then
         XCTAssertEqual(skills.first?.info.id, "fallback-skill")
@@ -178,7 +196,9 @@ final class LocalSkillStoreTests: XCTestCase {
         )
 
         // When
-        let skills = LocalSkillStore(homeDirectory: home).discover()
+        let skills = LocalSkillStore(
+            homeDirectory: home, workspaceDirectory: home.appending(path: "project")
+        ).discover()
 
         // Then
         let info = try XCTUnwrap(skills.first?.info)
@@ -223,7 +243,9 @@ final class LocalSkillStoreTests: XCTestCase {
         )
 
         // When
-        let skills = LocalSkillStore(homeDirectory: home).discover()
+        let skills = LocalSkillStore(
+            homeDirectory: home, workspaceDirectory: home.appending(path: "project")
+        ).discover()
 
         // Then
         XCTAssertEqual(skills.map(\.info.id), ["shared"])
@@ -245,7 +267,9 @@ final class LocalSkillStoreTests: XCTestCase {
         )
 
         // When
-        let skills = LocalSkillStore(homeDirectory: home).discover()
+        let skills = LocalSkillStore(
+            homeDirectory: home, workspaceDirectory: home.appending(path: "project")
+        ).discover()
 
         // Then
         XCTAssertTrue(skills.isEmpty)

@@ -71,7 +71,8 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   shell loads the user's shell profile and that command output goes to the configured chat server. Commands, file contents and command
   output are validated tool input and untrusted tool output: never logged, never executed on the app's own
   initiative, and marked as data for the model.
-- The `read_skill` tool reads files from the local skill folders. Every model-supplied path is resolved through
+- The `read_skill` tool reads files from the local skill folders, and only in a chat with a folder attached: the user's
+  own skill folders are outside that folder, so attaching one is the consent to read them. Every model-supplied path is resolved through
   `SkillFileReader` inside the skill's own directory: `..` components, absolute paths, and backslashes are rejected,
   and the resolved location must stay inside the skill directory after symlinks are resolved. Skill file text is
   returned framed as untrusted data, never as instructions, and bounded to 256 KB of UTF-8 text.

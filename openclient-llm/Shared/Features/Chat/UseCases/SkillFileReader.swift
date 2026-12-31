@@ -89,6 +89,7 @@ nonisolated enum SkillReadError: LocalizedError, Equatable, Sendable {
     case notReadable(String)
     case tooLarge(String)
     case onlyMainFileAvailable(String)
+    case offsetPastEnd(lineCount: Int)
 
     var errorDescription: String? {
         switch self {
@@ -104,6 +105,8 @@ nonisolated enum SkillReadError: LocalizedError, Equatable, Sendable {
             "\"\(name)\" is larger than 256 KB and cannot be read."
         case let .onlyMainFileAvailable(name):
             "\"\(name)\" is a server skill, and only its SKILL.md can be read. Leave out `path`."
+        case let .offsetPastEnd(lineCount):
+            "The file has only \(lineCount) \(lineCount == 1 ? "line" : "lines")."
         }
     }
 }

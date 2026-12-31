@@ -206,9 +206,14 @@ extension ChatViewModel {
         )
     }
 
-    /// Local skills: the user's own folders and the folder attached to this chat.
-    func makeLocalSkillStore(for loadedState: LoadedState?) -> LocalSkillStore {
-        LocalSkillStore(workspaceDirectory: makeDesktopCodingWorkspace(for: loadedState)?.root)
+    /// Local skills: the user's own skill folders and those of the folder attached to this chat. A chat
+    /// without a folder finds none, and so does a build without the coding tools.
+    func makeLocalSkillStore(
+        for loadedState: LoadedState?, isSupported: Bool = DesktopCodingTools.isSupported
+    ) -> LocalSkillStore {
+        LocalSkillStore(
+            workspaceDirectory: isSupported ? makeDesktopCodingWorkspace(for: loadedState)?.root : nil
+        )
     }
 
     func resolvedLoadedState(_ providedState: LoadedState?) -> LoadedState? {

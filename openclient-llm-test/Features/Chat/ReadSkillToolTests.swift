@@ -20,7 +20,7 @@ final class ReadSkillToolTests: XCTestCase {
 
         // Then
         XCTAssertEqual(sut.definition.function.name, "read_skill")
-        XCTAssertEqual(Set(parameters.properties.keys), ["name", "path"])
+        XCTAssertEqual(Set(parameters.properties.keys), ["name", "path", "offset"])
         XCTAssertEqual(parameters.required, ["name"])
         XCTAssertEqual(parameters.properties["name"]?.type, "string")
         XCTAssertEqual(parameters.properties["path"]?.type, "string")
@@ -33,7 +33,9 @@ final class ReadSkillToolTests: XCTestCase {
         // Given
         let home = try makeTemporaryDirectory()
         let skill = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         let result = try await sut.execute(arguments: #"{"name":"alpha"}"#)
@@ -47,11 +49,84 @@ final class ReadSkillToolTests: XCTestCase {
         XCTAssertTrue(skill.path.hasPrefix(home.path))
     }
 
+    func test_execute_homeSkillWithoutAttachedFolder_failsWithSkillNotFound() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"alpha"}"#)
+            XCTFail("Expected an error without an attached folder")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .skillNotFound("alpha"))
+        }
+    }
+
+    func test_execute_longSkill_pagesWithOffsetAndListsFilesFirst() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let lines = (1...3_000).map { "Line \($0) of a long skill" }
+        try writeSkill(
+            named: "long", in: home.appending(path: ".agents/skills"), skillMD: lines.joined(separator: "\n")
+        )
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
+
+        // When
+        var offset: Int? = 1
+        var pages: [String] = []
+        while let next = offset, pages.count < 50 {
+            let arguments = next == 1 ? #"{"name":"long"}"# : #"{"name":"long","offset":\#(next)}"#
+            let page = try await sut.execute(arguments: arguments).text
+            pages.append(page)
+            offset = page.firstMatch(of: /`offset` (\d+) for the rest/).flatMap { Int($0.1) }
+        }
+
+        // Then
+        let first = try XCTUnwrap(pages.first)
+        let list = try XCTUnwrap(first.range(of: "- references/guide.md"))
+        let body = try XCTUnwrap(first.range(of: "Line 1 of a long skill"))
+        XCTAssertLessThan(list.lowerBound, body.lowerBound)
+        XCTAssertGreaterThan(pages.count, 1)
+        let cap = AgentStreamUseCase.maximumToolResultCharacters(codingToolsSupported: DesktopCodingTools.isSupported)
+        XCTAssertTrue(pages.allSatisfy { $0.utf8.count <= cap })
+        let read = pages.flatMap { $0.components(separatedBy: "\n") }.filter { $0.hasSuffix("of a long skill") }
+        XCTAssertEqual(read, lines)
+    }
+
+    func test_execute_offsetOutOfRange_failsAndInvalidOffsetReturnsGuidance() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        try writeSkill(named: "short", in: home.appending(path: ".agents/skills"), skillMD: "One\nTwo\n")
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
+
+        // When
+        for offset in ["0", "1.5", "true", "\"2\""] {
+            let result = try await sut.execute(arguments: #"{"name":"short","offset":\#(offset)}"#)
+            // Then
+            XCTAssertTrue(result.text.contains("`offset`"), offset)
+        }
+        do {
+            _ = try await sut.execute(arguments: #"{"name":"short","offset":3}"#)
+            XCTFail("Expected an error past the end of the file")
+        } catch {
+            XCTAssertEqual(error as? SkillReadError, .offsetPastEnd(lineCount: 2))
+        }
+    }
+
     func test_execute_nestedReferencePath_readsFileWithoutListing() async throws {
         // Given
         let home = try makeTemporaryDirectory()
         _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         let result = try await sut.execute(arguments: #"{"name":"alpha","path":"references/guide.md"}"#)
@@ -66,7 +141,9 @@ final class ReadSkillToolTests: XCTestCase {
         // Given
         let home = try makeTemporaryDirectory()
         try writeSkill(named: "solo", in: home.appending(path: ".agents/skills"), withReferences: false)
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         let result = try await sut.execute(arguments: #"{"name":"solo"}"#)
@@ -83,7 +160,9 @@ final class ReadSkillToolTests: XCTestCase {
             named: "alpha-folder", in: home.appending(path: ".agents/skills"),
             skillMD: "---\nname: Alpha\ndescription: Does alpha things\n---\nBody.\n"
         )
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         let result = try await sut.execute(arguments: #"{"name":"Alpha"}"#)
@@ -96,7 +175,9 @@ final class ReadSkillToolTests: XCTestCase {
         // Given
         let home = try makeTemporaryDirectory()
         _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         do {
@@ -112,7 +193,9 @@ final class ReadSkillToolTests: XCTestCase {
         // Given
         let home = try makeTemporaryDirectory()
         _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         do {
@@ -128,7 +211,9 @@ final class ReadSkillToolTests: XCTestCase {
         // Given
         let home = try makeTemporaryDirectory()
         _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         do {
@@ -150,7 +235,9 @@ final class ReadSkillToolTests: XCTestCase {
         try FileManager.default.createSymbolicLink(
             at: skill.appending(path: "link"), withDestinationURL: outside
         )
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         do {
@@ -166,7 +253,9 @@ final class ReadSkillToolTests: XCTestCase {
         // Given
         let home = try makeTemporaryDirectory()
         _ = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         do {
@@ -181,7 +270,9 @@ final class ReadSkillToolTests: XCTestCase {
     func test_execute_unknownSkill_failsWithSkillNotFound() async throws {
         // Given
         let home = try makeTemporaryDirectory()
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         do {
@@ -280,7 +371,9 @@ final class ReadSkillToolTests: XCTestCase {
         for index in 0..<ReadSkillTool.maximumListedFileCount {
             try "x".write(to: skill.appending(path: "file-\(index).md"), atomically: true, encoding: .utf8)
         }
-        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+        let sut = ReadSkillTool(
+            store: LocalSkillStore(homeDirectory: home, workspaceDirectory: home.appending(path: "project"))
+        )
 
         // When
         let result = try await sut.execute(arguments: #"{"name":"alpha"}"#)
@@ -288,21 +381,23 @@ final class ReadSkillToolTests: XCTestCase {
         // Then
         XCTAssertTrue(result.text.contains("more files than this list shows"))
     }
+}
 
-    // MARK: - Helpers
+// MARK: - Helpers
 
-    private func makeHubTool(_ hub: MockFetchSkillsUseCase) -> ReadSkillTool {
+private extension ReadSkillToolTests {
+    func makeHubTool(_ hub: MockFetchSkillsUseCase) -> ReadSkillTool {
         ReadSkillTool(store: LocalSkillStore(homeDirectory: FileManager.default.temporaryDirectory), skillHub: hub)
     }
 
-    private func makeSkill(id: String, title: String, description: String? = nil) -> SkillInfo {
+    func makeSkill(id: String, title: String, description: String? = nil) -> SkillInfo {
         SkillInfo(
             id: id, displayTitle: title, description: description, latestVersion: nil, source: "custom",
             type: "skill", createdAt: nil, updatedAt: nil, searchScore: nil
         )
     }
 
-    private func makeTemporaryDirectory() throws -> URL {
+    func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appending(path: "jackfield-read-skill-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -312,7 +407,7 @@ final class ReadSkillToolTests: XCTestCase {
 
     /// Creates a skill folder with a `SKILL.md` and, optionally, a nested reference.
     @discardableResult
-    private func writeSkill(
+    func writeSkill(
         named name: String, in root: URL, withReferences: Bool = true, skillMD: String? = nil
     ) throws -> URL {
         let folder = root.appending(path: name, directoryHint: .isDirectory)

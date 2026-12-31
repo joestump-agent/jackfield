@@ -193,15 +193,18 @@ description: "Use when changing automatic agent routing, tool registration, tool
   it states the completion count and lists each item in order with its status, so the persisted transcript carries the
   current checklist. The chat pins that checklist above the composer; see `chat-visual-style.instructions.md`.
 - `read_skill` reads files from installed skills, local or hub-backed, and is registered for every chat, including
-  Private Chat. It defaults to `alwaysAllow` and is enabled by default. `LocalSkillStore` discovers skills in
-  `~/.agents/skills`, `~/.claude/skills`, and `<workspace>/.agents/skills` when the chat has a folder attached; each
+  Private Chat. It defaults to `alwaysAllow` and is enabled by default. `LocalSkillStore` discovers skills only
+  in a chat with a folder attached, on a build that supports the coding tools: in `~/.agents/skills`, `~/.claude/skills`,
+  and `<workspace>/.agents/skills`. Without a folder no local skill is read, named in the prompt, or resolved, and the
+  tool serves server skills alone. Each
   direct subfolder with a readable `SKILL.md` is a skill, mapped into `SkillInfo` with `source: "local"`, and an earlier
-  root wins on a duplicate folder name. In a sandboxed app the home folders resolve inside the app's container. A turn
+  root wins on a duplicate folder name. A turn
   that advertises `read_skill` names the local skills in a `## Local skills` section of the system prompt: folder name
   and description only, at most 50 skills and 200 characters of description each. The tool takes a required `name`,
   matched against the skill folder id or front-matter name, and an optional `path` inside the skill folder, defaulting
-  to `SKILL.md`; when `path` is omitted and the skill holds more files, the result lists up to 50 of them and says when
-  the list is partial. A name that no local folder matches resolves through the existing skill fetch use case: the
+  to `SKILL.md`; when `path` is omitted and the skill holds more files, the result lists up to 50 of them before
+  the file's text and says when the list is partial. A file longer than three quarters of the tool-result cap comes in
+  pages cut on line boundaries: the header names the lines shown and the 1-based `offset` that reads on. A name that no local folder matches resolves through the existing skill fetch use case: the
   server skill id or display title selects the row, and its `SKILL.md` comes from the Skill Hub content endpoint. The
   server serves only `SKILL.md`, so any other `path` for a server skill fails rather than returning that file. A skill
   uploaded to the server but absent from its Skill Hub has no content endpoint and is reported as not found. Results

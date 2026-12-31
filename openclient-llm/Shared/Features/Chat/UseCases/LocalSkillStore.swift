@@ -17,8 +17,9 @@ nonisolated struct LocalSkill: Sendable, Equatable {
 /// Discovers skills in the local skill folders and maps them into `SkillInfo`.
 ///
 /// Each root is scanned for direct subfolders holding a `SKILL.md`; earlier roots win when the same
-/// folder name appears more than once. The home directory is injectable so tests run against a
-/// temporary directory.
+/// folder name appears more than once. Without an attached folder there are no roots: the user's own
+/// skill folders are read only in a chat the user attached a folder to. The home directory is
+/// injectable so tests run against a temporary directory.
 nonisolated struct LocalSkillStore: Sendable {
     let homeDirectory: URL
     let workspaceDirectory: URL?
@@ -32,20 +33,18 @@ nonisolated struct LocalSkillStore: Sendable {
     }
 
     /// Skill folders to scan, in precedence order: the shared agent folder, the Claude folder, and
-    /// the workspace's agent folder.
+    /// the workspace's agent folder. Empty when the chat has no folder attached.
     var roots: [URL] {
-        var roots = [
+        guard let workspaceDirectory else { return [] }
+        return [
             homeDirectory.appending(path: ".agents/skills", directoryHint: .isDirectory),
-            homeDirectory.appending(path: ".claude/skills", directoryHint: .isDirectory)
+            homeDirectory.appending(path: ".claude/skills", directoryHint: .isDirectory),
+            workspaceDirectory.appending(path: ".agents/skills", directoryHint: .isDirectory)
         ]
-        if let workspaceDirectory {
-            roots.append(workspaceDirectory.appending(path: ".agents/skills", directoryHint: .isDirectory))
-        }
-        return roots
     }
 
     /// Scans every root for direct subfolders with a `SKILL.md` and maps each into a `LocalSkill`.
-    /// Missing roots yield nothing, so iOS simply discovers no local skills.
+    /// Missing roots yield nothing, and neither does a chat without an attached folder.
     /// A folder in the workspace has to stay inside the workspace once its symlinks are resolved: a
     /// checked-out repository does not get to point a skill at the rest of the disk.
     func discover(fileManager: FileManager = .default) -> [LocalSkill] {

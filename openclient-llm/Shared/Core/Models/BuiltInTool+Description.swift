@@ -122,8 +122,9 @@ extension BuiltInTool {
                 """)
         case .readSkill:
             String(localized: """
-                Reads an installed skill when a task needs it: a skill from your server, or one in the agent \
-                skill folders on this device.
+                Reads an installed skill when a task needs it: a skill from your server or, in the \
+                direct-download Mac app and only in a chat with a folder attached, one from your own or the \
+                folder's skill folders.
                 """)
         }
     }
