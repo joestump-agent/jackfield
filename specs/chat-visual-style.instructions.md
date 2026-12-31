@@ -183,6 +183,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   PDF, otherwise under "Pasted Image" / "Pasted Document" with an extension its bytes justify; other bytes attach nothing.
   A claimed paste that attaches nothing appends any text it carried to the draft. Only the active ViewModel applies the
   prepared results.
+- SwiftUI's `.focused` alone moves and follows the keyboard focus of the iOS text entry. The text view's representable never
+  changes the first responder or writes the focus binding: a second owner of the focus, or a change of it inside
+  `updateUIView`, hangs the app.
 - Conversation images offer `Attach Again` through their context menu and an accessible visible control when image input
   is allowed and streaming is idle. Reattachment prepares a new pending attachment with a fresh UUID and leaves the source
   message and draft text intact. Resolve the action using both source message ID and attachment ID, so valid shared image
