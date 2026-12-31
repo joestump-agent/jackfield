@@ -47,6 +47,7 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
     private final class State {
         var requests: [Request] = []
         var replies: [String: [Reply]] = [:]
+        var standingReplies: [String: Reply] = [:]
         var deliveryClosures: [String: [@Sendable () -> Void]] = [:]
         var deliveryExpectations: [String: [XCTestExpectation]] = [:]
         var deliveredCounts: [String: Int] = [:]
@@ -64,6 +65,12 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
 
     func respond(to method: String, with reply: Reply) {
         withLock { $0.replies[method, default: []].append(reply) }
+    }
+
+    /// Answers every request for the method that one host gets, once no queued reply is left. For a reader that is
+    /// cancelled and starts over, which takes a reply each time.
+    func alwaysRespond(to method: String, host: String, with reply: Reply) {
+        withLock { $0.standingReplies["\(method) \(host)"] = reply }
     }
 
     func requests(for method: String) -> [Request] {
@@ -214,7 +221,9 @@ nonisolated final class MockA2ATransport: A2ATransport, @unchecked Sendable {
             state.requests.append(request)
             let key = request.envelope?.method ?? request.httpMethod
             var replies = state.replies[key] ?? []
-            let reply = replies.isEmpty ? nil : replies.removeFirst()
+            let reply = replies.isEmpty
+                ? state.standingReplies["\(key) \(request.url.host() ?? "")"]
+                : replies.removeFirst()
             state.replies[key] = replies
             return reply ?? .json(status: 404, body: "")
         }
