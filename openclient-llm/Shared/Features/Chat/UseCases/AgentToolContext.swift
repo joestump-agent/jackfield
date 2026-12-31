@@ -23,6 +23,15 @@ nonisolated struct AgentLoopBudget: Sendable, Equatable {
     let maxIterations: Int
     let maxToolCalls: Int
     let maxToolCallsPerIteration: Int
+
+    /// The hard limit a finished tool round reached, which leaves only a final completion without tools.
+    func exhaustedResource(
+        roundsUsed: Int, toolCallsUsed: Int, hasRejectedCalls: Bool
+    ) -> AgentLoopBudgetResource? {
+        if toolCallsUsed >= maxToolCalls { return .toolCalls }
+        if hasRejectedCalls { return .toolsPerRound }
+        return roundsUsed + 1 >= maxIterations ? .rounds : nil
+    }
 }
 
 // MARK: - AgentLoopRunway
@@ -68,8 +77,10 @@ actor AgentLoopRunway {
         activeTimeRemaining: Duration
     ) {
         updateProgress(roundsUsed: roundsUsed, toolCallsUsed: toolCallsUsed)
-        for threshold in [75, 90] where !emittedThresholds.contains(threshold) && hasReached(threshold) {
-            emittedThresholds.insert(threshold)
+        // One round can cross both thresholds, for example a parallel batch. One notice then covers both.
+        let crossed = [75, 90].filter { !emittedThresholds.contains($0) && hasReached($0) }
+        if !crossed.isEmpty {
+            emittedThresholds.formUnion(crossed)
             emitWarning(activeTimeRemaining: activeTimeRemaining)
         }
         activeTimeWarning(remaining: activeTimeRemaining)
@@ -97,8 +108,10 @@ actor AgentLoopRunway {
         )))
     }
 
-    func activeTimeExhausted() {
+    /// Explains the timeout and ends the stream in one step, so the loop cannot add text after the explanation.
+    func finishActiveTimeExhausted() {
         reportExhaustion(.activeTime, toolCallCount: toolCallsUsed)
+        continuation.finish(throwing: AgentStreamError.timedOut)
     }
 
     private func hasReached(_ threshold: Int) -> Bool {
@@ -135,7 +148,8 @@ actor AgentLoopRunway {
         switch resource {
         case .rounds:
             return String(localized: """
-                The agent stopped because its round budget ran out after \(budget.maxIterations) rounds and \(toolCallCount) tool calls.
+                The agent stopped because its round budget ran out after \(budget.maxIterations) rounds \
+                and \(toolCallCount) tool calls.
                 """)
         case .toolCalls:
             return String(localized: """
@@ -143,7 +157,8 @@ actor AgentLoopRunway {
                 """)
         case .toolsPerRound:
             return String(localized: """
-                The agent stopped because its per-round tool-call budget ran out after \(toolCallCount) tool calls in total.
+                The agent stopped because its per-round tool-call budget ran out \
+                after \(toolCallCount) tool calls in total.
                 """)
         case .activeTime:
             return String(localized: """

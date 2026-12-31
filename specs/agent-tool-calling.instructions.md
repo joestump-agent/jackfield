@@ -89,14 +89,18 @@ description: "Use when changing automatic agent routing, tool registration, tool
   250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
   `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
 - Once at 75% and once at 90% of the round or total tool-call budget, whichever resource reaches the threshold first,
-  `AgentLoopRunway` emits `.budgetWarning` and queues the same short notice as a system message for the next completion
-  request. The notice states the remaining rounds, tool calls, and minutes and asks the model to checkpoint or ask to
-  continue. A turn that finishes before a threshold emits no warning for it. A separate warning is emitted once when 10%
-  or less of the active-time budget remains. These notices are not user or assistant messages and are never persisted.
+  `AgentLoopRunway` emits `.budgetWarning` and queues the same short notice for the next completion request; a round
+  that crosses both thresholds emits one notice. The queued notice is appended to that request's leading system message
+  before the request is rebudgeted, so the context window charges it and no second system message is sent. When it does
+  not fit beside the latest turn, the request goes out without it. The notice states the remaining rounds, tool calls,
+  and minutes and asks the model to checkpoint or ask to continue. A turn that finishes before a threshold emits no
+  warning for it. A separate warning is emitted once when 10% or less of the active-time budget remains. These notices
+  are not user or assistant messages and are never persisted.
 - The chat view model keeps warnings as transient `AgentTranscriptNotice` values and renders them as informational
-  `.notice` transcript rows beside the current turn's activity. Hard budget exhaustion emits `.budgetExhausted` with the
-  exhausted resource and the number of tool calls actually made; the view model appends that explanation to the final
-  assistant response instead of leaving only a bare error.
+  `.notice` transcript rows after the current turn's latest tool round, or after the user's message while the first
+  round runs. Hard budget exhaustion emits `.budgetExhausted` with the exhausted resource and the number of tool calls
+  actually made; the view model appends that explanation to the final assistant response instead of leaving only a bare
+  error.
 - Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
   result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
   other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the

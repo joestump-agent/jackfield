@@ -109,7 +109,9 @@ final class AgentLoopBudgetTests: XCTestCase {
     func test_execute_roundRunway_emitsEachThresholdOnceAndQueuesSystemNotices() async throws {
         // Given — eighteen tool rounds cross 75% and 90% of a twenty-round budget, then the answer
         let budget = AgentLoopBudget(maxIterations: 20, maxToolCalls: 100, maxToolCallsPerIteration: 8)
-        let repository = ScriptedAgentRepository(responses: Array(repeating: toolCallResponse(), count: 18) + [finalResponse()])
+        let repository = ScriptedAgentRepository(
+            responses: Array(repeating: toolCallResponse(), count: 18) + [finalResponse()]
+        )
         let sut = AgentStreamUseCase(repository: repository, chunkDelay: .zero)
         var warnings: [String] = []
 
@@ -277,11 +279,15 @@ final class AgentLoopBudgetTests: XCTestCase {
 }
 
 /// Answers the agent loop with one scripted completion per round.
-// Safety: Only used within serialized @MainActor test methods.
-private final class ScriptedAgentRepository: ChatRepositoryProtocol, @unchecked Sendable {
+///
+/// Safety: `responses` never changes, and the recorded requests are only read or written inside `lock.withLock`.
+final class ScriptedAgentRepository: ChatRepositoryProtocol, @unchecked Sendable {
     private let responses: [ChatCompletionResponse]
-    private(set) var callCount = 0
-    private(set) var requests: [[ChatMessage]] = []
+    private let lock = NSLock()
+    private var recordedRequests: [[ChatMessage]] = []
+
+    var requests: [[ChatMessage]] { lock.withLock { recordedRequests } }
+    var callCount: Int { requests.count }
 
     init(responses: [ChatCompletionResponse]) {
         self.responses = responses
@@ -307,8 +313,10 @@ private final class ScriptedAgentRepository: ChatRepositoryProtocol, @unchecked 
         parameters: ModelParameters,
         tools: [ToolDefinition]?
     ) async throws -> ChatCompletionResponse {
-        requests.append(messages)
-        defer { callCount += 1 }
-        return responses[min(callCount, responses.count - 1)]
+        let index = lock.withLock {
+            recordedRequests.append(messages)
+            return recordedRequests.count - 1
+        }
+        return responses[min(index, responses.count - 1)]
     }
 }
