@@ -26,13 +26,24 @@ final class StubA2AAgentStore: A2AAgentStoreProtocol {
         self.keychainManager = keychainManager
     }
 
+    private(set) var refreshCount = 0
+
     func listAgents() -> [A2AAgentRecord] { agents }
+    @discardableResult
+    func refreshAgents() -> [A2AAgentRecord] {
+        refreshCount += 1
+        return agents
+    }
     @discardableResult
     func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
         agents.append(agent)
         return agent
     }
-    func delete(agentID: String) { agents.removeAll { $0.id == agentID } }
+    @discardableResult
+    func delete(agentID: String) -> Bool {
+        agents.removeAll { $0.id == agentID }
+        return true
+    }
 
     func setCredential(for agent: A2AAgentRecord, token: String) -> Bool {
         guard let credentialKey = agent.credentialKey else { return false }

@@ -40,7 +40,7 @@ struct KeychainItemStore: KeychainItemStoreProtocol {
         ]
 
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = WorkCounter.counted(.keychainRead, SecItemCopyMatching(query as CFDictionary, &result))
 
         guard status == errSecSuccess else {
             if status != errSecItemNotFound { logFailure("read", status: status) }
@@ -61,7 +61,7 @@ struct KeychainItemStore: KeychainItemStoreProtocol {
             kSecUseDataProtectionKeychain as String: true
         ]
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = WorkCounter.counted(.keychainRead, SecItemCopyMatching(query as CFDictionary, &result))
         if status == errSecItemNotFound { return .found([]) }
         guard status == errSecSuccess else {
             logFailure("read items", status: status)

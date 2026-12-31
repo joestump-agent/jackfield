@@ -17,6 +17,8 @@ extension A2AServersViewModel {
 
     /// The one line an agent's row and details page show about its sign-in.
     func signInStatus(for record: A2AAgentRecord) -> String {
+        if removingAgentIDs.contains(record.id) { return String(localized: "Removing...") }
+        if signingOutAgentIDs.contains(record.id) { return String(localized: "Signing out...") }
         let isSignedIn = signedInAgentIDs.contains(record.id)
         switch record.authentication {
         case .none:
@@ -28,6 +30,11 @@ extension A2AServersViewModel {
             guard let principal = principals[record.id] else { return String(localized: "Signed in") }
             return String(localized: "Signed in as \(principal)")
         }
+    }
+
+    /// Whether the agent is being signed out or removed, which a second tap does not start again.
+    func isEnding(_ agentID: String) -> Bool {
+        signingOutAgentIDs.contains(agentID) || removingAgentIDs.contains(agentID)
     }
 
     /// Whether the details page offers Sign Out: the agent holds a credential to remove.

@@ -27,7 +27,9 @@ final class ModelChatSession: @MainActor ChatSession {
     /// Bumped when a row's rendered layout changed after it arrived, so a followed bottom stays
     /// in view.
     var renderedMessageRevision = 0
-    @ObservationIgnored let toolCallStates = AgentToolCallStateCache()
+    /// What the title area, menus and picker show. They read this rather than the view model's state, which also
+    /// changes with everything the composer does.
+    private var screen: ChatScreenState { viewModel.presentation.screen }
     /// Model sessions share this set so switching targets cannot start a second model-pool run.
     private static var startersRegenerationsInFlight: Set<CustomizationStarterContext> = []
     @ObservationIgnored private var customizationModelObservationTask: Task<Void, Never>?
@@ -56,18 +58,10 @@ final class ModelChatSession: @MainActor ChatSession {
     // MARK: Target and identity
 
     var chatTarget: ChatTarget? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState.selectedModel.map(ChatTarget.model)
+        screen.selectedModel.map(ChatTarget.model)
     }
 
-    var navigationTitle: String {
-        guard case .loaded(let loadedState) = viewModel.state else { return "" }
-        if let title = loadedState.conversation?.title, !title.isEmpty { return title }
-        guard let firstUserMessage = loadedState.messages.first(where: { $0.role == .user }) else {
-            return ""
-        }
-        return String(firstUserMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50))
-    }
+    var navigationTitle: String { screen.title }
 
     var navigationSubtitle: String? { nil }
 
@@ -83,26 +77,20 @@ final class ModelChatSession: @MainActor ChatSession {
         )
     }
 
-    var isScreenLoading: Bool { viewModel.state == .loading }
+    var isScreenLoading: Bool { screen.isLoading }
 
     // MARK: Transcript
 
-    var transcriptValue: ChatMessageListState {
-        guard case .loaded(let loadedState) = viewModel.state else {
-            return ChatMessageListState(loadedState: ChatViewModel.LoadedState())
-        }
-        return ChatMessageListState(
-            loadedState: loadedState,
-            activeID: viewModel.activeAssistantMessageId,
-            callStates: toolCallStates
-        )
-    }
+    var transcriptValue: ChatMessageListState { viewModel.presentation.transcript }
 
-    var scrollSnapshot: ChatScrollState.Snapshot {
-        guard case .loaded(let loadedState) = viewModel.state else {
-            return ChatScrollState.Snapshot(sessionId: "", lastMessageId: nil, responseRevision: 0)
-        }
-        return ChatScrollState.Snapshot(loadedState: loadedState)
+    var scrollSnapshot: ChatScrollState.Snapshot { transcriptValue.scrollSnapshot }
+
+    var liveReply: ChatLiveReply? { viewModel.liveReply }
+
+    func frozenTranscript(_ value: ChatMessageListState) -> ChatMessageListState {
+        var state = value
+        state.frozenReply = viewModel.liveReply.snapshot
+        return state
     }
 
     @ViewBuilder
@@ -147,15 +135,9 @@ final class ModelChatSession: @MainActor ChatSession {
         return state
     }
 
-    var isStreaming: Bool {
-        guard case .loaded(let loadedState) = viewModel.state else { return false }
-        return loadedState.isStreaming
-    }
+    var isStreaming: Bool { screen.isStreaming }
 
-    var isEmptyChat: Bool {
-        guard case .loaded(let loadedState) = viewModel.state else { return true }
-        return loadedState.messages.isEmpty
-    }
+    var isEmptyChat: Bool { screen.isEmpty }
 
     // MARK: Composer
 
@@ -191,14 +173,7 @@ final class ModelChatSession: @MainActor ChatSession {
         return loadedState.errorMessage
     }
 
-    var todoList: ChatTodoList? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return ChatTodoList.current(
-            messages: loadedState.messages,
-            liveCalls: loadedState.liveAgentToolCalls,
-            callStates: toolCallStates
-        )
-    }
+    var todoList: ChatTodoList? { viewModel.presentation.todoList }
 
     @ViewBuilder
     func composerControls(
@@ -225,6 +200,7 @@ final class ModelChatSession: @MainActor ChatSession {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            modelUnavailableHint(loadedState)
             attachmentPreview(loadedState.pendingAttachments, send: { self.viewModel.send($0) })
             ChatInputBarView(
                 showImagePicker: showImagePicker,
@@ -297,7 +273,7 @@ final class ModelChatSession: @MainActor ChatSession {
 
     var isPrivateChat: Bool { viewModel.isPrivateChat }
 
-    var canTogglePrivateChat: Bool { viewModel.canTogglePrivateChat }
+    var canTogglePrivateChat: Bool { !screen.isLoading && screen.isEmpty }
 
     func togglePrivateChat() {
         viewModel.setPrivateChat(!viewModel.isPrivateChat)
@@ -305,26 +281,13 @@ final class ModelChatSession: @MainActor ChatSession {
 
     // MARK: Picker
 
-    var availableModels: [LLMModel] {
-        guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        return loadedState.availableModels
-    }
+    var availableModels: [LLMModel] { screen.availableModels }
 
-    var selectedModel: LLMModel? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState.selectedModel
-    }
+    var selectedModel: LLMModel? { screen.selectedModel }
 
-    var isAwaitingModelSelection: Bool {
-        guard case .loaded(let loadedState) = viewModel.state else { return false }
-        return loadedState.awaitingModelSelection
-    }
+    var isAwaitingModelSelection: Bool { screen.isAwaitingModelSelection }
 
-    var isPickerDisabled: Bool {
-        guard case .loaded(let loadedState) = viewModel.state else { return true }
-        return !loadedState.messages.isEmpty || loadedState.isStreaming || loadedState.isRecording
-            || loadedState.isStartingRecording || loadedState.isTranscribing
-    }
+    var isPickerDisabled: Bool { screen.isPickerDisabled }
 
     // MARK: Options menu
 
@@ -346,15 +309,15 @@ final class ModelChatSession: @MainActor ChatSession {
     }
 
     func optionsMenuActions() -> [ChatView.MenuAction] {
-        guard case .loaded(let loadedState) = viewModel.state else { return [] }
-        guard !loadedState.isStreaming else { return [.info] }
+        guard !screen.isLoading else { return [] }
+        guard !screen.isStreaming else { return [.info] }
         var items: [ChatView.MenuAction] = [.info]
-        if loadedState.conversation != nil, !loadedState.messages.isEmpty {
+        if screen.hasConversation, !screen.isEmpty {
             items.append(.export)
         }
-        if !loadedState.messages.isEmpty {
+        if !screen.isEmpty {
             items.append(.favourites)
-            if loadedState.messages.contains(where: { !$0.attachments.isEmpty }) {
+            if screen.hasAttachments {
                 items.append(.mediaFiles)
             }
         }
@@ -366,15 +329,9 @@ final class ModelChatSession: @MainActor ChatSession {
         return items.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
-    var menuExportedData: Data? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState.isStreaming ? nil : loadedState.exportedData
-    }
+    var menuExportedData: Data? { screen.isStreaming ? nil : screen.exportedData }
 
-    var showsOptionsMenuTip: Bool {
-        guard case .loaded(let loadedState) = viewModel.state else { return false }
-        return loadedState.conversation != nil && !loadedState.isStreaming
-    }
+    var showsOptionsMenuTip: Bool { screen.hasConversation && !screen.isStreaming }
 
     func startNewChatInPlace() {}
 
@@ -436,65 +393,19 @@ final class ModelChatSession: @MainActor ChatSession {
     }
 }
 
-// MARK: - Messages
+// MARK: - Composer hint
 
-extension ModelChatSession {
-    /// The transcript's rows as the message list shows them, with the message actions a model
-    /// chat supports.
-    func messagesList(_ state: ChatMessageListState) -> some View {
-        let tipMessageId = state.messages.last {
-            $0.role == .assistant && !$0.content.isEmpty && ($0.toolCalls?.isEmpty ?? true)
-        }?.id
-        let lastMessageId = state.messages.last?.id
-        let canReattachImages = !state.isStreaming && state.canAttachImages
-
-        return ChatTranscriptList(items: state.items) { _, message in
-            let isLast = message.id == lastMessageId
-            let isStreamingMsg = state.isStreaming && isLast && message.role == .assistant
-            let tracksLayout = isLast || message.role == .user
-            MessageBubbleView(
-                message: message,
-                blocksRemoteImages: state.blocksRemoteImages,
-                isStreaming: isStreamingMsg,
-                speechPlayback: state.speechPlayback.messageID == message.id ? state.speechPlayback : .idle,
-                hasTTS: state.hasTTS && state.generatingMessageID != message.id,
-                showTokenUsage: state.showTokenUsage,
-                isLastMessage: isLast,
-                isInterruptedRetryEnabled: state.canRetryInterruptedResponse,
-                isRunningTool: isLast && state.isRunningTool,
-                showsMessageActionsTip: message.id == tipMessageId && !state.isStreaming,
-                onSpeakTapped: { self.viewModel.send(.speakMessageTapped(message)) },
-                onStopSpeakingTapped: { self.viewModel.send(.stopSpeakingTapped(message.id)) },
-                onPauseSpeakingTapped: { self.viewModel.send(.pauseSpeakingTapped(message.id)) },
-                onResumeSpeakingTapped: { self.viewModel.send(.resumeSpeakingTapped(message.id)) },
-                onEditTapped: message.role == .user && state.selectedModel != nil ? { self.edit(message) } : nil,
-                onRegenerateTapped: (message.role == .assistant && isLast && state.selectedModel != nil) ? {
-                    self.regenerateResponse(for: message)
-                } : nil,
-                onForkTapped: state.canFork ? {
-                    self.viewModel.send(.forkFromMessage(message.id))
-                } : nil,
-                onFavouriteTapped: { self.viewModel.send(.toggleFavourite(message.id)) },
-                onImageReattached: canReattachImages ? {
-                    self.viewModel.send(.imageReattached(messageId: message.id, attachmentId: $0))
-                } : nil,
-                onLayoutChanged: tracksLayout ? { self.renderedMessageRevision += 1 } : nil
-            )
-        }
-        .chatTranscriptColumn()
-    }
-
-    private func edit(_ message: ChatMessage) {
-        guard case .loaded = viewModel.state else { return }
-        editingMessage = message
-        editingMessageText = message.content
-    }
-
-    private func regenerateResponse(for message: ChatMessage) {
-        if message.isInterruptedResponse {
-            viewModel.send(.retryInterruptedResponse(message.id))
-        } else {
-            viewModel.send(.regenerateLastResponse)
+private extension ModelChatSession {
+    /// Says why Send is off while no model is ready. The error banner already says it while it shows.
+    @ViewBuilder
+    func modelUnavailableHint(_ loadedState: ChatViewModel.LoadedState) -> some View {
+        if loadedState.errorMessage == nil, let reason = loadedState.modelUnavailableReason {
+            Label(reason, systemImage: loadedState.isModelCatalogPending ? "hourglass" : "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
         }
     }
 }

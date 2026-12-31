@@ -35,7 +35,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     /// Bumped never: an agent chat's rows report no layout changes of their own.
     var renderedMessageRevision = 0
-    @ObservationIgnored private let toolCallStates = AgentToolCallStateCache()
+    @ObservationIgnored let transcriptBuilder = AgentChatTranscriptBuilder()
 
     /// Unused by an agent chat, which has no edit sheet; the protocol requires them.
     var editingMessage: ChatMessage?
@@ -64,10 +64,10 @@ final class AgentChatSession: @MainActor ChatSession {
 
     private func loadCatalog() {
         catalogTask?.cancel()
+        availableModels = (fetchModelsUseCase.lastKnownModels ?? []).filter(\.isChatChoice)
         catalogTask = Task { [weak self] in
-            guard let self else { return }
-            let models = (try? await self.fetchModelsUseCase.execute()) ?? []
-            guard !Task.isCancelled else { return }
+            guard let self, let models = try? await self.fetchModelsUseCase.execute(),
+                  !Task.isCancelled else { return }
             self.availableModels = models.filter(\.isChatChoice)
         }
     }
@@ -100,28 +100,31 @@ final class AgentChatSession: @MainActor ChatSession {
 
     // MARK: Transcript
 
-    var transcriptValue: [ChatTranscriptItem<AgentChatMessage>] {
-        toolCallStates.pass {
-            AgentChatFeed.transcriptItems(
-                for: engine.blocks,
-                isTurnActive: engine.isTurnActive,
-                showsDebugDetails: engine.showsDebugDetails,
-                callStates: toolCallStates
-            )
-        }
+    var transcriptValue: AgentChatTranscript {
+        transcriptBuilder.transcript(for: AgentChatTranscriptBuilder.Source(
+            blocks: engine.blocks,
+            isTurnActive: engine.isTurnActive,
+            showsDebugDetails: engine.showsDebugDetails
+        ))
     }
 
     var scrollSnapshot: ChatScrollState.Snapshot { engine.scrollSnapshot }
 
+    var liveReply: ChatLiveReply? { engine.liveReply }
+
+    func frozenTranscript(_ value: AgentChatTranscript) -> AgentChatTranscript {
+        value.frozen(with: engine.liveReply.snapshot)
+    }
+
     @ViewBuilder
     func transcriptContent(
-        _ items: [ChatTranscriptItem<AgentChatMessage>],
+        _ value: AgentChatTranscript,
         onCustomizationSettingsTapped: (() -> Void)?
     ) -> some View {
         if isEmptyChat, engine.transcript != .loading, !isTranscriptFailed {
             emptyStateView(onCustomizationSettingsTapped: onCustomizationSettingsTapped)
         } else {
-            populatedTranscriptView(items)
+            populatedTranscriptView(value)
         }
     }
 
@@ -152,28 +155,25 @@ final class AgentChatSession: @MainActor ChatSession {
     }
 
     @ViewBuilder
-    private func populatedTranscriptView(_ items: [ChatTranscriptItem<AgentChatMessage>]) -> some View {
+    private func populatedTranscriptView(_ value: AgentChatTranscript) -> some View {
+        let items = value.items
+        let liveReply = value.isFrozen ? nil : engine.liveReply
         VStack(spacing: ChatTranscriptLayout.messageSpacing) {
             transcriptFailureView
-            if engine.transcript == .loading {
+            if engine.transcript == .loading || engine.transcript == .refreshing {
                 ProgressView()
                     .tint(.secondary)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel(String(localized: "Loading the conversation"))
             }
             if !items.isEmpty {
-                ChatTranscriptList(items: items) { _, message in
+                ChatTranscriptList(items: items, liveReply: liveReply) { _, message in
                     switch message {
                     case .block(let block, let reasoning):
                         if case .a2ui(let batch) = block {
                             A2UISurfaceView(batch: batch, store: self.engine.surfaceStore)
                         } else {
-                            AgentChatBlockView(
-                                block: block,
-                                messageID: self.engine.chatMessageID(forAgentTranscriptID: block.id),
-                                reasoning: reasoning,
-                                showsTokenUsage: self.engine.showsTokenUsage
-                            )
+                            self.row(for: block, reasoning: reasoning, liveReply: liveReply).equatable()
                         }
                     case .checkpoint(let checkpoint, let reasoning):
                         AgentChatCheckpointView(
@@ -195,17 +195,24 @@ final class AgentChatSession: @MainActor ChatSession {
         .chatTranscriptColumn()
     }
 
-    func visibleDate(
-        in items: [ChatTranscriptItem<AgentChatMessage>],
-        visibleIDs: [String]
-    ) -> Date? {
-        AgentChatFeed.visibleDate(in: items, visibleIDs: visibleIDs)
+    /// The row of a user message or a reply. Only the reply being written is given the live reply to read.
+    func row(for block: AgentChatBlock, reasoning: String?, liveReply: ChatLiveReply?) -> AgentChatBlockView {
+        var isStreaming = false
+        if case .agentText(_, _, true, _, _) = block { isStreaming = true }
+        return AgentChatBlockView(
+            block: block,
+            messageID: engine.chatMessageID(forAgentTranscriptID: block.id),
+            reasoning: reasoning,
+            showsTokenUsage: engine.showsTokenUsage,
+            liveReply: isStreaming ? liveReply : nil
+        )
     }
 
-    func refreshFrozenTranscript(
-        frozen: [ChatTranscriptItem<AgentChatMessage>],
-        live: [ChatTranscriptItem<AgentChatMessage>]
-    ) -> [ChatTranscriptItem<AgentChatMessage>] {
+    func visibleDate(in value: AgentChatTranscript, visibleIDs: [String]) -> Date? {
+        AgentChatFeed.visibleDate(in: value.items, visibleIDs: visibleIDs)
+    }
+
+    func refreshFrozenTranscript(frozen: AgentChatTranscript, live: AgentChatTranscript) -> AgentChatTranscript {
         frozen
     }
 
@@ -273,7 +280,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var composerErrorText: String? { nil }
 
-    var todoList: ChatTodoList? { ChatTodoList.current(blocks: engine.blocks, callStates: toolCallStates) }
+    var todoList: ChatTodoList? { transcriptBuilder.todoList(for: engine.blocks) }
 
     @ViewBuilder
     func composerControls(
@@ -553,6 +560,7 @@ extension AgentChatSession {
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)
+                .disabled(!engine.canRetryTranscript)
             }
         }
     }

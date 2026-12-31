@@ -52,7 +52,7 @@ nonisolated struct ChatLastTargetStore: @unchecked Sendable {
 
     // MARK: - Init
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppDataLocation.defaults) {
         self.defaults = defaults
     }
 

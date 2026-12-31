@@ -26,7 +26,7 @@ final class AgentToolCallStateCacheTests: XCTestCase {
         let sut = ModelChatSession(viewModel)
         let first = sut.transcriptValue
         XCTAssertEqual(sut.todoList?.items.map(\.content), ["Round 50"])
-        XCTAssertEqual(sut.toolCallStates.derivationCount, 100)
+        XCTAssertEqual(viewModel.presentation.transcriptBuilder.callStates.derivationCount, 100)
 
         // When
         for _ in 1...20 {
@@ -36,7 +36,7 @@ final class AgentToolCallStateCacheTests: XCTestCase {
         }
 
         // Then
-        XCTAssertEqual(sut.toolCallStates.derivationCount, 100)
+        XCTAssertEqual(viewModel.presentation.transcriptBuilder.callStates.derivationCount, 100)
     }
 
     func test_agentChatFeed_passedAgain_derivesOnlyTheCallThatChanged() {

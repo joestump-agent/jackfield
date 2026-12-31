@@ -60,7 +60,7 @@ nonisolated struct ConversationExportFileRepository: Sendable {
     @concurrent
     func removeLeftovers(from launch: Date) async {
         removeExports(madeBefore: launch)
-        let userDefaults = defaultsSuiteName.flatMap { UserDefaults(suiteName: $0) } ?? .standard
+        let userDefaults = defaultsSuiteName.flatMap { UserDefaults(suiteName: $0) } ?? AppDataLocation.defaults
         guard !userDefaults.bool(forKey: Self.leftoversRemovedKey) else { return }
         for url in contents(of: temporaryDirectory) where url.pathExtension == "json" && isExport(url) {
             try? FileManager.default.removeItem(at: url)

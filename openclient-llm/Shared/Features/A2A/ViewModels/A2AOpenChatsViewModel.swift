@@ -80,6 +80,9 @@ final class A2AOpenChatsViewModel {
     /// streaming is released when another becomes visible.
     @ObservationIgnored weak var visibleChat: AgentChatSession?
     let isSignedIn: IsSignedIn
+    /// Reads the saved agents and their sign-ins again when the app comes back, before the open
+    /// chats are asked anything.
+    private let refreshAgents: @MainActor () -> Void
     /// The sign-in the device is under, which the reconciliation scopes its writes to.
     let signInID: SignInID
     /// Writes the transcript of an agent chat into the local conversation store, so recents,
@@ -127,6 +130,7 @@ final class A2AOpenChatsViewModel {
             )
         },
         isSignedIn: @escaping IsSignedIn = { true },
+        refreshAgents: @escaping @MainActor () -> Void = { A2AAgentStore.shared.refreshAgents() },
         signInID: @escaping SignInID = { nil },
         conversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         connectivity: any A2AConnectivityMonitoring = A2AConnectivityManager()
@@ -134,6 +138,7 @@ final class A2AOpenChatsViewModel {
         self.makeRepositories = makeRepositories
         self.makeChat = makeChat
         self.isSignedIn = isSignedIn
+        self.refreshAgents = refreshAgents
         self.signInID = signInID
         self.conversationRepository = conversationRepository
         self.connectivity = connectivity
@@ -174,6 +179,7 @@ final class A2AOpenChatsViewModel {
             streamingChats = []
             reconcileAgentChatHistory()
         case .sceneBecameActive:
+            refreshAgents()
             openChats.forEach { $0.send(.sceneBecameActive) }
         case .sceneEnteredBackground:
             openChats.forEach { $0.send(.sceneEnteredBackground) }

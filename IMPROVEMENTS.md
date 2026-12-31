@@ -52,12 +52,6 @@ supported behavior and invariants, not pending improvements.
 
 - Redact or remove the short undecodable SSE payload preview currently emitted by `ChatRepository` debug logging.
 
-- Coalesce the Chats history's reloads of `.conversationDidUpdate`: a burst of agent chat writes in one run loop each
-  reload the list and ask the server again. The open chats' reconcile already posts once for many bindings.
-
-- Write the widget snapshot once per burst of conversation saves instead of after each one. An agent chat now saves
-  its conversation when its session is created, at each turn's end, and after each transcript reload.
-
 - Merge the messages of two conversations bound to one session before removing the shorter one, instead of keeping
   the longer one as it is.
 

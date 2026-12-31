@@ -196,7 +196,7 @@ struct AnalyzeImagesTool: ChatToolProtocol {
             try checkAvailability()
             let prepared: PreparedImageAttachment
             do {
-                let data = try attachment.transientData ?? attachmentRepository.load(attachment: attachment)
+                let data = try await attachmentRepository.bytes(of: attachment)
                 try checkAvailability()
                 prepared = try await prepareImageAttachmentUseCase.execute(data: data, fileName: "image-\(index + 1)")
             } catch {
