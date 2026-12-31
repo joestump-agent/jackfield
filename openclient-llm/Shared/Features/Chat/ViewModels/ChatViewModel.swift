@@ -49,6 +49,11 @@ final class ChatViewModel {
     var editingText: String?
     @ObservationIgnored var pendingDrafts: [UUID: PendingDraft] = [:]
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
+    @ObservationIgnored var draftLoadTask: Task<Void, Never>?
+    /// The chat that was opened and whose saved draft is still on its way.
+    @ObservationIgnored var openingDraftID: UUID?
+    /// Marks the draft changes this chat makes, so that it does not read them back.
+    @ObservationIgnored let draftOrigin = UUID()
     /// The folder the chat would have been filed into before it was turned private, so turning
     /// the private state back off restores it.
     @ObservationIgnored private var folderIDBeforePrivateChat: UUID?
@@ -250,6 +255,7 @@ final class ChatViewModel {
         speechTask?.cancel()
         if speechTask != nil { playAudioUseCase.stop() }
         draftSaveTask?.cancel()
+        draftLoadTask?.cancel()
         recordingStartTask?.cancel()
         transcriptionTask?.cancel()
         durationTrackingTask?.cancel()
@@ -379,6 +385,8 @@ extension ChatViewModel {
 
     func resetAfterAppDataReset() {
         draftSaveTask?.cancel()
+        draftLoadTask?.cancel()
+        openingDraftID = nil
         pendingDrafts.removeAll()
         editingText = nil
         cancelActiveStreaming(shouldPersist: false)
