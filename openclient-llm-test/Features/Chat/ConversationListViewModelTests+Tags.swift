@@ -59,12 +59,8 @@ extension ConversationListViewModelTests {
         try await Task.sleep(for: .milliseconds(100))
 
         // Then
-        guard case .loaded(let loadedState) = sut.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
         // allTags should be sorted alphabetically (case-insensitive) and deduplicated
-        XCTAssertEqual(loadedState.allTags.map(\.name), ["ai", "coding", "swift"])
+        XCTAssertEqual(sut.allTags.map(\.name), ["ai", "coding", "swift"])
     }
 
     func test_allTags_sortedCaseInsensitively() async throws {
@@ -83,15 +79,11 @@ extension ConversationListViewModelTests {
         try await Task.sleep(for: .milliseconds(100))
 
         // Then
-        guard case .loaded(let loadedState) = sut.state else {
-            XCTFail("Expected loaded state")
-            return
-        }
         // "AI" < "Backend" < "coding" < "Swift" when sorted case-insensitively
         let expectedOrder = ["AI", "Backend", "coding", "Swift"]
-        XCTAssertEqual(loadedState.allTags.map(\.name), expectedOrder)
+        XCTAssertEqual(sut.allTags.map(\.name), expectedOrder)
         // Verify the first tag is not affected by case — "All" chip is rendered before this list in the view
-        XCTAssertFalse(loadedState.allTags.isEmpty)
+        XCTAssertFalse(sut.allTags.isEmpty)
     }
 
     // MARK: - Tests — tagFilterChanged
