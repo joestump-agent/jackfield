@@ -143,10 +143,10 @@
       <p>Esa versión ofrece herramientas de código para los modelos: <code>bash</code>, <code>read</code>,
         <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code> y <code>grep</code>. Permiten al
         modelo ejecutar comandos de shell y leer, buscar y cambiar archivos en tu Mac.</p>
-      <p>Las herramientas solo se ofrecen después de elegir una carpeta en Configuración &rarr; Herramientas (la
-        «Coding folder»). Las herramientas de archivos (<code>read</code>, <code>write</code>, <code>edit</code>,
-        <code>ls</code>, <code>glob</code>, <code>grep</code>) actúan solo sobre archivos dentro de esa carpeta.
-        <code>bash</code> ejecuta comandos con tus propios privilegios y no se limita a la carpeta; puedes
+      <p>Las herramientas solo se ofrecen en un chat al que adjuntas una carpeta, desde el menú de adjuntos del chat o
+        soltando la carpeta sobre él. Las herramientas de archivos (<code>read</code>, <code>write</code>,
+        <code>edit</code>, <code>ls</code>, <code>glob</code>, <code>grep</code>) actúan solo sobre archivos dentro de
+        esa carpeta. <code>bash</code> ejecuta comandos con tus propios privilegios y no se limita a la carpeta; puedes
         desactivarlo por separado.</p>
       <p>No se ejecuta nada hasta que el modelo llama a una herramienta. Los comandos y los cambios en archivos piden
         primero tu aprobación, salvo que configures la herramienta como «Always Allow»; las herramientas de solo
@@ -154,8 +154,12 @@
       <p>Los resultados de las herramientas (salida de comandos, contenido de archivos) se envían al servidor de chat
         que configuraste como parte de la conversación, igual que un mensaje escrito. Jackfield en sí no los envía a
         ningún otro sitio.</p>
-      <p>Puedes desactivar cada herramienta, o quitar la carpeta de código, en Configuración &rarr; Herramientas.
-        Jackfield no registra la salida de comandos ni el contenido de archivos.</p>
+      <p>Si la carpeta adjunta contiene un archivo <code>AGENTS.md</code>, Jackfield lo lee y envía su texto, hasta
+        32.768 caracteres, al servidor de chat que configuraste con cada mensaje de ese chat, sin preguntar antes.
+        También se envía la ruta de la carpeta. Jackfield recuerda qué carpeta usa un chat solo en ese Mac; el dato no
+        forma parte de las copias de seguridad ni de la sincronización con iCloud, y el chat privado no lo guarda.</p>
+      <p>Puedes desactivar cada herramienta en Configuración &rarr; Herramientas y quitar la carpeta de un chat antes de
+        su primer mensaje. Jackfield no registra la salida de comandos ni el contenido de archivos.</p>
 
       <h2>Cambios en esta política</h2>
       <p>Si esta política se actualiza, los cambios se publicarán en esta página con una fecha de revisión actualizada.</p>
@@ -166,7 +170,7 @@
         públicas, así que no publiques allí credenciales, identificadores ni datos personales.</p>
     </div>
 
-    <p class="legal-updated">Última actualización: 29 de diciembre de 2026</p>
+    <p class="legal-updated">Última actualización: 30 de diciembre de 2026</p>
   </div>
 </body>
 
