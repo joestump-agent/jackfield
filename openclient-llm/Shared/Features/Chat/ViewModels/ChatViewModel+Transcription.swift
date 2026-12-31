@@ -91,6 +91,7 @@ extension ChatViewModel {
     }
 
     private func transcribeAudio(data: Data, duration: TimeInterval) {
+        commitComposerEdit()
         guard case .loaded(var loadedState) = state, !loadedState.isTranscribing else { return }
         guard duration >= Self.minimumRecordingDuration, !data.isEmpty else { return }
         guard let modelId = loadedState.transcriptionModelId else {

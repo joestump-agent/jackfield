@@ -237,6 +237,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   The chip can be removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
+  Read and write drafts off the main thread, in the order asked for, and keep the app from being suspended or quit before
+  the last write is on disk. A pause in typing saves the text without committing it into the chat's state, and a chat
+  ignores the change notification of its own save. A saved draft that arrives after typing began goes in front of it.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from
   messages. New chats before their first message and Private Chat keep their composer in memory.
 - Audio recording has a cancellable starting state while microphone authorization is pending. Show the recording
