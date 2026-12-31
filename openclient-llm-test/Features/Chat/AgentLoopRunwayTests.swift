@@ -75,6 +75,28 @@ final class AgentLoopRunwayTests: XCTestCase {
         XCTAssertFalse(run.requests[1].contains { $0.role == .system })
     }
 
+    func test_execute_noticeOnARequest_doesNotMakeItsToolRoundFold() async throws {
+        // Given — a window that holds the second round with five tokens to spare, less than a notice
+        let messages = [ChatMessage(role: .system, content: "Instructions"), ChatMessage(role: .user, content: "Go")]
+        let arguments = "{\"note\":\"" + String(repeating: "a", count: 600) + "\"}"
+        let unbounded = try await run(messages, rounds: [3, 1], budget: roomyBudget, arguments: arguments)
+        var secondRound = unbounded.requests[2]
+        secondRound[secondRound.count - 1].content = ""
+        let window = (estimatedTokens(secondRound) + 5) * 10 / 9
+        let compaction = MockCompactConversationUseCase()
+
+        // When
+        let run = try await run(
+            messages, rounds: [3, 1], budget: runwayBudget, window: window, arguments: arguments, compaction: compaction
+        )
+
+        // Then
+        XCTAssertEqual(run.requests.count, 3)
+        XCTAssertEqual(run.requests[1].first?.content.contains("Agent loop runway"), true)
+        XCTAssertEqual(run.requests[2].first?.content, "Instructions")
+        XCTAssertEqual(compaction.callCount, 0)
+    }
+
     func test_execute_roundCrossingBothThresholds_emitsOneNotice() async throws {
         // Given — one batch goes from nothing to above 90%
         let budget = AgentLoopBudget(maxIterations: 50, maxToolCalls: 11, maxToolCallsPerIteration: 10)
@@ -116,16 +138,18 @@ final class AgentLoopRunwayTests: XCTestCase {
     // MARK: - Helpers
 
     private func run(
-        _ messages: [ChatMessage], rounds: [Int], budget: AgentLoopBudget, window: Int? = nil
+        _ messages: [ChatMessage], rounds: [Int], budget: AgentLoopBudget, window: Int? = nil,
+        arguments: String = "{}", compaction: MockCompactConversationUseCase? = nil
     ) async throws -> (warnings: [String], requests: [[ChatMessage]]) {
         let toolRounds = rounds.enumerated().map { round, count in
             response(toolCalls: (0..<count).map {
-                ToolCall(id: "\(round)-\($0)", type: "function", function: .init(name: "noop", arguments: "{}"))
+                ToolCall(id: "\(round)-\($0)", type: "function", function: .init(name: "noop", arguments: arguments))
             })
         }
         let repository = ScriptedAgentRepository(responses: toolRounds + [response()])
         var warnings: [String] = []
-        for try await event in AgentStreamUseCase(repository: repository, chunkDelay: .zero).execute(
+        let sut = AgentStreamUseCase(repository: repository, compactionUseCase: compaction, chunkDelay: .zero)
+        for try await event in sut.execute(
             messages: messages, model: "gpt-4", parameters: .default, contextWindowTokens: window,
             toolContext: AgentToolContext(toolRegistry: ToolRegistry(tools: []), loopBudget: budget)
         ) {

@@ -30,21 +30,36 @@ extension AgentStreamUseCase {
         )
     }
 
-    /// The messages of one request. Runway notices join the leading system message, so the context budget charges
-    /// them and servers that accept only a leading system message still take the request. A notice is advice: when it
-    /// does not fit beside the latest turn, the request goes out without it instead of failing.
-    func rebudgetedMessages(
-        _ messages: [ChatMessage],
+    /// Requests one completion with the runway notices waiting for it. Returns the messages without the notices,
+    /// because no later request carries them and they must not make the next tool round fold.
+    func requestRound(
+        _ conversation: AgentLoopConversation,
+        tools: [ToolDefinition],
+        context: AgentLoopContext
+    ) async throws -> ([ChatMessage], AgentRoundResult) {
+        let window = context.contextWindowTokens
+        let messages = try rebudgetedMessages(conversation, contextWindowTokens: window, tools: tools)
+        let notices = await context.runway.drainPendingWarnings()
+        let noticed = noticedMessages(conversation, notices: notices, contextWindowTokens: window, tools: tools)
+        let guided = MCPToolSearchTool.guidedMessages(noticed ?? messages, tools: tools)
+        return (messages, try await request(context: context, messages: guided, tools: tools))
+    }
+
+    /// The messages of one request with its runway notices, or nil when there is none or it does not fit.
+    ///
+    /// Notices join the leading system message, so the context budget charges them and servers that accept only a
+    /// leading system message still take the request. They join a copy, ahead of the running summary, so no later fold
+    /// sees them. A notice is advice: without room beside the latest turn it is left out, and never folds the turn.
+    func noticedMessages(
+        _ conversation: AgentLoopConversation,
         notices: [String],
         contextWindowTokens: Int?,
         tools: [ToolDefinition]
-    ) throws -> [ChatMessage] {
-        if !notices.isEmpty, let noticed = try? rebudgetedMessages(
-            appending(notices, to: messages), contextWindowTokens: contextWindowTokens, tools: tools
-        ) {
-            return noticed
-        }
-        return try rebudgetedMessages(messages, contextWindowTokens: contextWindowTokens, tools: tools)
+    ) -> [ChatMessage]? {
+        guard !notices.isEmpty else { return nil }
+        var noticed = conversation
+        noticed.messages = appending(notices, to: conversation.messages)
+        return try? rebudgetedMessages(noticed, contextWindowTokens: contextWindowTokens, tools: tools)
     }
 
     private func appending(_ notices: [String], to messages: [ChatMessage]) -> [ChatMessage] {
@@ -56,25 +71,5 @@ extension AgentStreamUseCase {
             request.insert(ChatMessage(role: .system, content: text), at: 0)
         }
         return request
-    }
-
-    private func rebudgetedMessages(
-        _ messages: [ChatMessage],
-        contextWindowTokens: Int?,
-        tools: [ToolDefinition]
-    ) throws -> [ChatMessage] {
-        guard let contextWindowTokens, contextWindowTokens > 0 else { return messages }
-        let systemPrompt = messages.first(where: { $0.role == .system })?.content ?? ""
-        let conversation = messages.filter { $0.role != .system }
-        let context = ContextWindowBuilder(checksTokenizedPrompt: repository.checksTokenizedPrompt).build(
-            messages: conversation,
-            systemPrompt: systemPrompt,
-            summary: nil,
-            model: LLMModel(id: "agent", maxInputTokens: contextWindowTokens),
-            tools: tools
-        )
-        guard !context.isLatestTurnOverBudget else { throw ChatContextError.latestTurnExceedsContextWindow }
-        if systemPrompt.isEmpty { return context.messages }
-        return [ChatMessage(role: .system, content: systemPrompt)] + context.messages
     }
 }
