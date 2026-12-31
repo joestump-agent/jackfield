@@ -46,6 +46,27 @@ extension ChatViewModelTests {
         XCTAssertEqual(mockSaveConversation.savedConversations.last?.systemPrompt, "Updated")
     }
 
+    func test_send_systemPromptChanged_chatReleasedRightAfter_isStillSaved() async throws {
+        // Given: switching chats releases the one left behind in the same turn as its last edit.
+        let conversation = Conversation(modelId: "gpt-4", systemPrompt: "Original")
+        var chat: ChatViewModel? = ChatViewModel(
+            draftStore: try makeTemporaryChatDraftStore(),
+            state: .loaded(.init(conversation: conversation, systemPrompt: "Original")),
+            fetchModelsUseCase: mockFetchModels,
+            saveConversationUseCase: mockSaveConversation,
+            settingsManager: MockSettingsManager(),
+            reminderScheduler: MockReminderScheduler()
+        )
+
+        // When
+        chat?.send(.systemPromptChanged("Updated"))
+        chat = nil
+        await waitUntil { !self.mockSaveConversation.savedConversations.isEmpty }
+
+        // Then
+        XCTAssertEqual(mockSaveConversation.savedConversations.map(\.systemPrompt), ["Updated"])
+    }
+
     func test_send_sendTapped_pendingAttachmentUsesCreatedConversationFolder() async throws {
         // Given
         mockFetchModels.result = .success([LLMModel(id: "gpt-4")])

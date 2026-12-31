@@ -198,6 +198,14 @@ deterministically; persist and verify local then cloud output; and apply deletio
 - Errors distinguish unavailable account/container, pending downloads, unsupported schema, invalid data, coordinated file
   access failure, insufficient storage, and partial category failure. Later metadata, lifecycle, or user triggers can start
   another reconciliation; disabling sync cancels pending work.
+- A local change to several conversation files is one `ConversationLocalTransaction`. It names every file it will write or
+  remove, bindings and pending bases included, before it changes any; `ConversationStorage+TransactionPaths` holds those
+  lists. Only the named files are copied, and files that do not exist yet are recorded so a rollback removes them. A
+  synchronization names the files whose bytes differ from its output. Delete-all and a purge name the whole store.
+- An interrupted transaction is rolled back before the next storage operation. Its manifest carries a `version`; one
+  without it was written by an earlier app and must stay recoverable. A missing copy of a file the manifest calls saved,
+  or an unknown version, stops recovery before a live file changes. Never reuse the unversioned keys (`itemNames`,
+  `attachmentPaths`): an older app must fail to read a newer manifest instead of restoring from it.
 - A valid losing or replaced representation is preserved in local recovery storage. Corrupt recognized JSON is preserved
   and reported; unrelated or unrecognized files may be ignored. Recovery never uploads unvalidated data.
 - Logs never contain raw paths, profile or memory content, conversation content, or attachment content.
