@@ -139,7 +139,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
 
     // MARK: - Init
 
-    init(service: String = "wtf.stump.jackfield") {
+    init(service: String = AppDataLocation.keychainService) {
         self.service = service
     }
 
@@ -470,7 +470,7 @@ private extension KeychainManager {
         ]
 
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = WorkCounter.counted(.keychainRead, SecItemCopyMatching(query as CFDictionary, &result))
 
         guard status == errSecSuccess else {
             if status != errSecItemNotFound { logFailure("read", status: status) }
@@ -589,7 +589,7 @@ private extension KeychainManager {
             kSecUseDataProtectionKeychain as String: true
         ]
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = WorkCounter.counted(.keychainRead, SecItemCopyMatching(query as CFDictionary, &result))
         if status == errSecItemNotFound { return .found([]) }
         guard status == errSecSuccess else {
             logFailure("read items", status: status)

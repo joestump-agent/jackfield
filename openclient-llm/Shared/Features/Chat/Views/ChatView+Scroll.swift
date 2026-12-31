@@ -33,6 +33,10 @@ extension ChatView {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             sessionComposer(session)
         }
+        .onAppear {
+            PerformanceSignpost.end(.chatOpen)
+            PerformanceSignpost.end(.launch)
+        }
         .onChange(of: session.todoList?.items.count) { followTodoPanelHeight() }
         .modifier(ChatDropModifier(onItems: { items in
             AppTips.chatAttachments.invalidate(reason: .actionPerformed)

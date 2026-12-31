@@ -44,6 +44,7 @@ enum AppTips {
     // MARK: - Configuration
 
     static func configure() {
+        guard !AppDataLocation.isSeeded else { return }
         do {
             try Tips.configure([
                 .displayFrequency(.hourly)

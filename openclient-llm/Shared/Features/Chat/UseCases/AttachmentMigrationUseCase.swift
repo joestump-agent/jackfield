@@ -38,14 +38,14 @@ struct AttachmentMigrationUseCase: AttachmentMigrationUseCaseProtocol {
     init(
         fileManager: FileManager = .default,
         attachmentRepository: AttachmentRepositoryProtocol = AttachmentRepository(),
-        userDefaults: UserDefaults = .standard,
+        userDefaults: UserDefaults = AppDataLocation.defaults,
         baseDirectory: URL? = nil
     ) {
         self.fileManager = fileManager
         self.attachmentRepository = attachmentRepository
         self.userDefaults = userDefaults
         self.baseDirectory = baseDirectory
-            ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            ?? AppDataLocation.documentsURL
     }
 
     // MARK: - Public
