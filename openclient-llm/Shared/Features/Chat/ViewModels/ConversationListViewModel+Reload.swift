@@ -58,12 +58,16 @@ extension ConversationListViewModel {
     private func readHistory() async {
         guard isLoaded else { return }
         let span = PerformanceSignpost.start(.historyReload)
-        defer { span.end() }
+        isReadingHistory = true
+        defer {
+            isReadingHistory = false
+            span.end()
+        }
         let foldersRead = await readFolders()
         do {
             let conversations = try await loadConversationsUseCase.executeLocally()
             guard isLoaded else { return }
-            self.conversations = conversations
+            self.conversations = withUnsavedChanges(conversations)
             errorMessage = nil
         } catch {
             showError(error.localizedDescription)
@@ -80,7 +84,11 @@ extension ConversationListViewModel {
     private func readChats(_ ids: Set<UUID>) async {
         guard isLoaded else { return }
         let span = PerformanceSignpost.start(.historyReload)
-        defer { span.end() }
+        isReadingHistory = true
+        defer {
+            isReadingHistory = false
+            span.end()
+        }
         let foldersRead = await readFolders()
         var stored: [Conversation] = []
         do {
@@ -94,21 +102,10 @@ extension ConversationListViewModel {
         guard isLoaded else { return }
         let involvesAgent = stored.contains(where: \.isAgentChat)
             || conversations.contains { ids.contains($0.id) && $0.isAgentChat }
-        var updated = conversations
-        updated.removeAll { ids.contains($0.id) }
-        for chat in stored {
-            updated.insert(chat, at: updated.firstIndex { Self.isListed(chat, before: $0) } ?? updated.endIndex)
-        }
-        conversations = LoadConversationsUseCase.normalizeTags(in: updated)
+        replaceRows(ids, with: stored)
         showFolders(foldersRead)
         runSearch()
         if involvesAgent { reloadAgentChatsState() }
-    }
-
-    /// The order the store lists chats in.
-    private static func isListed(_ chat: Conversation, before other: Conversation) -> Bool {
-        if chat.updatedAt != other.updatedAt { return chat.updatedAt > other.updatedAt }
-        return chat.id.uuidString < other.id.uuidString
     }
 
     func synchronizeAndReloadConversations(retryAttempt: Int = 0) async {
