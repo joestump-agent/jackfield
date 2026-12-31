@@ -120,6 +120,7 @@ extension ChatViewModel {
         loadedState providedState: LoadedState? = nil,
         messages: [ChatMessage]? = nil
     ) -> ToolRegistry {
+        WorkCounter.record(.toolRegistryBuild)
         var tools: [any ChatToolProtocol] = [
             GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
             AskUserTool(), TodosTool()

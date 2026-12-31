@@ -35,7 +35,7 @@ struct GenerateChatImageUseCase: GenerateImageUseCaseProtocol {
         for try await chunk in stream {
             try Task.checkCancellation()
             if case .image(let data) = chunk {
-                return try GeneratedImageDecoder.decode(data: data)
+                return try await GeneratedImageDecoder.decodeInBackground(data: data)
             }
         }
         try Task.checkCancellation()

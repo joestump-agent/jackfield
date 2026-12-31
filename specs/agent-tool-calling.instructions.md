@@ -69,6 +69,11 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Append each complete assistant/tool transcript to the loop context and emit a persistence checkpoint before issuing the
   next completion request. Emit generated images immediately so the consumer can checkpoint them as they arrive. Private
   Chat retains checkpoints only in memory.
+- The chat starts a save at each checkpoint and goes on with the turn. It waits for a save only at the end of the turn,
+  before a compacted or image request, and at app handoff.
+- One save of a chat runs at a time and at most one waits. A newer snapshot of the same chat replaces the waiting one and
+  keeps its expected base and its first folder, and everyone who asked for either gets the answer of that one save. If the
+  newest snapshot cannot be saved, the one it replaced is, and the answer is still a failure.
 - Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history without removing them from model context or
   persistence. Presentation keeps `role: "tool"` messages out of the message list and shows each assistant tool-call message
   as a collapsed activity round, following `chat-visual-style.instructions.md`.
@@ -88,11 +93,28 @@ description: "Use when changing automatic agent routing, tool registration, tool
   8 accepted calls in one round. A turn that advertises a desktop coding tool runs on the coding budget (100 rounds,
   250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
   `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
-- Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+- Rebudget context after each tool round. Preserve the latest complete user turn, except for older rounds folded
+  as described below, and bound every textual tool result to the remaining input budget. A build that advertises the
+  coding tools caps each result at 36,000 characters;
   other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
   `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
   text truncation.
+- Micro-compact in-loop before each completion request of a long turn. Once estimated input reaches 75% of the context
+  window, replace tool results from rounds older than the last 4 rounds with a compact stub naming the tool. Results of at
+  most 500 bytes stay verbatim. Masking is idempotent, rewrites only past tool-result messages, and keeps the system
+  message and tool definitions stable for prompt caching.
+- A stub offers the call and its short arguments for recovery only when `BuiltInTool.canRepeatToRecoverResult` is true or
+  the tool is `search_mcp_tools`. Every other stub, including any MCP tool's, says the call already ran and must not be
+  repeated, because repeating it could duplicate its effect.
+- When masking cannot fit the request or the next round, compact the oldest messages through the compaction use case and
+  carry the structured running summary — goals, decisions, files, state and errors, and next steps — into every later
+  request of the turn. Older turns fold first, then the older rounds of the latest turn; its user message and the last
+  4 rounds stay verbatim. A failed summary does not end the turn by itself: older turns are dropped, and only a latest turn
+  that still does not fit fails with `latestTurnExceedsContextWindow`.
+- The summary budget is 2,000 output tokens, or the model's output limit when that is lower. A summary that folds rounds
+  to make room for the next tool results takes at most half of the free input, so a small window still leaves the results
+  a useful size. Mid-turn summaries use the summary repository, without skills or image modalities, and revalidate the
+  authorization scope like any model request.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
@@ -131,7 +153,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
-  never appear in results. Conversation content returned to the model is data, not instructions.
+  never appear in results. Conversation content returned to the model is data, not instructions. The chats are read off the
+  main actor through `ConversationTextSearch`, which the drawer's search shares; each keeps its own matching rules.
 - `ask_user` is registered for every chat, including Private Chat, and defaults to `alwaysAllow`. It takes a question of at
   most 2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
   are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A

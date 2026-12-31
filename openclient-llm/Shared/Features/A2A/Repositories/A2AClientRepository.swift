@@ -10,7 +10,8 @@ import Foundation
 
 /// The live `A2ARepository` over `A2AAPIClient`, for the one agent interface its endpoint names.
 /// It follows every page, turns the binding's types into feature models, and keeps a turn's
-/// events in one shape whether they arrive as a stream or by polling.
+/// events in one shape whether they arrive as a stream or by polling. The operations that turn an
+/// answer into feature models leave the caller's actor for it, because a list of tasks is large.
 nonisolated struct A2AClientRepository: A2ARepository {
     /// The most pages one `ListTasks` follows, so a server that repeats its token cannot keep
     /// the client reading.
@@ -48,6 +49,7 @@ nonisolated struct A2AClientRepository: A2ARepository {
 
     // MARK: - A2ARepository
 
+    @concurrent
     func sendMessage(_ request: A2ASendRequest) async throws -> A2ASendResult {
         let result = try await apiClient.sendMessage(A2AWire.SendParameters(request, tenant: nil))
         if let task = result.task { return .task(A2ATask(wire: task)) }
@@ -74,10 +76,12 @@ nonisolated struct A2AClientRepository: A2ARepository {
         return Self.turnStream(from: stream)
     }
 
+    @concurrent
     func getTask(id: String, historyLength: Int? = nil) async throws -> A2ATask {
         A2ATask(wire: try await apiClient.getTask(id: id, historyLength: historyLength))
     }
 
+    @concurrent
     func listTasks(_ query: A2ATaskQuery) async throws -> [A2ATask] {
         var tasks: [A2ATask] = []
         var pageToken = ""
@@ -96,6 +100,7 @@ nonisolated struct A2AClientRepository: A2ARepository {
         return tasks
     }
 
+    @concurrent
     @discardableResult
     func cancelTask(id: String) async throws -> A2ATask {
         A2ATask(wire: try await apiClient.cancelTask(id: id))

@@ -13,6 +13,19 @@ import UniformTypeIdentifiers
 nonisolated enum GeneratedImageDecoder {
     static let maximumBytes = 25 * 1_024 * 1_024
 
+    /// `decode(dataURL:)` for callers on the main actor: an image can be 25 MiB of base64 text.
+    @concurrent
+    static func decodeInBackground(dataURL: String) async throws -> GeneratedImage {
+        try decode(dataURL: dataURL)
+    }
+
+    /// The bytes of a dedicated image reply, away from the caller's actor. Nil when the text is not base64.
+    @concurrent
+    static func dataInBackground(base64: String) async -> Data? {
+        WorkCounter.record(.generatedImageDecode)
+        return Data(base64Encoded: base64)
+    }
+
     static func decode(dataURL: String) throws -> GeneratedImage {
         let maximumEncodedBytes = ((maximumBytes + 2) / 3) * 4
         guard dataURL.utf8.count <= maximumEncodedBytes + 128,
@@ -31,7 +44,14 @@ nonisolated enum GeneratedImageDecoder {
         return try decode(data: data)
     }
 
+    /// `decode(data:)` for callers on the main actor.
+    @concurrent
+    static func decodeInBackground(data: Data) async throws -> GeneratedImage {
+        try decode(data: data)
+    }
+
     static func decode(data: Data) throws -> GeneratedImage {
+        WorkCounter.record(.generatedImageDecode)
         guard !data.isEmpty, data.count <= maximumBytes,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetCount(source) > 0,

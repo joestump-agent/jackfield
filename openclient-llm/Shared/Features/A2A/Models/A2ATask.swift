@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Synchronization
 
 // MARK: - A2ATaskState
 
@@ -319,12 +320,21 @@ nonisolated struct A2ATaskQuery: Equatable, Sendable {
 /// The ISO 8601 form the JSON bindings carry times in: UTC, with a `Z`, with or without a
 /// fraction of a second.
 nonisolated enum A2ATimestamp {
+    /// One reader for every time on the wire: making a formatter costs far more than reading with
+    /// it, and a transcript holds a time per message. The formatters are used under the lock only.
+    nonisolated private struct Reader {
+        let plain = ISO8601DateFormatter()
+        let fractional: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions.insert(.withFractionalSeconds)
+            return formatter
+        }()
+    }
+
+    private static let reader = Mutex(Reader())
+
     static func date(from wire: String) -> Date? {
-        // The formatter is created for the call: an instance is safe to use from one caller.
-        let formatter = ISO8601DateFormatter()
-        if let date = formatter.date(from: wire) { return date }
-        formatter.formatOptions.insert(.withFractionalSeconds)
-        return formatter.date(from: wire)
+        reader.withLock { $0.plain.date(from: wire) ?? $0.fractional.date(from: wire) }
     }
 
     static func wireString(from date: Date) -> String {

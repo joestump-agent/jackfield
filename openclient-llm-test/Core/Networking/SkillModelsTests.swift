@@ -153,7 +153,7 @@ final class SkillModelsTests: XCTestCase {
         let file = try XCTUnwrap(response.litellmGeneratedFiles?.first)
         XCTAssertEqual(file.name, "chart.png")
         XCTAssertEqual(file.mimeType, "image/png")
-        XCTAssertEqual(file.contentBase64, "AAEC")
+        XCTAssertEqual(file.data, Data([0, 1, 2]))
         XCTAssertEqual(file.data, Data(base64Encoded: "AAEC"))
     }
 

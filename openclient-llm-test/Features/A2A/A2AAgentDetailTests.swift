@@ -69,7 +69,7 @@ final class A2AAgentDetailTests: XCTestCase {
 
     func test_signIn_accessTokenAgent_keepsWhoItIsForButNotTheIDToken() async throws {
         // Given
-        let agent = store.save(oidcAgent)
+        let agent = await store.save(oidcAgent)
 
         // When
         try await store.oidcManager(for: agent).signIn()
@@ -104,7 +104,7 @@ final class A2AAgentDetailTests: XCTestCase {
 
     func test_signInStatus_namesWhoTheAgentIsSignedInAs() async throws {
         // Given
-        let agent = store.save(oidcAgent)
+        let agent = await store.save(oidcAgent)
         let sut = makeViewModel()
         sut.send(.viewAppeared)
         XCTAssertEqual(sut.signInStatus(for: agent), String(localized: "Not signed in"))
@@ -120,9 +120,9 @@ final class A2AAgentDetailTests: XCTestCase {
         XCTAssertFalse(sut.offersSignIn(for: agent))
     }
 
-    func test_signInStatus_anonymousAgent_needsNoSignIn() {
+    func test_signInStatus_anonymousAgent_needsNoSignIn() async {
         // Given
-        let agent = store.save(A2AAgentRecord(
+        let agent = await store.save(A2AAgentRecord(
             cardURL: "https://open.example.com/.well-known/agent-card.json",
             endpointURL: "https://open.example.com/rpc", tenant: "", name: "Open", description: "",
             skills: [], authentication: .none
@@ -139,7 +139,7 @@ final class A2AAgentDetailTests: XCTestCase {
 
     func test_detailAppeared_fetchesTheCurrentCard() async throws {
         // Given
-        let agent = store.save(oidcAgent)
+        let agent = await store.save(oidcAgent)
         let sut = makeViewModel(fetchCard: { _ in try A2AAgentCard.decode(Data(Self.card.utf8)) })
 
         // When
@@ -156,7 +156,7 @@ final class A2AAgentDetailTests: XCTestCase {
 
     func test_detailAppeared_unreachableCard_saysWhy() async {
         // Given
-        let agent = store.save(oidcAgent)
+        let agent = await store.save(oidcAgent)
         let sut = makeViewModel(fetchCard: { _ in throw A2AError.transportFailure })
 
         // When

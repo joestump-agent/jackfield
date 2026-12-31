@@ -68,13 +68,15 @@ final class A2ATurnEngineScriptedWatchdogTests: XCTestCase, @unchecked Sendable 
                 + ##", "status": {"state": "TASK_STATE_COMPLETED", "timestamp": "2025-10-28T10:30:00.000Z"}}}"##)
         ]))
         let keeps = await viewModel.streamWatchdogTick(for: viewModel.turnGeneration)
+        // Counted now: once the turn has ended, the chat asks for the task again to learn its context.
+        let asked = transport.requests(for: "GetTask").count
         await waitUntil { viewModel.phase == .idle }
 
         // Then: the stream was closed without stopping the run, the task attached to again, and
         // the snapshot rebuilt the reply. With no status timestamp spoken yet, the ask fell back
         // to the chat's wider watermark, which was nothing.
         XCTAssertFalse(keeps)
-        XCTAssertEqual(transport.requests(for: "GetTask").count, 1)
+        XCTAssertEqual(asked, 1)
         XCTAssertEqual(transport.requests(for: "SubscribeToTask").count, 1)
         XCTAssertTrue(transport.requests(for: "CancelTask").isEmpty)
         XCTAssertEqual(viewModel.blocks.map(\.text).compactMap { $0 }, ["Hello", "The whole answer"])

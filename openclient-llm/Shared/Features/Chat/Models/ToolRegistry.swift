@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 05/04/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -82,17 +83,23 @@ struct ToolRegistry: Sendable {
     // MARK: - Properties
 
     private let tools: [String: any ChatToolProtocol]
+    private let definitionOrder: [String]
     private let mcpAuthorizer: (any MCPToolAuthorizing)?
 
     var definitions: [ToolDefinition] {
-        tools.values.compactMap { tool in
-            guard !(tool is any MCPAuthorizableToolProtocol), tool.isAvailableForAdvertisement else { return nil }
+        definitionOrder.compactMap { name in
+            guard let tool = tools[name],
+                  !(tool is any MCPAuthorizableToolProtocol), tool.isAvailableForAdvertisement else { return nil }
             return tool.definition
         }
     }
 
     func definitions(loadingMCP names: [String]) -> [ToolDefinition] {
-        definitions + names.compactMap(mcpDefinition)
+        var seen = Set<String>()
+        return definitions + names.compactMap { name in
+            guard seen.insert(name).inserted else { return nil }
+            return mcpDefinition(named: name)
+        }
     }
 
     func mcpDefinition(named name: String) -> ToolDefinition? {
@@ -108,13 +115,19 @@ struct ToolRegistry: Sendable {
         mcpAuthorizer: (any MCPToolAuthorizing)? = nil,
         a2a: A2AToolContext? = nil
     ) {
-        var registered = tools.reduce(into: [String: any ChatToolProtocol]()) { result, tool in
+        var registered: [String: any ChatToolProtocol] = [:]
+        var order: [String] = []
+        for tool in tools {
             let name = (tool as? MCPTool)?.toolName ?? tool.definition.function.name
-            if result[name] == nil { result[name] = tool }
+            if registered[name] == nil {
+                registered[name] = tool
+                order.append(name)
+            }
         }
-        let catalog = registered.values.compactMap { $0 as? MCPTool }
+        let catalog = order.compactMap { registered[$0] as? MCPTool }
         if !catalog.isEmpty {
             registered[MCPToolSearchTool.name] = MCPToolSearchTool(catalog: catalog, servers: servers)
+            if !order.contains(MCPToolSearchTool.name) { order.append(MCPToolSearchTool.name) }
         }
         if let a2a, !a2a.agents.isEmpty {
             registered[A2AToolName.listAgents.rawValue] = A2AListAgentsTool(context: a2a)
@@ -123,6 +136,7 @@ struct ToolRegistry: Sendable {
             registered[A2AToolName.cancelTask.rawValue] = A2ACancelTaskTool(context: a2a)
         }
         self.tools = registered
+        self.definitionOrder = order
         self.mcpAuthorizer = mcpAuthorizer
     }
 

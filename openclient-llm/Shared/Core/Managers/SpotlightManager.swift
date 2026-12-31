@@ -17,6 +17,7 @@ nonisolated struct SpotlightManager: Sendable {
     // MARK: - Public
 
     static func index(_ conversation: Conversation) {
+        guard !AppDataLocation.isSeeded else { return }
         let id = conversation.id.uuidString
 
         let title: String
@@ -50,6 +51,7 @@ nonisolated struct SpotlightManager: Sendable {
     }
 
     static func deindex(id: UUID) {
+        guard !AppDataLocation.isSeeded else { return }
         let idString = id.uuidString
         Task.detached(priority: .background) {
             try? await CSSearchableIndex.default().deleteSearchableItems(withIdentifiers: [idString])

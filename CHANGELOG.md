@@ -14,6 +14,11 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
   whether files have uncommitted changes with every turn, so it no longer has to ask or look them up.
 - A folder attached for the coding tools sends its `CLAUDE.md` as project instructions when it has no `AGENTS.md`.
 
+### Changed
+- MCP tools the model finds in a chat stay available on its later turns, so it no longer has to search for them again.
+- Long agent turns shorten old tool results and summarize earlier rounds instead of failing when they outgrow the model's
+  context window.
+
 ## [1.11.0-build-156] - 2026-12-30
 
 ### Added

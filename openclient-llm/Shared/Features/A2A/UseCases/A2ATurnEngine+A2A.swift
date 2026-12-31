@@ -36,15 +36,20 @@ extension A2ATurnEngine {
         var query = A2ATaskQuery()
         query.contextID = contextID
         query.includeArtifacts = true
-        let tasks = try await a2aRepository.listTasks(query)
+        return await Self.transcript(from: try await a2aRepository.listTasks(query))
+    }
+
+    /// Maps the tasks off the main actor: a long chat's tasks hold every message, tool result and
+    /// surface it ever showed. The chat applies what comes back on its own actor.
+    @concurrent
+    nonisolated static func transcript(from tasks: [A2ATask]) async -> AgentTranscript {
         // The stored-transcript mapping is the richer rebuild: it keeps the agent's thinking,
         // its tool calls and their results, and its reply text apart, in the timeline order the
         // agent gave them, so a reopen writes the whole turn back into the local conversation.
         let entries = tasks
-            .sorted { lhs, rhs in
-                (Self.a2aOrderTimestamp(lhs) ?? .distantPast) < (Self.a2aOrderTimestamp(rhs) ?? .distantPast)
-            }
-            .flatMap(KagentTurnEventMapper.entries(for:))
+            .map { (task: $0, date: a2aOrderTimestamp($0) ?? .distantPast) }
+            .sorted { $0.date < $1.date }
+            .flatMap { KagentTurnEventMapper.entries(for: $0.task) }
         return AgentTranscript(
             entries: entries,
             lastActivityAt: tasks.compactMap { $0.status.timestamp }.max()
