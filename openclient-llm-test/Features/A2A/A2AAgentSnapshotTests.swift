@@ -42,11 +42,11 @@ final class A2AAgentSnapshotTests: XCTestCase {
 
     // MARK: - Tests — Rendering
 
-    func test_rendering_readsNoKeychainEntryAndDecodesNoAgentList() {
+    func test_rendering_readsNoKeychainEntryAndDecodesNoAgentList() async {
         // Given: three agents, one of each kind of sign-in, a chat with one and the picker.
-        let bearer = store.save(makeAgent("bearer", authentication: .bearerToken))
-        let oidc = store.save(makeAgent("oidc", authentication: .openIDConnect))
-        store.save(makeAgent("open", authentication: .none))
+        let bearer = await store.save(makeAgent("bearer", authentication: .bearerToken))
+        let oidc = await store.save(makeAgent("oidc", authentication: .openIDConnect))
+        await store.save(makeAgent("open", authentication: .none))
         XCTAssertTrue(store.setCredential(for: bearer, token: "token"))
         let chat = makeChat(with: bearer)
         let picker = ChatTargetAgentsModel(a2aAgentStore: store)
@@ -78,7 +78,7 @@ final class A2AAgentSnapshotTests: XCTestCase {
 
     func test_signInAndSignOut_reachTheOpenChatAndThePickerAtOnce() async throws {
         // Given: a chat and a picker on an agent that is not signed in.
-        let agent = store.save(makeAgent("oidc", authentication: .openIDConnect))
+        let agent = await store.save(makeAgent("oidc", authentication: .openIDConnect))
         let chat = makeChat(with: agent)
         let picker = ChatTargetAgentsModel(a2aAgentStore: store)
         picker.load()
@@ -98,7 +98,7 @@ final class A2AAgentSnapshotTests: XCTestCase {
         // which has no part here.
         dropRevocationEndpoint(of: agent)
         let signedOut = observesChange { _ = chat.engine.isSignedOut; _ = picker.needsSignIn(.a2a(agent)) }
-        store.signOut(agentID: agent.id)
+        await store.signOut(agentID: agent.id)
 
         // Then
         await fulfillment(of: [signedOut], timeout: 1)
@@ -106,19 +106,19 @@ final class A2AAgentSnapshotTests: XCTestCase {
         XCTAssertTrue(picker.needsSignIn(.a2a(agent)))
     }
 
-    func test_refreshWithoutAChange_tellsNoViewOfIt() {
-        let agent = store.save(makeAgent("bearer", authentication: .bearerToken))
+    func test_refreshWithoutAChange_tellsNoViewOfIt() async {
+        let agent = await store.save(makeAgent("bearer", authentication: .bearerToken))
         let changed = observesChange { _ = self.store.listAgents(); _ = self.store.isSignedIn(agent) }
         changed.isInverted = true
 
         store.refreshAgents()
 
-        wait(for: [changed], timeout: 0.1)
+        await fulfillment(of: [changed], timeout: 0.1)
     }
 
     func test_rejectedTokenRefresh_readsAsSignedOut() async throws {
         // Given: a sign-in whose access token has expired.
-        let agent = store.save(makeAgent("oidc", authentication: .openIDConnect))
+        let agent = await store.save(makeAgent("oidc", authentication: .openIDConnect))
         try storeSignIn(for: agent, expirationDate: Date().addingTimeInterval(-60))
         store.refreshAgents()
         XCTAssertTrue(store.isSignedIn(agent))
@@ -137,7 +137,7 @@ final class A2AAgentSnapshotTests: XCTestCase {
 
     func test_send_readsTheCredentialItself() async throws {
         // Given: a credential stored after the snapshot was taken, and one removed after it.
-        let agent = store.save(makeAgent("bearer", authentication: .bearerToken))
+        let agent = await store.save(makeAgent("bearer", authentication: .bearerToken))
         XCTAssertTrue(store.setCredential(for: agent, token: "first"))
         let key = try XCTUnwrap(agent.credentialKey)
         keychain.a2aAgentCredentials[key] = A2AAgentCredential(
@@ -151,10 +151,10 @@ final class A2AAgentSnapshotTests: XCTestCase {
 
     // MARK: - Tests — Failed reads
 
-    func test_failedKeychainRead_isNotSignedOut() throws {
+    func test_failedKeychainRead_isNotSignedOut() async throws {
         // Given: two signed-in agents, one on each kind of credential.
-        let bearer = store.save(makeAgent("bearer", authentication: .bearerToken))
-        let oidc = store.save(makeAgent("oidc", authentication: .openIDConnect))
+        let bearer = await store.save(makeAgent("bearer", authentication: .bearerToken))
+        let oidc = await store.save(makeAgent("oidc", authentication: .openIDConnect))
         XCTAssertTrue(store.setCredential(for: bearer, token: "token"))
         try storeSignIn(for: oidc)
 
@@ -204,8 +204,8 @@ final class A2AAgentSnapshotTests: XCTestCase {
 
     // MARK: - Tests — Delete
 
-    func test_delete_isInTheSnapshotWhenTheDeletionIsAnnounced() {
-        let agent = store.save(makeAgent("open", authentication: .none))
+    func test_delete_isInTheSnapshotWhenTheDeletionIsAnnounced() async {
+        let agent = await store.save(makeAgent("open", authentication: .none))
         var listed: [String]?
         let store = store
         let observer = NotificationCenter.default.addObserver(
@@ -215,7 +215,7 @@ final class A2AAgentSnapshotTests: XCTestCase {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        store?.delete(agentID: agent.id)
+        await store?.delete(agentID: agent.id)
 
         XCTAssertEqual(listed, [])
     }
