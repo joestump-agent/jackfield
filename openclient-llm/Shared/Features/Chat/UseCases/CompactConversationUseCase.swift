@@ -43,6 +43,9 @@ struct CompactConversationUseCase: CompactConversationUseCaseProtocol {
 
     /// Output-token budget for the structured running summary.
     static let maximumSummaryTokens = 2_000
+    /// Share of the free input a summary may take beside retained messages, so the tool results that the turn is
+    /// about to add keep the rest.
+    static let retainedSummaryDivisor = 2
 
     // MARK: - Init
 
@@ -243,7 +246,10 @@ private extension CompactConversationUseCase {
             model: model,
             tools: configuration.tools
         ) ?? outputLimit
-        let safeLimit = min(outputLimit, max(0, availableTokens - 64))
+        let sharedTokens = configuration.retainedMessages == nil
+            ? availableTokens
+            : availableTokens / Self.retainedSummaryDivisor
+        let safeLimit = min(outputLimit, max(0, sharedTokens - 64))
         guard safeLimit > 0 else { throw CompactConversationError.sourceCannotFit }
         return safeLimit
     }

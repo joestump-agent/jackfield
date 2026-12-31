@@ -106,8 +106,10 @@ description: "Use when changing automatic agent routing, tool registration, tool
   request of the turn. Older turns fold first, then the older rounds of the latest turn; its user message and the last
   4 rounds stay verbatim. A failed summary does not end the turn by itself: older turns are dropped, and only a latest turn
   that still does not fit fails with `latestTurnExceedsContextWindow`.
-- The summary budget is 2,000 output tokens, or the model's output limit when that is lower. Mid-turn summaries use the
-  summary repository, without skills or image modalities, and revalidate the authorization scope like any model request.
+- The summary budget is 2,000 output tokens, or the model's output limit when that is lower. A summary that folds rounds
+  to make room for the next tool results takes at most half of the free input, so a small window still leaves the results
+  a useful size. Mid-turn summaries use the summary repository, without skills or image modalities, and revalidate the
+  authorization scope like any model request.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.

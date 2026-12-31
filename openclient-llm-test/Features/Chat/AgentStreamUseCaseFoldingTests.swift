@@ -42,6 +42,27 @@ final class AgentStreamUseCaseFoldingTests: XCTestCase {
         XCTAssertEqual(last.filter { $0.role == .tool }.compactMap(\.toolCallId), keptIDs)
     }
 
+    func test_execute_smallWindowFoldsForALargeResult_leavesTheResultAUsefulSize() async throws {
+        // Given — the fifth round needs a fold, and the model writes the longest summary that it may
+        let repository = makeRepository(rounds: 5, argumentCharacters: 4_500)
+        let summaries = VerboseSummaryRepository()
+        let sut = AgentStreamUseCase(
+            repository: repository,
+            compactionUseCase: CompactConversationUseCase(repository: summaries),
+            chunkDelay: .zero
+        )
+
+        // When
+        let completed = try await run(sut, tools: [LargeFifthResultTool()])
+
+        // Then
+        XCTAssertTrue(completed)
+        XCTAssertEqual(summaries.requestedTokens.count, 1)
+        let result = try XCTUnwrap(repository.requests.last?.last)
+        XCTAssertEqual(result.toolCallId, "call_5")
+        XCTAssertGreaterThan(result.content.utf8.count, 1_500)
+    }
+
     func test_execute_compactionFails_reportsTheTurnAsTooLong() async throws {
         // Given
         let compaction = MockCompactConversationUseCase()
@@ -130,7 +151,11 @@ final class AgentStreamUseCaseFoldingTests: XCTestCase {
 // MARK: - Helpers
 
 private extension AgentStreamUseCaseFoldingTests {
-    func run(_ sut: AgentStreamUseCase, maxOutputTokens: Int? = nil) async throws -> Bool {
+    func run(
+        _ sut: AgentStreamUseCase,
+        maxOutputTokens: Int? = nil,
+        tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()]
+    ) async throws -> Bool {
         var completed = false
         for try await event in sut.execute(
             messages: [
@@ -141,7 +166,7 @@ private extension AgentStreamUseCaseFoldingTests {
             parameters: .default,
             contextWindowTokens: 8_000,
             toolContext: AgentToolContext(
-                toolRegistry: ToolRegistry(tools: [GetCurrentDatetimeTool()]), maxOutputTokens: maxOutputTokens
+                toolRegistry: ToolRegistry(tools: tools), maxOutputTokens: maxOutputTokens
             )
         ) {
             if case .completed = event { completed = true }
@@ -149,12 +174,12 @@ private extension AgentStreamUseCaseFoldingTests {
         return completed
     }
 
-    /// Each round spends about 1,000 estimated tokens on its arguments.
-    func makeRepository(rounds: Int) -> RecordingAgentRepository {
+    /// Each round spends about a third of `argumentCharacters` in estimated tokens on its arguments.
+    func makeRepository(rounds: Int, argumentCharacters: Int = 3_000) -> RecordingAgentRepository {
         let calls = (1...rounds).map { round in
             let call = ToolCall(id: "call_\(round)", type: "function", function: ToolCallFunction(
                 name: "get_current_datetime",
-                arguments: "{\"note\":\"" + String(repeating: "a", count: 3_000) + "\"}"
+                arguments: "{\"note\":\"\(round)" + String(repeating: "a", count: argumentCharacters) + "\"}"
             ))
             return makeResponse(content: nil, toolCalls: [call])
         }
@@ -168,5 +193,48 @@ private extension AgentStreamUseCaseFoldingTests {
         return ChatCompletionResponse(
             id: "response", choices: [.init(message: message, finishReason: "stop")], usage: nil
         )
+    }
+}
+
+/// Answers the fifth call with more text than fits, and every other call with a few bytes.
+private struct LargeFifthResultTool: ChatToolProtocol {
+    var definition: ToolDefinition { GetCurrentDatetimeTool().definition }
+
+    func execute(arguments: String) async throws -> ToolExecutionResult {
+        ToolExecutionResult(text: arguments.contains("\"5") ? String(repeating: "r", count: 12_000) : "ok")
+    }
+}
+
+/// Fills the token limit of every summary request.
+///
+/// Safety: Only used within serialized @MainActor test methods.
+private final class VerboseSummaryRepository: ChatRepositoryProtocol, @unchecked Sendable {
+    private(set) var requestedTokens: [Int] = []
+
+    func sendMessage(
+        messages: [ChatMessage],
+        model: String,
+        parameters: ModelParameters
+    ) async throws -> (String, TokenUsage?) {
+        let limit = parameters.maxTokens ?? 0
+        requestedTokens.append(limit)
+        return (String(repeating: "s", count: limit * 3 - 100), nil)
+    }
+
+    func streamMessage(
+        messages: [ChatMessage],
+        model: String,
+        parameters: ModelParameters
+    ) -> AsyncThrowingStream<StreamChunk, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+
+    func agentCompletion(
+        messages: [ChatMessage],
+        model: String,
+        parameters: ModelParameters,
+        tools: [ToolDefinition]?
+    ) async throws -> ChatCompletionResponse {
+        throw APIError.networkError("Not configured")
     }
 }
