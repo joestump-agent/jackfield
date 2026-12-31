@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 05/04/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -63,17 +64,20 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
     let repository: ChatRepositoryProtocol
     private let timeout: Duration
     private let chunkDelay: Duration
+    private let loadedMCPToolStore: MCPLoadedToolStore
 
     // MARK: - Init
 
     init(
         repository: ChatRepositoryProtocol = ChatRepository(),
         timeout: Duration = .seconds(300),
-        chunkDelay: Duration = .milliseconds(20)
+        chunkDelay: Duration = .milliseconds(20),
+        loadedMCPToolStore: MCPLoadedToolStore = MCPLoadedToolStore()
     ) {
         self.repository = repository
         self.timeout = timeout
         self.chunkDelay = chunkDelay
+        self.loadedMCPToolStore = loadedMCPToolStore
     }
 
     // MARK: - Execute
@@ -96,6 +100,8 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
                 loopBudget: toolContext.loopBudget,
                 isConfigurationCurrent: toolContext.isConfigurationCurrent,
                 userQuestionResponder: toolContext.userQuestionResponder,
+                conversationID: toolContext.conversationID,
+                loadedMCPToolStore: toolContext.loadedMCPToolStore ?? loadedMCPToolStore,
                 timeoutController: timeoutController,
                 continuation: continuation
             )
@@ -134,9 +140,15 @@ nonisolated struct AgentLoopContext: Sendable {
     let loopBudget: AgentLoopBudget
     let isConfigurationCurrent: @MainActor @Sendable () -> Bool
     let userQuestionResponder: (any UserQuestionResponding)?
+    let conversationID: UUID?
+    let loadedMCPToolStore: MCPLoadedToolStore
     let userQuestionAllowance = UserQuestionAllowance()
     let timeoutController: AgentTimeoutController
     let continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+
+    var mcpConversationKey: String {
+        conversationID?.uuidString ?? "default"
+    }
 }
 
 private nonisolated struct AgentRoundContext: Sendable {
@@ -155,7 +167,7 @@ private extension AgentStreamUseCase {
         var toolCallCount = 0
         var aggregateUsage = TokenUsage()
         var forceFinalResponse = false
-        var loadedMCP: [String] = []
+        var loadedMCP = await savedMCPTools(messages: messages, context: context)
 
         for iteration in 1...context.loopBudget.maxIterations {
             try Task.checkCancellation()
@@ -265,7 +277,8 @@ private extension AgentStreamUseCase {
         )
         var transcript = [assistant] + results.map(toolMessage)
         if !loadedMCP.isEmpty || results.contains(where: { !$0.executionResult.mcpMatches.isEmpty }) {
-            loadedMCP = willForceFinal ? [] : selectMCPTools(
+            // Forced-final requests advertise no tools but leave the conversation's saved selection untouched.
+            loadedMCP = willForceFinal ? [] : await selectMCPTools(
                 results, previous: loadedMCP, context: context.loop, transcript: transcript, budget: toolBudget
             )
             updateSearchResults(in: &transcript, results: results, loaded: loadedMCP, maximumBytes: resultLimit)
