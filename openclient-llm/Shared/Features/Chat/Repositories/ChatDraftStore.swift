@@ -7,6 +7,11 @@
 //
 
 import Foundation
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 nonisolated struct ChatDraftStore: Sendable {
     typealias Snapshot = [UUID: ChatDraftRecord]
@@ -31,7 +36,23 @@ nonisolated struct ChatDraftStore: Sendable {
     }
 
     static let shared = ChatDraftStore(baseDirectory: AppDataLocation.documentsURL)
-    private static let fileLock = NSLock()
+    /// The key under which a change's notification names who made it, so that they can ignore it.
+    static let originKey = "origin"
+    static let fileLock = NSLock()
+    /// Runs what the main actor asks for, in that order, so a chat opened right after another was left finds the text
+    /// that one saved.
+    private static let backgroundQueue: DispatchQueue = {
+        let queue = DispatchQueue(label: "openclient.chat-drafts", qos: .userInitiated)
+        #if os(iOS)
+        let willTerminate = UIApplication.willTerminateNotification
+        #else
+        let willTerminate = NSApplication.willTerminateNotification
+        #endif
+        _ = NotificationCenter.default.addObserver(forName: willTerminate, object: nil, queue: nil) { _ in
+            queue.sync {}
+        }
+        return queue
+    }()
     private let fileURL: URL
     private let notificationCenter: NotificationCenter
 
@@ -45,7 +66,71 @@ nonisolated struct ChatDraftStore: Sendable {
     }
 
     func save(text: String, for conversationId: UUID, parentRevision: Date = .distantPast) throws {
-        let didWrite = try updateState { state in
+        if try write(text: text, for: conversationId, parentRevision: parentRevision) {
+            postChange(of: conversationId)
+        }
+    }
+
+    /// Saves without file access on the caller's thread. The text is written even if the caller goes away.
+    @MainActor
+    func saveInBackground(
+        text: String,
+        for conversationId: UUID,
+        parentRevision: Date,
+        continuesSavedText: Bool,
+        origin: UUID,
+        completion: @escaping @MainActor @Sendable (Error?) -> Void
+    ) {
+        Self.backgroundQueue.async {
+            let result = Result {
+                let saved = continuesSavedText ? try record(for: conversationId)?.text ?? "" : ""
+                return try write(text: saved + text, for: conversationId, parentRevision: parentRevision)
+            }
+            // Observers on the main queue would hold up this one, and quitting waits for it on the main thread.
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let didWrite):
+                    if didWrite { postChange(of: conversationId, origin: origin) }
+                    completion(nil)
+                case .failure(let error):
+                    completion(error)
+                }
+            }
+        }
+    }
+
+    /// Reads without file access on the caller's thread, after every save asked for before.
+    func recordInBackground(for conversationId: UUID) async throws -> ChatDraftRecord? {
+        try await withCheckedThrowingContinuation { continuation in
+            Self.backgroundQueue.async {
+                continuation.resume(with: Result { try record(for: conversationId) })
+            }
+        }
+    }
+
+    /// Returns when every save asked for before is on disk.
+    static func finishBackgroundSaves() {
+        backgroundQueue.sync {}
+    }
+
+    /// Keeps the app from being suspended before every save asked for so far is on disk.
+    static func holdSuspensionUntilSaved() {
+        #if os(iOS)
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Save drafts") { isExpired in
+            if !isExpired { finishBackgroundSaves() }
+        }
+        #endif
+    }
+
+    private func postChange(of conversationId: UUID, origin: UUID? = nil) {
+        let userInfo = origin.map { [Self.originKey: $0] }
+        for name in [Notification.Name.chatDraftDidChangeLocally, .chatDraftsDidChange] {
+            notificationCenter.post(name: name, object: conversationId, userInfo: userInfo)
+        }
+    }
+
+    private func write(text: String, for conversationId: UUID, parentRevision: Date) throws -> Bool {
+        try updateState { state in
             if let deletedAt = state.deletedParents[conversationId], parentRevision <= deletedAt { return }
             if let purgeThrough = state.purgeThrough, parentRevision <= purgeThrough { return }
             if let resetAt = state.resetAt, parentRevision <= resetAt {
@@ -63,10 +148,6 @@ nonisolated struct ChatDraftStore: Sendable {
             state.records[conversationId] = ChatDraftRecord(
                 conversationId: conversationId, text: text, updatedAt: revision
             )
-        }
-        if didWrite {
-            notificationCenter.post(name: .chatDraftDidChangeLocally, object: conversationId)
-            notificationCenter.post(name: .chatDraftsDidChange, object: conversationId)
         }
     }
 
