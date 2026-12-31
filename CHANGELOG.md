@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [Unreleased]
+
+### Added
+- Model chats warn the model and show a notice in the transcript when an agent turn has used 75% and 90% of its rounds or
+  tool calls, or has little active time left, and a turn that ends on a budget says which one ran out.
+
+### Changed
+- A standard agent turn runs on a budget of 25 rounds and 50 tool calls, up from 15 and 20; the coding budget is
+  unchanged.
+
 ## [1.11.0-build-156] - 2026-12-30
 
 ### Added
-- Agent loops issued runway warnings and showed an informational transcript row at 75% and 90% of the round or tool-call runway,
-  and when active time is nearly spent, without saving those notices as user or assistant messages.
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
   as the next turn.
 - The direct-download Mac build runs without the App Sandbox.
@@ -31,8 +39,6 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `grep` tool that searches files in the coding folder for a regular expression.
 
 ### Changed
-- Standard agent turns allowed up to 25 rounds and 50 tool calls, while coding turns kept their separate 100-round,
-  250-call budget and hour of active time.
 - A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
   cut off after 15 rounds or 20 tool calls.
 - The chat transcript uses the window's width: assistant answers, thinking and activity rows are no longer held to the reading measure, while the composer still is.
