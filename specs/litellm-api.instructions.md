@@ -80,6 +80,8 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   join multiple data fields with newlines, and dispatch only at a blank-line event boundary. Support LF, CRLF, and CR line
   endings and an initial UTF-8 BOM; ignore comments and other fields. Discard an unfinished event at EOF. Decode content,
   reasoning, usage, and native image deltas without retaining raw chunks after processing.
+- Read, parse and decode a streamed reply away from the main actor: `APIClient.receiveEvents` and the two stream readers
+  of `ChatRepository` are `@concurrent`. The main actor only receives typed values.
 - Agent requests send OpenAI-compatible `tools`, `tool_choice: "auto"`, assistant `tool_calls`, and `role: "tool"`
   messages as specified in `agent-tool-calling.instructions.md`.
 - Agent streaming requests include usage reporting. Accumulate optional tool-call identity/name/argument deltas by index;
