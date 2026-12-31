@@ -193,6 +193,7 @@ extension ChatViewModel {
         loadedState.inputRevision += 1
         refreshContextUsage(in: &loadedState)
         state = .loaded(loadedState)
+        if !refreshingSameChat { loadDraft() }
         if wasAwaitingSelection || loadedState.awaitingModelSelection { refreshToolsAfterModelChange(in: loadedState) }
         onChatLoaded?()
     }
