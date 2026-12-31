@@ -52,9 +52,10 @@ extension ChatViewModel {
             mergeSearchResults(searchResults, into: &state, assistantMessageId: assistantMessageId)
             return
         case .budgetWarning(let text):
-            let currentTurnMessages = state.messages.drop(while: { $0.id != assistantMessageId }).dropFirst()
-            let anchor = currentTurnMessages.last(where: {
-                $0.role == .assistant && ($0.toolCalls?.isEmpty == false)
+            // The turn's tool rounds are inserted ahead of the reply, so the anchor is the latest round before it, or
+            // the user's message while the first round still runs.
+            let anchor = state.messages.prefix(while: { $0.id != assistantMessageId }).last(where: {
+                $0.role == .user || ($0.role == .assistant && $0.toolCalls?.isEmpty == false)
             })?.id
             state.agentNotices.append(AgentTranscriptNotice(text: text, afterMessageID: anchor))
             state.streamingRevision += 1

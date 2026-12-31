@@ -339,6 +339,26 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         })
     }
 
+    func test_applyAgentEvent_budgetWarning_staysBesideTheLatestToolRoundAheadOfTheReply() {
+        // Given — a finished tool round in an earlier turn and one in this turn
+        let sut = makeViewModel()
+        let call = ToolCall(id: "call", type: "function", function: .init(name: "noop", arguments: "{}"))
+        let rounds = (0..<2).map { _ in ChatMessage(role: .assistant, content: "", toolCalls: [call]) }
+        let user = ChatMessage(role: .user, content: "Again")
+        let reply = ChatMessage(role: .assistant, content: "Reply")
+        var state = ChatViewModel.LoadedState(messages: [rounds[0], user, reply], isStreaming: true)
+
+        // When
+        sut.applyAgentEvent(.budgetWarning("First"), to: &state, assistantMessageId: reply.id)
+        sut.applyAgentEvent(.transcriptAppended([rounds[1]]), to: &state, assistantMessageId: reply.id)
+        sut.applyAgentEvent(.budgetWarning("Second"), to: &state, assistantMessageId: reply.id)
+
+        // Then
+        XCTAssertEqual(state.agentNotices.map(\.afterMessageID), [user.id, rounds[1].id])
+        let items = ChatMessageListState(loadedState: state).items.map(\.id)
+        XCTAssertEqual(items.last, reply.id.uuidString)
+    }
+
     func test_applyAgentEvent_budgetExhausted_appendsFinalExplanationToAssistant() {
         // Given
         let sut = makeViewModel()
