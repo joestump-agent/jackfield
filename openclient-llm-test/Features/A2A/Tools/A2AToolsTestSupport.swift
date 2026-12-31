@@ -50,7 +50,7 @@ nonisolated enum A2AToolsFixtures {
         permission: MCPToolPermission = .alwaysAllow,
         isSignedIn: Bool = true,
         streaming: Bool = false,
-        askPermission: (@Sendable (String) async throws -> Bool)? = nil,
+        askPermission: (@Sendable (String, A2AToolRequest) async throws -> Bool)? = nil,
         answerQuestions: (@Sendable (String, A2AToolInputRequired) async throws -> [KagentQuestionAnswer])? = nil,
         taskLedger: A2AToolTaskLedger = A2AToolTaskLedger(),
         contacted: LockedBox<[String]> = LockedBox([])

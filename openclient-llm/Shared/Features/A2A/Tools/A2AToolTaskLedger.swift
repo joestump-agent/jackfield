@@ -39,7 +39,8 @@ nonisolated final class A2AToolTaskLedger: Sendable {
     }
 
     /// Restores the tasks of the calls a chat's transcript records, so a task can still be followed
-    /// after the chat was reopened. A task already known keeps its entry.
+    /// after the chat was reopened. A task already known keeps its entry. The transcript holds what
+    /// the agent loop left of a long result, so only the ids it starts with are read.
     func restore(from messages: [ChatMessage]) {
         var agentByCall: [String: String] = [:]
         for message in messages {
@@ -49,13 +50,15 @@ nonisolated final class A2AToolTaskLedger: Sendable {
                 )
                 agentByCall[call.id] = input?.agentId
             }
-            guard message.role == .tool, let callID = message.toolCallId, let agentID = agentByCall[callID],
-                  let result = try? JSONDecoder().decode(A2AToolResult.self, from: Data(message.content.utf8))
+            guard message.role == .tool, let callID = message.toolCallId, let agentID = agentByCall[callID]
             else { continue }
-            let entry = Entry(agentID: agentID, contextID: result.contextId, isAllowed: false)
+            let ids = A2AToolPayload.leadingIDs(in: message.content)
+            let entry = Entry(agentID: agentID, contextID: ids.contextID, isAllowed: false)
             state.withValue { state in
-                if !result.taskId.isEmpty, state.tasks[result.taskId] == nil { state.tasks[result.taskId] = entry }
-                if let contextID = result.contextId, state.contexts[contextID] == nil {
+                if let taskID = ids.taskID, !taskID.isEmpty, state.tasks[taskID] == nil {
+                    state.tasks[taskID] = entry
+                }
+                if let contextID = ids.contextID, state.contexts[contextID] == nil {
                     state.contexts[contextID] = entry
                 }
             }

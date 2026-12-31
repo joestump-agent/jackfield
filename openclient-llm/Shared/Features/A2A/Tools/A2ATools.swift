@@ -23,9 +23,10 @@ nonisolated struct A2AToolContext: Sendable {
     let isSignedIn: @Sendable (A2AAgentRecord) async -> Bool
     /// The repository that reaches one agent, by agent id.
     let repositoryFor: @Sendable (String) async throws -> any A2ARepository
-    /// Puts an `ask` permission to the user, by the agent's name, and answers whether the call may
-    /// proceed. Without it nobody can be asked, and an `ask` permission is refused.
-    let askPermission: (@Sendable (String) async throws -> Bool)?
+    /// Puts an `ask` permission to the user, with the agent's name and what is asked of it, and
+    /// answers whether the call may proceed. Without it nobody can be asked, and an `ask`
+    /// permission is refused.
+    let askPermission: (@Sendable (String, A2AToolRequest) async throws -> Bool)?
     /// Puts an agent's questions to the user, with the agent's name, and answers with one answer
     /// per question. Without it the questions are only reported in the result.
     let answerQuestions: (@Sendable (String, A2AToolInputRequired) async throws -> [KagentQuestionAnswer])?
@@ -37,7 +38,7 @@ nonisolated struct A2AToolContext: Sendable {
         permissionFor: @escaping @Sendable (String) async -> MCPToolPermission = { _ in .ask },
         isSignedIn: @escaping @Sendable (A2AAgentRecord) async -> Bool = { _ in false },
         repositoryFor: @escaping @Sendable (String) async throws -> any A2ARepository,
-        askPermission: (@Sendable (String) async throws -> Bool)? = nil,
+        askPermission: (@Sendable (String, A2AToolRequest) async throws -> Bool)? = nil,
         answerQuestions: (@Sendable (String, A2AToolInputRequired) async throws -> [KagentQuestionAnswer])? = nil,
         taskLedger: A2AToolTaskLedger = A2AToolTaskLedger()
     ) {
@@ -52,9 +53,12 @@ nonisolated struct A2AToolContext: Sendable {
 
     /// The agent a tool may contact, decided before any network call: it is saved, its permission
     /// allows it, and the user holds the sign-in it needs.
+    /// - parameter request: What the tool asks of the agent, which an `ask` permission shows.
     /// - parameter isAllowed: Whether the user already allowed the call this one follows up on, so
     ///   an `ask` permission is not asked again.
-    func authorize(agentID: String, isAllowed: Bool = false) async throws -> A2AAgentRecord {
+    func authorize(
+        agentID: String, for request: A2AToolRequest, isAllowed: Bool = false
+    ) async throws -> A2AAgentRecord {
         guard let saved = agents.record(named: agentID) else { throw A2AToolError.agentNotFound }
         let permission = await permissionFor(saved.id)
         let hasSignIn = await isSignedIn(saved)
@@ -63,7 +67,7 @@ nonisolated struct A2AToolContext: Sendable {
         )
         let record = try resolver.resolve(agentId: agentID)
         if permission == .ask, !isAllowed {
-            guard let askPermission, try await askPermission(record.name) else {
+            guard let askPermission, try await askPermission(record.name, request) else {
                 throw A2AToolError.permissionDenied
             }
         }
@@ -73,15 +77,15 @@ nonisolated struct A2AToolContext: Sendable {
     /// The one agent a status or cancel call may contact. The call names a task and no agent, so
     /// the agent is the one that task was started with, or the only one saved. A task id is never
     /// tried on one agent after another.
-    func authorizeAgent(for input: A2ATaskInput) async throws -> A2AAgentRecord {
+    func authorizeAgent(for input: A2ATaskInput, request: A2AToolRequest) async throws -> A2AAgentRecord {
         if let entry = taskLedger.entry(for: input) {
             if let contextID = input.contextId, !contextID.isEmpty, let known = entry.contextID, contextID != known {
                 throw A2AToolError.invalidArguments(argument: "contextId")
             }
-            return try await authorize(agentID: entry.agentID, isAllowed: entry.isAllowed)
+            return try await authorize(agentID: entry.agentID, for: request, isAllowed: entry.isAllowed)
         }
         guard agents.count == 1, let only = agents.first else { throw A2AToolError.agentNotFound }
-        return try await authorize(agentID: only.id)
+        return try await authorize(agentID: only.id, for: request)
     }
 }
 
@@ -124,7 +128,7 @@ struct A2ACallAgentTool: ChatToolProtocol {
         try Task.checkCancellation()
         do {
             let input = try JSONDecoder().decode(A2ACallAgentInput.self, from: Data(arguments.utf8))
-            let record = try await context.authorize(agentID: input.agentId)
+            let record = try await context.authorize(agentID: input.agentId, for: .call(input))
             let result = try await run(record: record, input: input)
             return ToolExecutionResult(text: try A2AToolPayload.encode(result))
         } catch {
@@ -140,26 +144,44 @@ struct A2ACallAgentTool: ChatToolProtocol {
             wait: input.wait,
             timeoutSeconds: input.timeoutSeconds
         )
-        var result = try await turn.run(A2AMessage(
+        var result = await send(A2AMessage(
             messageID: UUID().uuidString,
             contextID: input.contextId ?? "",
             taskID: input.taskId ?? "",
             text: input.message
-        ))
-        context.taskLedger.note(result, agentID: record.id)
+        ), in: turn, to: record, lastState: .working)
         var answered: Set<String> = []
         while let request = result.inputRequired, result.error == nil, let answerQuestions = context.answerQuestions,
               answered.count < Self.maximumQuestionRounds, answered.insert(request.requestId).inserted {
+            let answers: [KagentQuestionAnswer]
             do {
-                let answers = try await answerQuestions(record.name, request)
-                result = try await turn.run(Self.message(answering: request, with: answers, in: result))
+                answers = try await answerQuestions(record.name, request)
             } catch {
                 // The task still waits at the agent, so its ids stay in the answer.
                 return A2AToolResult(error: error, taskId: result.taskId, contextId: result.contextId)
             }
-            context.taskLedger.note(result, agentID: record.id)
+            result = await send(
+                Self.message(answering: request, with: answers, in: result),
+                in: turn, to: record, lastState: result.state
+            )
         }
         return result
+    }
+
+    /// Runs one turn and answers with its result, a failed one included, which always names the
+    /// task and context the message was sent to. The ledger only learns what the agent itself
+    /// named: the ids of the first message are the model's.
+    private func send(
+        _ message: A2AMessage, in turn: A2AToolTurn, to record: A2AAgentRecord, lastState: A2AToolTaskState
+    ) async -> A2AToolResult {
+        let result: A2AToolResult
+        do {
+            result = try await turn.run(message)
+            context.taskLedger.note(result, agentID: record.id)
+        } catch {
+            result = A2AToolResult(error: error)
+        }
+        return result.naming(taskId: message.taskID, contextId: message.contextID, lastState: lastState)
     }
 
     /// The message that continues a waiting task with the user's answers, as the agent chat sends it.
@@ -190,7 +212,7 @@ struct A2ATaskStatusTool: ChatToolProtocol {
 
     func execute(arguments: String) async throws -> ToolExecutionResult {
         try await A2ATaskInput.withDecoded(arguments) { input in
-            let record = try await context.authorizeAgent(for: input)
+            let record = try await context.authorizeAgent(for: input, request: .readTask(id: input.taskId))
             let repository = try await context.repositoryFor(record.id)
             let result = A2AToolResult(task: try await repository.getTask(id: input.taskId, historyLength: nil))
             context.taskLedger.note(result, agentID: record.id)
@@ -210,7 +232,7 @@ struct A2ACancelTaskTool: ChatToolProtocol {
 
     func execute(arguments: String) async throws -> ToolExecutionResult {
         try await A2ATaskInput.withDecoded(arguments) { input in
-            let record = try await context.authorizeAgent(for: input)
+            let record = try await context.authorizeAgent(for: input, request: .cancelTask(id: input.taskId))
             let repository = try await context.repositoryFor(record.id)
             let task: A2ATask
             do {

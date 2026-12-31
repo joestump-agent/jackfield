@@ -73,10 +73,14 @@ nonisolated struct A2AToolTurn: Sendable {
 
 /// Encodes a contract payload as the JSON text a tool answers with.
 nonisolated enum A2AToolPayload {
-    private struct Outcome: Encodable {
+    /// What every result starts with, so that `leadingIDs(in:)` finds it in a shortened one.
+    private struct Head: Encodable {
         let taskId: String
         let contextId: String?
         let state: A2AToolTaskState
+    }
+
+    private struct Outcome: Encodable {
         let inputRequired: A2AToolInputRequired?
         let openInAgentChat: Bool
         let error: A2AToolErrorInfo?
@@ -91,11 +95,12 @@ nonisolated enum A2AToolPayload {
     /// A turn's result with what the model needs to act on first: the agent loop cuts a long tool
     /// result at its end, which must cost artifact content and not the ids or the state.
     static func encode(_ result: A2AToolResult) throws -> String {
+        let head = Head(taskId: result.taskId, contextId: result.contextId, state: result.state)
         let outcome = Outcome(
-            taskId: result.taskId, contextId: result.contextId, state: result.state,
             inputRequired: result.inputRequired, openInAgentChat: result.openInAgentChat, error: result.error
         )
         let objects = [
+            try encode(head),
             try encode(outcome),
             try encode(result.finalResponse.map { ["finalResponse": $0] } ?? [:]),
             try encode(["artifacts": result.artifacts]),
@@ -103,5 +108,42 @@ nonisolated enum A2AToolPayload {
         ]
         let members = objects.map { $0.dropFirst().dropLast() }.filter { !$0.isEmpty }
         return "{" + members.joined(separator: ",") + "}"
+    }
+
+    /// The task and context ids a result starts with, read from a result whose end may have been
+    /// cut off. Everything after the head can quote the agent, so reading stops at the first
+    /// member that is not a whole string of the head, and an id cut in the middle is not one.
+    static func leadingIDs(in text: String) -> (taskID: String?, contextID: String?) {
+        var ids: (taskID: String?, contextID: String?) = (nil, nil)
+        var rest = text.utf8[...]
+        guard rest.popFirst() == UInt8(ascii: "{") else { return ids }
+        repeat {
+            guard let key = popString(from: &rest), rest.popFirst() == UInt8(ascii: ":"),
+                  let value = popString(from: &rest) else { return ids }
+            switch key {
+            case "contextId" where ids.contextID == nil: ids.contextID = value
+            case "taskId" where ids.taskID == nil: ids.taskID = value
+            case "state": break
+            default: return ids
+            }
+        } while rest.popFirst() == UInt8(ascii: ",")
+        return ids
+    }
+
+    /// Takes the whole JSON string that `rest` starts with, or nothing when there is none.
+    private static func popString(from rest: inout Substring.UTF8View) -> String? {
+        guard rest.first == UInt8(ascii: "\"") else { return nil }
+        var index = rest.index(after: rest.startIndex)
+        while index < rest.endIndex, rest[index] != UInt8(ascii: "\"") {
+            if rest[index] == UInt8(ascii: "\\") {
+                index = rest.index(after: index)
+                guard index < rest.endIndex else { return nil }
+            }
+            index = rest.index(after: index)
+        }
+        guard index < rest.endIndex else { return nil }
+        let token = Data(rest[...index])
+        rest = rest[rest.index(after: index)...]
+        return try? JSONDecoder().decode(String.self, from: token)
     }
 }

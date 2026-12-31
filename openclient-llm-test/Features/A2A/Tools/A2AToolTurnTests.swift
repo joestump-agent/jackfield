@@ -53,6 +53,32 @@ final class A2AToolTurnTests: XCTestCase {
         }
     }
 
+    func test_fold_pollingGaveUp_keepsTheStateTheTaskWasSeenIn() {
+        // Given
+        let started: [A2ATurnEvent] = [.taskStarted(id: "task-1", contextID: "ctx-1"), .stateChanged(.working)]
+
+        // When
+        let result = A2AToolResult.fold(started + [.failed(.timedOut)])
+
+        // Then
+        XCTAssertEqual(result.error?.code, "timeout")
+        XCTAssertEqual(result.state, .working)
+        XCTAssertTrue(result.openInAgentChat)
+    }
+
+    func test_naming_directReply_isGivenNoTask() {
+        // Given
+        let reply = A2AToolResult.fold([.message(Self.message), .finished(.completed)])
+
+        // When
+        let result = reply.naming(taskId: "task-1", contextId: "ctx-1", lastState: .inputRequired)
+
+        // Then
+        XCTAssertEqual(result.taskId, "")
+        XCTAssertEqual(result.contextId, "ctx-1")
+        XCTAssertEqual(result.state, .completed)
+    }
+
     func test_run_hugeTimeout_isBoundedAndAnswers() async throws {
         // Given
         transport.respond(

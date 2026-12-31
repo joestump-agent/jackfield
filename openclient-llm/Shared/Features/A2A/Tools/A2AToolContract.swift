@@ -261,6 +261,14 @@ private nonisolated extension KeyedDecodingContainer {
     }
 }
 
+// MARK: - A2AToolRequest
+/// What a tool is about to ask of an agent, as the user is told when the permission is `ask`.
+nonisolated enum A2AToolRequest: Equatable, Sendable {
+    case call(A2ACallAgentInput)
+    case readTask(id: String)
+    case cancelTask(id: String)
+}
+
 // MARK: - A2ATaskInput
 /// The input shared by `a2a_task_status` and `a2a_cancel_task`.
 nonisolated struct A2ATaskInput: Codable, Equatable, Sendable {

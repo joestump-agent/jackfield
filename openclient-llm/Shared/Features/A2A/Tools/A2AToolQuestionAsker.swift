@@ -17,6 +17,9 @@ import Foundation
 @MainActor
 final class A2AToolQuestionAsker {
     private static let maximumNameLength = 200
+    private static let maximumIDLength = 200
+    /// The most of a message the permission question shows, which is as much as `ask_user` may ask.
+    static let maximumMessageLength = UserQuestionContent.maximumPromptLength
 
     private let responder: any UserQuestionResponding
     private var lastQuestion: Task<Void, Never>?
@@ -25,12 +28,13 @@ final class A2AToolQuestionAsker {
         self.responder = responder
     }
 
-    /// Whether the user allows a call to the agent. Skipping the question allows nothing.
+    /// Whether the user allows this request to the agent, which the question spells out: the model
+    /// wrote it, and it leaves the chat. Skipping the question allows nothing.
     /// - throws: `CancellationError` when the question was abandoned, which is no refusal.
-    func askPermission(agentName: String) async throws -> Bool {
+    func askPermission(agentName: String, request: A2AToolRequest) async throws -> Bool {
         let allow = String(localized: "Allow")
         let reply = try await ask(UserQuestionContent(
-            prompt: String(localized: "Allow \(Self.displayName(agentName)) to run?"),
+            prompt: Self.permissionPrompt(agentName: Self.displayName(agentName), request: request),
             choices: [allow, String(localized: "Deny")],
             allowsFreeText: false
         ))
@@ -92,6 +96,46 @@ final class A2AToolQuestionAsker {
         } onCancel: {
             asking.cancel()
         }
+    }
+
+    private static func permissionPrompt(agentName: String, request: A2AToolRequest) -> String {
+        switch request {
+        case .call(let input):
+            // The ids are the model's too, and they are sent with the message.
+            let ids = [
+                input.taskId.flatMap { $0.isEmpty ? nil : taskLine($0) },
+                input.contextId.flatMap { $0.isEmpty ? nil : String(localized: "Context: \(displayID($0))") }
+            ].compactMap { $0 }
+            return ([String(localized: "Allow \(agentName) to run?"), messageText(input.message)] + ids)
+                .joined(separator: "\n\n")
+        case .readTask(let id):
+            return String(localized: "Allow reading a task from \(agentName)?") + "\n\n" + taskLine(id)
+        case .cancelTask(let id):
+            return String(localized: "Allow cancelling a task of \(agentName)?") + "\n\n" + taskLine(id)
+        }
+    }
+
+    /// The message under a line that says what it is. That line also says when the message was
+    /// shortened: it comes first, where the message itself cannot imitate it or push it away.
+    private static func messageText(_ message: String) -> String {
+        guard message.count > maximumMessageLength else {
+            return String(localized: "Message it will receive:") + "\n" + MCPDisplayText.escapedForCodeDisplay(message)
+        }
+        let title = String(localized: """
+        Message it will receive, shortened to the first \(maximumMessageLength) of \(message.count) characters:
+        """)
+        let shown = String(message.prefix(maximumMessageLength))
+        return title + "\n" + MCPDisplayText.escapedForCodeDisplay(shown) + "…"
+    }
+
+    private static func taskLine(_ id: String) -> String {
+        String(localized: "Task: \(displayID(id))")
+    }
+
+    /// An id on one line, with anything hidden in it made visible.
+    private static func displayID(_ id: String) -> String {
+        let shown = id.prefix(maximumIDLength).components(separatedBy: .newlines).joined(separator: " ")
+        return MCPDisplayText.escapedForCodeDisplay(shown) + (id.count > maximumIDLength ? "…" : "")
     }
 
     /// An agent names itself, so its name takes one short line of the question.

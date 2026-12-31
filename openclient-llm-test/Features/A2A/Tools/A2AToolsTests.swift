@@ -96,6 +96,31 @@ final class A2AToolsTests: XCTestCase {
         XCTAssertEqual(payload.error?.code, "network")
     }
 
+    func test_callAgent_brokenOrTimedOutFirstTurn_namesTheTaskItWasSentTo() async throws {
+        let replies: [(MockA2ATransport.Reply, A2AToolTaskState)] = [
+            (.failure(URLError(.notConnectedToInternet)), .failed), (.stall, .working)
+        ]
+        let arguments = #"{"agentId": "agent-anon", "message": "Hello", "contextId": "ctx-9", "taskId": "task-9","#
+            + #" "timeoutSeconds": 1}"#
+        for (reply, state) in replies {
+            let code = state == .failed ? "network" : "timeout"
+            // Given
+            transport.respond(to: "SendMessage", with: reply)
+            let ledger = A2AToolTaskLedger()
+
+            // When
+            let payload = try await call(Fixtures.makeContext(transport, taskLedger: ledger), arguments)
+
+            // Then
+            XCTAssertEqual(payload.error?.code, code)
+            XCTAssertEqual(payload.taskId, "task-9", code)
+            XCTAssertEqual(payload.contextId, "ctx-9", code)
+            XCTAssertEqual(payload.state, state, code)
+            // The ids were the model's: the agent never said that it runs this task.
+            XCTAssertNil(ledger.entry(for: A2ATaskInput(taskId: "task-9", contextId: "ctx-9")))
+        }
+    }
+
     // MARK: - Tests — Stops before the network
 
     func test_callAgent_refusedBeforeTheNetwork_contactsNoAgent() async throws {
@@ -105,7 +130,7 @@ final class A2AToolsTests: XCTestCase {
             // Nothing can put the question to the user, so an unanswered permission is none.
             (Fixtures.makeContext(transport, permission: .ask), "permissionDenied"),
             (
-                Fixtures.makeContext(transport, permission: .ask, askPermission: { _ in false }),
+                Fixtures.makeContext(transport, permission: .ask, askPermission: { _, _ in false }),
                 "permissionDenied"
             ),
             (Fixtures.makeContext(transport, agents: [signedOut], isSignedIn: false), "notSignedIn"),

@@ -141,7 +141,9 @@ nonisolated struct A2AClientRepository: A2ARepository {
             events += mapper.events(for: A2AArtifactUpdate(wire: update))
         }
         if let update = result.statusUpdate {
-            events += mapper.statusEvents(A2ATaskStatus(wire: update.status), taskID: update.taskId)
+            events += mapper.statusEvents(
+                A2ATaskStatus(wire: update.status), taskID: update.taskId, contextID: update.contextId ?? ""
+            )
         }
         if let message = result.message {
             events += mapper.events(forMessage: A2AMessage(wire: message))

@@ -99,6 +99,28 @@ nonisolated extension A2AToolResult {
         )
     }
 
+    /// The result of a turn, naming the task and context its message was sent to when the turn
+    /// ended before the agent named them. A wait that ran out says nothing about the task, so a
+    /// known one stays in the state it was last seen in. A direct reply runs as no task and is
+    /// given none.
+    func naming(taskId sentTaskID: String, contextId sentContextID: String, lastState: A2AToolTaskState) -> Self {
+        let isDirectReply = taskId.isEmpty && error == nil && state == .completed
+        let isTaskFromMessage = taskId.isEmpty && !isDirectReply && !sentTaskID.isEmpty
+        let hasTimedOut = error?.code == A2AToolError.timeout.code
+        let state = isTaskFromMessage && hasTimedOut ? lastState : state
+        return A2AToolResult(
+            taskId: isTaskFromMessage ? sentTaskID : taskId,
+            contextId: contextId ?? (sentContextID.isEmpty ? nil : sentContextID),
+            state: state,
+            finalResponse: finalResponse,
+            artifacts: artifacts,
+            a2uiSurfaces: a2uiSurfaces,
+            inputRequired: inputRequired,
+            openInAgentChat: state.isOpenable,
+            error: error
+        )
+    }
+
     /// What the agent answered with, once it has stopped. A finished task answers with its
     /// artifacts' text and then its last message, unless that repeats an artifact: an artifact of
     /// an earlier turn must not hide what the agent said to close this one. A task that waits or
@@ -181,8 +203,7 @@ private nonisolated struct FoldedTurn {
         case .questionAsked(let request):
             inputRequired = A2AToolInputRequired(request: request)
         case .failed(let failure):
-            error = A2AToolError(a2a: failure).info
-            state = .failed
+            noteFailure(failure)
         }
     }
 
@@ -208,6 +229,12 @@ private nonisolated struct FoldedTurn {
     }
 
     // MARK: - Private
+
+    /// Giving up on a wait does not end the task, which stays in the state it was seen in.
+    private mutating func noteFailure(_ failure: A2AError) {
+        error = A2AToolError(a2a: failure).info
+        if failure != .timedOut || taskID.isEmpty { state = .failed }
+    }
 
     private mutating func artifactIndex(_ id: String) -> Int {
         if let index = artifacts.firstIndex(where: { $0.id == id }) { return index }

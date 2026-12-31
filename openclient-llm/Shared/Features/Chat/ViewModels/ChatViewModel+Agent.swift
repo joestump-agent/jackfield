@@ -179,7 +179,9 @@ extension ChatViewModel {
                 }
                 return await store.repository(for: record)
             },
-            askPermission: { agentName in try await asker.askPermission(agentName: agentName) },
+            askPermission: { agentName, request in
+                try await asker.askPermission(agentName: agentName, request: request)
+            },
             answerQuestions: { agentName, request in try await asker.answers(to: request, agentName: agentName) },
             taskLedger: a2aTaskLedger
         )
