@@ -1,40 +1,26 @@
 Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
+• Steer an agent while it works: send a message and it stops, keeps what it has written so far, and takes your message as the next turn.
+• The agent's task list is pinned above the message field and updates as the work moves along.
+• On iPhone and iPad, paste images, PDFs and files copied in Files straight into the message field.
+• Open Info from a chat's menu to see its model or agent and other details about the conversation.
+• Chats started with an agent on another device now appear in Recents.
 • Jackfield now opens on one screen: the chat. On iPhone and iPad, open the drawer from the chat's left edge to reach Recents, search and Projects; on Mac they sit in the sidebar. Turn on several Projects at once and Recents shows their chats.
 • Model chats and agent chats share one chat screen. The picker in the chat's title switches between your server's models and your agents, and New Chat reopens the last target.
 • Add A2A agents under Agents in Settings, then pick an agent from the chat's target picker. Sign in to agents that ask for OpenID Connect from the Agents page or from the picker, and open an agent's details page to see its sign-in, connection and skills. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
-• A new agent chat shows up in Recents as soon as you send its first message.
 • When you come back to an A2A agent chat, it catches up on everything the agent did while you were away.
 • Choose a Customization model under Settings > Personalization to write each chat's title, tags and project and to suggest starters when a chat is empty. Regenerate Customization in a chat's menu runs it again for that chat, and your own edits are kept.
 • Turn a new model chat private with the lock in its toolbar before the first message.
 • The assistant can keep a checklist with the new Track Tasks tool while it works through several steps, and the chat's activity shows the progress of each item.
-• In Recents, swipe an agent chat to delete it, and a chat the agent is still working in or waiting for an answer from shows a Running or Waiting for you mark.
-• An agent chat shows a reply's tokens per second, like any chat.
 • Tool calls now appear as an activity feed in the chat: a card for each round with the model's thinking and one row for each tool, with arguments and results when you expand a row.
 • When a request is unclear, the assistant can ask you a question, with choices or a typed answer. Skip it and the assistant answers with its best guess.
-• The model picker in a chat lets you choose a model for that conversation or set it as the default for new chats.
 • Chats can use the date, time and memory tools, schedule a prompt to run once or on a repeating schedule, and set reminders.
 • The assistant can read your incomplete Reminders, look up a contact, and use your current location, each only after you grant permission.
 • Add your own speech server in Settings for dictation and read aloud, with its own API key, models and voice.
-• Choosing a Text to Speech voice now plays a short preview, so you can hear it before you settle on it.
 • Browse the Skill Hub in Settings > Skills to find a skill, read what it does, and install it to your LiteLLM server.
-• Sent messages now show Markdown formatting, and code, tool arguments and results are highlighted in a light and dark theme.
-• Settings is now split into pages, such as Server, Agents, Tools and Skills, so each setting is easier to find.
-• On Mac, paste an image or PDF into the message field with Command-V, and press Shift-Return for a line break.
-• Jackfield has a new logo, launch animation, and menu bar icon. The logo stays still when Reduce Motion is on.
 • Choose from five app icons in Settings: Default, Midnight, Mono, Ocean, and Terminal.
 • Tips, subscriptions, and the feedback board are gone. Every feature is free, and the app no longer contacts those services.
-• Settings now links to the source code, the license, and the original project.
-• The new welcome screen lets you set up your server in two steps or come back to it later.
-• On Mac, server setup now fits in a compact card that keeps the buttons in view, even in small windows.
-• Open Models to see the models your server reports. You can pick one for a chat or set it as your default for new chats.
-• Jackfield asks for confirmation before a chat sends its earlier messages and attachments to a server when you choose a model.
-• If your LiteLLM server has Skills, turn them on in Settings to use them in your chats.
-• Compatible models now find and load MCP tools as needed, leaving more room for your chat history.
 • Add your own MCP servers under Personal MCPs in Settings. Jackfield connects to them directly, with a bearer token or OAuth sign-in if they need one.
-• MCP servers show their brand icon in Settings, in a chat's MCP server list, and beside their tool calls. A personal server can choose its icon set, use a different icon name, or turn icons off.
-• If your server runs LiteLLM, Jackfield now enables the Send Chat ID header automatically with x-litellm-session-id, so each conversation keeps a stable identity on the server.
-• Server addresses that end in /v1 no longer repeat /v1 in the app's requests.
 • We’ve also fixed bugs and refined a few details to make the app more reliable in everyday use.
 
 Thanks for using Jackfield. It is based on OpenClient by Arturo Carretero Calvo.

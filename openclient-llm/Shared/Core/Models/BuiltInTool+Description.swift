@@ -100,6 +100,26 @@ extension BuiltInTool {
                 Creates or replaces a file in the folder attached to the chat. Only in the direct-download Mac app, \
                 and only while a folder is attached.
                 """)
+        case .editFile:
+            String(localized: """
+                Replaces exact text in a file in the folder attached to the chat. Only in the direct-download Mac app, \
+                and only while a folder is attached.
+                """)
+        case .listDirectory:
+            String(localized: """
+                Lists the files and folders in a folder of the coding folder. Only in the direct-download Mac app, \
+                and only while a coding folder is chosen.
+                """)
+        case .glob:
+            String(localized: """
+                Finds files and folders in the coding folder that match a glob pattern. Only in the \
+                direct-download Mac app, and only while a coding folder is chosen.
+                """)
+        case .grep:
+            String(localized: """
+                Searches files in the coding folder for a regular expression. Only in the direct-download Mac app, \
+                and only while a coding folder is chosen.
+                """)
         case .readSkill:
             String(localized: """
                 Reads the files of a locally installed skill, starting with its main instructions, from your \

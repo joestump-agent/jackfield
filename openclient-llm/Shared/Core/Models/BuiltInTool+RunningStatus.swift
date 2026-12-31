@@ -22,6 +22,10 @@ extension BuiltInTool {
         case .bash: String(localized: "Running a command...")
         case .readFile: String(localized: "Reading a file...")
         case .writeFile: String(localized: "Writing a file...")
+        case .editFile: String(localized: "Editing a file...")
+        case .listDirectory: String(localized: "Listing a folder...")
+        case .glob: String(localized: "Finding files...")
+        case .grep: String(localized: "Searching files...")
         case .readSkill: String(localized: "Reading a skill...")
         }
     }
