@@ -100,20 +100,24 @@ nonisolated extension A2AToolResult {
     }
 
     /// What the agent answered with, once it has stopped. A finished task answers with its
-    /// artifacts' text, or with its last message when they hold none. A task that waits or failed
-    /// says why in its message, which comes first; what it produced stays in `artifacts`.
+    /// artifacts' text and then its last message, unless that repeats an artifact: an artifact of
+    /// an earlier turn must not hide what the agent said to close this one. A task that waits or
+    /// failed says why in its message, which comes first; what it produced stays in `artifacts`.
     fileprivate static func finalResponse(
         state: A2AToolTaskState, artifacts: [A2AToolArtifact], messageText: String?
     ) -> String? {
-        let artifactText = artifacts
+        let texts = artifacts
             .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-            .joined(separator: "\n\n")
+        let artifactText = texts.joined(separator: "\n\n")
         let answer = artifactText.isEmpty ? nil : artifactText
-        return switch state {
-        case .working: nil
-        case .completed, .cancelled: answer ?? messageText
-        case .inputRequired, .failed: messageText ?? answer
+        switch state {
+        case .working: return nil
+        case .inputRequired, .failed: return messageText ?? answer
+        case .completed, .cancelled:
+            guard let answer, let messageText else { return answer ?? messageText }
+            let isRepeated = messageText == answer || texts.contains(messageText)
+            return isRepeated ? answer : answer + "\n\n" + messageText
         }
     }
 }

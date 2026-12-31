@@ -35,9 +35,9 @@ extension ConversationListViewModelTests {
         // Then
         let state = try loadedFolderState()
         XCTAssertEqual(state.scopeTitle, "Home, Work")
-        XCTAssertEqual(state.scopedConversations.map(\.id).sortedByUUIDString,
+        XCTAssertEqual(sut.scopedConversations.map(\.id).sortedByUUIDString,
                        [homeChat.id, pinned.id, workChat.id].sortedByUUIDString)
-        XCTAssertEqual(state.scopedTags.map(\.name), ["home", "work"])
+        XCTAssertEqual(sut.scopedTags.map(\.name), ["home", "work"])
         XCTAssertEqual(state.filteredConversations.map(\.id), [homeChat.id])
         XCTAssertEqual(state.groupedConversations.flatMap(\.conversations).map(\.id), [homeChat.id])
 
@@ -306,8 +306,8 @@ extension ConversationListViewModelTests {
         // Then
         let state = try loadedFolderState()
         XCTAssertNil(state.activeTagFilter)
-        XCTAssertEqual(state.scopedTags, [])
-        XCTAssertEqual(state.allTags.map(\.name), ["personal"])
+        XCTAssertEqual(sut.scopedTags, [])
+        XCTAssertEqual(sut.allTags.map(\.name), ["personal"])
         XCTAssertEqual(state.filteredConversations.map(\.id), [workChat.id])
     }
 

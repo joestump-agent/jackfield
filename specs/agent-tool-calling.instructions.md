@@ -207,15 +207,27 @@ description: "Use when changing automatic agent routing, tool registration, tool
   resetting app data clears it. `DesktopWorkspace.fromSavedPath` returns nil when no folder is attached or it no longer
   exists, so the tools stay unadvertised instead of failing on every call. The Tools screen explains this and keeps the
   `bash` security disclosures; it no longer chooses a folder.
-- Attaching or restoring a folder loads its `AGENTS.md` as `DesktopWorkspaceInstructions`. The file is resolved through
-  `DesktopWorkspace.resolve`, so a link cannot pull in a file from outside the folder. A regular, readable UTF-8 text file
-  up to 1 MB is used, cut at 32,768 characters with a note telling the model to `read` the rest; a folder, a link out of
-  the folder, binary content, or a larger file is `unreadable`, and a missing or empty file is `absent`. Its contents
-  are never logged.
+- Attaching or restoring a folder loads its `AGENTS.md` as `DesktopWorkspaceInstructions`, or its `CLAUDE.md` when
+  `AGENTS.md` is missing or empty; only one of them is ever sent. The file is resolved through
+  `DesktopWorkspace.resolve`, so a link cannot pull in a file from outside the folder. A regular, readable UTF-8 text
+  file up to 1 MB is used, cut at 32,768 characters with a note telling the model to `read` the rest; a folder, a link
+  out of the folder, binary content, or a larger file is `unreadable`, and a missing or empty file is `absent`. Its
+  contents are never logged.
 - `ChatRequestPreparation.workspaceContextPrompt` names the attached folder, says coding tools work in it when they are
-  advertised, and carries the `AGENTS.md` as project instructions. `ChatTurnRequest.workspaceContext` delivers it to every
-  flow, `effectiveSystemPrompt` places it after profile and memory and before the conversation prompt, and
-  `refreshContextUsage` counts it, so the context meter includes it.
+  advertised, and carries the loaded file as project instructions under its own name. While the coding tools are
+  advertised it also carries `DesktopWorkspaceEnvironment`: the working directory, macOS version and architecture, the
+  shell `bash` uses, the date and time zone, and the git state. The date has no time, so the prompt changes only when
+  one of these facts does. `ChatTurnRequest.workspaceContext` delivers it to every flow, `effectiveSystemPrompt` places
+  it after profile and memory and before the conversation prompt, and `refreshContextUsage` counts it, so the context
+  meter includes it.
+- `performTurn` reads the git state again before each turn, and only while the coding tools are advertised.
+  `DesktopGitStateReader` reports the branch and whether files have uncommitted changes, and leaves out what it cannot
+  read: a folder outside a repository, a Mac without git, or a command over its two-second limit. This runs without
+  approval, so the repository must not choose what runs: the file system monitor, hooks and lazy fetching are off,
+  submodules are not entered, and a repository whose own configuration defines a content filter or a Git LFS extension
+  gets no status. It never
+  calls `/usr/bin/git`, which opens an installation dialog on a Mac without the developer tools. The shell runner smoke
+  test covers it against real repositories.
 - Every file tool resolves its paths through `DesktopWorkspace.resolve(_:)`: relative paths are relative to the
   folder, absolute paths must resolve inside it after symlinks, and anything else fails the call without touching
   the file system. `bash` is not confined to the folder; it runs in it with the user's own access, which the Tools

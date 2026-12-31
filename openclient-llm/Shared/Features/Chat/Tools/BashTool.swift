@@ -11,6 +11,7 @@ import Foundation
 /// The `bash` coding tool. It runs one command in the user's login shell inside the coding
 /// folder, with the user's own access, and returns the exit status and the combined output.
 struct BashTool: ChatToolProtocol {
+    nonisolated static let shellPath = "/bin/zsh"
     nonisolated static let defaultTimeoutSeconds = 120
     nonisolated static let timeoutRange = 1...600
     nonisolated static let maximumCommandLength = 20_000
@@ -80,7 +81,7 @@ struct BashTool: ChatToolProtocol {
         let directory = try workspace.resolve(input.cwd ?? "")
         let result = try await runner.run(
             ShellCommand(
-                executable: "/bin/zsh",
+                executable: Self.shellPath,
                 arguments: ["-lc", input.command],
                 currentDirectoryURL: directory,
                 timeout: .seconds(input.timeoutSeconds),

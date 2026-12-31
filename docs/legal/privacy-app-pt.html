@@ -143,19 +143,29 @@
       <p>Essa versão oferece ferramentas de código para os modelos: <code>bash</code>, <code>read</code>,
         <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code> e <code>grep</code>. Permitem ao
         modelo executar comandos de shell e ler, procurar e alterar ficheiros no seu Mac.</p>
-      <p>As ferramentas só são oferecidas depois de escolher uma pasta em Definições &rarr; Ferramentas (a «Coding
-        folder»). As ferramentas de ficheiros (<code>read</code>, <code>write</code>, <code>edit</code>,
-        <code>ls</code>, <code>glob</code>, <code>grep</code>) atuam apenas em ficheiros dentro dessa pasta.
-        <code>bash</code> executa comandos com os seus próprios privilégios e não está limitado à pasta; pode
+      <p>As ferramentas só são oferecidas numa conversa à qual anexe uma pasta, a partir do menu de anexos da conversa
+        ou largando a pasta sobre ela. As ferramentas de ficheiros (<code>read</code>, <code>write</code>,
+        <code>edit</code>, <code>ls</code>, <code>glob</code>, <code>grep</code>) atuam apenas em ficheiros dentro dessa
+        pasta. <code>bash</code> executa comandos com os seus próprios privilégios e não está limitado à pasta; pode
         desativá-lo em separado.</p>
       <p>Nada é executado até o modelo utilizar uma ferramenta. Os comandos e as alterações a ficheiros pedem primeiro
         a sua aprovação, salvo se definir a ferramenta como «Always Allow»; as ferramentas de apenas leitura correm
         sem perguntar.</p>
+      <p>A própria app também consulta a pasta. Com cada mensagem numa conversa que tem uma pasta, o Jackfield executa
+        o <code>git</code> para ler o ramo atual e se há ficheiros com alterações por confirmar, e envia isso para o
+        servidor de conversa que configurou, juntamente com o caminho da pasta, a versão do macOS, o tipo de processador,
+        a shell, a data e o fuso horário. Se a pasta não tiver um <code>AGENTS.md</code>, o texto do seu
+        <code>CLAUDE.md</code> é enviado da mesma forma.</p>
       <p>Os resultados das ferramentas (saída de comandos, conteúdo de ficheiros) são enviados para o servidor de
         conversa que configurou como parte da conversa, tal como uma mensagem escrita. O próprio Jackfield não os
         envia para mais nenhum lugar.</p>
-      <p>Pode desativar cada ferramenta, ou remover a pasta de código, em Definições &rarr; Ferramentas. O Jackfield
-        não regista a saída de comandos nem o conteúdo de ficheiros.</p>
+      <p>Se a pasta anexada contiver um ficheiro <code>AGENTS.md</code>, o Jackfield lê-o e envia o respetivo texto, até
+        32 768 caracteres, para o servidor de conversa que configurou com cada mensagem dessa conversa, sem perguntar
+        primeiro. O caminho da pasta também é enviado. O Jackfield memoriza a pasta que uma conversa utiliza apenas
+        nesse Mac; esta informação não faz parte das cópias de segurança nem da sincronização do iCloud, e a conversa
+        privada não a guarda.</p>
+      <p>Pode desativar cada ferramenta em Definições &rarr; Ferramentas e remover a pasta de uma conversa antes da
+        primeira mensagem. O Jackfield não regista a saída de comandos nem o conteúdo de ficheiros.</p>
 
       <h2>Alterações a esta política</h2>
       <p>Se esta política for atualizada, as alterações serão publicadas nesta página com uma data de revisão
@@ -167,7 +177,7 @@
         publique credenciais, identificadores ou dados pessoais no GitHub.</p>
     </div>
 
-    <p class="legal-updated">Última atualização: 29 de dezembro de 2026</p>
+    <p class="legal-updated">Última atualização: 30 de dezembro de 2026</p>
   </div>
 </body>
 
