@@ -22,6 +22,7 @@ extension ModelChatSession {
             self.row(for: message, in: state, showsTip: message.id == tipMessageId).equatable()
         }
         .chatTranscriptColumn()
+        .environment(\.renderedMarkdownCache, viewModel.isPrivateChat ? privateMarkdownCache : .shared)
     }
 
     func row(for message: ChatMessage, in state: ChatMessageListState, showsTip: Bool) -> ChatMessageRow {
