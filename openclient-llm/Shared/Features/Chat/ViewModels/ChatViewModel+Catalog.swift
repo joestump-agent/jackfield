@@ -123,6 +123,7 @@ extension ChatViewModel {
         restoreDraft(in: &current)
         restoreAttachedWorkspace(in: &current)
         state = .loaded(current)
+        loadDraft()
         if error != nil { scheduleErrorDismiss() }
         onChatLoaded?()
     }
