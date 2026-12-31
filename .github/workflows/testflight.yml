@@ -1,0 +1,203 @@
+name: TestFlight
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Choose what to upload
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      platforms: ${{ steps.plan.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compare the changelog with App Store Connect
+        id: plan
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: python3 .github/scripts/testflight_plan.py
+
+  toolchain:
+    needs: plan
+    if: needs.plan.outputs.platforms != '[]'
+    uses: ./.github/workflows/apple-toolchain.yml
+
+  # Runs on the self-hosted Mac, as the CI jobs do: on 12/29/2026 GitHub cancelled 9 of 10 hosted `xcode-27` and
+  # `macos-26` jobs after 15 minutes without a runner. That Mac is somebody's computer, so every signing file goes in
+  # RUNNER_TEMP or is removed by the last step, and nothing that was there before is replaced.
+  upload:
+    name: Upload ${{ matrix.platform }}
+    needs: [plan, toolchain]
+    runs-on:
+      - ${{ needs.toolchain.outputs.runner }}
+      - jackfield
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    env:
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUILD: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Resolve Xcode developer directory
+        run: |
+          CANDIDATE="${{ needs.toolchain.outputs.developer_dir }}"
+          [ -d "$CANDIDATE" ] || CANDIDATE="$(xcode-select -p)"
+          echo "DEVELOPER_DIR=$CANDIDATE" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$CANDIDATE" xcodebuild -version
+
+      # The archive is unsigned because the team has no registered device to make a development profile from.
+      - name: Archive the iOS app
+        if: matrix.platform == 'ios'
+        run: |
+          xcodebuild archive \
+            -project openclient-llm.xcodeproj \
+            -scheme openclient-llm \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Jackfield.xcarchive" \
+            -skipPackagePluginValidation \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep 'error:' "$RUNNER_TEMP/archive.log" | sort -u | tail -n 100; exit 1; }
+          .github/scripts/placeholder-sign.sh \
+            "$(find "$RUNNER_TEMP/Jackfield.xcarchive/Products/Applications" -maxdepth 1 -name '*.app')" "$APPLE_TEAM_ID"
+
+      # Xcode adds the App Sandbox entitlements from build settings, and only when it signs, so the Mac archive is signed
+      # with the Developer ID identity and profiles the DMG uses. The export replaces that signature.
+      - name: Archive the Mac app
+        if: matrix.platform == 'macos'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          MACOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.MACOS_PROVISIONING_PROFILE_BASE64 }}
+          MACOS_WIDGETS_PROVISIONING_PROFILE_BASE64: ${{ secrets.MACOS_WIDGETS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/testflight.keychain"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          printf '%s' "$CSC_LINK" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN_PATH" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          # Added to the search list, not put in its place; deleting the keychain takes it out again.
+          security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//' > "$RUNNER_TEMP/keychains"
+          KEYCHAINS=("$KEYCHAIN_PATH")
+          while IFS= read -r existing; do KEYCHAINS+=("$existing"); done < "$RUNNER_TEMP/keychains"
+          security list-keychains -d user -s "${KEYCHAINS[@]}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" \
+            > /dev/null
+
+          PROFILES="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PROFILES"
+          install_profile() {
+            printf '%s' "$1" | base64 --decode > "$RUNNER_TEMP/profile"
+            security cms -D -i "$RUNNER_TEMP/profile" > "$RUNNER_TEMP/profile.plist"
+            local installed
+            installed="$PROFILES/$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist").provisionprofile"
+            if [ ! -e "$installed" ]; then
+              cp "$RUNNER_TEMP/profile" "$installed"
+              echo "$installed" >> "$RUNNER_TEMP/installed-profiles"
+            fi
+            /usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist"
+          }
+          APP_PROFILE="$(install_profile "$MACOS_PROVISIONING_PROFILE_BASE64")"
+          WIDGETS_PROFILE="$(install_profile "$MACOS_WIDGETS_PROVISIONING_PROFILE_BASE64")"
+          {
+            echo "PROFILE_SPECIFIER_wtf_stump_jackfield = $APP_PROFILE"
+            echo "PROFILE_SPECIFIER_wtf_stump_jackfield_macos_widgets = $WIDGETS_PROFILE"
+            echo 'PROVISIONING_PROFILE_SPECIFIER = $(PROFILE_SPECIFIER_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))'
+          } > "$RUNNER_TEMP/Signing.xcconfig"
+
+          xcodebuild archive \
+            -project openclient-llm.xcodeproj \
+            -scheme openclient-llm-macOS \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/Jackfield.xcarchive" \
+            -xcconfig "$RUNNER_TEMP/Signing.xcconfig" \
+            -skipPackagePluginValidation \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Developer ID Application" \
+            > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep 'error:' "$RUNNER_TEMP/archive.log" | sort -u | tail -n 100; exit 1; }
+
+      # Apple holds the distribution certificate and signs through the API key, so none is stored here.
+      - name: Sign for the App Store
+        env:
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077 && printf '%s' "$APPLE_API_KEY_BASE64" | base64 --decode > "$KEY")
+
+          OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$OPTIONS"
+          plutil -insert method -string app-store-connect "$OPTIONS"
+          plutil -insert destination -string export "$OPTIONS"
+          plutil -insert signingStyle -string automatic "$OPTIONS"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$OPTIONS"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$OPTIONS"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Jackfield.xcarchive" \
+            -exportOptionsPlist "$OPTIONS" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" \
+            -authenticationKeyID "$APPLE_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER"
+
+          PACKAGE="$(find "$RUNNER_TEMP/export" -maxdepth 1 \( -name '*.ipa' -o -name '*.pkg' \))"
+          echo "PACKAGE=$PACKAGE" >> "$GITHUB_ENV"
+
+      - name: Check the signed package
+        run: |
+          .github/scripts/verify-testflight.sh "${{ matrix.platform }}" "$PACKAGE" "$VERSION" "$BUILD" "$APPLE_TEAM_ID"
+
+      - name: Upload to TestFlight
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          # altool can log a rejected login and still exit 0, so its output decides too.
+          status=0
+          xcrun altool --upload-app -f "$PACKAGE" -t "${{ matrix.platform }}" \
+            --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER" --p8-file-path "$RUNNER_TEMP/AuthKey.p8" \
+            > "$RUNNER_TEMP/upload.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/upload.log"
+          if [ "$status" -ne 0 ] || grep -q ' ERROR: ' "$RUNNER_TEMP/upload.log"; then
+            echo "::error::The ${{ matrix.platform }} build was not uploaded"
+            exit 1
+          fi
+
+      - name: Clean up
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/testflight.keychain" 2> /dev/null || true
+          if [ -f "$RUNNER_TEMP/installed-profiles" ]; then
+            while IFS= read -r profile; do rm -f "$profile"; done < "$RUNNER_TEMP/installed-profiles"
+          fi
+          rm -rf "$RUNNER_TEMP"/{AuthKey.p8,cert.p12,profile,profile.plist,installed-profiles,keychains,upload.log} \
+            "$RUNNER_TEMP"/{Jackfield.xcarchive,export}
