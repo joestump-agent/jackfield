@@ -48,6 +48,11 @@ UseCase / ViewModel -> A2ARepository -> A2AAPIClient -> JSON-RPC over HTTPS -> a
 - `A2AClientRepository` is the live `A2ARepository`. It maps `A2AWire` types to feature models, follows every page
   of `ListTasks`, and gives a turn one event shape whether the agent streams or is polled. Only it and
   `A2AAPIClient` name a wire type; no wire or binding type leaves the repository.
+- An agent's answers are decoded and mapped off the main actor, because one transcript can be megabytes long:
+  `A2AAPIClient`'s requests, the repository operations that answer feature models, the grouping of tasks into chats
+  (`A2AChatListUseCase`), and the mapping of tasks to transcript rows (`A2ATurnEngine.transcript(from:)`) are
+  `@concurrent`. A caller checks for a changed chat, a new turn, and cancellation after the wait, as it does after
+  any request, and applies the rows and A2UI surfaces on the main actor.
 - Expose the repository through the `A2ARepository` protocol so UseCases and ViewModels can be tested with doubles.
 - A repository is built from an `A2AAgentEndpoint`, which `A2AAgentEndpoint.select(from:)` derives from a card.
   Selection is therefore one tested step, not something a caller repeats.
@@ -477,6 +482,7 @@ API, and every wire shape is named by hand in `KagentTurnEventMapper` and `A2ATu
 - `A2AClientRepositoryTests` and its `+Turn` part cover every operation in feature models, `ListTasks` paging, a
   turn streamed from the specification's own frames, stopping a turn with `cancelTask`, attaching again with
   `subscribeToTask`, and the polled path with an injected clock.
+- `A2AOffMainDecodingTests` cover that a task list is decoded and mapped while the main thread is blocked.
 - `ConversationTargetTests` cover the reserved A2A and server-target encodings, primary-model compatibility, and
   backup restoration; `WidgetSnapshotTests` cover widget inclusion. `SaveA2AConversationUseCaseTests` decode a
   recorded task through
