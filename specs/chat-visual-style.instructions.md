@@ -318,6 +318,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Tool arguments and results, and fenced code blocks in assistant and user messages, are syntax highlighted with a theme
   that follows the color scheme. Highlighting is display-only: it is limited to a known language or to JSON, is skipped for
   long text, and falls back to plain text whenever it would change a single character.
+  Highlighting runs off the main actor in `SyntaxHighlighter`, which alone owns the JavaScript context. Code shows as
+  plain monospaced text until its colors arrive; colors never change the font metrics, so the block keeps its size, and a
+  result is shown only for the code, language, and color scheme it was made for. Finished text is cached with a limit in
+  bytes, and a view body only reads that cache. Text without a language is checked for JSON; a given language is not.
 - Thinking chips and tool rows share one row presentation: a uniform solid rounded fill (not glass) and the same
   height, padding, and chevron. While a row is active (a call running, or the final message still reasoning) its symbol
   is fully opaque in the accent color, its title in the primary color, and the symbol pulses gently (not under Reduce
