@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-## [Unreleased]
+## [1.11.0-build-156] - 2026-12-30
 
 ### Added
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
@@ -21,6 +21,12 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers a `read` tool that returns a text file from the attached folder with line numbers.
 - The direct-download Mac app offers a `write` tool that creates or replaces a file in the attached folder.
 - Images, PDFs, and files copied in Files can be pasted into the composer on iPhone and iPad, attaching the same supported images and PDFs as a drop; before, Paste did nothing for them.
+- The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
+- The ellipsis menu in model and agent chats includes Info, opening a read-only sheet of session, target, conversation, model, agent, and current-agent-card metadata; credentials, prompts, attachments and raw payloads stay out, token usage follows the existing preference, and model chats keep Info while streaming.
+- The agent's task list is pinned above the composer in model and agent chats, expands and collapses, and updates as the agent works through it.
+- The direct-download Mac app offers an `ls` tool that lists a folder of the coding folder.
+- The direct-download Mac app offers a `glob` tool that finds files in the coding folder by pattern.
+- The direct-download Mac app offers a `grep` tool that searches files in the coding folder for a regular expression.
 
 ### Changed
 - A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
@@ -29,7 +35,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The App Group is now `group.wtf.stump.jackfield.shared`; widgets refill from the app, but scheduled tasks saved in the previous group are not carried over.
 - Agent chats name each transcript row by its task as well as its artifact, so two turns of one chat that reuse an artifact id no longer overwrite each other's rows; the local copy of an agent chat keeps the message ids it was first written with and records each row's transcript id in an optional `agentSourceID` message field instead of hashing the server's id. A message written before that field existed is given a new message id once, the first time its chat is reopened, and takes the time the server gives it.
 - Conversation tags read as neutral `#tag-name` labels in the drawer's rows, the tag filter, the tag editor and the tagged conversations widget, where before each tag carried a colored tag icon.
-- The target picker is disabled once a chat has a message or is still loading, so a started chat keeps its model or its agent; before, a model chat's model could still be changed after the first message.
+- Once a chat has a message, its title area shows the session's title in place of the target picker, and the picker is disabled while the transcript is still loading, so a started chat keeps its model or its agent; before, a model chat's model could still be changed after the first message.
 
 ### Removed
 - The sparkle avatars beside chats in the drawer and beside assistant answers are gone; a pinned chat keeps a small pin at the row's end.
@@ -39,6 +45,13 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Renamed the agent chat's `Kagent` types and files to `A2A` and `AgentChat` names and moved them beside the A2A client; nothing changes in how an agent chat behaves.
 
 ### Fixed
+- Editing a chat's system prompt saves it when the typing pauses or the editor closes, where before every character saved the whole chat and reloaded the history.
+- Truncating an oversized tool result no longer ate the tool's own tail: the cut fell on a blind byte slice, so read footers and bash tails disappeared; results are now cut on line boundaries, coding turns keep a 36,000-character result cap, and oversized `bash` output is saved to a temporary file named in the truncation notice.
+- Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
+- Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
+- The `glob` and `grep` coding tools no longer walk generated trees like `.build` and `node_modules` or entries hidden
+  by `.gitignore` files unless the call passes `include_ignored`, and a search cut short by its visited cap reports the
+  cut-off instead of reading as no matches.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.

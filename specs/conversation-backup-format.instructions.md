@@ -12,6 +12,11 @@ importer. A single-conversation export contains one entry in `conversations`; a 
 contains every conversation and folder available at export time. Conversations, folder placement and agent session
 bindings for a full backup are read together in one local storage snapshot.
 
+A single-conversation export is encoded and written only when a share destination asks for the file
+(`ConversationExportFile`), off the main actor, and never while the history draws its rows. Each one is written to a folder
+of its own under `ConversationExports` in the temporary directory, because it is a readable copy of the chat: it is
+removed at the next launch, or by the first export made more than an hour later.
+
 ## Interoperable Contract
 
 The current document version is `3`, which a document takes when it carries an A2A context binding in

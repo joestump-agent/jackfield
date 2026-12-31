@@ -138,6 +138,8 @@ protocol ChatSession: AnyObject {
     var composerNotice: ChatComposerNotice? { get }
     /// Text the composer shows as an error banner above its controls.
     var composerErrorText: String? { get }
+    /// The checklist the agent is working through, pinned above the composer; `nil` while there is none.
+    var todoList: ChatTodoList? { get }
     /// The composer's controls, as its provider draws them.
     @ViewBuilder func composerControls(
         showImagePicker: Binding<Bool>,
@@ -184,6 +186,8 @@ protocol ChatSession: AnyObject {
 
     // MARK: Options menu
 
+    /// The read-only metadata projected for the shared session info sheet.
+    var sessionInfo: SessionInfo? { get }
     /// The options menu's actions, in the order they show.
     func optionsMenuActions() -> [ChatView.MenuAction]
     /// The exported conversation data for the menu's share action, `nil` while it would be stale.
@@ -456,6 +460,13 @@ enum AnyChatSession {
         switch self {
         case .model(let session): session.isPickerDisabled
         case .agent(let session): session.isPickerDisabled
+        }
+    }
+
+    var sessionInfo: SessionInfo? {
+        switch self {
+        case .model(let session): session.sessionInfo
+        case .agent(let session): session.sessionInfo
         }
     }
 

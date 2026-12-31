@@ -12,15 +12,15 @@ typealias ConversationBackupSnapshot = (
     conversations: [Conversation], organization: ConversationFolderSnapshot, agentBindings: [ConversationAgentBinding]
 )
 
-struct ConversationExportDocument: Codable, Equatable, Sendable {
+nonisolated struct ConversationExportDocument: Codable, Equatable, Sendable {
     // MARK: - Supporting Types
 
-    struct ExportedConversation: Codable, Equatable, Sendable {
+    nonisolated struct ExportedConversation: Codable, Equatable, Sendable {
         let conversation: Conversation
         let attachments: [ExportedAttachment]
     }
 
-    struct ExportedAttachment: Codable, Equatable, Sendable {
+    nonisolated struct ExportedAttachment: Codable, Equatable, Sendable {
         let messageId: UUID
         let attachmentId: UUID
         let data: String
