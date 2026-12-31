@@ -89,7 +89,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         cloudSyncManager: CloudSyncManagerProtocol = CloudSyncManager(),
         memoryCloudSyncManager: MemoryCloudSyncManagerProtocol? = nil,
         documentsURL: URL? = nil,
-        userDefaults: UserDefaults = .standard,
+        userDefaults: UserDefaults = AppDataLocation.defaults,
         mutationGate: CloudSynchronizationMutationGate = .shared,
         categoryOperationGate: CloudCategoryOperationGate = .shared
     ) {
@@ -100,8 +100,7 @@ final class MemoryManager: MemoryManagerProtocol, @unchecked Sendable {
         self.mutationGate = mutationGate
         self.categoryOperationGate = categoryOperationGate
         self.userDefaults = userDefaults
-        let resolvedDocumentsURL = documentsURL
-            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let resolvedDocumentsURL: URL? = documentsURL ?? AppDataLocation.documentsURL
         self.localFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.fileName)
         self.localDeletionFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.deletionFileName)
         self.localRecoveryFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.recoveryFileName)

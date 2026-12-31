@@ -32,7 +32,7 @@ actor ConversationStorage {
     ) {
         let fileManager = FileManager.default
         self.fileManager = fileManager
-        let documentsURL = baseDirectory ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let documentsURL = baseDirectory ?? AppDataLocation.documentsURL
         self.documentsURL = documentsURL
         self.directoryURL = documentsURL.appendingPathComponent("Conversations", isDirectory: true)
         self.tombstonesURL = documentsURL.appendingPathComponent("ConversationTombstones.json")

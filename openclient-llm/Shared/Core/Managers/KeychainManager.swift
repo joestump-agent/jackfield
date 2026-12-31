@@ -145,7 +145,7 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     /// Every manager shares one cache by default, so a write through any of them is what all of
     /// them read next.
     init(
-        service: String = "wtf.stump.jackfield",
+        service: String = AppDataLocation.keychainService,
         itemStore: KeychainItemStoreProtocol? = nil,
         cache: KeychainCache = .shared
     ) {
