@@ -91,7 +91,7 @@ struct MCPToolSearchTool: ChatToolProtocol {
             let description = MCPDisplayText.sanitize(
                 match.description, fallback: "No description available", maximumLength: 160
             )
-            return "- \(name): \(description)"
+            return neutralizingMarkup("- \(name): \(description)")
         }
         let heading = matches.count > displayed.count
             ? "Matches (showing \(displayed.count) of \(matches.count)):" : "Matches:"
@@ -134,11 +134,30 @@ private extension MCPToolSearchTool {
             guard let summary = summaries[id] else { return name }
             return "\(name): \(summary)"
         }.joined(separator: "; ")
-        let namesOnly = ids.map { names[$0] ?? $0 }.joined(separator: "; ")
-        let text = detailed.unicodeScalars.count <= Self.maximumServiceOverviewScalars ? detailed : namesOnly
-        return text
-            .replacingOccurrences(of: "<", with: "‹")
-            .replacingOccurrences(of: ">", with: "›")
+        let text = detailed.unicodeScalars.count <= Self.maximumServiceOverviewScalars
+            ? detailed : boundedOverview(ids.map { names[$0] ?? $0 })
+        return neutralizingMarkup(text)
+    }
+
+    /// Whole names while they fit, then a count, so the model knows that more services can be searched.
+    func boundedOverview(_ names: [String]) -> String {
+        let limit = Self.maximumServiceOverviewScalars
+        let full = names.joined(separator: "; ")
+        guard full.unicodeScalars.count > limit else { return full }
+        var listed: [String] = []
+        // Room for the closing note.
+        var remaining = limit - 64
+        for name in names {
+            let cost = name.unicodeScalars.count + 2
+            guard cost <= remaining else { break }
+            listed.append(name)
+            remaining -= cost
+        }
+        return (listed + ["and \(names.count - listed.count) more searchable services"]).joined(separator: "; ")
+    }
+
+    func neutralizingMarkup(_ text: String) -> String {
+        text.replacingOccurrences(of: "<", with: "‹").replacingOccurrences(of: ">", with: "›")
     }
 
     func match(_ tool: MCPTool, keywords: Set<String>) -> Match? {

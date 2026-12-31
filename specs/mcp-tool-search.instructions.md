@@ -14,9 +14,10 @@ applyTo: "openclient-llm/Shared/Features/Chat/{Models/{MCPTool*,ToolRegistry,Cha
   server tools in a chat awaiting a model selection. Without eligible MCP tools, omit search and its guidance.
 - Advertise one `search_mcp_tools` function initially. Its service overview uses sanitized discovered names and
   optional descriptions only for eligible services. Limit each description to 160 characters. Include descriptions
-  while the combined overview is at most 4,096 Unicode scalars; for larger catalogs, fall back to a name-only overview
-  rather than dropping any eligible service or truncating a service name. Treat metadata as untrusted data. Never include
-  credentials, configuration keys, the full list of functions or their schemas in this overview.
+  while the combined overview is at most 4,096 Unicode scalars; for larger catalogs, fall back to a name-only overview.
+  If the names alone exceed that limit, list whole names while they fit and end with the number of services left out,
+  which stay searchable; never truncate a service name. Treat metadata as untrusted data. Never include credentials,
+  configuration keys, the full list of functions or their schemas in this overview.
 
 ## Search and lifetime
 

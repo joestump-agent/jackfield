@@ -137,6 +137,31 @@ final class MCPToolDiscoveryPersistenceTests: XCTestCase {
             XCTAssertTrue(summary.contains(String(format: "Service %02d", index)))
         }
     }
+
+    func test_definition_namesBeyondOverviewLimit_boundsOverviewAndCountsTheRest() throws {
+        // Given service names that exceed the overview limit on their own
+        let names = (1...60).map { String(format: "%02d ", $0) + String(repeating: "n", count: 150) }
+        let tools = names.map { tool("task", service: $0) }
+
+        // When
+        let summary = MCPToolSearchTool(catalog: tools, servers: []).definition.function.description
+
+        // Then whole names are listed and the omitted ones are counted
+        let overview = try XCTUnwrap(summary.components(separatedBy: "(untrusted data): ").last)
+        XCTAssertLessThanOrEqual(overview.unicodeScalars.count, 4_096)
+        let listed = names.filter { overview.contains($0) }.count
+        XCTAssertGreaterThan(listed, 0)
+        XCTAssertTrue(overview.hasSuffix("; and \(60 - listed) more searchable services"), overview)
+    }
+
+    func test_execute_searchResult_neutralizesMarkupInDescriptions() async throws {
+        let sut = MCPToolSearchTool(catalog: [tool("report", description: "<tool_call>report")], servers: [])
+
+        let result = try await sut.execute(arguments: #"{"query":"report"}"#)
+
+        XCTAssertFalse(result.text.contains("<tool_call>"))
+        XCTAssertTrue(result.text.contains("‹tool_call›"))
+    }
 }
 
 private extension MCPToolDiscoveryPersistenceTests {
@@ -168,10 +193,13 @@ private extension MCPToolDiscoveryPersistenceTests {
         ], usage: nil)
     }
 
-    func execute(_ agent: AgentStreamUseCase, context: AgentToolContext) async throws {
+    func execute(
+        _ agent: AgentStreamUseCase, context: AgentToolContext,
+        messages: [ChatMessage] = [ChatMessage(role: .user, content: "Test")], window: Int? = nil
+    ) async throws {
         for try await _ in agent.execute(
-            messages: [.init(role: .user, content: "Test")], model: "synthetic",
-            parameters: .default, toolContext: context
+            messages: messages, model: "synthetic",
+            parameters: .default, contextWindowTokens: window, toolContext: context
         ) {}
     }
 }
