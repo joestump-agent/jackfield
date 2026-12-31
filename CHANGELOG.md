@@ -17,6 +17,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Skills without a sandbox are named to a model that can use tools and read on demand, instead of sending their full
   text with every message.
 
+### Fixed
+- Freeze in the iPhone and iPad composer, where focusing the message field or dismissing the keyboard could hang the app when the chat updated at the same moment.
+
 ## [1.12.0-build-157] - 2026-12-31
 
 ### Added
