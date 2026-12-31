@@ -23,6 +23,7 @@ nonisolated struct RenderedMarkdown: Equatable, Sendable {
 
 nonisolated extension MarkdownParser {
     static func render(_ source: String) -> RenderedMarkdown {
+        WorkCounter.record(.markdownRender)
         let blocks = parse(source)
         let references = MarkdownFootnoteReferences(blocks: blocks)
         var inlineContent: [String: AttributedString] = [:]

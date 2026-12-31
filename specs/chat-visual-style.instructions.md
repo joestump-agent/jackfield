@@ -150,8 +150,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   lists, quotations, rules, code, tables, images, footnotes, and the supported inline subscript and superscript forms.
 - Keep short user bubbles sized to their content. Apply Markdown only for display; composing, editing, copying the
   whole message, sharing, and sending to the model use the source text.
-- During streaming, favor immediate stable text over repeatedly reparsing final Markdown. Switch to final Markdown when the
-  response completes.
+- During streaming, `StreamingMarkdown` splits the reply at the last safe block boundary. Finished blocks are rendered as
+  they finish and stay the same views when the reply ends; the rest, including an unclosed fence, table or list, is plain
+  text. A flush must not render or lay out finished blocks, and the finished reply reuses them through
+  `RenderedMarkdownCache`. Paragraphs that follow each other are one block, rendered again when one is added.
 - Keep code and other horizontally constrained content readable and selectable without widening the conversation column.
 - Present attachments as part of their message or pending composer state. Preserve aspect ratio, recognizable previews,
   loading/failure feedback, and accessible descriptions.
@@ -404,7 +406,8 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 
 - For new or materially changed message presentation, maintain a logical reading order and expose the meaningful role,
   content, state, and available actions to assistive technologies without duplicating the full visual tree.
-- Group any streamed accessibility announcements; do not announce every fragment.
+- Group any streamed accessibility announcements; do not announce every fragment. A reply is announced once, when it is
+  complete, and does not interrupt other speech.
 - Ensure Dynamic Type can reflow messages, metadata, Markdown, attachments, and composer controls without clipping or
   hiding actions.
 - Localize all chat labels, status, errors, metadata, and accessibility text; this specification does not define their copy.

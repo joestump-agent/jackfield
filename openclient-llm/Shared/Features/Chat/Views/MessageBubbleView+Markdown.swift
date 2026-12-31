@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 21/08/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import SwiftUI
@@ -16,85 +17,67 @@ extension EnvironmentValues {
 extension MessageBubbleView {
     @ViewBuilder
     var markdownContent: some View {
-        if let markdown = displayedMarkdown {
-            blocksView(markdown)
+        if let content = formattedContent {
+            VStack(alignment: .leading, spacing: 0) {
+                // Finished blocks stay the same views when the reply ends, so nothing but the tail changes then.
+                MarkdownBlocksView(
+                    markdown: content.finished,
+                    blocksRemoteImages: blocksRemoteImages || message.generatedOnDevice == true,
+                    onLayoutChanged: onLayoutChanged
+                )
+                .equatable()
+                if isStreaming, showsTail(of: content) {
+                    streamingTail(content.tail)
+                        .padding(.top, content.finished.followingSpacing)
+                }
+            }
         } else {
-            unformattedMessageTextView
-                .task(id: isStreaming ? nil : message.content) {
+            Text(verbatim: message.content)
+                .textSelection(.enabled)
+                .task(id: message.content) {
                     await renderMarkdownIfNeeded()
                 }
         }
     }
+
+    /// Reads the finished reply out, unless something else is being read. While it streams its text is there to be
+    /// read, but is not announced piece by piece.
+    func announceReply() {
+        guard !message.content.isEmpty, !message.isInterruptedResponse else { return }
+        var announcement = AttributedString(message.content)
+        announcement.accessibilitySpeechAnnouncementPriority = .low
+        AccessibilityNotification.Announcement(announcement).post()
+    }
 }
 
 private extension MessageBubbleView {
-    var unformattedMessageTextView: some View {
-        let text = Text(verbatim: message.content)
-        let cursor = isStreaming
-            ? Text(verbatim: " █").foregroundColor(.primary)
-            : Text("")
-
-        return Text("\(text)\(cursor)")
-            .accessibilityLabel(Text(verbatim: message.content))
-            .accessibilityValue(isStreaming ? String(localized: "Generating response") : "")
+    func streamingTail(_ tail: String) -> some View {
+        Text("\(Text(verbatim: tail))\(Text(verbatim: " █").foregroundColor(.primary))")
+            .accessibilityLabel(Text(verbatim: tail))
+            .accessibilityValue(String(localized: "Generating response"))
             .textSelection(.enabled)
     }
 
-    /// The formatted message, `nil` while it has to show as plain text.
-    var displayedMarkdown: RenderedMarkdown? {
-        guard !isStreaming else { return nil }
-        let markdown = renderedMarkdown.source == message.content
-            ? renderedMarkdown
-            : markdownCache.markdown(for: message.id, source: message.content)
-        return markdown?.blocks.isEmpty == false ? markdown : nil
+    /// A tail of nothing but line ends is not shown: its lines would go away again with the block that follows.
+    func showsTail(of content: StreamingMarkdown.Content) -> Bool {
+        content.finished.blocks.isEmpty || !content.tail.allSatisfy(\.isWhitespace)
     }
 
-    func blocksView(_ renderedMarkdown: RenderedMarkdown) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(renderedMarkdown.blocks.enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .text(let content):
-                    inlineTextView(renderedMarkdown.attributedString(for: content))
-                case .heading(let text, let level):
-                    inlineTextView(renderedMarkdown.attributedString(for: text))
-                        .font(headingFont(level))
-                        .fontWeight(.semibold)
-                case .codeBlock(let code, let language):
-                    CodeBlockView(code: code, language: language)
-                case .blockquote(let content):
-                    BlockquoteView(content: content, inlineContent: renderedMarkdown.inlineContent)
-                case .unorderedList(let items):
-                    BulletedListView(items: items, inlineContent: renderedMarkdown.inlineContent)
-                case .orderedList(let items):
-                    NumberedListView(items: items, inlineContent: renderedMarkdown.inlineContent)
-                case .horizontalRule:
-                    HorizontalRuleView()
-                case .table(let headers, let rows):
-                    MarkdownTableView(
-                        headers: headers,
-                        rows: rows,
-                        inlineContent: renderedMarkdown.inlineContent
-                    )
-                case .taskList(let items):
-                    TaskListView(items: items, inlineContent: renderedMarkdown.inlineContent)
-                case .image(let alt, let url):
-                    if blocksRemoteImages || message.generatedOnDevice == true {
-                        Label(alt.isEmpty ? String(localized: "Remote image blocked") : alt, systemImage: "photo")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        MarkdownImageView(alt: alt, urlString: url, onLayoutChanged: onLayoutChanged)
-                    }
-                case .footnote:
-                    EmptyView()
-                }
-            }
-            if !renderedMarkdown.footnotes.isEmpty {
-                MarkdownFootnotesView(
-                    footnotes: renderedMarkdown.footnotes,
-                    inlineContent: renderedMarkdown.inlineContent
-                )
-            }
+    /// The message as formatted blocks, `nil` while a complete message has to show as plain text.
+    var formattedContent: StreamingMarkdown.Content? {
+        guard !isStreaming else { return streamingMarkdown.update(with: message.content) }
+        let markdown = renderedMarkdown.source == message.content ? renderedMarkdown : completeMarkdown
+        guard let markdown, !markdown.blocks.isEmpty else { return nil }
+        return .init(finished: markdown)
+    }
+
+    var completeMarkdown: RenderedMarkdown? {
+        if let cached = markdownCache.cachedMarkdown(for: message.id, source: message.content) { return cached }
+        if let markdown = streamingMarkdown.finish(with: message.content) {
+            markdownCache.insert(markdown, for: message.id)
+            return markdown
         }
+        return markdownCache.markdown(for: message.id, source: message.content)
     }
 
     func renderMarkdownIfNeeded() async {
@@ -106,19 +89,5 @@ private extension MessageBubbleView {
         markdownCache.insert(rendered, for: message.id)
         renderedMarkdown = rendered
         onLayoutChanged?()
-    }
-
-    func inlineTextView(_ text: AttributedString) -> some View {
-        MarkdownInlineText(text)
-            .textSelection(.enabled)
-    }
-
-    func headingFont(_ level: Int) -> Font {
-        switch level {
-        case 1: .title
-        case 2: .title2
-        case 3: .title3
-        default: .headline
-        }
     }
 }

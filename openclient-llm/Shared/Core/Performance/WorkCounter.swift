@@ -21,6 +21,7 @@ nonisolated enum WorkCounter {
         case conversationDecode
         case toolRegistryBuild
         case generatedImageDecode
+        case markdownRender
     }
 
 #if DEBUG

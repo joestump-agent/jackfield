@@ -83,16 +83,12 @@ final class RenderedMarkdownCacheTests: XCTestCase {
     // MARK: - Tests — Message
 
     func test_messageBubble_firstLayout_isFormatted() {
-        // Given
-        let source = "# A long title that says something\n\n- one\n- two\n\n```swift\nlet a = 1\nlet b = 2\n```"
-        let message = ChatMessage(role: .assistant, content: source)
-
         // When
-        let first = height(of: MessageBubbleView(message: message))
-        let plain = height(of: MessageBubbleView(message: message, isStreaming: true))
+        let title = height(of: MessageBubbleView(message: ChatMessage(role: .assistant, content: "# Title")))
+        let plain = height(of: MessageBubbleView(message: ChatMessage(role: .assistant, content: "Title")))
 
-        // Then: the code block and the title make the formatted message taller than its plain text.
-        XCTAssertGreaterThan(first, plain + 20)
+        // Then: as plain text, both would be one line of the same height.
+        XCTAssertGreaterThan(title, plain + 5)
     }
 
     // MARK: - Private
