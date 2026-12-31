@@ -49,6 +49,13 @@ final class A2AServersViewModel {
     private(set) var signingInAgentIDs: Set<String> = []
     /// Sign-in failure message per agent id, cleared when a later attempt succeeds.
     private(set) var signInFailures: [String: String] = [:]
+    /// Agents being signed out or removed, by agent id. Either one waits for the sign-in provider to revoke the tokens.
+    private(set) var signingOutAgentIDs: Set<String> = []
+    private(set) var removingAgentIDs: Set<String> = []
+    /// Why the last sign-out or removal of an agent did not happen, by agent id, until the next attempt.
+    private(set) var endFailures: [String: String] = [:]
+    /// Whether the previewed agent is being saved. One that replaces an agent first ends the old sign-in.
+    private(set) var isSavingPreview = false
     /// Whether the user has confirmed saving an agent whose endpoint sits on a different host
     /// than its card. Reset whenever a fresh preview is fetched.
     private(set) var hostMismatchAcknowledged = false
@@ -105,13 +112,9 @@ final class A2AServersViewModel {
             signOutAgentNames = []
             saveCredential(agentID: agentID, secret: secret)
         case .signOut(let agentID):
-            let signedOutAgents = store.signOut(agentID: agentID)
-            load()
-            signOutAgentNames = signedOutAgents.map { $0.name }
+            signOut(agentID: agentID)
         case .delete(let agentID):
-            signOutAgentNames = []
-            catalog.delete(agentID: agentID)
-            load()
+            remove(agentID: agentID)
         case .acknowledgeHostMismatch:
             hostMismatchAcknowledged = true
         case .declaresOpenIDConnectChanged, .declaredIssuerChanged, .declaredTokenChanged:
@@ -138,6 +141,44 @@ final class A2AServersViewModel {
         }
         previewSignInAgentNames = []
         signOutAgentNames = []
+    }
+
+    /// Refreshes the list after a change that took a while, unless the page has moved on to a preview.
+    private func reload() {
+        if case .loaded = state { load() }
+    }
+
+    private func signOut(agentID: String) {
+        guard !isEnding(agentID) else { return }
+        signingOutAgentIDs.insert(agentID)
+        signOutAgentNames = []
+        endFailures[agentID] = nil
+        Task {
+            let signedOutAgents = await store.signOut(agentID: agentID)
+            signingOutAgentIDs.remove(agentID)
+            reload()
+            signOutAgentNames = signedOutAgents.map { $0.name }
+            if signedOutAgents.isEmpty {
+                endFailures[agentID] = String(localized: "Could not end the sign-in. Try again in a moment.")
+            }
+        }
+    }
+
+    private func remove(agentID: String) {
+        guard !isEnding(agentID) else { return }
+        removingAgentIDs.insert(agentID)
+        signOutAgentNames = []
+        endFailures[agentID] = nil
+        Task {
+            let isRemoved = await catalog.delete(agentID: agentID)
+            removingAgentIDs.remove(agentID)
+            reload()
+            if !isRemoved {
+                endFailures[agentID] = String(localized: """
+                    Could not end the agent's sign-in, so the agent was not removed. Try again in a moment.
+                    """)
+            }
+        }
     }
 
     private func fetchPreview() {
@@ -172,7 +213,7 @@ final class A2AServersViewModel {
     }
 
     private func savePreview() {
-        guard case .preview(var draft) = state else { return }
+        guard case .preview(var draft) = state, !isSavingPreview else { return }
         if draft.authentication == .none, declaresOpenIDConnect {
             do {
                 draft = try draft.declaringOpenIDConnect(issuer: declaredIssuer, token: declaredToken)
@@ -189,12 +230,18 @@ final class A2AServersViewModel {
         // made on the draft itself.
         draft.hostSignIn?.token = declaredToken
         previewError = nil
-        _ = catalog.save(draft)
-        load()
+        isSavingPreview = true
+        let preview = state
+        let savedDraft = draft
+        Task {
+            _ = await catalog.save(savedDraft)
+            isSavingPreview = false
+            if state == preview { load() } else { reload() }
+        }
     }
 
     private func saveCredential(agentID: String, secret: String) {
-        guard let agent = store.listAgents().record(named: agentID) else { return }
+        guard !isEnding(agentID), let agent = store.listAgents().record(named: agentID) else { return }
         switch agent.authentication {
         case .apiKey, .bearerToken:
             let trimmed = secret.trimmingCharacters(in: .whitespacesAndNewlines)
