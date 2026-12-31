@@ -404,7 +404,11 @@ extension XCTestCase {
     func makeTemporaryChatDraftStore() throws -> ChatDraftStore {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        addTeardownBlock {
+            // A save still writing into the folder would make its removal fail.
+            ChatDraftStore.finishBackgroundSaves()
+            try FileManager.default.removeItem(at: directory)
+        }
         return ChatDraftStore(baseDirectory: directory, notificationCenter: NotificationCenter())
     }
 }

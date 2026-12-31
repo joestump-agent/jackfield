@@ -93,11 +93,28 @@ description: "Use when changing automatic agent routing, tool registration, tool
   8 accepted calls in one round. A turn that advertises a desktop coding tool runs on the coding budget (100 rounds,
   250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
   `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
-- Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+- Rebudget context after each tool round. Preserve the latest complete user turn, except for older rounds folded
+  as described below, and bound every textual tool result to the remaining input budget. A build that advertises the
+  coding tools caps each result at 36,000 characters;
   other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
   `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
   text truncation.
+- Micro-compact in-loop before each completion request of a long turn. Once estimated input reaches 75% of the context
+  window, replace tool results from rounds older than the last 4 rounds with a compact stub naming the tool. Results of at
+  most 500 bytes stay verbatim. Masking is idempotent, rewrites only past tool-result messages, and keeps the system
+  message and tool definitions stable for prompt caching.
+- A stub offers the call and its short arguments for recovery only when `BuiltInTool.canRepeatToRecoverResult` is true or
+  the tool is `search_mcp_tools`. Every other stub, including any MCP tool's, says the call already ran and must not be
+  repeated, because repeating it could duplicate its effect.
+- When masking cannot fit the request or the next round, compact the oldest messages through the compaction use case and
+  carry the structured running summary — goals, decisions, files, state and errors, and next steps — into every later
+  request of the turn. Older turns fold first, then the older rounds of the latest turn; its user message and the last
+  4 rounds stay verbatim. A failed summary does not end the turn by itself: older turns are dropped, and only a latest turn
+  that still does not fit fails with `latestTurnExceedsContextWindow`.
+- The summary budget is 2,000 output tokens, or the model's output limit when that is lower. A summary that folds rounds
+  to make room for the next tool results takes at most half of the free input, so a small window still leaves the results
+  a useful size. Mid-turn summaries use the summary repository, without skills or image modalities, and revalidate the
+  authorization scope like any model request.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
   A tool call in that forced-final response is an iteration-limit failure.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
