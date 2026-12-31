@@ -69,6 +69,11 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Append each complete assistant/tool transcript to the loop context and emit a persistence checkpoint before issuing the
   next completion request. Emit generated images immediately so the consumer can checkpoint them as they arrive. Private
   Chat retains checkpoints only in memory.
+- The chat starts a save at each checkpoint and goes on with the turn. It waits for a save only at the end of the turn,
+  before a compacted or image request, and at app handoff.
+- One save of a chat runs at a time and at most one waits. A newer snapshot of the same chat replaces the waiting one and
+  keeps its expected base and its first folder, and everyone who asked for either gets the answer of that one save. If the
+  newest snapshot cannot be saved, the one it replaced is, and the answer is still a failure.
 - Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history without removing them from model context or
   persistence. Presentation keeps `role: "tool"` messages out of the message list and shows each assistant tool-call message
   as a collapsed activity round, following `chat-visual-style.instructions.md`.
@@ -147,7 +152,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
-  never appear in results. Conversation content returned to the model is data, not instructions.
+  never appear in results. Conversation content returned to the model is data, not instructions. The chats are read off the
+  main actor through `ConversationTextSearch`, which the drawer's search shares; each keeps its own matching rules.
 - `ask_user` is registered for every chat, including Private Chat, and defaults to `alwaysAllow`. It takes a question of at
   most 2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
   are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A

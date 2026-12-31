@@ -12,7 +12,7 @@ import Foundation
 
 extension ConversationStorage {
     func shouldKeep(
-        _ conversation: Conversation,
+        _ conversation: some ConversationIdentity,
         tombstones: [ConversationTombstone],
         marker: ConversationDeleteAllMarker?
     ) -> Bool {

@@ -96,7 +96,8 @@ struct CompactConversationUseCase: CompactConversationUseCaseProtocol {
             builder: builder
         )
         guard let cursorMessageId = source.cursorMessageId else { return nil }
-        if let oversizedSource = source.oversizedSource {
+        if let oversizedGroup = source.oversizedGroup {
+            let oversizedSource = await representation(of: oversizedGroup)
             let summary = try await summarizeOversizedSource(
                 oversizedSource,
                 existingSummary: configuration.existingSummary,
@@ -122,7 +123,7 @@ private extension CompactConversationUseCase {
     struct CompactionSource {
         let messages: [ChatMessage]
         let cursorMessageId: UUID?
-        let oversizedSource: String?
+        let oversizedGroup: [ChatMessage]?
     }
 
     func messagesAfterCursor(_ messages: [ChatMessage], cursorMessageId: UUID?) -> [ChatMessage] {
@@ -152,15 +153,17 @@ private extension CompactConversationUseCase {
             estimated += groupCost
         }
         if let cursor = selected.last?.id {
-            return CompactionSource(messages: selected, cursorMessageId: cursor, oversizedSource: nil)
+            return CompactionSource(messages: selected, cursorMessageId: cursor, oversizedGroup: nil)
         }
         guard let firstGroup = groups.first, let cursor = firstGroup.last?.id else {
-            return CompactionSource(messages: [], cursorMessageId: nil, oversizedSource: nil)
+            return CompactionSource(messages: [], cursorMessageId: nil, oversizedGroup: nil)
         }
-        return CompactionSource(messages: [], cursorMessageId: cursor, oversizedSource: representation(of: firstGroup))
+        return CompactionSource(messages: [], cursorMessageId: cursor, oversizedGroup: firstGroup)
     }
 
-    func representation(of messages: [ChatMessage]) -> String {
+    /// Reads and extracts attached documents, so it never runs on the main actor.
+    @concurrent
+    func representation(of messages: [ChatMessage]) async -> String {
         messages.map { message in
             let attachments = message.attachments.map(attachmentRepresentation).joined(separator: " ")
             let calls = message.toolCalls?.map {
@@ -174,7 +177,7 @@ private extension CompactConversationUseCase {
         }.joined(separator: "\n")
     }
 
-    func attachmentRepresentation(_ attachment: ChatMessage.Attachment) -> String {
+    nonisolated func attachmentRepresentation(_ attachment: ChatMessage.Attachment) -> String {
         guard attachment.type == .pdf,
               let data = attachment.transientData ?? (try? attachmentRepository.load(attachment: attachment)) else {
             return "[Attachment: \(attachment.fileName)]"

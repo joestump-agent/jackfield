@@ -51,7 +51,7 @@ nonisolated struct UbiquityCloudContainerProvider: CloudContainerProviding, @unc
     }
 
     func containerURL() -> URL? {
-        fileManager.url(forUbiquityContainerIdentifier: nil)
+        AppDataLocation.isSeeded ? nil : fileManager.url(forUbiquityContainerIdentifier: nil)
     }
 
     func identityData() -> Data? {

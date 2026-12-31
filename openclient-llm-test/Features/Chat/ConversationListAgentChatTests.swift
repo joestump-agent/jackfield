@@ -85,10 +85,10 @@ final class ConversationListAgentChatTests: XCTestCase {
             )
         ]
         // Each agent answers ListTasks with the tasks of its own contexts.
-        a2aTransport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(
+        a2aTransport.alwaysRespond(to: "ListTasks", host: "agent-coder.test", with: .json(body: A2AFixtures.result(
             #"{"tasks": [\#(Self.task(id: "task-1", contextID: "ctx-1", state: "working"))], "nextPageToken": ""}"#
         )))
-        a2aTransport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(
+        a2aTransport.alwaysRespond(to: "ListTasks", host: "agent-reviewer.test", with: .json(body: A2AFixtures.result(
             #"{"tasks": [\#(Self.task(id: "task-2", contextID: "ctx-2", state: "input-required"))], "nextPageToken": ""}"#
         )))
         let sut = makeSUT()
@@ -157,7 +157,7 @@ final class ConversationListAgentChatTests: XCTestCase {
                 conversationId: agentChat.id, agentID: "kagent/coder", sessionID: "s1", contextID: "gone-ctx"
             )
         ]
-        a2aTransport.respond(to: "ListTasks", with: .json(body: A2AFixtures.result(
+        a2aTransport.alwaysRespond(to: "ListTasks", host: "kagent-coder.test", with: .json(body: A2AFixtures.result(
             #"{"tasks": [], "nextPageToken": ""}"#
         )))
         let sut = makeSUT()
@@ -537,7 +537,9 @@ extension ConversationListAgentChatTests {
         deleteUseCase: DeleteConversationUseCaseProtocol? = nil,
         agentRepository: ConversationRepositoryProtocol? = nil
     ) -> ConversationListViewModel {
-        ConversationListViewModel(
+        // Held by the list itself: it can still be reading the agents when the test is over.
+        let transport: MockA2ATransport = a2aTransport
+        return ConversationListViewModel(
             loadConversationsUseCase: loadConversations,
             deleteConversationUseCase: deleteUseCase ?? deleteConversation,
             pinConversationUseCase: pinConversation,
@@ -551,8 +553,7 @@ extension ConversationListAgentChatTests {
             folderRepository: folders,
             a2aAgentStore: agentStore,
             makeA2ARepository: { agentID in
-                if let a2aRepository { return a2aRepository }
-                return self.makeA2ARepository(for: agentID)
+                a2aRepository ?? Self.makeA2ARepository(for: agentID, over: transport)
             },
             agentConversationRepository: agentRepository ?? conversationsRepository,
             cloudRetryDelays: [.zero]
@@ -561,11 +562,11 @@ extension ConversationListAgentChatTests {
 
     /// Builds the A2A repository one agent is read through, over the shared mock server, so the
     /// list exercises the real client and repository path.
-    func makeA2ARepository(for agentID: String) -> any A2ARepository {
+    static func makeA2ARepository(for agentID: String, over transport: MockA2ATransport) -> any A2ARepository {
         let host = agentID.replacingOccurrences(of: "/", with: "-")
         let url = URL(string: "https://\(host).test/a2a") ?? URL(fileURLWithPath: "/")
         let endpoint = A2AAgentEndpoint(url: url, tenant: agentID, supportsStreaming: true)
-        let client = A2AAPIClient(endpoint: endpoint.url, tenant: agentID, transport: a2aTransport)
+        let client = A2AAPIClient(endpoint: endpoint.url, tenant: agentID, transport: transport)
         return A2AClientRepository(endpoint: endpoint, apiClient: client)
     }
 

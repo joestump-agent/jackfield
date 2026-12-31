@@ -34,6 +34,8 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
     /// Active time a coding turn gets on top of the loop's base timeout: builds and tests are slow.
     static let codingExecutionTime = Duration.seconds(3_600)
 
+    private let loadedMCPToolStore: MCPLoadedToolStore
+
     // MARK: - Init
 
     init(
@@ -46,7 +48,8 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         getUserProfileContextUseCase: (any GetUserProfileContextUseCaseProtocol)? = nil,
         getMemoryContextUseCase: (any GetMemoryContextUseCaseProtocol)? = nil,
         mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator,
-        userQuestionCoordinator: UserQuestionCoordinator
+        userQuestionCoordinator: UserQuestionCoordinator,
+        loadedMCPToolStore: MCPLoadedToolStore = MCPLoadedToolStore()
     ) {
         self.agentStreamUseCase = agentStreamUseCase
         self.streamMessageUseCase = streamMessageUseCase
@@ -61,6 +64,7 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
         self.getMemoryContextUseCase = getMemoryContextUseCase
         self.mcpAuthorizationCoordinator = mcpAuthorizationCoordinator
         self.userQuestionCoordinator = userQuestionCoordinator
+        self.loadedMCPToolStore = loadedMCPToolStore
     }
 
     // MARK: - ChatTurnEngine
@@ -246,7 +250,9 @@ struct ChatCompletionsTurnEngine: ChatTurnEngine {
             loopBudget: hasCodingTools ? .coding : .standard,
             maxOutputTokens: request.model.maxOutputTokens,
             isConfigurationCurrent: { [settingsManager] in settingsManager.getMCPAuthorizationScope() == scope },
-            userQuestionResponder: userQuestionCoordinator
+            userQuestionResponder: userQuestionCoordinator,
+            conversationID: request.chatID,
+            loadedMCPToolStore: loadedMCPToolStore
         )
     }
 

@@ -49,16 +49,12 @@ struct GenerateImageUseCase: GenerateImageUseCaseProtocol {
         for (index, attachment) in attachments.enumerated() {
             try Task.checkCancellation()
             let data: Data
-            if let transientData = attachment.transientData {
-                data = transientData
-            } else {
-                do {
-                    data = try attachmentRepository.load(attachment: attachment)
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch {
-                    throw ImageGenerationInputError.unreadableImage
-                }
+            do {
+                data = try await attachmentRepository.bytes(of: attachment)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw ImageGenerationInputError.unreadableImage
             }
             try Task.checkCancellation()
             // Inspect the bytes again for restored attachments and use safe multipart filenames.

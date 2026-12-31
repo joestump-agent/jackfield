@@ -12,8 +12,22 @@ enum AgentFileOperationKind: Equatable {
     case read, write, edit, delete, list, search
 }
 
+/// A tool call as its rows show it. What a row draws on every pass is worked out when the state is made, because a chat
+/// draws its rows again whenever the transcript changes; `AgentToolCallStateCache` keeps the states between passes.
 struct AgentToolCallState: Equatable, Identifiable {
     // MARK: - Properties
+
+    /// Everything a state is made from: two calls with equal sources have equal states.
+    struct Source: Equatable {
+        let id: String
+        let name: String
+        let displayName: String
+        let arguments: String
+        let result: String?
+        var showsMonospacedName = false
+        var displayDescription: String?
+        var serverIconReference: MCPServerIconReference?
+    }
 
     enum Outcome: Equatable {
         case running
@@ -41,6 +55,13 @@ struct AgentToolCallState: Equatable, Identifiable {
     let fileOperation: FileOperation?
     /// The brand icon of the MCP server the tool belongs to, or `nil` for built-ins and unknown tools.
     let serverIconReference: MCPServerIconReference?
+    let outcome: Outcome
+    /// The checklist a `todos` call carries, or `nil` for any other call, an empty list, or
+    /// arguments the tool refuses. A refused call shows its arguments and error result like any
+    /// other failed call, so the row never shows a checklist the tool did not accept.
+    let todosChecklist: [TodoChecklistItem]?
+    /// The collapsed row's title: a shell command, file path, todos progress, or the tool's display name.
+    let title: String
 
     init(
         id: String,
@@ -52,38 +73,48 @@ struct AgentToolCallState: Equatable, Identifiable {
         displayDescription: String? = nil,
         serverIconReference: MCPServerIconReference? = nil
     ) {
-        self.id = id
-        self.name = name
-        self.displayName = displayName
-        self.showsMonospacedName = showsMonospacedName
-        self.displayDescription = displayDescription
-        self.serverIconReference = serverIconReference
-        self.arguments = arguments
-        self.result = result
-        shellCommand = AgentShellCommand(toolName: name, arguments: arguments)
-        fileOperation = FileOperation(toolName: name, arguments: arguments)
+        self.init(Source(
+            id: id,
+            name: name,
+            displayName: displayName,
+            arguments: arguments,
+            result: result,
+            showsMonospacedName: showsMonospacedName,
+            displayDescription: displayDescription,
+            serverIconReference: serverIconReference
+        ))
     }
 
-    var outcome: Outcome {
-        Self.outcome(forResult: result)
-    }
-
-    /// The collapsed row's title: a shell command, file path, todos progress, or the tool's display name.
-    var title: String {
-        if let shellCommand { return shellCommand.title }
-        if let fileOperation { return fileOperation.path }
-        if let todos = todosChecklist {
-            let completed = todos.filter { $0.status == .completed }.count
-            return String(localized: "\(displayName) · \(completed)/\(todos.count)")
+    init(_ source: Source) {
+        id = source.id
+        name = source.name
+        displayName = source.displayName
+        showsMonospacedName = source.showsMonospacedName
+        displayDescription = source.displayDescription
+        serverIconReference = source.serverIconReference
+        arguments = source.arguments
+        result = source.result
+        outcome = Self.outcome(forResult: source.result)
+        let shellCommand = AgentShellCommand(toolName: source.name, arguments: source.arguments)
+        let fileOperation = FileOperation(toolName: source.name, arguments: source.arguments)
+        let todosChecklist = Self.todosChecklist(toolName: source.name, arguments: source.arguments)
+        self.shellCommand = shellCommand
+        self.fileOperation = fileOperation
+        self.todosChecklist = todosChecklist
+        if let shellCommand {
+            title = shellCommand.title
+        } else if let fileOperation {
+            title = fileOperation.path
+        } else if let todosChecklist {
+            let completed = todosChecklist.filter { $0.status == .completed }.count
+            title = String(localized: "\(source.displayName) · \(completed)/\(todosChecklist.count)")
+        } else {
+            title = source.displayName
         }
-        return displayName
     }
 
-    /// The checklist a `todos` call carries, or `nil` for any other call, an empty list, or
-    /// arguments the tool refuses. A refused call shows its arguments and error result like any
-    /// other failed call, so the row never shows a checklist the tool did not accept.
-    var todosChecklist: [TodoChecklistItem]? {
-        guard BuiltInTool(rawValue: name) == .todos,
+    private static func todosChecklist(toolName: String, arguments: String) -> [TodoChecklistItem]? {
+        guard BuiltInTool(rawValue: toolName) == .todos,
               let todos = try? TodosTool.items(from: arguments), !todos.isEmpty else {
             return nil
         }

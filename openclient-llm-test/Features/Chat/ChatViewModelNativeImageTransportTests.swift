@@ -267,7 +267,8 @@ final class ChatViewModelNativeImageTransportTests: XCTestCase {
             return
         }
         withObservationTracking {
-            _ = sut.state
+            // Streamed text is announced by the live reply, everything else by the state.
+            _ = (sut.state, sut.liveReply.text)
         } onChange: { [weak sut] in
             Task { @MainActor in
                 guard let sut else { return }

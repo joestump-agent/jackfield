@@ -110,6 +110,10 @@ protocol ChatSession: AnyObject {
     ) -> TranscriptContent
     /// The date of the first dated message among the items in view.
     func visibleDate(in value: TranscriptValue, visibleIDs: [String]) -> Date?
+    /// The reply streaming into the transcript, `nil` for a chat whose `transcriptValue` carries it.
+    var liveReply: ChatLiveReply? { get }
+    /// The transcript as it is right now, live reply included, for a reader who scrolls while it streams.
+    func frozenTranscript(_ value: TranscriptValue) -> TranscriptValue
     /// Carries what may change while a reader scrolls through a frozen transcript.
     func refreshFrozenTranscript(frozen: TranscriptValue, live: TranscriptValue) -> TranscriptValue
     /// Whether a response is under way, which replaces Send with Stop.
@@ -221,6 +225,8 @@ protocol ChatSession: AnyObject {
 }
 
 extension ChatSession {
+    var liveReply: ChatLiveReply? { nil }
+    func frozenTranscript(_ value: TranscriptValue) -> TranscriptValue { value }
     var isRegeneratingCustomization: Bool { false }
     func regenerateCustomization() {}
 }

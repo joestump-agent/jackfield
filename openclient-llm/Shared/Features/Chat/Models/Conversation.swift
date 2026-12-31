@@ -86,6 +86,7 @@ nonisolated struct Conversation: Identifiable, Equatable, Sendable, Codable {
     }
 
     init(from decoder: Decoder) throws {
+        WorkCounter.record(.conversationDecode)
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         title = try container.decode(String.self, forKey: .title)

@@ -328,7 +328,7 @@ final class A2ATurnEngineScriptedResumeTests: XCTestCase, @unchecked Sendable {
         await waitUntil { viewModel.latestActivityAt != firstLoadAt && !viewModel.isCheckingActivity }
 
         // Then: the newest status timestamp was kept, and the transcript was read again.
-        await waitUntil { transport.requests(for: "ListTasks").count == 3 }
+        await waitUntil { transport.requests(for: "ListTasks").count == 3 && viewModel.transcript == .loaded }
         XCTAssertEqual(viewModel.blocks.map(\.text).compactMap { $0 }, ["Hello", "The second reply"])
     }
 

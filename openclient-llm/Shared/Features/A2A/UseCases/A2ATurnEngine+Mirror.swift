@@ -67,17 +67,35 @@ extension A2ATurnEngine {
         // The session and the transcript are read before the first wait: a sign-out that lands
         // while the save is in flight must not write a binding without its session.
         let lastTaskID = taskID ?? settledTaskID
+        flushText()
         let messages = mirroredMessages()
+        // Opening a chat reads its transcript back and lands here. When the server holds nothing
+        // new there is nothing to write, and nobody to tell.
+        if await mirrorHolds(messages, lastTaskID: lastTaskID) { return }
+        guard !Task.isCancelled else { return }
         guard await saveMirrorRecord(messages: messages) != nil else { return }
         await writeMirrorBinding(lastTaskID: lastTaskID)
-        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
         let currentID = conversationID
+        NotificationCenter.default.postConversationDidUpdate(currentID)
         Task {
             _ = try? await updateConversationMetadataUseCase.execute(
                 conversationId: currentID,
                 isAutomaticRun: true
             )
         }
+    }
+
+    /// Whether the local conversation and its binding already say what a write would put there.
+    /// The conversation is compared first: only an unchanged one reads the stored bindings.
+    private func mirrorHolds(_ messages: [ChatMessage], lastTaskID: String?) async -> Bool {
+        guard let mirroredConversation else { return false }
+        var record = mirroredConversation
+        applyMirror(to: &record, messages: messages)
+        guard record == mirroredConversation else { return false }
+        let stored = (try? await conversationRepository.loadAgentBindings())?
+            .first { $0.conversationId == conversationID }
+        guard let stored else { return false }
+        return stored.names(sameTargetAs: mirrorBinding(replacing: stored, lastTaskID: lastTaskID))
     }
 
     /// The conversation a session adopts: the binding that names the context, preferring the one
@@ -142,24 +160,32 @@ extension A2ATurnEngine {
     /// run in. It names no session: an A2A context is the session. The card URL lets another
     /// device find this agent even while its store gave the agent a different id.
     private func writeMirrorBinding(lastTaskID: String?) async {
-        let existingContextID = (try? await conversationRepository.loadAgentBindings())?
-            .first { $0.conversationId == conversationID }?.contextID
-        let contextID = agentContextID ?? existingContextID ?? session?.id
-        let cardURL = A2AAgentStore.shared.listAgents().record(named: agent.id)?.cardURL
+        let stored = (try? await conversationRepository.loadAgentBindings())?
+            .first { $0.conversationId == conversationID }
         do {
             try await conversationRepository.saveAgentBinding(
-                ConversationAgentBinding(
-                    conversationId: conversationID,
-                    agentID: agentID,
-                    sessionID: nil,
-                    contextID: contextID,
-                    lastTaskID: lastTaskID,
-                    cardURL: cardURL
-                )
+                mirrorBinding(replacing: stored, lastTaskID: lastTaskID)
             )
         } catch {
             LogManager.error("A2A chat binding persistence failed category=chat")
         }
+    }
+
+    /// The binding a write puts in place of the stored one. A chat that reopened ran no turn and
+    /// knows no task, so it keeps the task the stored binding names for the same context.
+    private func mirrorBinding(
+        replacing stored: ConversationAgentBinding?, lastTaskID: String?
+    ) -> ConversationAgentBinding {
+        let contextID = agentContextID ?? stored?.contextID ?? session?.id
+        let storedTaskID = stored?.contextID == contextID ? stored?.lastTaskID : nil
+        return ConversationAgentBinding(
+            conversationId: conversationID,
+            agentID: agentID,
+            sessionID: nil,
+            contextID: contextID,
+            lastTaskID: lastTaskID ?? storedTaskID,
+            cardURL: A2AAgentStore.shared.listAgents().record(named: agent.id)?.cardURL
+        )
     }
 
     /// A chat opened with a session adopts the conversation bound to it, so a session has one
@@ -195,13 +221,24 @@ extension A2ATurnEngine {
     /// same message across writes and reloads and in the rows the views build for it. No id the
     /// agent server gave is hashed into a UUID.
     func chatMessageID(forAgentTranscriptID id: String) -> UUID {
-        if let persisted = mirroredConversation?.messages.first(where: { $0.agentSourceID == id })?.id {
-            return persisted
-        }
+        if let persisted = savedMessageID(forAgentTranscriptID: id) { return persisted }
         if let remembered = agentMessageIDs[id] { return remembered }
         let created = UUID()
         agentMessageIDs[id] = created
         return created
+    }
+
+    /// The UUID the mirrored conversation holds for a transcript id. A transcript asks once per row, so the ids are
+    /// read out of the conversation once and not searched for each row.
+    private func savedMessageID(forAgentTranscriptID id: String) -> UUID? {
+        let messages = mirroredConversation?.messages ?? []
+        if savedMessageIDs == nil {
+            savedMessageIDs = Dictionary(
+                messages.compactMap { message in message.agentSourceID.map { ($0, message.id) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+        }
+        return savedMessageIDs?[id]
     }
 
     /// The `UserQuestion` identity of one question of a request, which the question sheet keeps
@@ -225,7 +262,11 @@ extension A2ATurnEngine {
         var reasoningByArtifactID: [String: String] = [:]
         let writtenTimes = mirrorWrittenTimes()
         func timestamp(of sourceID: String, sentAt: Date?) -> Date {
-            sentAt ?? writtenTimes[sourceID] ?? Date()
+            guard let written = writtenTimes[sourceID] else { return sentAt ?? Date() }
+            guard let sentAt else { return written }
+            // The store keeps milliseconds, so a time read back can differ from the server's own
+            // in the last digits. That is the same time, not a change to write.
+            return abs(sentAt.timeIntervalSince(written)) < Self.storedTimePrecision ? written : sentAt
         }
         for block in blocks {
             switch block {
@@ -303,7 +344,7 @@ extension A2ATurnEngine {
     /// When each row of the mirrored conversation was first written, by the agent transcript id
     /// it was written from. A message written before the field existed is kept by its UUID, so
     /// its time is not lost while it stays in the conversation.
-    private func mirrorWrittenTimes() -> [String: Date] {
+    func mirrorWrittenTimes() -> [String: Date] {
         Dictionary(
             (mirroredConversation?.messages ?? []).map { ($0.agentSourceID ?? $0.id.uuidString, $0.timestamp) },
             uniquingKeysWith: { first, _ in first }
@@ -400,7 +441,7 @@ extension A2ATurnEngine {
                 isAutomaticRun: false
             ) {
                 self.mirroredConversation = updated
-                NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+                NotificationCenter.default.postConversationDidUpdate(updated.id)
             }
             if let replacements = try? await self.getConversationStartersUseCase.regenerate(
                 context: .agent(id: self.agent.id)
@@ -416,6 +457,9 @@ extension A2ATurnEngine {
 // MARK: - Private
 
 private extension A2ATurnEngine {
+    /// The step the conversation store writes times in.
+    static let storedTimePrecision: TimeInterval = 0.001
+
     /// Puts the transcript and the agent into a record and leaves the rest as another writer may
     /// have changed it: the title stays unless it is empty, and the pin, the tags, and the folder
     /// do not move.
@@ -432,5 +476,16 @@ private extension A2ATurnEngine {
         if record != before {
             record.updatedAt = Date()
         }
+    }
+}
+
+private extension ConversationAgentBinding {
+    /// Whether two bindings tie the conversation to the same place, whenever each was written.
+    func names(sameTargetAs other: ConversationAgentBinding) -> Bool {
+        ConversationAgentBinding(
+            conversationId: other.conversationId, agentID: other.agentID, sessionID: other.sessionID,
+            contextID: other.contextID, lastTaskID: other.lastTaskID, cardURL: other.cardURL,
+            signInID: other.signInID, updatedAt: updatedAt
+        ) == self
     }
 }

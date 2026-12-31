@@ -8,6 +8,11 @@
 
 import Foundation
 
+/// Changes several files of the conversation store together, or none of them.
+///
+/// The caller names every file it will write or remove before it changes anything. Those files are
+/// copied and checked first, and the ones that do not exist yet are recorded, so a rollback puts
+/// the store back and removes what was added. A file the caller leaves out is not restored.
 nonisolated struct ConversationLocalTransaction {
     struct Verification {
         var conversations: [UUID: Conversation] = [:]
@@ -25,22 +30,47 @@ nonisolated struct ConversationLocalTransaction {
 
     // MARK: - Properties
 
-    private static let defaultItemNames = [
+    static let tombstonesPath = "ConversationTombstones.json"
+    static let deleteAllMarkerPath = "ConversationDeleteAll.json"
+
+    private static let storePaths: Set<String> = [
         "Conversations",
         ConversationFolderState.fileName,
         ConversationAgentBinding.fileName,
         ConversationStorage.agentTargetMigrationFileName,
         ConversationStorage.pendingDraftRemovalFile,
-        "ConversationTombstones.json",
-        "ConversationDeleteAll.json",
+        tombstonesPath,
+        deleteAllMarkerPath,
         "ConversationLocalReset.json",
         "ConversationPendingMutations",
         "ConversationPendingDeletions"
     ]
 
+    private static let manifestVersion = 2
+
+    /// Which files a transaction changes. `itemNames` and `attachmentPaths` belong to the
+    /// manifest without a version; never use those keys here. An older app must fail to read this
+    /// one before it touches the store, because it takes a missing copy for a file to delete.
     private struct Manifest: Codable {
+        let version: Int
+        let savedPaths: [String]
+        let absentPaths: [String]
+    }
+
+    /// Written before manifests had a version. A path without a copy did not exist.
+    private struct UnversionedManifest: Decodable {
         let itemNames: [String]
         let attachmentPaths: [String]
+    }
+
+    private struct ManifestHeader: Decodable {
+        let version: Int?
+    }
+
+    private struct Backup {
+        let filesURL: URL
+        let savedPaths: [String]
+        let absentPaths: [String]
     }
 
     private let fileManager: FileManager
@@ -49,12 +79,23 @@ nonisolated struct ConversationLocalTransaction {
 
     // MARK: - Init
 
+    /// Covers the whole store. Use it only for a change that touches most of it.
     init(
         fileManager: FileManager,
         documentsURL: URL,
         attachmentKeys: Set<CloudAttachmentKey> = [],
         backsUpAllAttachments: Bool = false
     ) throws {
+        let attachments = backsUpAllAttachments ? ["Attachments"] : Self.attachmentPaths(attachmentKeys)
+        try self.init(
+            fileManager: fileManager,
+            documentsURL: documentsURL,
+            changing: Self.storePaths.union(attachments)
+        )
+    }
+
+    /// Covers only `paths`, which are files or folders relative to the documents folder.
+    init(fileManager: FileManager, documentsURL: URL, changing paths: Set<String>) throws {
         self.fileManager = fileManager
         self.documentsURL = documentsURL
         let transactionsURL = Self.transactionsDirectory(documentsURL: documentsURL)
@@ -64,25 +105,22 @@ nonisolated struct ConversationLocalTransaction {
         self.backupURL = backupURL
 
         do {
-            try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
-            let itemNames = Self.defaultItemNames + (backsUpAllAttachments ? ["Attachments"] : [])
-            for itemName in itemNames {
-                let sourceURL = documentsURL.appendingPathComponent(itemName)
-                guard fileManager.fileExists(atPath: sourceURL.path) else { continue }
-                let destinationURL = stagingURL.appendingPathComponent(itemName)
-                try fileManager.copyItem(at: sourceURL, to: destinationURL)
-                try Self.verifyCopy(sourceURL: sourceURL, destinationURL: destinationURL, fileManager: fileManager)
+            let filesURL = Self.filesDirectory(in: stagingURL)
+            try fileManager.createDirectory(at: filesURL, withIntermediateDirectories: true)
+            var savedPaths: [String] = []
+            var absentPaths: [String] = []
+            for path in paths.sorted() {
+                let sourceURL = try url(for: path, in: documentsURL)
+                guard fileManager.fileExists(atPath: sourceURL.path) else {
+                    absentPaths.append(path)
+                    continue
+                }
+                try copyVerified(from: sourceURL, to: filesURL.appendingPathComponent(path))
+                savedPaths.append(path)
             }
-            let attachmentPaths = backsUpAllAttachments
-                ? []
-                : attachmentKeys.map(ConversationAttachmentPath.relativePath).sorted()
-            try Self.copyAttachments(
-                at: attachmentPaths,
-                documentsURL: documentsURL,
-                stagingURL: stagingURL,
-                fileManager: fileManager
+            let manifest = Manifest(
+                version: Self.manifestVersion, savedPaths: savedPaths, absentPaths: absentPaths
             )
-            let manifest = Manifest(itemNames: itemNames, attachmentPaths: attachmentPaths)
             try JSONEncoder().encode(manifest).write(
                 to: stagingURL.appendingPathComponent("Manifest.json"),
                 options: .atomic
@@ -93,6 +131,28 @@ nonisolated struct ConversationLocalTransaction {
             try? fileManager.removeItem(at: backupURL)
             throw error
         }
+    }
+
+    // MARK: - Paths
+
+    static func conversationPath(_ id: UUID) -> String {
+        "Conversations/\(id.uuidString).json"
+    }
+
+    static func pendingMutationPath(_ id: UUID) -> String {
+        "ConversationPendingMutations/\(id.uuidString).json"
+    }
+
+    static func pendingDeletionPath(_ id: UUID) -> String {
+        "ConversationPendingDeletions/\(id.uuidString).json"
+    }
+
+    static func attachmentFolderPath(_ id: UUID) -> String {
+        "Attachments/\(id.uuidString)"
+    }
+
+    static func attachmentPaths(_ keys: some Sequence<CloudAttachmentKey>) -> Set<String> {
+        Set(keys.map(ConversationAttachmentPath.relativePath))
     }
 
     // MARK: - Transaction
@@ -132,6 +192,8 @@ nonisolated struct ConversationLocalTransaction {
         try disposeRecovery()
     }
 
+    /// Renaming the backup ends the transaction in one step. Removing it first could be interrupted
+    /// halfway, and the next launch would then restore from what is left of it.
     private func disposeRecovery() throws {
         let committedURL = backupURL
             .deletingPathExtension()
@@ -141,51 +203,33 @@ nonisolated struct ConversationLocalTransaction {
     }
 
     func rollback() throws {
-        let manifest = try loadManifest()
+        let backup = try loadBackup()
         let restoreURL = backupURL.appendingPathComponent("Restore", isDirectory: true)
         let displacedURL = backupURL.appendingPathComponent("Displaced", isDirectory: true)
         try removeIfPresent(restoreURL)
         try removeIfPresent(displacedURL)
         try fileManager.createDirectory(at: restoreURL, withIntermediateDirectories: true)
 
-        for itemName in manifest.itemNames {
-            let sourceURL = backupURL.appendingPathComponent(itemName)
-            guard fileManager.fileExists(atPath: sourceURL.path) else { continue }
-            let stagedURL = restoreURL.appendingPathComponent(itemName)
-            try fileManager.copyItem(at: sourceURL, to: stagedURL)
-            guard fileManager.contentsEqual(atPath: sourceURL.path, andPath: stagedURL.path) else {
+        // Every copy is checked and staged before the first live file is touched.
+        var changedPaths: [String] = []
+        for path in backup.savedPaths {
+            let sourceURL = try url(for: path, in: backup.filesURL)
+            guard fileManager.fileExists(atPath: sourceURL.path) else {
                 throw CloudSyncError.invalidConversationData
             }
+            let liveURL = try url(for: path, in: documentsURL)
+            guard !fileManager.contentsEqual(atPath: sourceURL.path, andPath: liveURL.path) else { continue }
+            try copyVerified(from: sourceURL, to: restoreURL.appendingPathComponent(path))
+            changedPaths.append(path)
         }
-
-        let backupResolver = AttachmentFileResolver(fileManager: fileManager, baseURL: backupURL)
-        for relativePath in manifest.attachmentPaths {
-            let sourceURL = try backupResolver.resolve(relativePath: relativePath)
-            guard fileManager.fileExists(atPath: sourceURL.path) else { continue }
-            let stagedURL = restoreURL.appendingPathComponent(relativePath)
-            try fileManager.createDirectory(
-                at: stagedURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
+        for path in changedPaths + backup.absentPaths {
+            try restoreItem(
+                destinationURL: url(for: path, in: documentsURL),
+                stagedURL: restoreURL.appendingPathComponent(path),
+                displacedURL: displacedURL.appendingPathComponent(path)
             )
-            try fileManager.copyItem(at: sourceURL, to: stagedURL)
-            try Self.verifyCopy(sourceURL: sourceURL, destinationURL: stagedURL, fileManager: fileManager)
         }
-
-        for itemName in manifest.itemNames {
-            let destinationURL = documentsURL.appendingPathComponent(itemName)
-            let displacedItemURL = displacedURL.appendingPathComponent(itemName)
-            let stagedURL = restoreURL.appendingPathComponent(itemName)
-            try restoreItem(destinationURL: destinationURL, stagedURL: stagedURL, displacedURL: displacedItemURL)
-        }
-
-        let liveResolver = AttachmentFileResolver(fileManager: fileManager, baseURL: documentsURL)
-        for relativePath in manifest.attachmentPaths {
-            let destinationURL = try liveResolver.resolve(relativePath: relativePath)
-            let stagedURL = restoreURL.appendingPathComponent(relativePath)
-            let displacedItemURL = displacedURL.appendingPathComponent(relativePath)
-            try restoreItem(destinationURL: destinationURL, stagedURL: stagedURL, displacedURL: displacedItemURL)
-        }
-        try fileManager.removeItem(at: backupURL)
+        try disposeRecovery()
     }
 }
 
@@ -204,39 +248,52 @@ private nonisolated extension ConversationLocalTransaction {
             .appendingPathComponent("Transactions", isDirectory: true)
     }
 
-    static func copyAttachments(
-        at relativePaths: [String],
-        documentsURL: URL,
-        stagingURL: URL,
-        fileManager: FileManager
-    ) throws {
-        let sourceResolver = AttachmentFileResolver(fileManager: fileManager, baseURL: documentsURL)
-        for relativePath in relativePaths {
-            let sourceURL = try sourceResolver.resolve(relativePath: relativePath)
-            guard fileManager.fileExists(atPath: sourceURL.path) else { continue }
-            let destinationURL = stagingURL.appendingPathComponent(relativePath)
-            try fileManager.createDirectory(
-                at: destinationURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try fileManager.copyItem(at: sourceURL, to: destinationURL)
-            try verifyCopy(sourceURL: sourceURL, destinationURL: destinationURL, fileManager: fileManager)
-        }
+    static func filesDirectory(in backupURL: URL) -> URL {
+        backupURL.appendingPathComponent("Files", isDirectory: true)
     }
 
-    static func verifyCopy(
-        sourceURL: URL,
-        destinationURL: URL,
-        fileManager: FileManager
-    ) throws {
+    func url(for path: String, in baseURL: URL) throws -> URL {
+        guard path.hasPrefix("Attachments/") else { return baseURL.appendingPathComponent(path) }
+        return try AttachmentFileResolver(fileManager: fileManager, baseURL: baseURL).resolve(relativePath: path)
+    }
+
+    func copyVerified(from sourceURL: URL, to destinationURL: URL) throws {
+        try fileManager.createDirectory(
+            at: destinationURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try fileManager.copyItem(at: sourceURL, to: destinationURL)
         guard fileManager.contentsEqual(atPath: sourceURL.path, andPath: destinationURL.path) else {
             throw CloudSyncError.invalidConversationData
         }
     }
 
-    private func loadManifest() throws -> Manifest {
+    private func loadBackup() throws -> Backup {
         let data = try Data(contentsOf: backupURL.appendingPathComponent("Manifest.json"))
-        return try JSONDecoder().decode(Manifest.self, from: data)
+        let decoder = JSONDecoder()
+        guard let version = try decoder.decode(ManifestHeader.self, from: data).version else {
+            return try unversionedBackup(decoder.decode(UnversionedManifest.self, from: data))
+        }
+        guard version == Self.manifestVersion else { throw CloudSyncError.invalidConversationData }
+        let manifest = try decoder.decode(Manifest.self, from: data)
+        return Backup(
+            filesURL: Self.filesDirectory(in: backupURL),
+            savedPaths: manifest.savedPaths,
+            absentPaths: manifest.absentPaths
+        )
+    }
+
+    private func unversionedBackup(_ manifest: UnversionedManifest) throws -> Backup {
+        var savedPaths: [String] = []
+        var absentPaths: [String] = []
+        for path in manifest.itemNames + manifest.attachmentPaths {
+            if fileManager.fileExists(atPath: try url(for: path, in: backupURL).path) {
+                savedPaths.append(path)
+            } else {
+                absentPaths.append(path)
+            }
+        }
+        return Backup(filesURL: backupURL, savedPaths: savedPaths, absentPaths: absentPaths)
     }
 
     func verify(_ verification: Verification) throws {

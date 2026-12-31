@@ -22,6 +22,10 @@ actor ConversationStorage {
     let recoveryDirectoryURL: URL
     let cloudSyncManager: CloudSyncManagerProtocol
     let attachmentRepository: AttachmentRepositoryProtocol
+    /// See `loadSummaries()`.
+    var storedSummaries: [UUID: StoredSummary] = [:]
+    /// See `loadLocalConversations()`.
+    var decodedChats: [UUID: DecodedChat] = [:]
 
     // MARK: - Init
 
@@ -32,7 +36,7 @@ actor ConversationStorage {
     ) {
         let fileManager = FileManager.default
         self.fileManager = fileManager
-        let documentsURL = baseDirectory ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let documentsURL = baseDirectory ?? AppDataLocation.documentsURL
         self.documentsURL = documentsURL
         self.directoryURL = documentsURL.appendingPathComponent("Conversations", isDirectory: true)
         self.tombstonesURL = documentsURL.appendingPathComponent("ConversationTombstones.json")
@@ -56,18 +60,33 @@ actor ConversationStorage {
 
     func loadLocal() throws -> [Conversation] {
         try ensureDirectoryExists()
-        let tombstones = try loadTombstones()
-        let marker = try loadDeleteAllMarker()
-        let pendingDeletionIds = try loadPendingDeletionIds()
-        return try loadLocalConversations()
-            .filter {
-                !pendingDeletionIds.contains($0.id)
-                    && shouldKeep($0, tombstones: tombstones, marker: marker)
-            }
-            .sorted {
-                if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
-                return $0.id.uuidString < $1.id.uuidString
-            }
+        return try visibleChats(loadLocalConversations())
+    }
+
+    /// `loadLocal()` for the app's own reads, which bring records of an older app version up to
+    /// date however late they arrive. The migrations check the summaries of the chats just read,
+    /// and the files are read again only when one of them changed something.
+    func loadLocal(migratingAgentsTo agentRecords: [A2AAgentRecord]) throws -> [Conversation] {
+        try ensureDirectoryExists()
+        let chats = try loadLocalConversations()
+        let movedToA2A = try migrateLegacyAgentTargetsIfNeeded()
+        let movedToDerivedID = try migrateAgentIdentityReferences(agentRecords: agentRecords)
+        return try visibleChats(movedToA2A || movedToDerivedID ? loadLocalConversations() : chats)
+    }
+
+    /// One chat, under the same rules. The migrations look at the whole store, so they run only for
+    /// a chat that needs one.
+    func loadLocal(id: UUID, migratingAgentsTo agentRecords: [A2AAgentRecord]) throws -> Conversation? {
+        try ensureDirectoryExists()
+        guard var chat = try loadLocalConversation(id: id) else { return nil }
+        let namesOldAgentID = chat.isA2AChat && !agentRecords.isEmpty
+            && !agentRecords.contains { $0.derivedID == chat.a2aAgentID }
+        if chat.isLegacyKagentChat || namesOldAgentID {
+            let movedToA2A = try migrateLegacyAgentTargetsIfNeeded()
+            let movedToDerivedID = try migrateAgentIdentityReferences(agentRecords: agentRecords)
+            if movedToA2A || movedToDerivedID, let migrated = try loadLocalConversation(id: id) { chat = migrated }
+        }
+        return try visibleChats([chat]).first
     }
 
     func save(_ conversation: Conversation) throws {
@@ -145,11 +164,7 @@ actor ConversationStorage {
         } else {
             attachmentKeys = []
         }
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            backsUpAllAttachments: true
-        )
+        let transaction = try beginTransaction(changing: deletionPaths(conversationId))
         do {
             try applyLocalDelete(conversationId)
             try transaction.commit(verifying: .init(

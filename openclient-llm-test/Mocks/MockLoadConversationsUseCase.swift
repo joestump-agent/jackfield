@@ -17,6 +17,9 @@ final class MockLoadConversationsUseCase: LoadConversationsUseCaseProtocol, @unc
     var agentBindings: [ConversationAgentBinding] = []
     var executeCallCount = 0
     var executeLocallyCallCount = 0
+    var executeByIDCallCount = 0
+    /// Holds a local load back until it opens.
+    var gate: TestAsyncGate?
 
     // MARK: - Execute
 
@@ -27,7 +30,13 @@ final class MockLoadConversationsUseCase: LoadConversationsUseCaseProtocol, @unc
 
     func executeLocally() async throws -> [Conversation] {
         executeLocallyCallCount += 1
+        await gate?.wait()
         return try result.get()
+    }
+
+    func executeLocally(id: UUID) async throws -> Conversation? {
+        executeByIDCallCount += 1
+        return try result.get().first { $0.id == id }
     }
 
     func executeForBackup() async throws -> ConversationBackupSnapshot {
