@@ -322,7 +322,7 @@ final class ChatViewModelAgentStreamingTests: XCTestCase {
         let sut = makeViewModel()
         let assistant = ChatMessage(role: .assistant, content: "")
         var state = ChatViewModel.LoadedState(messages: [assistant], isStreaming: true)
-        let warning = "Agent loop runway: 2 rounds, 5 tool calls, and 1 minutes left."
+        let warning = "Agent loop runway: rounds left: 2, tool calls left: 5, minutes left: 1."
 
         // When
         sut.applyAgentEvent(.budgetWarning(warning), to: &state, assistantMessageId: assistant.id)

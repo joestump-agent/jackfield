@@ -102,7 +102,9 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `.notice` transcript rows after the current turn's latest tool round, or after the user's message while the first
   round runs. Hard budget exhaustion emits `.budgetExhausted` with the exhausted resource and the number of tool calls
   actually made; the view model appends that explanation to the final assistant response instead of leaving only a bare
-  error.
+  error. "The agent stopped because…" is only for turns that end without an answer. After a presentable final response,
+  the text says that some tool calls were skipped because of the limit, or, when none were, that the answer was written
+  at the limit.
 - Rebudget context after each tool round. Preserve the latest complete user turn, except for older rounds folded
   as described below, and bound every textual tool result to the remaining input budget. A build that advertises the
   coding tools caps each result at 36,000 characters;

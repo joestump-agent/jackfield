@@ -55,6 +55,7 @@ actor AgentLoopRunway {
     private var pendingWarnings: [String] = []
     private var roundsUsed = 0
     private var toolCallsUsed = 0
+    private var hasSkippedToolCalls = false
 
     init(
         budget: AgentLoopBudget,
@@ -69,6 +70,10 @@ actor AgentLoopRunway {
     func updateProgress(roundsUsed: Int, toolCallsUsed: Int) {
         self.roundsUsed = roundsUsed
         self.toolCallsUsed = toolCallsUsed
+    }
+
+    func recordSkippedToolCalls() {
+        hasSkippedToolCalls = true
     }
 
     func roundWarnings(
@@ -100,12 +105,14 @@ actor AgentLoopRunway {
         return warnings
     }
 
-    func reportExhaustion(_ resource: AgentLoopBudgetResource, toolCallCount: Int) {
+    /// Explains the limit once. With an answer the turn did not fail, so the text only says what the limit changed.
+    func reportExhaustion(_ resource: AgentLoopBudgetResource, toolCallCount: Int, hasAnswer: Bool = false) {
         guard !hasReportedExhaustion else { return }
         hasReportedExhaustion = true
-        continuation.yield(.budgetExhausted(Self.exhaustionMessage(
-            resource, toolCallCount: toolCallCount, budget: budget
-        )))
+        let message = hasAnswer
+            ? Self.answeredMessage(resource, hasSkippedToolCalls: hasSkippedToolCalls, budget: budget)
+            : Self.exhaustionMessage(resource, toolCallCount: toolCallCount, budget: budget)
+        continuation.yield(.budgetExhausted(message))
     }
 
     /// Explains the timeout and ends the stream in one step, so the loop cannot add text after the explanation.
@@ -135,9 +142,33 @@ actor AgentLoopRunway {
             ? max(1, Int((durationSeconds(activeTimeRemaining) / 60).rounded(.up)))
             : 0
         return String(localized: """
-            Agent loop runway: \(remainingRounds) rounds, \(remainingToolCalls) tool calls, and \(minutes) minutes left.
+            Agent loop runway: rounds left: \(remainingRounds), tool calls left: \(remainingToolCalls), \
+            minutes left: \(minutes).
             Checkpoint your work or ask to continue.
             """)
+    }
+
+    private static func answeredMessage(
+        _ resource: AgentLoopBudgetResource, hasSkippedToolCalls: Bool, budget: AgentLoopBudget
+    ) -> String {
+        switch resource {
+        case .toolsPerRound:
+            return String(localized: """
+                Some tool calls were skipped because of the limit of \(budget.maxToolCallsPerIteration) per round.
+                """)
+        case .toolCalls where hasSkippedToolCalls:
+            return String(localized: """
+                Some tool calls were skipped because of the limit of \(budget.maxToolCalls) per turn.
+                """)
+        case .toolCalls:
+            return String(localized: """
+                This answer was written at the limit of \(budget.maxToolCalls) tool calls per turn.
+                """)
+        case .rounds, .activeTime:
+            return String(localized: """
+                This answer was written at the limit of \(budget.maxIterations) rounds per turn.
+                """)
+        }
     }
 
     private static func exhaustionMessage(

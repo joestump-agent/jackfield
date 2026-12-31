@@ -212,7 +212,7 @@ private extension AgentStreamUseCase {
                 }
                 forceFinalResponse = true
             } else {
-                await reportBudgetExhaustion(exhaustedResource, toolCallCount, context)
+                await reportBudgetExhaustion(exhaustedResource, toolCallCount, context, hasAnswer: true)
                 context.continuation.yield(.completed)
                 return
             }
@@ -270,6 +270,7 @@ private extension AgentStreamUseCase {
         let rejected = Array(toolCalls.dropFirst(executableCount))
         toolCallCount += executable.count
         await context.loop.runway.updateProgress(roundsUsed: context.roundNumber, toolCallsUsed: toolCallCount)
+        if !rejected.isEmpty { await context.loop.runway.recordSkippedToolCalls() }
         let assistant = transcriptAssistantMessage(for: choice.message, toolCalls: toolCalls)
         let exhaustedResource = budget.exhaustedResource(
             roundsUsed: context.roundNumber, toolCallsUsed: toolCallCount, hasRejectedCalls: !rejected.isEmpty

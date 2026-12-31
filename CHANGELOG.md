@@ -14,7 +14,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
   whether files have uncommitted changes with every turn, so it no longer has to ask or look them up.
 - A folder attached for the coding tools sends its `CLAUDE.md` as project instructions when it has no `AGENTS.md`.
 - Model chats warn the model and show a notice in the transcript when an agent turn has used 75% and 90% of its rounds or
-  tool calls, or has little active time left, and a turn that ends on a budget says which one ran out.
+  tool calls, or has little active time left, and a turn that a budget stops or cuts short says which one.
 
 ### Changed
 - A standard agent turn runs on a budget of 25 rounds and 50 tool calls, up from 15 and 20; the coding budget is

@@ -12,10 +12,11 @@ extension AgentStreamUseCase {
     func reportBudgetExhaustion(
         _ resource: AgentLoopBudgetResource?,
         _ toolCallCount: Int,
-        _ context: AgentLoopContext
+        _ context: AgentLoopContext,
+        hasAnswer: Bool = false
     ) async {
         guard let resource else { return }
-        await context.runway.reportExhaustion(resource, toolCallCount: toolCallCount)
+        await context.runway.reportExhaustion(resource, toolCallCount: toolCallCount, hasAnswer: hasAnswer)
     }
 
     func emitRunwayWarnings(

@@ -137,7 +137,7 @@ final class AgentLoopBudgetTests: XCTestCase {
         XCTAssertEqual(repository.callCount, 19)
     }
 
-    func test_execute_toolRunway_emitsThresholdsAndNamesExhaustedToolBudget() async throws {
+    func test_execute_toolRunway_emitsThresholdsAndNamesTheLimitAfterTheAnswer() async throws {
         // Given — parallel batches cross 75% and then exhaust a ten-call budget
         let budget = AgentLoopBudget(maxIterations: 20, maxToolCalls: 10, maxToolCallsPerIteration: 10)
         let repository = ScriptedAgentRepository(responses: [
@@ -168,11 +168,13 @@ final class AgentLoopBudgetTests: XCTestCase {
             XCTFail("Expected an exhaustion explanation")
             return
         }
-        XCTAssertTrue(exhaustionMessage.contains("tool-call budget"))
-        XCTAssertTrue(exhaustionMessage.contains("10 tool calls"))
+        // The answer is complete and no call was skipped, so the text claims neither.
+        XCTAssertTrue(exhaustionMessage.contains("limit of 10 tool calls per turn"), exhaustionMessage)
+        XCTAssertFalse(exhaustionMessage.contains("stopped"))
+        XCTAssertFalse(exhaustionMessage.contains("skipped"))
     }
 
-    func test_execute_perRoundRunway_namesPerRoundBudgetAndAcceptedCallCount() async throws {
+    func test_execute_answerAfterSkippedCalls_saysCallsWereSkippedInsteadOfStopped() async throws {
         // Given — a parallel batch exceeds the per-round cap; only the accepted calls ran
         let budget = AgentLoopBudget(maxIterations: 20, maxToolCalls: 100, maxToolCallsPerIteration: 2)
         let repository = ScriptedAgentRepository(responses: [
@@ -197,8 +199,41 @@ final class AgentLoopBudgetTests: XCTestCase {
             XCTFail("Expected an exhaustion explanation")
             return
         }
-        XCTAssertTrue(exhaustionMessage.contains("per-round tool-call budget"))
-        XCTAssertTrue(exhaustionMessage.contains("2 tool calls"))
+        XCTAssertTrue(exhaustionMessage.hasPrefix("Some tool calls were skipped"), exhaustionMessage)
+        XCTAssertTrue(exhaustionMessage.contains("limit of 2 per round"), exhaustionMessage)
+        XCTAssertFalse(exhaustionMessage.contains("stopped"))
+    }
+
+    func test_execute_noAnswerAfterSkippedCalls_saysTheAgentStopped() async throws {
+        // Given — the forced final completion asks for tools again instead of answering
+        let budget = AgentLoopBudget(maxIterations: 20, maxToolCalls: 100, maxToolCallsPerIteration: 2)
+        let repository = ScriptedAgentRepository(responses: [
+            toolCallResponse(toolCalls: toolCalls(3, prefix: "a")), toolCallResponse()
+        ])
+        let sut = AgentStreamUseCase(repository: repository, chunkDelay: .zero)
+        var exhaustionMessages: [String] = []
+        var failure: Error?
+
+        // When
+        do {
+            for try await event in sut.execute(
+                messages: [ChatMessage(role: .user, content: "Read a batch")],
+                model: "gpt-4",
+                parameters: .default,
+                toolContext: AgentToolContext(toolRegistry: ToolRegistry(tools: []), loopBudget: budget)
+            ) {
+                if case .budgetExhausted(let message) = event { exhaustionMessages.append(message) }
+            }
+        } catch {
+            failure = error
+        }
+
+        // Then
+        XCTAssertEqual(failure as? AgentStreamError, .iterationLimitReached)
+        XCTAssertEqual(exhaustionMessages.count, 1)
+        let message = try XCTUnwrap(exhaustionMessages.first)
+        XCTAssertTrue(message.contains("The agent stopped because its per-round tool-call budget"), message)
+        XCTAssertTrue(message.contains("2 tool calls"), message)
     }
 
     func test_execute_earlyFinalResponse_emitsNoRunwayWarnings() async throws {
@@ -246,7 +281,8 @@ final class AgentLoopBudgetTests: XCTestCase {
             return
         }
         XCTAssertEqual(message, pending[0])
-        XCTAssertTrue(message.contains("minutes"))
+        XCTAssertTrue(message.contains("minutes left: 1."), message)
+        XCTAssertFalse(message.contains("1 minutes"))
     }
 
     // MARK: - Helpers
