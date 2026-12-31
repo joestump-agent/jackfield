@@ -142,7 +142,7 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .currentDatetime, .location, .lookupContact, .webSearch, .analyzeImages, .listImageAttachments,
              .listConversations, .searchConversations, .getConversation, .getReminders, .cronList, .readFile,
-             .listDirectory, .glob, .grep:
+             .listDirectory, .glob, .grep, .readSkill:
             true
         case .saveMemory, .deleteMemory, .generateImage, .editImage, .askUser, .todos, .setReminder, .cronCreate,
              .cronDelete, .bash, .writeFile, .editFile:
