@@ -10,10 +10,12 @@ import SwiftUI
 
 /// The scroll view every chat transcript sits in, whichever chat provider wrote it. It follows the bottom as the
 /// transcript grows, lets go when the reader scrolls, offers the way back to either end, and shows the date of what
-/// is in view while the reader scrolls. Automatic positioning is driven by `snapshot`, never by geometry.
+/// is in view while the reader scrolls. Automatic positioning is driven by `snapshot` and `liveReply`, never by
+/// geometry.
 ///
 /// While the reader scrolls during a reply, the transcript keeps showing the `value` it had when the scroll began, so
-/// streamed layout does not move under their finger; `refreshFrozen` carries over what may change meanwhile.
+/// streamed layout does not move under their finger: `freeze` has it hold the live reply too, and `refreshFrozen`
+/// carries over what may change meanwhile.
 struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
     // MARK: - Properties
 
@@ -21,10 +23,13 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
     let snapshot: ChatScrollState.Snapshot
     /// An item to bring into view, such as a search result. The view clears it once it scrolled there.
     @Binding var scrollToItemID: String?
+    /// The reply streaming into the transcript, for the providers that keep it apart from `value`.
+    var liveReply: ChatLiveReply?
     /// Bumped when a row's rendered layout changed after it arrived, so a followed bottom stays in view.
     var renderedRevision = 0
     /// The date of the first of the items in view, given their ids, for the date shown while the reader scrolls.
     let visibleDate: (_ value: Value, _ visibleIDs: [String]) -> Date?
+    var freeze: (_ value: Value) -> Value = { $0 }
     var refreshFrozen: (_ frozen: Value, _ live: Value) -> Value = { frozen, _ in frozen }
     @ViewBuilder let content: (Value) -> Content
 
@@ -62,6 +67,7 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
                 scrollState: $scrollState,
                 proxy: proxy,
                 snapshot: snapshot,
+                liveReply: liveReply,
                 renderedMessageRevision: renderedRevision
             ))
             .modifier(ChatScrollDateModifier(
@@ -109,7 +115,7 @@ private extension ChatTranscriptScrollView {
     func handleScrollPhaseChange(_ phase: ScrollPhase) {
         if phase == .interacting {
             if !scrollState.isUserScrolling {
-                frozenValue = snapshot.isStreaming ? value : nil
+                frozenValue = snapshot.isStreaming ? freeze(value) : nil
             }
             scrollState.userScrollBegan()
         } else if phase == .idle, scrollState.isUserScrolling {
