@@ -265,7 +265,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   saving, speech, copying and export read it there, but text that arrives while nothing else changes is not announced
   through it: the live row and the scroll view's bottom-follow read it from `ChatLiveReply`. Any other change, and a
   reply's first thinking, is announced and settles the text into the transcript. The work of one flush must not depend
-  on how many messages the chat has.
+  on how many messages the chat has. An agent chat does the same with `A2ATurnEngine.blocks`; see `a2a.instructions.md`.
 - `ChatTranscriptView` draws the transcript of either kind of chat, `ChatComposerArea` what sits under it, and
   `ChatPresentation` gives a model chat's title area, menus, transcript and checklist a value each. Views of the chat
   shell read those rather than `ChatViewModel.state`, which changes with every part of the chat.
