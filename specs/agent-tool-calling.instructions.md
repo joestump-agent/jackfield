@@ -69,6 +69,11 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Append each complete assistant/tool transcript to the loop context and emit a persistence checkpoint before issuing the
   next completion request. Emit generated images immediately so the consumer can checkpoint them as they arrive. Private
   Chat retains checkpoints only in memory.
+- The chat starts a save at each checkpoint and goes on with the turn. It waits for a save only at the end of the turn,
+  before a compacted or image request, and at app handoff.
+- One save of a chat runs at a time and at most one waits. A newer snapshot of the same chat replaces the waiting one and
+  keeps its expected base and its first folder, and everyone who asked for either gets the answer of that one save. If the
+  newest snapshot cannot be saved, the one it replaced is, and the answer is still a failure.
 - Persist `toolCalls`, `toolCallId`, and `toolName` in conversation history without removing them from model context or
   persistence. Presentation keeps `role: "tool"` messages out of the message list and shows each assistant tool-call message
   as a collapsed activity round, following `chat-visual-style.instructions.md`.
