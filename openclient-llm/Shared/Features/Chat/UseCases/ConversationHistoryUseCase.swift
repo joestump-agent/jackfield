@@ -87,9 +87,18 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
         guard let conversation = try await visibleConversations().first(where: { $0.id == conversationID }) else {
             return nil
         }
-        let visible = Self.visibleMessages(in: conversation)
+        return await Self.messagesPage(of: conversation, limit: limit, offset: offset)
+    }
+
+    // MARK: - Private
+
+    @concurrent
+    private nonisolated static func messagesPage(
+        of conversation: Conversation, limit: Int, offset: Int
+    ) async -> ConversationMessagesPage {
+        let visible = visibleMessages(in: conversation)
         let pageOffset = max(0, offset)
-        let pageLimit = min(max(1, limit), Self.maximumLimit)
+        let pageLimit = min(max(1, limit), maximumLimit)
         let page = Array(visible.dropFirst(pageOffset).prefix(pageLimit))
         return ConversationMessagesPage(
             conversationId: conversation.id,
@@ -101,27 +110,33 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
         )
     }
 
-    // MARK: - Private
-
     private func page(matching query: String?, limit: Int, offset: Int) async throws -> ConversationHistoryPage {
         try Task.checkCancellation()
-        let conversations = try await visibleConversations().sorted {
-            $0.updatedAt > $1.updatedAt
-        }
-        let matches: [(Conversation, String?)] = conversations.compactMap { conversation in
+        return try await Self.page(of: visibleConversations(), matching: query, limit: limit, offset: offset)
+    }
+
+    /// Reads the chats off the caller's actor: a tool call comes from the main actor, during a turn.
+    @concurrent
+    private nonisolated static func page(
+        of conversations: [Conversation], matching query: String?, limit: Int, offset: Int
+    ) async throws -> ConversationHistoryPage {
+        let newestFirst = conversations.sorted { $0.updatedAt > $1.updatedAt }
+        let matches = try await ConversationTextSearch.matches(
+            in: newestFirst
+        ) { conversation -> (conversation: Conversation, snippet: String?)? in
             guard let query else { return (conversation, nil) }
-            if Self.title(conversation, matches: query) { return (conversation, nil) }
-            return Self.messageSnippet(in: conversation, query: query).map { (conversation, $0) }
+            if title(conversation, matches: query) { return (conversation, nil) }
+            return messageSnippet(in: conversation, query: query).map { (conversation, $0) }
         }
         let pageOffset = max(0, offset)
-        let pageLimit = min(max(1, limit), Self.maximumLimit)
+        let pageLimit = min(max(1, limit), maximumLimit)
         let page = Array(matches.dropFirst(pageOffset).prefix(pageLimit))
         var snippets: [UUID: String] = [:]
         for (conversation, snippet) in page {
             if let snippet { snippets[conversation.id] = snippet }
         }
         return ConversationHistoryPage(
-            summaries: page.map { Self.summary($0.0) },
+            summaries: page.map { summary($0.conversation) },
             matchSnippets: snippets,
             total: matches.count,
             offset: pageOffset,
@@ -133,7 +148,7 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
         try await loadConversationsUseCase.executeLocally()
     }
 
-    private static func summary(_ conversation: Conversation) -> ConversationSummary {
+    private nonisolated static func summary(_ conversation: Conversation) -> ConversationSummary {
         ConversationSummary(
             id: conversation.id,
             title: conversation.title,
@@ -144,7 +159,7 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
         )
     }
 
-    private static func visibleMessages(in conversation: Conversation) -> [ConversationMessageRecord] {
+    private nonisolated static func visibleMessages(in conversation: Conversation) -> [ConversationMessageRecord] {
         conversation.messages.compactMap { message in
             guard message.role == .user || message.role == .assistant,
                   message.toolCalls?.isEmpty ?? true,
@@ -159,11 +174,11 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
         }
     }
 
-    private static func title(_ conversation: Conversation, matches query: String) -> Bool {
+    private nonisolated static func title(_ conversation: Conversation, matches query: String) -> Bool {
         conversation.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
 
-    private static func messageSnippet(in conversation: Conversation, query: String) -> String? {
+    private nonisolated static func messageSnippet(in conversation: Conversation, query: String) -> String? {
         for message in visibleMessages(in: conversation) where message.role == .user {
             if let range = message.content.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) {
                 return snippet(of: message.content, around: range)
@@ -172,7 +187,7 @@ struct ConversationHistoryUseCase: ConversationHistoryUseCaseProtocol {
         return nil
     }
 
-    private static func snippet(of content: String, around range: Range<String.Index>) -> String {
+    private nonisolated static func snippet(of content: String, around range: Range<String.Index>) -> String {
         let lower = content.index(range.lowerBound, offsetBy: -snippetCharacters / 2, limitedBy: content.startIndex)
             ?? content.startIndex
         let upper = content.index(range.upperBound, offsetBy: snippetCharacters / 2, limitedBy: content.endIndex)

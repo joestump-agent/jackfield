@@ -261,6 +261,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged(" report "))
+        await sut.searchTask?.value
 
         // Then
         let state = try loadedFolderState()

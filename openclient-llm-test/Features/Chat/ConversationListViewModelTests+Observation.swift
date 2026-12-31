@@ -11,7 +11,7 @@ import XCTest
 
 /// What a change to the history reaches. A view that reads one part of it isn't run for the others.
 extension ConversationListViewModelTests {
-    func test_send_searchChanged_leavesReadersOfTheChatsAlone() {
+    func test_send_searchChanged_leavesReadersOfTheChatsAlone() async {
         // Given
         let chats = [Conversation(title: "Plan", modelId: "gpt-5"), Conversation(title: "Notes", modelId: "gpt-5")]
         sut = makeViewModel(state: .loaded(.init(conversations: chats, filteredConversations: chats)))
@@ -20,6 +20,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("plan"))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertFalse(chatsRead.changed)
