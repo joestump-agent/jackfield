@@ -167,6 +167,10 @@ final class A2ATurnEngine: ChatTurnEngine {
     var draft = ""
     /// The agent text block still receiving text, when there is one.
     var streamingBlockID: String?
+    /// Streamed text that waits to be shown together; see `A2ATurnEngine+TextBatch.swift`.
+    @ObservationIgnored var textBatch = AgentTextBatch()
+    /// How long streamed text waits to be shown together.
+    @ObservationIgnored var textFlushInterval: Duration = .milliseconds(50)
     var transcript = TranscriptState.notLoaded
     /// The Show Token Usage setting, read when the chat appears.
     var showsTokenUsage: Bool
@@ -408,6 +412,7 @@ final class A2ATurnEngine: ChatTurnEngine {
     isolated deinit {
         // Closing the stream leaves the agent's run going: reopening the session finds it.
         activeTurn?.cancel()
+        textBatch.flushTask?.cancel()
         turnTask?.cancel()
         streamWatchdogTask?.cancel()
         transcriptTask?.cancel()

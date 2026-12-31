@@ -417,6 +417,10 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   server named took its message, so no later failure of that turn is a refusal.
 - **Follow.** The stream is bridged by `agentTurnStream(from:)` and each event is folded into the rows by `apply(_:)`.
   Thinking is its own row, under the artifact's thought id (see Transcript ids), beside the reply.
+  The first text of a reply or a thought shows at once, and what follows is shown together every 50 ms
+  (`textFlushInterval`). A tool call or result, an A2UI batch, a question, a stop, a steer, and the end of the turn show
+  the waiting text first, and a write of the local copy includes it. Everything that is not text is handled as each
+  event arrives: `streamFrameCount` and `streamStatusAt` above all, which the watchdog, stop, and steer depend on.
 - **Stop.** `stopTurn` closes the stream and calls `cancelTask(id:)`. A turn parked on a question is stopped the same
   way. The chat is idle at once, but the next message leaves only when the server has answered the cancel
   (`waitForStoppedRun()`), since the context refuses it before that; stopping such a held message sends nothing.
@@ -441,6 +445,7 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   `listTasks` for tasks dated after the newest status seen and reads the transcript again when there is one.
   `A2ATurnEngineRefreshTests` cover the saved rows during a read, offline, and a message sent meanwhile.
 - **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
+- `A2ATurnEngineTextBatchTests` cover how streamed text is batched, and everything that shows it at once.
 - `A2ATurnEngineStopTests` cover a message sent after a stop, a refusal as busy, and a stop before the task is named.
   `A2ATurnEngineSteerTests` cover a message that replaces a running turn, one that waits for the task's name, for a
   stop, or for the turn's end, and one Stop takes back.

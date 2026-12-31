@@ -85,6 +85,7 @@ extension A2ATurnEngine {
     /// Ends the turn in progress: its stream and task are let go, its rows stop streaming, and
     /// the chat returns to idle. The send retry gives up through it as much as any turn does.
     func clearTurn(succeeded: Bool) {
+        endTextBatch()
         // A turn can leave several text rows behind, and none of them is still being written.
         for index in blocks.indices {
             if case .agentText(let id, let text, true, let sentAt, let usage) = blocks[index] {
