@@ -94,13 +94,16 @@ struct A2AServersView: View {
                 viewModel.send(.savePreview)
             }
             .disabled(
-                (!draft.endpointHostMatchesCard && !viewModel.hostMismatchAcknowledged)
+                viewModel.isSavingPreview
+                    || (!draft.endpointHostMatchesCard && !viewModel.hostMismatchAcknowledged)
                     || (draft.authentication == .none && viewModel.declaresOpenIDConnect
                         && viewModel.declaredIssuer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             )
+            if viewModel.isSavingPreview { ProgressView() }
             Button(String(localized: "Cancel"), role: .cancel) {
                 viewModel.send(.clearPreview)
             }
+            .disabled(viewModel.isSavingPreview)
         } header: {
             Text(String(localized: "Preview"))
         } footer: {
@@ -177,9 +180,15 @@ struct A2AServersView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.record.name)
-                            Text(viewModel.signInStatus(for: entry.record))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            HStack(spacing: 6) {
+                                if viewModel.isEnding(entry.id) { ProgressView().controlSize(.mini) }
+                                Text(viewModel.signInStatus(for: entry.record))
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            if let failure = viewModel.endFailures[entry.id] {
+                                Text(verbatim: failure).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
