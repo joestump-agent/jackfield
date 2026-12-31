@@ -179,7 +179,7 @@ final class A2AAgentStoreTests: XCTestCase {
 
     // MARK: - Re-key migration
 
-    func test_listAgents_failedMove_keepsTheOldEntryAndRetriesOnTheNextRead() async throws {
+    func test_refreshAgents_failedMove_keepsTheOldEntryAndRetriesOnTheNextRefresh() async throws {
         // Given: an OIDC agent stored under an id from before ids came from the card, holding
         // credentials and sign-in metadata.
         let agent = makeAgent(id: "random-id")
@@ -211,10 +211,10 @@ final class A2AAgentStoreTests: XCTestCase {
                        "https://id.example.com/token")
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
 
-        // When: the next read retries and the writes succeed.
+        // When: the next refresh retries and the writes succeed.
         keychain.persistsA2AAgentCredentials = true
         keychain.persistsA2AAgentOIDCCredentials = true
-        let stored = try XCTUnwrap(store.listAgents().first)
+        let stored = try XCTUnwrap(store.refreshAgents().first)
         let sharedKey = stored.credentialKey ?? derived
 
         // Then: the record is re-keyed and both entries moved with it.
@@ -250,9 +250,9 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertEqual(settings.getA2AAgents().first?.id, "random-id")
         XCTAssertEqual(keychain.a2aAgentCredentials["random-id"]?.token, "bearer-old")
         XCTAssertNil(keychain.a2aAgentCredentials[derived])
-        // When: the next read retries and the read succeeds.
+        // When: the next refresh retries and the read succeeds.
         keychain.failsA2AAgentCredentialReads = false
-        let stored = try XCTUnwrap(store.listAgents().first)
+        let stored = try XCTUnwrap(store.refreshAgents().first)
         let sharedKey = stored.credentialKey ?? derived
 
         // Then: the record is re-keyed and the credential moved with it.
@@ -280,9 +280,9 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertEqual(keychain.getA2AAgentCredential(agentID: "random-id")?.token, "bearer-old")
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: stored.derivedID))
 
-        // When: the Keychain becomes writable and the agent list is read.
+        // When: the Keychain becomes writable and the agents are refreshed.
         keychain.persistsA2AAgentCredentials = true
-        let rekeyed = try XCTUnwrap(store.listAgents().first)
+        let rekeyed = try XCTUnwrap(store.refreshAgents().first)
         let sharedKey = rekeyed.credentialKey ?? rekeyed.derivedID
 
         // Then: the failed move is retried and succeeds.

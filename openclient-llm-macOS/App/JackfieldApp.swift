@@ -20,6 +20,7 @@ struct JackfieldApp: App {
     init() {
         AppTips.configure()
         SettingsManager().removeLegacyKagentData()
+        A2AAgentStore.shared.refreshAgents()
     }
 
     // MARK: - View

@@ -26,7 +26,14 @@ final class StubA2AAgentStore: A2AAgentStoreProtocol {
         self.keychainManager = keychainManager
     }
 
+    private(set) var refreshCount = 0
+
     func listAgents() -> [A2AAgentRecord] { agents }
+    @discardableResult
+    func refreshAgents() -> [A2AAgentRecord] {
+        refreshCount += 1
+        return agents
+    }
     @discardableResult
     func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
         agents.append(agent)
