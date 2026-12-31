@@ -143,7 +143,9 @@ struct ConversationRepository: ConversationRepositoryProtocol {
         expectedBase: Conversation?,
         creationPlacement: ConversationCreationPlacement?
     ) async throws -> Conversation {
-        try await performMutation { synchronize in
+        let span = PerformanceSignpost.start(.conversationSave)
+        defer { span.end() }
+        return try await performMutation { synchronize in
             try await saveSerialized(
                 conversation,
                 expectedBase: expectedBase,
@@ -167,7 +169,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
         return saved
     }
 
@@ -223,7 +225,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -245,7 +247,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -267,7 +269,7 @@ struct ConversationRepository: ConversationRepositoryProtocol {
             synchronize: synchronize,
             admissionToken: admissionToken
         )
-        try await updateAfterMutation(conversation != nil)
+        await updateAfterMutation(conversation != nil)
         return conversation
     }
 
@@ -429,19 +431,30 @@ private extension ConversationRepository {
     }
 
     func clearWidgetSnapshot() {
-        guard AppGroupStore.clearConversations() else { return }
+        guard !AppDataLocation.isSeeded, AppGroupStore.clearConversations() else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.conversationsWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.pinnedConversationsWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.latestConversationWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.taggedConversationsWidgetKind)
     }
 
-    func updateAfterMutation(_ didMutate: Bool) async throws {
+    func updateAfterMutation(_ didMutate: Bool) async {
         guard didMutate else { return }
-        updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        await refreshWidgetSnapshot()
+    }
+
+    /// The change is already stored when this runs, so another chat that cannot be read must not
+    /// report it as failed. Loading the history still reports that chat.
+    func refreshWidgetSnapshot() async {
+        do {
+            updateWidgetSnapshot(conversations: try await storage.loadLocal())
+        } catch {
+            LogManager.error("Widget snapshot refresh failed after a conversation change")
+        }
     }
 
     func updateWidgetSnapshot(conversations: [Conversation]) {
+        guard !AppDataLocation.isSeeded else { return }
         let sorted = conversations.sorted {
             if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
             return $0.id.uuidString < $1.id.uuidString

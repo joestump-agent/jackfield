@@ -125,10 +125,8 @@ extension ConversationStorage {
         knownAttachmentKeys: Set<CloudAttachmentKey>
     ) throws {
         let output = plan.output
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            attachmentKeys: knownAttachmentKeys.union(output.attachments.keys)
+        let transaction = try beginTransaction(
+            changing: synchronizationPaths(plan: plan, knownAttachmentKeys: knownAttachmentKeys)
         )
         do {
             if let removal = plan.draftRemoval { try stageDraftRemoval(removal) }
@@ -232,11 +230,13 @@ extension ConversationStorage {
             }
             expectedAttachments[key] = data
         }
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            attachmentKeys: previousKeys.union(retainedKeys)
-        )
+        // Attachments the chat keeps are neither written nor removed.
+        let transaction = try beginTransaction(changing: ConversationLocalTransaction.attachmentPaths(
+            previousKeys.subtracting(retainedKeys).union(attachmentData.keys)
+        ).union([
+            ConversationLocalTransaction.conversationPath(conversation.id),
+            ConversationLocalTransaction.pendingMutationPath(conversation.id)
+        ]))
         do {
             try persistLocalAttachments(attachmentData)
             if let pendingBase {
@@ -281,10 +281,8 @@ extension ConversationStorage {
             }
             expectedAttachments[key] = data
         }
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            attachmentKeys: attachmentKeys
+        let transaction = try beginTransaction(
+            changing: creationPaths(conversation.id, attachmentKeys: attachmentData.keys)
         )
         do {
             try persistLocalAttachments(attachmentData)
@@ -478,7 +476,7 @@ extension ConversationStorage {
         SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func attachmentFileResolver() -> AttachmentFileResolver {
+    func attachmentFileResolver() -> AttachmentFileResolver {
         AttachmentFileResolver(fileManager: fileManager, baseURL: documentsURL)
     }
 }

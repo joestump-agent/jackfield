@@ -70,8 +70,11 @@ extension ChatViewModel {
         assistantMessageId: UUID
     ) {
         guard case .loaded(var loadedState) = state else { return }
+        let span = PerformanceSignpost.start(.streamFlush)
         applyStreamingTextUpdates(updates, to: &loadedState, assistantMessageId: assistantMessageId)
         state = .loaded(loadedState)
+        span.end()
+        PerformanceSignpost.end(.firstToken)
     }
 
     func applyStreamingTextUpdates(

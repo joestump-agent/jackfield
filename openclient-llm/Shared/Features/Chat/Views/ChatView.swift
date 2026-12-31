@@ -72,6 +72,9 @@ struct ChatView: View {
     ///   is what the agent's repository is built from. With one, the chat is an agent chat and
     ///   `agentSession` reopens one of its earlier sessions; without, or for an agent the store no
     ///   longer holds, it is a model chat.
+    /// - parameter modelChat: The model chat the root's `ModelChatOwner` holds, rendered as it is.
+    ///   Without it, or one of the other chats, each call to this initializer makes a chat of its
+    ///   own, which only the first one uses.
     /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
     ///   shell renders as it is so the same chat is the one when it is opened again.
     init(
@@ -83,6 +86,7 @@ struct ChatView: View {
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
+        modelChat: ModelChatSession? = nil,
         agent: A2AAgentSummary? = nil,
         agentSession: A2AContextSummary? = nil,
         agentChat: AgentChatSession? = nil,
@@ -99,6 +103,8 @@ struct ChatView: View {
     ) {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
+        } else if let modelChat {
+            _session = State(initialValue: .model(modelChat))
         } else if let agent,
                   let engine = Self.agentEngine(for: agent, session: agentSession, conversation: conversation) {
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)

@@ -83,9 +83,11 @@ extension AgentChatToolRow {
     /// The row as the regular chat's tool call row shows it. A tool name is the agent's own
     /// identifier, shown verbatim; kagent's `ask_user` is the one tool the chat itself answers,
     /// so it reads as the regular chat's Ask User.
-    var callState: AgentToolCallState {
+    var callState: AgentToolCallState { AgentToolCallState(callSource) }
+
+    var callSource: AgentToolCallState.Source {
         let isAskUser = activity.name == KagentTurnEventMapper.askUserToolName
-        return AgentToolCallState(
+        return AgentToolCallState.Source(
             id: id,
             name: activity.name,
             displayName: isAskUser ? BuiltInTool.askUser.displayName : MCPDisplayText.sanitize(

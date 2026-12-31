@@ -39,6 +39,7 @@ extension ChatViewModel {
 
     func completeActiveStream(_ assistantMessageId: UUID) {
         guard isActiveStream(assistantMessageId) else { return }
+        PerformanceSignpost.cancel(.firstToken)
         stopBackgroundPersistenceCheckpoints()
         resetStreamingTextUpdates()
         activeAssistantMessageId = nil
@@ -171,14 +172,14 @@ extension ChatViewModel {
         let generation = persistenceGeneration
         let resetGeneration = persistenceResetGeneration
         queuedPersistenceConversation = snapshot.conversation
-        let task = Task { [weak self] in
+        // Holds the chat until its save has run: switching chats releases it right after its last edit.
+        let task = Task {
             let previousResult = await withTaskCancellationHandler {
                 await previousTask?.value
             } onCancel: {
                 previousTask?.cancel()
             }
-            guard !Task.isCancelled, let self,
-                  resetGeneration == persistenceResetGeneration else {
+            guard !Task.isCancelled, resetGeneration == persistenceResetGeneration else {
                 return PersistenceResult(didPersist: false, durableConversation: nil)
             }
             return await persistSnapshot(

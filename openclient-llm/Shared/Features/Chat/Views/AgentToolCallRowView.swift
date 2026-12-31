@@ -59,24 +59,27 @@ struct AgentToolCallRowView: View {
                         Label(String(localized: "Inspect Tool Call"), systemImage: "info.circle")
                     }
                 }
-                if let command = call.displayCommand {
+                // The copied text is built when it is asked for: the menu is drawn with the row, and rarely opened.
+                if call.shellCommand != nil {
                     Button {
-                        copyToPasteboard(command)
+                        copyToPasteboard(call.displayCommand)
                     } label: {
                         Label(String(localized: "Copy Command"), systemImage: "terminal")
                     }
                 }
-                if let output = call.displayOutput {
-                    Button {
-                        copyToPasteboard(output)
-                    } label: {
-                        Label(String(localized: "Copy Output"), systemImage: "doc.on.doc")
-                    }
-                } else if let result = call.displayResult {
-                    Button {
-                        copyToPasteboard(result)
-                    } label: {
-                        Label(String(localized: "Copy Result"), systemImage: "doc.on.doc")
+                if call.result != nil {
+                    if call.shellCommand != nil {
+                        Button {
+                            copyToPasteboard(call.displayOutput)
+                        } label: {
+                            Label(String(localized: "Copy Output"), systemImage: "doc.on.doc")
+                        }
+                    } else {
+                        Button {
+                            copyToPasteboard(call.displayResult)
+                        } label: {
+                            Label(String(localized: "Copy Result"), systemImage: "doc.on.doc")
+                        }
                     }
                 }
             }
@@ -168,7 +171,8 @@ struct AgentToolCallRowView: View {
             .foregroundStyle(.secondary)
     }
 
-    func copyToPasteboard(_ text: String) {
+    func copyToPasteboard(_ text: String?) {
+        guard let text else { return }
 #if os(iOS)
         UIPasteboard.general.string = text
 #elseif os(macOS)

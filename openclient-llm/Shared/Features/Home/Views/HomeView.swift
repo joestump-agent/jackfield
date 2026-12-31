@@ -15,13 +15,14 @@ struct HomeView: View {
 
     @Binding private var pendingSpotlightConversationID: UUID?
 
-    @State private var viewModel = HomeViewModel()
+    @State private var viewModel: HomeViewModel
     /// The history the drawer lists, and the one that makes a new chat.
-    @State private var history = ConversationListViewModel()
+    @State private var history: ConversationListViewModel
     /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
-    @State private var agentChats = A2AOpenChatsViewModel()
+    @State private var agentChats: A2AOpenChatsViewModel
+    /// The model chat on the root, made when it is opened and not each time this view renders.
+    @State private var modelChat: ModelChatOwner
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -30,8 +31,6 @@ struct HomeView: View {
     /// Whether the drawer shows over the chat rather than beside it.
     private var isCompact: Bool { horizontalSizeClass == .compact }
     @State private var isDrawerOpen = false
-    /// The compact drawer's width where the screen has it, before it is narrowed to the screen.
-    @ScaledMetric(relativeTo: .body) private var drawerPreferredWidth: CGFloat = 360
     #else
     private let isCompact = false
     #endif
@@ -56,8 +55,18 @@ struct HomeView: View {
 
     // MARK: - Init
 
-    init(pendingSpotlightConversationID: Binding<UUID?> = .constant(nil)) {
+    init(
+        pendingSpotlightConversationID: Binding<UUID?> = .constant(nil),
+        viewModel: HomeViewModel = HomeViewModel(),
+        history: ConversationListViewModel = ConversationListViewModel(),
+        agentChats: A2AOpenChatsViewModel = A2AOpenChatsViewModel(),
+        modelChat: ModelChatOwner = ModelChatOwner()
+    ) {
         _pendingSpotlightConversationID = pendingSpotlightConversationID
+        _viewModel = State(initialValue: viewModel)
+        _history = State(initialValue: history)
+        _agentChats = State(initialValue: agentChats)
+        _modelChat = State(initialValue: modelChat)
     }
 
     // MARK: - View
@@ -105,7 +114,7 @@ struct HomeView: View {
             .onChange(of: rootNeedsChat, initial: true) {
                 ensureRootChat()
             }
-            .onChange(of: history.state) {
+            .onChange(of: history.isLoaded) {
                 ensureRootChat()
             }
             .onChange(of: viewModel.isPrivateChatRequested, initial: true) {
@@ -168,42 +177,16 @@ struct HomeView: View {
 
     #if os(iOS)
 
-    /// The chat, with the drawer over its leading edge when it is open.
+    /// The body never reads `isDrawerOpen`: the layout does, so opening the drawer leaves the chat
+    /// alone.
     private var compactLayout: some View {
-        GeometryReader { geometry in
-            let drawerWidth = ChatDrawerView.compactWidth(drawerPreferredWidth, in: geometry.size.width)
-            ZStack(alignment: .leading) {
-                chatRoot
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .disabled(isDrawerOpen)
-                    .accessibilityHidden(isDrawerOpen)
-                    .simultaneousGesture(edgeSwipe)
-                if isDrawerOpen {
-                    Color.black.opacity(0.32)
-                        .ignoresSafeArea()
-                        .onTapGesture(perform: closeDrawer)
-                        .accessibilityHidden(true)
-                        .transition(.opacity)
-                }
-                compactDrawer
-                    .frame(width: drawerWidth)
-                    .frame(maxHeight: .infinity)
-                    .background(.background, ignoresSafeAreaEdges: [.vertical, .leading])
-                    .offset(x: isDrawerOpen ? 0 : -drawerWidth)
-                    .allowsHitTesting(isDrawerOpen)
-                    .accessibilityHidden(!isDrawerOpen)
-                    .accessibilityAddTraits(isDrawerOpen ? [.isModal] : [])
-                    .accessibilityAction(.escape) { if isDrawerOpen { closeDrawer() } }
-                    .zIndex(1)
-            }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isDrawerOpen)
-        }
+        CompactDrawerLayout(isOpen: $isDrawerOpen, chat: chatRoot, drawer: compactDrawer)
     }
 
     private var compactDrawer: some View {
         ChatDrawerView(
             history: history,
-                isCompact: true,
+            isCompact: true,
             onPrivateChatSelected: startPrivateChat,
             onRegenerateCustomization: requestCustomizationRegeneration,
             onOpenSettings: { openSettings() },
@@ -213,17 +196,6 @@ struct HomeView: View {
             searchText: $searchText,
             searchFocusRequest: searchFocusRequest
         )
-    }
-
-    /// A swipe from the leading edge opens the drawer, as the edge gesture a navigation stack has.
-    private var edgeSwipe: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onEnded { value in
-                guard !isDrawerOpen, value.startLocation.x < 40,
-                      value.translation.width > 80,
-                      abs(value.translation.height) < abs(value.translation.width) else { return }
-                isDrawerOpen = true
-            }
     }
 
     #endif
@@ -275,7 +247,10 @@ struct HomeView: View {
             newChatPlacement?.conversationID == candidate.id ? newChatPlacement?.folderID : nil
         }
         let agent = conversation.flatMap { newChatAgent ?? agentTarget(for: $0) }
-        if conversation?.isAgentChat == true, newChatAgent == nil, agent == nil {
+        let namesNoAgent = conversation?.isAgentChat == true && agent == nil
+        let openedModelChat = agent == nil && !namesNoAgent
+            ? openModelChat(for: conversation, initialFolderID: placement) : closeModelChat()
+        if namesNoAgent {
             // A reserved id that names no agent cannot be opened: as a model chat it would
             // send the transcript to the chat server and have its id rewritten.
             ContentUnavailableView {
@@ -288,6 +263,7 @@ struct HomeView: View {
                 conversation: conversation,
                 initialFolderID: placement,
                 isPrivateChat: conversation == nil,
+                modelChat: openedModelChat,
                 agent: agent,
                 agentChat: conversation.flatMap { conversation in
                     agent.map { agentChats.chat(for: conversation, agent: $0) }
@@ -307,6 +283,20 @@ struct HomeView: View {
                 onCustomizationRegenerationConsumed: { customizationRegenerationConversationID = nil }
             )
         }
+    }
+
+    private func openModelChat(for conversation: Conversation?, initialFolderID: UUID?) -> ModelChatSession {
+        modelChat.chat(
+            for: .init(conversationID: conversation?.id, isCompact: isCompact),
+            .init(
+                conversation: conversation, initialFolderID: initialFolderID, isPrivateChat: conversation == nil
+            )
+        )
+    }
+
+    private func closeModelChat() -> ModelChatSession? {
+        modelChat.release()
+        return nil
     }
 
     /// The chat's leading button opens the drawer. On Mac the window's own sidebar toggle does.
@@ -350,7 +340,6 @@ struct HomeView: View {
 
     func closeDrawer() {
         #if os(iOS)
-        guard isDrawerOpen else { return }
         isDrawerOpen = false
         #endif
     }
@@ -386,6 +375,7 @@ extension HomeView {
 
     /// A chat chosen from the drawer, which closes the compact drawer over it.
     func openDrawerConversation(_ conversation: Conversation) {
+        if conversation.id != selectedConversation?.id { PerformanceSignpost.begin(.chatOpen) }
         openConversation(conversation)
         closeDrawer()
     }
