@@ -4,6 +4,7 @@
 //
 //  Created by Arturo Carretero Calvo on 30/03/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
@@ -109,8 +110,8 @@ extension KeychainManagerProtocol {
     }
 }
 
-// Safety: All Keychain operations use thread-safe Security framework APIs.
-// All stored properties are immutable (`let`).
+// Safety: All Keychain operations use thread-safe Security framework APIs, and the cache guards
+// its state with a lock. All stored properties are immutable (`let`).
 final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     // MARK: - Properties
 
@@ -136,11 +137,21 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     private let service: String
+    private let itemStore: KeychainItemStoreProtocol
+    private let cache: KeychainCache
 
     // MARK: - Init
 
-    init(service: String = "wtf.stump.jackfield") {
+    /// Every manager shares one cache by default, so a write through any of them is what all of
+    /// them read next.
+    init(
+        service: String = "wtf.stump.jackfield",
+        itemStore: KeychainItemStoreProtocol? = nil,
+        cache: KeychainCache = .shared
+    ) {
         self.service = service
+        self.itemStore = itemStore ?? KeychainItemStore(service: service)
+        self.cache = cache
     }
 
     // MARK: - Public
@@ -168,8 +179,8 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
         guard ServerHTTPHeader.validationError(in: customHeaders, chatIDHeaderName: chatIDHeaderName) == nil else {
             return false
         }
-        let existing = getData(forKey: Keys.serverConfiguration)
-            .flatMap { try? JSONDecoder().decode(StoredServerConfiguration.self, from: $0) }
+        let existing: StoredServerConfiguration?
+        if case .found(let stored) = readServerConfiguration() { existing = stored } else { existing = nil }
         // Another server must not receive the memories, so it starts with sync off and no namespace.
         let keepsServer = existing.map {
             MCPToolInfo.normalizedServerURL($0.serverBaseURL) == MCPToolInfo.normalizedServerURL(serverBaseURL)
@@ -250,11 +261,11 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func getMCPServerOAuthCredentials(serverId: String) -> MCPServerOAuthCredentials? {
-        guard let accessToken = getString(forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
+        guard let accessToken = getUncachedString(forKey: Keys.mcpServerKey("oauthAccessToken", serverId: serverId))
         else { return nil }
         return MCPServerOAuthCredentials(
             accessToken: accessToken,
-            refreshToken: getString(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
+            refreshToken: getUncachedString(forKey: Keys.mcpServerKey("oauthRefreshToken", serverId: serverId))
         )
     }
 
@@ -284,11 +295,11 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func getMCPServerOAuthClient(serverId: String) -> MCPServerOAuthClient? {
-        guard let clientID = getString(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
+        guard let clientID = getUncachedString(forKey: Keys.mcpServerKey("oauthClientId", serverId: serverId))
         else { return nil }
         return MCPServerOAuthClient(
             clientID: clientID,
-            clientSecret: getString(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
+            clientSecret: getUncachedString(forKey: Keys.mcpServerKey("oauthClientSecret", serverId: serverId))
         )
     }
 
@@ -325,16 +336,8 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func readA2AAgentCredential(agentID: String) -> KeychainRead<A2AAgentCredential> {
-        switch readData(forKey: Keys.a2aAgentKey("credential", agentID: agentID)) {
-        case .notFound:
-            return .notFound
-        case .failed:
-            return .failed
-        case .found(let data):
-            guard let credential = try? JSONDecoder().decode(A2AAgentCredential.self, from: data) else {
-                return .failed
-            }
-            return .found(credential)
+        readCached(forKey: Keys.a2aAgentKey("credential", agentID: agentID)) {
+            try? JSONDecoder().decode(A2AAgentCredential.self, from: $0)
         }
     }
 
@@ -357,16 +360,8 @@ final class KeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials> {
-        switch readData(forKey: Keys.a2aAgentKey("oidc", agentID: agentID)) {
-        case .notFound:
-            return .notFound
-        case .failed:
-            return .failed
-        case .found(let data):
-            guard let credentials = try? JSONDecoder().decode(A2AAgentOIDCCredentials.self, from: data) else {
-                return .failed
-            }
-            return .found(credentials)
+        read(forKey: Keys.a2aAgentKey("oidc", agentID: agentID)) {
+            try? JSONDecoder().decode(A2AAgentOIDCCredentials.self, from: $0)
         }
     }
 
@@ -424,10 +419,21 @@ private extension KeychainManager {
         var memoryCloudNamespace: String?
     }
 
+    func readServerConfiguration() -> KeychainRead<StoredServerConfiguration> {
+        readCached(forKey: Keys.serverConfiguration) {
+            try? JSONDecoder().decode(StoredServerConfiguration.self, from: $0)
+        }
+    }
+
     func getServerConfiguration() -> StoredServerConfiguration {
-        if let data = getData(forKey: Keys.serverConfiguration),
-           let configuration = try? JSONDecoder().decode(StoredServerConfiguration.self, from: data) {
+        switch readServerConfiguration() {
+        case .found(let configuration):
             return configuration
+        case .failed:
+            // The stored record may be intact, so nothing is migrated over it.
+            return StoredServerConfiguration(serverBaseURL: "", apiKey: "")
+        case .notFound:
+            break
         }
         let legacyConfiguration = StoredServerConfiguration(
             serverBaseURL: getString(forKey: Keys.serverBaseURL) ?? "",
@@ -446,51 +452,43 @@ private extension KeychainManager {
     /// Re-saves the stored server configuration after mutating it, so per-server options
     /// that are not part of the endpoint/credential fields survive an edit.
     func updateStoredConfiguration(_ mutate: (inout StoredServerConfiguration) -> Void) {
+        if case .failed = readServerConfiguration() { return }
         var configuration = getServerConfiguration()
         mutate(&configuration)
         guard let data = try? JSONEncoder().encode(configuration) else { return }
         _ = setData(data, forKey: Keys.serverConfiguration)
     }
 
-    func getString(forKey key: String) -> String? {
-        guard let data = getData(forKey: key) else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    /// Reads the raw bytes stored under a key, telling a genuinely absent entry apart from a
-    /// failed read. A failed read is logged with its status; a missing entry is not.
-    func readData(forKey key: String) -> KeychainRead<Data> {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecUseDataProtectionKeychain as String: true
-        ]
-
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-
-        guard status == errSecSuccess else {
-            if status != errSecItemNotFound { logFailure("read", status: status) }
-            return status == errSecItemNotFound ? .notFound : .failed
+    /// Reads and decodes an item, telling a genuinely absent entry apart from a failed read. An
+    /// item that cannot be decoded counts as a failed read.
+    func read<Value: Sendable>(forKey key: String, decode: (Data) -> Value?) -> KeychainRead<Value> {
+        switch itemStore.readData(forKey: key) {
+        case .notFound:
+            return .notFound
+        case .failed:
+            return .failed
+        case .found(let data):
+            guard let value = decode(data) else { return .failed }
+            return .found(value)
         }
-
-        guard let data = result as? Data else { return .failed }
-        return .found(data)
     }
 
-    func getData(forKey key: String) -> Data? {
-        guard case .found(let data) = readData(forKey: key) else { return nil }
-        return data
+    /// Reads an item through the cache. OAuth and OpenID Connect sign-ins do not use it: a
+    /// refresh token can be single use, and sending a stale one costs the user the sign-in.
+    func readCached<Value: Sendable>(forKey key: String, decode: (Data) -> Value?) -> KeychainRead<Value> {
+        cache.read(service: service, account: key) { read(forKey: key, decode: decode) }
     }
 
-    /// Logs the operation and its status code only, never the account or the value.
-    /// errSecMissingEntitlement (-34018) means the build cannot use the data protection keychain.
-    func logFailure(_ operation: String, status: OSStatus) {
-        let description = SecCopyErrorMessageString(status, nil) as String? ?? "unknown"
-        LogManager.error("Keychain \(operation) failed: OSStatus \(status) (\(description))")
+    func getString(forKey key: String) -> String? {
+        guard case .found(let value) = readCached(forKey: key, decode: { String(data: $0, encoding: .utf8) })
+        else { return nil }
+        return value
+    }
+
+    func getUncachedString(forKey key: String) -> String? {
+        guard case .found(let value) = read(forKey: key, decode: { String(data: $0, encoding: .utf8) })
+        else { return nil }
+        return value
     }
 
     func setString(_ value: String, forKey key: String) -> Bool {
@@ -501,65 +499,23 @@ private extension KeychainManager {
     func setData(
         _ data: Data, forKey key: String, accessibility: CFString = kSecAttrAccessibleAfterFirstUnlock
     ) -> Bool {
-        let baseQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecUseDataProtectionKeychain as String: true
-        ]
-        let updateStatus = SecItemUpdate(
-            baseQuery as CFDictionary,
-            [kSecValueData as String: data] as CFDictionary
-        )
-        if updateStatus == errSecSuccess { return true }
-        guard updateStatus == errSecItemNotFound else {
-            logFailure("update", status: updateStatus)
-            return false
+        cache.invalidate(service: service, account: key) {
+            itemStore.setData(data, forKey: key, accessibility: accessibility)
         }
-        var addQuery = baseQuery
-        addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = accessibility
-        let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            logFailure("add", status: addStatus)
-            return false
-        }
-        return true
     }
 
-    struct StoredKeychainItem: Sendable {
-        let account: String
-        let data: Data?
+    @discardableResult
+    func deleteItem(forKey key: String) -> Bool {
+        cache.invalidate(service: service, account: key) { itemStore.deleteItem(forKey: key) }
     }
+
     struct A2AOIDCEntry: Sendable {
         let agentID: String
         let credentials: A2AAgentOIDCCredentials
     }
     @discardableResult
-    func deleteItem(forKey key: String) -> Bool {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecUseDataProtectionKeychain as String: true
-        ]
-
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            logFailure("delete", status: status)
-            return false
-        }
-        // A successful SecItemDelete status alone is not enough: confirm that the item is gone.
-        switch readData(forKey: key) {
-        case .notFound:
-            return true
-        case .found, .failed:
-            return false
-        }
-    }
-    @discardableResult
     func deleteItems(accountPrefix: String) -> Bool {
-        switch readItems(accountPrefix: accountPrefix) {
+        switch itemStore.readItems(accountPrefix: accountPrefix) {
         case .notFound:
             return true
         case .failed:
@@ -569,7 +525,7 @@ private extension KeychainManager {
                 guard deleteItem(forKey: item.account) else { return false }
             }
         }
-        switch readItems(accountPrefix: accountPrefix) {
+        switch itemStore.readItems(accountPrefix: accountPrefix) {
         case .found(let remaining):
             return remaining.isEmpty
         case .notFound:
@@ -579,36 +535,8 @@ private extension KeychainManager {
         }
     }
 
-    func readItems(accountPrefix: String? = nil) -> KeychainRead<[StoredKeychainItem]> {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecReturnAttributes as String: true,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll,
-            kSecUseDataProtectionKeychain as String: true
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return .found([]) }
-        guard status == errSecSuccess else {
-            logFailure("read items", status: status)
-            return .failed
-        }
-        guard let items = result as? [[String: Any]] else { return .failed }
-        var storedItems: [StoredKeychainItem] = []
-        for item in items {
-            guard let account = item[kSecAttrAccount as String] as? String else { return .failed }
-            if let accountPrefix, !account.hasPrefix(accountPrefix) { continue }
-            storedItems.append(StoredKeychainItem(
-                account: account,
-                data: item[kSecValueData as String] as? Data
-            ))
-        }
-        return .found(storedItems)
-    }
     func readA2AOIDCEntries() -> KeychainRead<[A2AOIDCEntry]> {
-        switch readItems(accountPrefix: Keys.a2aAgentCredentialPrefix) {
+        switch itemStore.readItems(accountPrefix: Keys.a2aAgentCredentialPrefix) {
         case .failed:
             return .failed
         case .notFound:
@@ -631,6 +559,10 @@ private extension KeychainManager {
     }
     @discardableResult
     func deleteAllItems() -> Bool {
+        cache.invalidate(service: service) { deleteEveryStoredItem() }
+    }
+
+    func deleteEveryStoredItem() -> Bool {
         let fixedKeys = [
             Keys.serverBaseURL,
             Keys.apiKey,
