@@ -221,13 +221,24 @@ extension A2ATurnEngine {
     /// same message across writes and reloads and in the rows the views build for it. No id the
     /// agent server gave is hashed into a UUID.
     func chatMessageID(forAgentTranscriptID id: String) -> UUID {
-        if let persisted = mirroredConversation?.messages.first(where: { $0.agentSourceID == id })?.id {
-            return persisted
-        }
+        if let persisted = savedMessageID(forAgentTranscriptID: id) { return persisted }
         if let remembered = agentMessageIDs[id] { return remembered }
         let created = UUID()
         agentMessageIDs[id] = created
         return created
+    }
+
+    /// The UUID the mirrored conversation holds for a transcript id. A transcript asks once per row, so the ids are
+    /// read out of the conversation once and not searched for each row.
+    private func savedMessageID(forAgentTranscriptID id: String) -> UUID? {
+        let messages = mirroredConversation?.messages ?? []
+        if savedMessageIDs == nil {
+            savedMessageIDs = Dictionary(
+                messages.compactMap { message in message.agentSourceID.map { ($0, message.id) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+        }
+        return savedMessageIDs?[id]
     }
 
     /// The `UserQuestion` identity of one question of a request, which the question sheet keeps

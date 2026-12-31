@@ -53,6 +53,7 @@ final class A2ATurnEngineTextBatchTests: XCTestCase {
         // Then: the rows changed for the user's message and the first piece, which shows at once.
         XCTAssertEqual(texts(in: sut), ["Hello", "0 "])
         XCTAssertEqual(sut.transcriptRevision, 2)
+        XCTAssertEqual(sut.liveReply.revision, 0)
 
         // And: the silence watch still sees every event, and the newest status, as they arrive.
         XCTAssertEqual(sut.streamFrameCount, 202)
@@ -63,7 +64,8 @@ final class A2ATurnEngineTextBatchTests: XCTestCase {
 
         // Then
         XCTAssertEqual(texts(in: sut), ["Hello", words.joined()])
-        XCTAssertEqual(sut.transcriptRevision, 3)
+        XCTAssertEqual(sut.liveReply.revision, 1)
+        XCTAssertEqual(sut.transcriptRevision, 2)
     }
 
     func test_waitingText_showsWhenTheIntervalEnds() async {
