@@ -11,7 +11,7 @@ import Foundation
 extension ConversationListView {
     // MARK: - Backup
 
-    var backupData: Data? { viewModel.backupData }
+    var backupFile: URL? { viewModel.backupFile }
 
     var importResult: ImportConversationsResult? { viewModel.importResult }
 
@@ -48,15 +48,7 @@ extension ConversationListView {
             }
             return
         }
-        let hasAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if hasAccess { url.stopAccessingSecurityScopedResource() }
-        }
-        guard let data = try? Data(contentsOf: url) else {
-            viewModel.send(.backupImportReadFailed)
-            return
-        }
-        viewModel.send(.importBackupData(data))
+        viewModel.send(.importBackup(url))
     }
 
     func isUserCancellation(_ error: Error) -> Bool {

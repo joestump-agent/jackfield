@@ -20,6 +20,7 @@ struct ChatTranscriptContent: Equatable {
         let mcpTools: [MCPToolInfo]
         let showsDebugDetails: Bool
         let isStreaming: Bool
+        let notices: [AgentTranscriptNotice]
 
         init(loadedState: ChatViewModel.LoadedState) {
             messages = loadedState.messages
@@ -29,6 +30,7 @@ struct ChatTranscriptContent: Equatable {
             mcpTools = loadedState.availableMCPTools
             showsDebugDetails = loadedState.showAgentDebugDetails
             isStreaming = loadedState.isStreaming
+            notices = loadedState.agentNotices
         }
     }
 
@@ -40,7 +42,7 @@ struct ChatTranscriptContent: Equatable {
 }
 
 /// Builds a model chat's rows from its settled messages, and keeps them until one of their sources changes: a message
-/// added, edited or removed, a tool call's progress, or a setting the rows show.
+/// added, edited or removed, a tool call's progress, a notice, or a setting the rows show.
 final class ChatTranscriptBuilder {
     // MARK: - Properties
 
@@ -117,7 +119,8 @@ final class ChatTranscriptBuilder {
             agentRounds: rounds,
             liveAgentRound: liveRound,
             items: ChatMessageListState.items(
-                messages: messages, rounds: rounds, liveRound: liveRound, isStreaming: source.isStreaming
+                messages: messages, rounds: rounds, liveRound: liveRound, isStreaming: source.isStreaming,
+                notices: source.notices
             )
         )
     }

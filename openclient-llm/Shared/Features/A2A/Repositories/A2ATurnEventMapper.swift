@@ -89,9 +89,13 @@ nonisolated enum A2ATurnEventMapper {
 
         /// The events of a status update: the message it carries, the state and time it names, the
         /// questions a waiting status parks on, and the end of the turn when the state settles it.
-        mutating func statusEvents(_ status: A2ATaskStatus, taskID: String = "") -> [A2ATurnEvent] {
+        /// A turn may be made of status updates alone, so the first one names the task too.
+        mutating func statusEvents(
+            _ status: A2ATaskStatus, taskID: String = "", contextID: String = ""
+        ) -> [A2ATurnEvent] {
             receivedAnyFrame = true
-            var events = historyEvents([status.message].compactMap { $0 })
+            var events = started(taskID, contextID: contextID)
+            events += historyEvents([status.message].compactMap { $0 })
             events += stateEvents(status)
             if status.state == .inputRequired, !isFinished,
                let request = A2ATurnEventMapper.questionRequest(in: status, taskID: taskID) {

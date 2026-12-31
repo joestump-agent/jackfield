@@ -44,14 +44,26 @@ nonisolated struct ConversationExportFileRepository: Sendable {
 
     @concurrent
     func write(_ file: ConversationExportFile) async throws -> URL {
-        removeExports(madeBefore: Date().addingTimeInterval(-Self.lifetime))
         let data = try exportConversationUseCase.execute(file.conversation, agentBindings: file.agentBindings)
         try Task.checkCancellation()
-        let directory = exportsDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: file.fileName, directoryHint: .notDirectory)
+        let url = try makeFile(named: file.fileName)
         try data.write(to: url, options: .atomic)
         return url
+    }
+
+    /// Where to write one export: a file, not written yet, in a new folder of its own.
+    func makeFile(named fileName: String) throws -> URL {
+        removeExports(madeBefore: Date().addingTimeInterval(-Self.lifetime))
+        let directory = exportsDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appending(path: fileName, directoryHint: .notDirectory)
+    }
+
+    /// Removes a file `makeFile` named, with its folder.
+    func remove(_ file: URL) {
+        let directory = file.deletingLastPathComponent()
+        guard directory.deletingLastPathComponent().lastPathComponent == Self.directoryName else { return }
+        try? FileManager.default.removeItem(at: directory)
     }
 
     /// Removes the exports of earlier runs and, once, the ones versions before this type wrote

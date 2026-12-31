@@ -8,7 +8,7 @@
 
 import Foundation
 
-struct ImportImageReferenceJSONScanner {
+nonisolated struct ImportImageReferenceJSONScanner {
     private enum ScanError: Error {
         case invalidJSON
     }

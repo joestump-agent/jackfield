@@ -23,6 +23,10 @@ enum AgentEvent: Sendable {
     case image(Data)
     case generatedImage(GeneratedImage)
     case skillGeneratedFiles([SkillGeneratedFile])
+    /// A non-fatal runway notice, also queued as a system message for the next model round.
+    case budgetWarning(String)
+    /// The final explanation when a hard budget ends the turn.
+    case budgetExhausted(String)
     case completed
 }
 
@@ -62,6 +66,7 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
     // MARK: - Properties
 
     let repository: ChatRepositoryProtocol
+    let compactionUseCase: (any CompactConversationUseCaseProtocol)?
     private let timeout: Duration
     private let chunkDelay: Duration
     private let loadedMCPToolStore: MCPLoadedToolStore
@@ -70,11 +75,13 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
 
     init(
         repository: ChatRepositoryProtocol = ChatRepository(),
+        compactionUseCase: (any CompactConversationUseCaseProtocol)? = nil,
         timeout: Duration = .seconds(300),
         chunkDelay: Duration = .milliseconds(20),
         loadedMCPToolStore: MCPLoadedToolStore = MCPLoadedToolStore()
     ) {
         self.repository = repository
+        self.compactionUseCase = compactionUseCase
         self.timeout = timeout
         self.chunkDelay = chunkDelay
         self.loadedMCPToolStore = loadedMCPToolStore
@@ -90,7 +97,13 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
         toolContext: AgentToolContext
     ) -> AsyncThrowingStream<AgentEvent, Error> {
         AsyncThrowingStream { continuation in
-            let timeoutController = AgentTimeoutController(timeout: timeout + toolContext.additionalExecutionTime)
+            let activeTime = timeout + toolContext.additionalExecutionTime
+            let runway = AgentLoopRunway(
+                budget: toolContext.loopBudget, activeTime: activeTime, continuation: continuation
+            )
+            let timeoutController = AgentTimeoutController(timeout: activeTime, onRunwayWarning: { remaining in
+                Task { await runway.activeTimeWarning(remaining: remaining) }
+            })
             let executionController = AgentExecutionController()
             let context = AgentLoopContext(
                 model: model,
@@ -98,21 +111,27 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
                 contextWindowTokens: contextWindowTokens,
                 toolRegistry: toolContext.toolRegistry,
                 loopBudget: toolContext.loopBudget,
+                maxOutputTokens: toolContext.maxOutputTokens,
                 isConfigurationCurrent: toolContext.isConfigurationCurrent,
                 userQuestionResponder: toolContext.userQuestionResponder,
                 conversationID: toolContext.conversationID,
                 loadedMCPToolStore: toolContext.loadedMCPToolStore ?? loadedMCPToolStore,
                 timeoutController: timeoutController,
+                runway: runway,
                 continuation: continuation
             )
             let task = Task {
                 await timeoutController.start {
-                    continuation.finish(throwing: AgentStreamError.timedOut)
-                    Task { await executionController.cancel() }
+                    Task {
+                        await runway.finishActiveTimeExhausted()
+                        await executionController.cancel()
+                    }
                 }
                 defer { Task { await timeoutController.cancel() } }
                 do {
-                    try await runAgentLoop(messages: messages, context: context)
+                    try await AgentTimeoutController.$current.withValue(timeoutController) {
+                        try await runAgentLoop(messages: messages, context: context)
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -138,12 +157,14 @@ nonisolated struct AgentLoopContext: Sendable {
     let contextWindowTokens: Int?
     let toolRegistry: ToolRegistry
     let loopBudget: AgentLoopBudget
+    let maxOutputTokens: Int?
     let isConfigurationCurrent: @MainActor @Sendable () -> Bool
     let userQuestionResponder: (any UserQuestionResponding)?
     let conversationID: UUID?
     let loadedMCPToolStore: MCPLoadedToolStore
     let userQuestionAllowance = UserQuestionAllowance()
     let timeoutController: AgentTimeoutController
+    let runway: AgentLoopRunway
     let continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
 
     var mcpConversationKey: String {
@@ -151,11 +172,11 @@ nonisolated struct AgentLoopContext: Sendable {
     }
 }
 
-private nonisolated struct AgentRoundContext: Sendable {
+nonisolated struct AgentRoundContext: Sendable {
     let requestMessages: [ChatMessage]
     let promptTokens: Int?
     let advertised: [ToolDefinition]
-    let nextIsFinal: Bool
+    let roundNumber: Int
     let loop: AgentLoopContext
 }
 
@@ -163,82 +184,85 @@ private nonisolated struct AgentRoundContext: Sendable {
 
 private extension AgentStreamUseCase {
     func runAgentLoop(messages: [ChatMessage], context: AgentLoopContext) async throws {
-        var conversationMessages = messages
+        var conversation = AgentLoopConversation(messages: messages)
         var toolCallCount = 0
         var aggregateUsage = TokenUsage()
         var forceFinalResponse = false
+        var exhaustedResource: AgentLoopBudgetResource?
         var loadedMCP = await savedMCPTools(messages: messages, context: context)
 
         for iteration in 1...context.loopBudget.maxIterations {
             try Task.checkCancellation()
-            LogManager.debug("agentLoop iteration=\(iteration) messages=\(conversationMessages.count)")
+            LogManager.debug("agentLoop iteration=\(iteration) messages=\(conversation.messages.count)")
             let tools = forceFinalResponse ? [] : context.toolRegistry.definitions(loadingMCP: loadedMCP)
-            let requestMessages = try rebudgetedMessages(
-                conversationMessages, contextWindowTokens: context.contextWindowTokens, tools: tools
-            )
-            let guided = MCPToolSearchTool.guidedMessages(requestMessages, tools: tools)
-            let round = try await request(context: context, messages: guided, tools: tools)
+            conversation = try await prunedLoopContext(conversation, limits: context.pruningLimits, tools: tools)
+            let (requestMessages, round) = try await requestRound(conversation, tools: tools, context: context)
             let response = round.response
             emitUsage(round, aggregate: &aggregateUsage, continuation: context.continuation)
             yieldSkillGeneratedFiles(response.litellmGeneratedFiles, continuation: context.continuation)
             guard let choice = response.choices.first else { throw AgentStreamError.invalidResponse }
-            let toolCalls = choice.message.toolCalls ?? []
             let hasGeneratedFiles = !(response.litellmGeneratedFiles ?? []).isEmpty
-            if round.streamed, !toolCalls.isEmpty || !hasPresentableFinalContent(choice) {
-                context.continuation.yield(.responseDiscarded)
-            }
-            if toolCalls.isEmpty, hasPresentableFinalContent(choice) || hasGeneratedFiles {
-                await context.timeoutController.pause()
-            }
-
-            if !toolCalls.isEmpty {
-                guard !forceFinalResponse else { throw AgentStreamError.iterationLimitReached }
-                forceFinalResponse = try await completeToolRound(
-                    choice: choice,
-                    conversationMessages: &conversationMessages,
-                    toolCallCount: &toolCallCount,
-                    loadedMCP: &loadedMCP,
+            await settleStreamedRound(round, choice: choice, hasGeneratedFiles: hasGeneratedFiles, context: context)
+            if choice.message.toolCalls?.isEmpty == false {
+                guard !forceFinalResponse else {
+                    await reportBudgetExhaustion(exhaustedResource, toolCallCount, context)
+                    throw AgentStreamError.iterationLimitReached
+                }
+                exhaustedResource = try await completeToolRound(
+                    choice: choice, conversation: &conversation,
+                    toolCallCount: &toolCallCount, loadedMCP: &loadedMCP,
                     context: AgentRoundContext(
                         requestMessages: requestMessages, promptTokens: response.usage?.promptTokens,
-                        advertised: tools, nextIsFinal: iteration + 1 == context.loopBudget.maxIterations, loop: context
+                        advertised: tools, roundNumber: iteration, loop: context
                     )
                 )
+                forceFinalResponse = exhaustedResource != nil
             } else if try await handleFinalChoice(choice, continuation: context.continuation,
                                                   delay: chunkDelay, hasStreamedText: round.streamed,
                                                   hasGeneratedFiles: hasGeneratedFiles) {
-                guard !forceFinalResponse else { throw AgentStreamError.invalidResponse }
+                guard !forceFinalResponse else {
+                    await reportBudgetExhaustion(exhaustedResource, toolCallCount, context)
+                    throw AgentStreamError.invalidResponse
+                }
                 forceFinalResponse = true
             } else {
+                await reportBudgetExhaustion(exhaustedResource, toolCallCount, context, hasAnswer: true)
                 context.continuation.yield(.completed)
                 return
             }
+            await emitRunwayWarnings(iteration: iteration, toolCallCount: toolCallCount, context: context)
         }
+        await reportBudgetExhaustion(.rounds, toolCallCount, context)
         throw AgentStreamError.iterationLimitReached
     }
 
-    func transcriptAssistantMessage(
-        for message: ChatCompletionResponse.Message,
-        toolCalls: [ToolCall]
-    ) -> ChatMessage {
-        ChatMessage(
-            role: .assistant,
-            content: message.content ?? "",
-            reasoningContent: message.reasoningContent.flatMap { $0.isEmpty ? nil : $0 },
-            toolCalls: toolCalls
-        )
+    /// Drops streamed text that is not the answer, and stops the active-time clock once an answer is in.
+    func settleStreamedRound(
+        _ round: AgentRoundResult,
+        choice: ChatCompletionResponse.Choice,
+        hasGeneratedFiles: Bool,
+        context: AgentLoopContext
+    ) async {
+        let hasToolCalls = choice.message.toolCalls?.isEmpty == false
+        if round.streamed, hasToolCalls || !hasPresentableFinalContent(choice) {
+            context.continuation.yield(.responseDiscarded)
+        }
+        if !hasToolCalls, hasPresentableFinalContent(choice) || hasGeneratedFiles {
+            await context.timeoutController.pause()
+        }
     }
 
     func completeToolRound(
         choice: ChatCompletionResponse.Choice,
-        conversationMessages: inout [ChatMessage],
+        conversation: inout AgentLoopConversation,
         toolCallCount: inout Int,
         loadedMCP: inout [String],
         context: AgentRoundContext
-    ) async throws -> Bool {
+    ) async throws -> AgentLoopBudgetResource? {
         guard let toolCalls = choice.message.toolCalls, Set(toolCalls.map(\.id)).count == toolCalls.count else {
             throw AgentStreamError.invalidResponse
         }
-        guard try yieldNativeImages(choice, continuation: context.loop.continuation) else {
+        guard try await yieldNativeImages(choice, continuation: context.loop.continuation) else {
             throw CancellationError()
         }
         let budget = context.loop.loopBudget
@@ -247,33 +271,27 @@ private extension AgentStreamUseCase {
         let executable = Array(toolCalls.prefix(executableCount))
         let rejected = Array(toolCalls.dropFirst(executableCount))
         toolCallCount += executable.count
+        await context.loop.runway.updateProgress(roundsUsed: context.roundNumber, toolCallsUsed: toolCallCount)
+        if !rejected.isEmpty { await context.loop.runway.recordSkippedToolCalls() }
         let assistant = transcriptAssistantMessage(for: choice.message, toolCalls: toolCalls)
-        let willForceFinal = context.nextIsFinal || toolCallCount >= budget.maxToolCalls || !rejected.isEmpty
+        let exhaustedResource = budget.exhaustedResource(
+            roundsUsed: context.roundNumber, toolCallsUsed: toolCallCount, hasRejectedCalls: !rejected.isEmpty
+        )
+        let willForceFinal = exhaustedResource != nil
         let nextTools = willForceFinal ? [] : context.loop.toolRegistry.definitions
         let toolPlaceholders = toolCalls.map {
             ChatMessage(role: .tool, content: "", toolCallId: $0.id, toolName: $0.function.name)
         }
-        let toolBudget = toolRoundBudget(
-            requestMessages: context.requestMessages, promptTokens: context.promptTokens,
-            contextWindowTokens: context.loop.contextWindowTokens,
-            tools: nextTools
-        )
-        let resultLimit = try toolResultCharacterLimit(
-            budget: toolBudget, transcript: [assistant] + toolPlaceholders, tools: nextTools, resultCount: toolCalls.count
+        let (toolBudget, resultLimit) = try await toolResultRoom(
+            for: [assistant] + toolPlaceholders, conversation: &conversation, context: context, tools: nextTools
         )
         let executedResults = try await authorizedToolResults(
-            executable,
-            advertised: context.advertised,
-            context: context.loop,
-            maximumCharacters: resultLimit
+            executable, advertised: context.advertised, context: context.loop, maximumCharacters: resultLimit
         )
         try Task.checkCancellation()
         guard context.loop.isConfigurationCurrent() else { throw AgentStreamError.configurationChanged }
         let results = orderedResults(
-            toolCalls: toolCalls,
-            executed: executedResults,
-            rejected: rejected,
-            maximumBytes: resultLimit
+            toolCalls: toolCalls, executed: executedResults, rejected: rejected, maximumBytes: resultLimit
         )
         var transcript = [assistant] + results.map(toolMessage)
         if !loadedMCP.isEmpty || results.contains(where: { !$0.executionResult.mcpMatches.isEmpty }) {
@@ -283,9 +301,9 @@ private extension AgentStreamUseCase {
             )
             updateSearchResults(in: &transcript, results: results, loaded: loadedMCP, maximumBytes: resultLimit)
         }
-        conversationMessages.append(contentsOf: transcript)
+        conversation.messages.append(contentsOf: transcript)
         context.loop.continuation.yield(.transcriptAppended(transcript))
-        return willForceFinal
+        return exhaustedResource
     }
 
     func authorizedToolResults(
@@ -470,25 +488,5 @@ private extension AgentStreamUseCase {
     ) {
         guard let files, !files.isEmpty else { return }
         continuation.yield(.skillGeneratedFiles(files))
-    }
-
-    func rebudgetedMessages(
-        _ messages: [ChatMessage],
-        contextWindowTokens: Int?,
-        tools: [ToolDefinition]
-    ) throws -> [ChatMessage] {
-        guard let contextWindowTokens, contextWindowTokens > 0 else { return messages }
-        let systemPrompt = messages.first(where: { $0.role == .system })?.content ?? ""
-        let conversation = messages.filter { $0.role != .system }
-        let context = ContextWindowBuilder(checksTokenizedPrompt: repository.checksTokenizedPrompt).build(
-            messages: conversation,
-            systemPrompt: systemPrompt,
-            summary: nil,
-            model: LLMModel(id: "agent", maxInputTokens: contextWindowTokens),
-            tools: tools
-        )
-        guard !context.isLatestTurnOverBudget else { throw ChatContextError.latestTurnExceedsContextWindow }
-        if systemPrompt.isEmpty { return context.messages }
-        return [ChatMessage(role: .system, content: systemPrompt)] + context.messages
     }
 }

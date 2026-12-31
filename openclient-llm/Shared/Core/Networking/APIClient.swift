@@ -11,7 +11,7 @@ import Foundation
 struct APIClient: APIClientProtocol, Sendable {
     // MARK: - Properties
 
-    private let session: URLSession
+    let session: URLSession
     private let serverBaseURLProvider: @MainActor @Sendable () -> String
     private let apiKeyProvider: @MainActor @Sendable () -> String
     private let customHeadersProvider: @MainActor @Sendable () -> [ServerHTTPHeader]
@@ -81,9 +81,7 @@ struct APIClient: APIClientProtocol, Sendable {
             LogManager.network("← \(method.rawValue) /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -108,33 +106,7 @@ struct APIClient: APIClientProtocol, Sendable {
                         timeoutInterval: streamTimeoutInterval
                     )
                     LogManager.network("→ STREAM POST /\(endpoint)")
-
-                    let (bytes, response) = try await session.bytes(
-                        for: prepared.request, delegate: prepared.redirectDelegate
-                    )
-                    try validateResponse(response)
-                    let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    LogManager.network("← STREAM /\(endpoint) [\(statusCode)] opened")
-
-                    var chunkCount = 0
-                    var parser = ServerSentEventParser()
-                    for try await byte in bytes {
-                        guard !Task.isCancelled else {
-                            LogManager.debug("Stream cancelled /\(endpoint) after \(chunkCount) chunks")
-                            break
-                        }
-
-                        guard let payload = try parser.append(byte) else { continue }
-
-                        if payload.trimmingCharacters(in: .whitespaces) == "[DONE]" {
-                            LogManager.network("← STREAM /\(endpoint) [DONE] — \(chunkCount) chunks received")
-                            break
-                        }
-
-                        chunkCount += 1
-                        continuation.yield(Data(payload.utf8))
-                    }
-                    continuation.finish()
+                    try await receiveEvents(of: prepared, endpoint: endpoint, into: continuation)
                 } catch {
                     let mapped = mapError(error)
                     LogManager.error("Stream error /\(endpoint): \(mapped.localizedDescription)")
@@ -197,9 +169,7 @@ struct APIClient: APIClientProtocol, Sendable {
             LogManager.network("← MULTIPART /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for multipart /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -386,9 +356,7 @@ extension APIClient {
             LogManager.network("← \(method.rawValue) /\(endpoint) [\(statusCode)] \(data.count) bytes")
 
             do {
-                let decoder = JSONDecoder()
-                decoder.keyDecodingStrategy = .convertFromSnakeCase
-                return try decoder.decode(T.self, from: data)
+                return try await Self.decode(T.self, from: data)
             } catch {
                 LogManager.error("Decoding failed for /\(endpoint): \(error)")
                 throw APIError.decodingError
@@ -397,6 +365,15 @@ extension APIClient {
             LogManager.error("Request failed /\(endpoint): \(error.localizedDescription)")
             throw error
         }
+    }
+
+    /// Replies reach many megabytes, such as an image as base64 text, a model catalog, or a tool list with its
+    /// schemas, so their decoding never runs on the main actor.
+    @concurrent
+    private static func decode<T: Decodable & Sendable>(_ type: T.Type, from data: Data) async throws -> T {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(type, from: data)
     }
 
     /// A chat request carries its images as base64 text, so its encoding never runs on the main actor.
@@ -435,7 +412,7 @@ extension APIClient {
         }
     }
 
-    func validateResponse(_ response: URLResponse) throws {
+    nonisolated func validateResponse(_ response: URLResponse) throws {
         guard let httpResponse = response as? HTTPURLResponse else {
             LogManager.error("Invalid response — not an HTTPURLResponse")
             throw APIError.invalidResponse

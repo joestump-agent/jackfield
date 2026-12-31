@@ -89,22 +89,58 @@ description: "Use when changing automatic agent routing, tool registration, tool
 
 ## Loop Safety And Completion
 
-- `AgentLoopBudget` caps an execution. The standard budget allows 15 completion rounds, 20 accepted tool calls in total, and
+- `AgentLoopBudget` caps an execution. The standard budget allows 25 completion rounds, 50 accepted tool calls in total, and
   8 accepted calls in one round. A turn that advertises a desktop coding tool runs on the coding budget (100 rounds,
   250 calls, 16 per round), because a coding task reads, edits and verifies across many rounds. The budget travels in
   `AgentToolContext.loopBudget`; `ChatCompletionsTurnEngine.agentToolContext(for:)` picks it from the advertised tools.
-- Rebudget context after each tool round. Preserve the latest complete user turn atomically and bound every textual tool
-  result to the remaining input budget. A build that advertises the coding tools caps each result at 36,000 characters;
+- Once at 75% and once at 90% of the round or total tool-call budget, whichever resource reaches the threshold first,
+  `AgentLoopRunway` emits `.budgetWarning` and queues the same short notice for the next completion request; a round
+  that crosses both thresholds emits one notice. The queued notice is appended to that request's leading system message
+  before the request is rebudgeted, so the context window charges it and no second system message is sent. It joins after
+  pruning and ahead of the running summary, never the carried conversation, so folding cannot summarize or repeat it.
+  When it does not fit beside the latest turn, the request goes out without it; a notice never fails a turn or makes it
+  fold, and the room for a round's tool results is measured without it. The notice states the remaining rounds, tool calls,
+  and minutes and asks the model to checkpoint or ask to continue. A turn that finishes before a threshold emits no
+  warning for it. A separate warning is emitted once when 10% or less of the active-time budget remains. These notices
+  are not user or assistant messages and are never persisted.
+- The chat view model keeps warnings as transient `AgentTranscriptNotice` values and renders them as informational
+  `.notice` transcript rows after the current turn's latest tool round, or after the user's message while the first
+  round runs. Hard budget exhaustion emits `.budgetExhausted` with the exhausted resource and the number of tool calls
+  actually made; the view model appends that explanation to the final assistant response instead of leaving only a bare
+  error. "The agent stopped because…" is only for turns that end without an answer. After a presentable final response,
+  the text says that some tool calls were skipped because of the limit, or, when none were, that the answer was written
+  at the limit.
+- Rebudget context after each tool round. Preserve the latest complete user turn, except for older rounds folded
+  as described below, and bound every textual tool result to the remaining input budget. A build that advertises the
+  coding tools caps each result at 36,000 characters;
   other turns keep the 12,000-character cap. Truncation cuts on line boundaries and keeps the tool's own tail: the
   `read` footer and the tail `bash` keeps after its gap marker. Typed images and search-source metadata must survive
   text truncation.
+- Micro-compact in-loop before each completion request of a long turn. Once estimated input reaches 75% of the context
+  window, replace tool results from rounds older than the last 4 rounds with a compact stub naming the tool. Results of at
+  most 500 bytes stay verbatim. Masking is idempotent, rewrites only past tool-result messages, and keeps the system
+  message and tool definitions stable for prompt caching.
+- A stub offers the call and its short arguments for recovery only when `BuiltInTool.canRepeatToRecoverResult` is true or
+  the tool is `search_mcp_tools`. Every other stub, including any MCP tool's, says the call already ran and must not be
+  repeated, because repeating it could duplicate its effect.
+- When masking cannot fit the request or the next round, compact the oldest messages through the compaction use case and
+  carry the structured running summary — goals, decisions, files, state and errors, and next steps — into every later
+  request of the turn. Older turns fold first, then the older rounds of the latest turn; its user message and the last
+  4 rounds stay verbatim. A failed summary does not end the turn by itself: older turns are dropped, and only a latest turn
+  that still does not fit fails with `latestTurnExceedsContextWindow`.
+- The summary budget is 2,000 output tokens, or the model's output limit when that is lower. A summary that folds rounds
+  to make room for the next tool results takes at most half of the free input, so a small window still leaves the results
+  a useful size. Mid-turn summaries use the summary repository, without skills or image modalities, and revalidate the
+  authorization scope like any model request.
 - The last round, an exhausted total call budget, or excess calls in a round forces the next completion without tools.
-  A tool call in that forced-final response is an iteration-limit failure.
+  A tool call in that forced-final response is an iteration-limit failure. Tool definitions and the forced-final path
+  remain consistent with the hard limit, while the final explanation names the resource that ran out.
 - An empty response or literal `{}` gets one forced-final retry without tools. Another invalid final response fails.
 - A presentable response may contain text, reasoning, or native images. Emit `.completed` only after such a final response.
-- The agent has a bounded active-time budget, extended only for image generation or editing (ten minutes) and for coding
-  tools (an hour, for builds and tests). Pause it while MCP approval or a user question is
-  pending. Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
+- The agent has a bounded active-time budget, extended only for image generation or editing, enabled skills, and A2A agent
+  calls (ten minutes) and for coding tools (an hour, for builds and tests). Pause it while MCP approval or a user question is
+  pending; a tool that asks while it runs reaches it through `AgentTimeoutController.current`.
+  Cancellation must terminate model requests, authorization, questions, tool work, and stale event publication.
 - Capture the endpoint/credential authorization scope, including custom server headers, for a run. Revalidate it around
   every model or tool request and cancel the run when server configuration changes.
 - Capture the existing chat UUID for model and server-backed tool requests, including delegated work. The optional automatic

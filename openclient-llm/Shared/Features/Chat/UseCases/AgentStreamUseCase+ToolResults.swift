@@ -49,6 +49,18 @@ extension AgentStreamUseCase {
         return min(tokensPerResult, cap / 3) * 3
     }
 
+    func transcriptAssistantMessage(
+        for message: ChatCompletionResponse.Message,
+        toolCalls: [ToolCall]
+    ) -> ChatMessage {
+        ChatMessage(
+            role: .assistant,
+            content: message.content ?? "",
+            reasoningContent: message.reasoningContent.flatMap { $0.isEmpty ? nil : $0 },
+            toolCalls: toolCalls
+        )
+    }
+
     /// The saved selection for the first request of a turn, in wire order. The turn's messages were compacted
     /// against the direct tools only, so saved schemas may use just the room those leave.
     func savedMCPTools(messages: [ChatMessage], context: AgentLoopContext) async -> [String] {

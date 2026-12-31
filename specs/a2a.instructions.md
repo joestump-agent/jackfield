@@ -257,7 +257,7 @@ Feature models are plain `Sendable` values: `A2ATask` (id, context id, status, a
   can move onto this client (#191) without rewriting that logic: `taskStarted`, `stateChanged`, `statusTimestamp`,
   `textAppended` and `textReplaced` by artifact id, `part`, `message`, `finished`, and `failed`.
 - A stream's first event names the task once, and the context it runs in: `taskStarted` carries both, so a new chat
-  keys itself by the server-assigned context as soon as the first frame arrives. A task's history and the message of
+  keys itself by the server-assigned context as soon as the first frame arrives, a status update included. A task's history and the message of
   its status are told once, as `message`. An artifact's text is appended or replaced by the update's `append` flag;
   content already told is not repeated.
 - A turn ends when the task reaches a terminal state or a waiting one (`input-required`, `auth-required`):
