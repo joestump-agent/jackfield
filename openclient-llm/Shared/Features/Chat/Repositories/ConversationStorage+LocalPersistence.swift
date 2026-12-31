@@ -30,8 +30,25 @@ extension ConversationStorage {
         try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     }
 
+    /// Launch asks for the whole history several times: for the list, again after the iCloud sync,
+    /// and for agent chats and starters. Only the files that changed since the last time are
+    /// decoded. The chats kept here share their messages with the ones the list holds.
     func loadLocalConversations() throws -> [Conversation] {
-        Array(try loadLocalConversationFiles().values.values)
+        var current: [UUID: DecodedChat] = [:]
+        for url in try localConversationURLs() {
+            let file = try FileState(url)
+            let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent)
+            let chat: Conversation
+            if let id, let file, let decoded = decodedChats[id], decoded.file == file {
+                chat = decoded.conversation
+            } else {
+                chat = try readConversation(at: url).conversation
+            }
+            guard current[chat.id] == nil else { throw CloudSyncError.invalidConversationData }
+            current[chat.id] = DecodedChat(file: file, conversation: chat)
+        }
+        decodedChats = current
+        return current.values.map(\.conversation)
     }
 
     func loadLocalConversationFiles() throws -> ConversationFiles {

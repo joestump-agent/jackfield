@@ -20,6 +20,13 @@ extension ConversationStorage {
         let summary: ConversationOverview
     }
 
+    /// A chat and the state of the file it was decoded from. As with a summary, a write by anyone
+    /// gives the file another state, so a chat that changed is never answered from here.
+    struct DecodedChat {
+        let file: FileState?
+        let conversation: Conversation
+    }
+
     struct FileState: Equatable {
         static let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .fileIdentifierKey]
 
