@@ -119,11 +119,13 @@ struct ConversationListOverflowMenu: View {
             } label: {
                 Label(String(localized: "Export Backup"), systemImage: "archivebox")
             }
+            .disabled(viewModel.backupActivity != nil)
             Button {
                 isImporting = true
             } label: {
                 Label(String(localized: "Import Conversations"), systemImage: "square.and.arrow.down")
             }
+            .disabled(viewModel.backupActivity != nil)
         } label: {
             Image(systemName: "ellipsis.circle")
                 .frame(minWidth: 44, minHeight: 44)

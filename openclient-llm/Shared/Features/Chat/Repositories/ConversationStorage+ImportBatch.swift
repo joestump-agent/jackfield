@@ -27,6 +27,7 @@ extension ConversationStorage {
         // A full millisecond survives the sync date formatter's round trip, including on a fast remote clock.
         let minimumRevision = barrier?.addingTimeInterval(0.001)
         let canonical = try conversations.map { conversation in
+            try Task.checkCancellation()
             var conversation = conversation
             if let minimumRevision {
                 conversation.updatedAt = max(conversation.updatedAt, minimumRevision)
@@ -57,9 +58,12 @@ extension ConversationStorage {
                 conversationIDs: Set(importedIds)
             )
             for item in canonical {
+                try Task.checkCancellation()
                 try persistLocalAttachments(item.attachmentData)
                 try saveLocal(item.conversation)
             }
+            // The last point at which a cancelled import leaves nothing behind. Once committed, all of it stays.
+            try Task.checkCancellation()
             try transaction.commit(verifying: verification)
         } catch {
             try transaction.rollback()
