@@ -49,44 +49,36 @@ extension AgentStreamUseCase {
         return min(tokensPerResult, cap / 3) * 3
     }
 
+    /// The saved selection for the first request of a turn, in wire order. The turn's messages were compacted
+    /// against the direct tools only, so saved schemas may use just the room those leave.
+    func savedMCPTools(messages: [ChatMessage], context: AgentLoopContext) async -> [String] {
+        let saved = await context.loadedMCPToolStore.loadedTools(for: context.mcpConversationKey)
+        let available = toolRoundBudget(
+            requestMessages: messages, promptTokens: nil, contextWindowTokens: context.contextWindowTokens, tools: []
+        )
+        let recent = await context.loadedMCPToolStore.recentTools(for: context.mcpConversationKey)
+        let fitting = fittingMCPTools(recent, available: available, context: context)
+        return saved.filter { fitting.contains($0) }
+    }
+
     func selectMCPTools(
         _ results: [ToolCallResult], previous: [String], context: AgentLoopContext,
         transcript: [ChatMessage], budget: Int?
     ) async -> [String] {
         let candidates = interleavedMCPCandidates(from: results)
-        let builder = ContextWindowBuilder()
-        let available = budget.map { $0 - builder.estimatedInputTokens(messages: transcript, systemPrompt: "") }
-        var definitions = context.toolRegistry.definitions
-        var selected: [String] = []
-        // Admit new matches first, then retain older choices. The store evicts by recency without reordering survivors.
-        for name in candidates.prefix(MCPLoadedToolStore.capacity) {
-            admitMCPTool(
-                name, definitions: &definitions, selected: &selected, available: available, context: context
-            )
+        let available = budget.map {
+            $0 - ContextWindowBuilder().estimatedInputTokens(messages: transcript, systemPrompt: "")
         }
-        for name in previous where !selected.contains(name) {
-            admitMCPTool(
-                name, definitions: &definitions, selected: &selected, available: available, context: context
-            )
-        }
-        let stableSelection = previous.filter { selected.contains($0) }
-            + selected.filter { !previous.contains($0) }
-        let used = candidates + results.map(\.toolName)
-        var loaded = await context.loadedMCPToolStore.update(
-            selected: stableSelection, used: used, for: context.mcpConversationKey
+        let store = context.loadedMCPToolStore
+        await store.markUsed(results.map(\.toolName), for: context.mcpConversationKey)
+        let recent = await store.recentTools(for: context.mcpConversationKey).filter { previous.contains($0) }
+        // Admit new matches first, then the most recently used older choices. Survivors keep their wire order.
+        let selected = fittingMCPTools(candidates + recent, available: available, context: context)
+        let matches = candidates.filter { selected.contains($0) }
+        return await store.update(
+            selected: previous.filter { selected.contains($0) } + matches.filter { !previous.contains($0) },
+            used: matches.reversed(), for: context.mcpConversationKey
         )
-        if let available {
-            let fitting = fittingMCPTools(
-                loaded, definitions: context.toolRegistry.definitions, builder: builder, available: available,
-                context: context
-            )
-            if fitting.count != loaded.count {
-                loaded = await context.loadedMCPToolStore.update(
-                    selected: fitting, used: [], for: context.mcpConversationKey
-                )
-            }
-        }
-        return loaded
     }
 
     private func interleavedMCPCandidates(from results: [ToolCallResult]) -> [String] {
@@ -103,33 +95,19 @@ extension AgentStreamUseCase {
         return candidates
     }
 
-    private func admitMCPTool(
-        _ name: String, definitions: inout [ToolDefinition], selected: inout [String],
-        available: Int?, context: AgentLoopContext
-    ) {
-        guard !selected.contains(name), let tool = context.toolRegistry.mcpDefinition(named: name) else { return }
+    /// The first names, up to the store's capacity, that are available and fit beside the direct tools.
+    private func fittingMCPTools(_ names: [String], available: Int?, context: AgentLoopContext) -> [String] {
         let builder = ContextWindowBuilder()
-        if let available, builder.estimatedInputTokens(
-            messages: [], systemPrompt: "", tools: definitions + [tool]
-        ) > available { return }
-        definitions.append(tool)
-        selected.append(name)
-    }
-
-    private func fittingMCPTools(
-        _ names: [String], definitions: [ToolDefinition], builder: ContextWindowBuilder, available: Int,
-        context: AgentLoopContext
-    ) -> [String] {
+        var definitions = context.toolRegistry.definitions
         var fitting: [String] = []
-        var fittingDefinitions = definitions
-        for name in names {
+        for name in names where !fitting.contains(name) {
+            guard fitting.count < MCPLoadedToolStore.capacity else { break }
             guard let tool = context.toolRegistry.mcpDefinition(named: name) else { continue }
-            let candidate = fittingDefinitions + [tool]
-            guard builder.estimatedInputTokens(messages: [], systemPrompt: "", tools: candidate) <= available else {
-                continue
-            }
+            if let available, builder.estimatedInputTokens(
+                messages: [], systemPrompt: "", tools: definitions + [tool]
+            ) > available { continue }
+            definitions.append(tool)
             fitting.append(name)
-            fittingDefinitions = candidate
         }
         return fitting
     }
@@ -147,6 +125,8 @@ extension AgentStreamUseCase {
 
     func boundedToolResult(_ result: ToolCallResult, maximumCharacters: Int) -> ToolCallResult {
         let text = result.executionResult.text
+        // A match list may take half its slice, so the schemas it announces still fit the next request.
+        let maximumCharacters = result.toolName == MCPToolSearchTool.name ? maximumCharacters / 2 : maximumCharacters
         let bounded: String
         if result.toolName.hasPrefix("mcp_") || result.toolName == BuiltInTool.analyzeImages.rawValue {
             bounded = MCPDisplayText.wrappedToolResultForModel(text, maximumBytes: maximumCharacters)

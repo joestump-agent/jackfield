@@ -32,7 +32,8 @@ applyTo: "openclient-llm/Shared/Features/Chat/{Models/{MCPTool*,ToolRegistry,Cha
 - Include selected functions in the **next** request as real tool definitions with their original parameter schemas.
   Identify the service and operation in the description: the collision-safe function name is opaque. Return matched
   function names and one-line sanitized descriptions in the matching tool message, displaying at most 16 matches and
-  never copying schemas. Keep search available for refinements.
+  never copying schemas. Bound that message to half of the round's per-result limit so it leaves room for the schemas.
+  Keep search available for refinements.
 - Give new matches priority, interleave parallel searches and deduplicate. Keep a per-conversation in-memory LRU of at
   most 16 loaded MCP tools across sends, regenerations, edits and retries. Existing entries retain their wire order
   where possible; new matches are appended and least-recently-used entries are evicted. Forced-final requests advertise
@@ -47,8 +48,11 @@ applyTo: "openclient-llm/Shared/Features/Chat/{Models/{MCPTool*,ToolRegistry,Cha
   and add it only to the outgoing round while search is advertised. Budget the next selection against the
   effective window after the prompt, messages, complete calls, bounded results, direct tools and safety margin.
   Skip schemas that do not fit; never truncate a schema. Bound the total active selection to 16 loaded MCP tools per
-  conversation, independently of the agent's limit of 8 accepted calls in one execution round, including when window
-  metadata is absent. Rebudget each actual request with its advertised definitions.
+  conversation, counting only matches that are available and fit. This holds independently of the agent's limit of 8
+  accepted calls in one execution round and when window metadata is absent.
+- Before the first request of a turn, advertise only the saved tools that fit beside the messages and direct tools,
+  preferring the most recently used. Saved tools never displace history or fail a turn. Rebudget each actual request
+  with its advertised definitions.
 - Authorize MCP against the exact set advertised for that round. A guessed or historical function, including one
   requested alongside its own discovery, cannot obtain approval or execute. Preserve denial or unknown-tool results.
   Recheck current permissions, enablement, identity and scope at dispatch. Search never grants execution permission.

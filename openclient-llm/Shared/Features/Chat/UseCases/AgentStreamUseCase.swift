@@ -167,7 +167,7 @@ private extension AgentStreamUseCase {
         var toolCallCount = 0
         var aggregateUsage = TokenUsage()
         var forceFinalResponse = false
-        var loadedMCP = await context.loadedMCPToolStore.loadedTools(for: context.mcpConversationKey)
+        var loadedMCP = await savedMCPTools(messages: messages, context: context)
 
         for iteration in 1...context.loopBudget.maxIterations {
             try Task.checkCancellation()

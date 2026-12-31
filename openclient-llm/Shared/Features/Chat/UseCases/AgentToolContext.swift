@@ -20,6 +20,13 @@ actor MCPLoadedToolStore {
         var names: [String] = []
         var lastUsed: [String: Int] = [:]
         var clock = 0
+
+        mutating func markUsed(_ used: [String]) {
+            for name in used where names.contains(name) {
+                clock += 1
+                lastUsed[name] = clock
+            }
+        }
     }
 
     private var entries: [String: Entry] = [:]
@@ -28,6 +35,20 @@ actor MCPLoadedToolStore {
         entries[conversation]?.names ?? []
     }
 
+    /// The loaded names, most recently used first, for deciding what to keep when not everything fits.
+    func recentTools(for conversation: String) -> [String] {
+        guard let entry = entries[conversation] else { return [] }
+        return entry.names.sorted { (entry.lastUsed[$0] ?? 0) > (entry.lastUsed[$1] ?? 0) }
+    }
+
+    /// `used` lists the least recently used name first.
+    func markUsed(_ used: [String], for conversation: String) {
+        guard var entry = entries[conversation] else { return }
+        entry.markUsed(used)
+        entries[conversation] = entry
+    }
+
+    /// Replaces the selection. `used` lists the least recently used name first.
     @discardableResult
     func update(selected: [String], used: [String], for conversation: String) -> [String] {
         var entry = entries[conversation] ?? Entry()
@@ -37,11 +58,8 @@ actor MCPLoadedToolStore {
             names.append(name)
         }
 
-        entry.clock += 1
-        let recentlyUsed = Set(used)
-        for name in names where recentlyUsed.contains(name) {
-            entry.lastUsed[name] = entry.clock
-        }
+        entry.names = names
+        entry.markUsed(used)
         if names.count > Self.capacity {
             let overflow = names.count - Self.capacity
             let evictionOrder = names.enumerated().sorted { left, right in

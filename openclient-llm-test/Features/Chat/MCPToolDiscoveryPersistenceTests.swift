@@ -162,6 +162,110 @@ final class MCPToolDiscoveryPersistenceTests: XCTestCase {
         XCTAssertFalse(result.text.contains("<tool_call>"))
         XCTAssertTrue(result.text.contains("‹tool_call›"))
     }
+
+    func test_execute_savedToolsExceedWindow_firstRequestKeepsHistoryAndMostRecentFit() async throws {
+        // Given two saved tools and a history that leaves room for only one of them
+        let padding = String(repeating: "large ", count: 250)
+        let older = tool("older", description: padding)
+        let recent = tool("recent", description: padding)
+        let store = MCPLoadedToolStore()
+        let conversationID = UUID()
+        await store.update(
+            selected: [older.toolName, recent.toolName], used: [older.toolName, recent.toolName],
+            for: conversationID.uuidString
+        )
+        let history = [
+            ChatMessage(role: .system, content: "System"),
+            ChatMessage(role: .user, content: "Earlier question"),
+            ChatMessage(role: .assistant, content: String(repeating: "answer ", count: 300)),
+            ChatMessage(role: .user, content: "Latest")
+        ]
+        let context = AgentToolContext(
+            toolRegistry: ToolRegistry(tools: [older, recent]),
+            conversationID: conversationID, loadedMCPToolStore: store
+        )
+
+        let cases = [(1_900, [recent.toolName]), (1_300, []), (8_000, [older.toolName, recent.toolName])]
+        for (window, expected) in cases {
+            // When
+            let repository = RecordingAgentRepository(responses: [response()])
+            try await execute(
+                AgentStreamUseCase(repository: repository, chunkDelay: .zero),
+                context: context, messages: history, window: window
+            )
+
+            // Then no message is dropped, the turn does not fail, and only the schemas that fit are supplied
+            let names = try XCTUnwrap(repository.toolRequests.first ?? nil).map(\.function.name)
+            XCTAssertEqual(names, ["search_mcp_tools"] + expected, "window \(window)")
+            XCTAssertEqual(repository.requests.first?.count, history.count, "window \(window)")
+        }
+    }
+
+    func test_execute_unusableEarlyMatches_admitsLaterMatchesUpToCapacity() async throws {
+        // Given 10 oversized matches mixed in rank with 18 usable ones
+        let oversized = (10...19).map {
+            tool("read_a\($0)", service: "A", description: String(repeating: "large ", count: 6_000))
+        }
+        let usable = (10...27).map { tool("read_b\($0)", service: "B") }
+        let catalog = oversized + usable
+        let ranked = try await MCPToolSearchTool(catalog: catalog, servers: []).execute(arguments: #"{"query":"read"}"#)
+        let usableNames = Set(usable.map(\.toolName))
+        let expected = ranked.mcpMatches.filter { usableNames.contains($0) }.prefix(16)
+        XCTAssertLessThan(ranked.mcpMatches.prefix(16).filter { usableNames.contains($0) }.count, 16)
+        let repository = RecordingAgentRepository(responses: [response([search("read")]), response()])
+
+        // When
+        try await execute(
+            AgentStreamUseCase(repository: repository, chunkDelay: .zero),
+            context: AgentToolContext(toolRegistry: ToolRegistry(tools: catalog)), window: 12_000
+        )
+
+        // Then
+        let names = try XCTUnwrap(repository.toolRequests.last ?? nil).map(\.function.name)
+        XCTAssertEqual(names, ["search_mcp_tools"] + expected)
+    }
+
+    func test_execute_fullSelection_keepsCalledAndMatchedToolsAndEvictsLeastRecent() async throws {
+        // Given a full selection in which the first tool is about to be called
+        let saved = (10...25).map { tool("read_\($0)") }
+        let added = tool("publish")
+        let store = MCPLoadedToolStore()
+        let conversationID = UUID()
+        let savedNames = saved.map(\.toolName)
+        await store.update(selected: savedNames, used: savedNames, for: conversationID.uuidString)
+        let call = ToolCall(id: "call", type: "function", function: .init(name: savedNames[0], arguments: "{}"))
+        let repository = RecordingAgentRepository(responses: [response([call, search("publish")]), response()])
+
+        // When
+        try await execute(
+            AgentStreamUseCase(repository: repository, chunkDelay: .zero),
+            context: AgentToolContext(
+                toolRegistry: ToolRegistry(tools: saved + [added]),
+                conversationID: conversationID, loadedMCPToolStore: store
+            )
+        )
+
+        // Then the second tool, now the least recently used, makes room and the wire order is stable
+        let names = try XCTUnwrap(repository.toolRequests.last ?? nil).map(\.function.name)
+        XCTAssertEqual(names, ["search_mcp_tools", savedNames[0]] + savedNames.dropFirst(2) + [added.toolName])
+    }
+
+    func test_execute_longMatchList_leavesRoomForMatchedSchemas() async throws {
+        // Given matches whose listing alone would fill a small window
+        let catalog = (10...25).map { tool("read_\($0)", description: String(repeating: "word ", count: 30)) }
+        let repository = RecordingAgentRepository(responses: [response([search("read")]), response()])
+
+        // When
+        try await execute(
+            AgentStreamUseCase(repository: repository, chunkDelay: .zero),
+            context: AgentToolContext(toolRegistry: ToolRegistry(tools: catalog)), window: 1_600
+        )
+
+        // Then
+        let tools = try XCTUnwrap(repository.toolRequests.last ?? nil)
+        XCTAssertGreaterThan(tools.count, 1)
+        XCTAssertTrue(repository.requests.last?.last?.content.hasPrefix("Matches:") == true)
+    }
 }
 
 private extension MCPToolDiscoveryPersistenceTests {
