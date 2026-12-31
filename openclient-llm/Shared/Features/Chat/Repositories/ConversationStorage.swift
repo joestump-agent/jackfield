@@ -145,11 +145,7 @@ actor ConversationStorage {
         } else {
             attachmentKeys = []
         }
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            backsUpAllAttachments: true
-        )
+        let transaction = try beginTransaction(changing: deletionPaths(conversationId))
         do {
             try applyLocalDelete(conversationId)
             try transaction.commit(verifying: .init(
