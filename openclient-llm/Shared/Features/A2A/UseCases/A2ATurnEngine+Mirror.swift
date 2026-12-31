@@ -71,8 +71,8 @@ extension A2ATurnEngine {
         let messages = mirroredMessages()
         guard await saveMirrorRecord(messages: messages) != nil else { return }
         await writeMirrorBinding(lastTaskID: lastTaskID)
-        NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
         let currentID = conversationID
+        NotificationCenter.default.postConversationDidUpdate(currentID)
         Task {
             _ = try? await updateConversationMetadataUseCase.execute(
                 conversationId: currentID,
@@ -401,7 +401,7 @@ extension A2ATurnEngine {
                 isAutomaticRun: false
             ) {
                 self.mirroredConversation = updated
-                NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+                NotificationCenter.default.postConversationDidUpdate(updated.id)
             }
             if let replacements = try? await self.getConversationStartersUseCase.regenerate(
                 context: .agent(id: self.agent.id)
