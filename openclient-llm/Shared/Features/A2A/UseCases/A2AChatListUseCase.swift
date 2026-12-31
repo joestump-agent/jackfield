@@ -15,10 +15,9 @@ import Foundation
 nonisolated struct A2AContextChat: Equatable, Sendable {
     let contextID: String
     let tasks: [A2ATask]
-
-    var newestTimestamp: Date? {
-        tasks.compactMap(A2AChatListUseCase.orderTimestamp(for:)).max()
-    }
+    /// The latest of the tasks' order times. It is kept, because reading it out of the tasks
+    /// parses the time of every message in them.
+    let newestTimestamp: Date?
 
     /// The local title of the chat: the first user message when history kept it, otherwise the
     /// first artifact text the tasks hold. `tasks` is newest first, so both are read oldest first;
@@ -61,18 +60,30 @@ nonisolated struct A2AChatListUseCase: Sendable {
         var query = A2ATaskQuery()
         query.includeArtifacts = false
         let tasks = try await listTasks(query)
-        return Self.group(tasks)
+        return await Self.groupConcurrently(tasks)
+    }
+
+    /// Groups the tasks off the caller's actor: an agent's whole history is read here, for the
+    /// chat list and the reconcile, which both run on the main actor.
+    @concurrent
+    private static func groupConcurrently(_ tasks: [A2ATask]) async -> [A2AContextChat] {
+        group(tasks)
     }
 
     static func group(_ newestFirstTasks: [A2ATask]) -> [A2AContextChat] {
-        let grouped = Dictionary(grouping: newestFirstTasks.filter { !$0.contextID.isEmpty }, by: \.contextID)
-        return grouped.map { contextID, tasks in
-            A2AContextChat(
-                contextID: contextID,
-                tasks: tasks.sorted(by: taskOrder)
-            )
-        }
-        .sorted(by: chatOrder)
+        // Each task's time is read once, before the sort: reading it parses a time per message.
+        let dated = newestFirstTasks.lazy
+            .filter { !$0.contextID.isEmpty }
+            .map { DatedTask(task: $0, date: orderTimestamp(for: $0)) }
+        return Dictionary(grouping: dated, by: \.task.contextID)
+            .map { contextID, tasks in
+                A2AContextChat(
+                    contextID: contextID,
+                    tasks: tasks.sorted(by: taskOrder).map(\.task),
+                    newestTimestamp: tasks.compactMap(\.date).max()
+                )
+            }
+            .sorted(by: chatOrder)
     }
 
     static func orderTimestamp(for task: A2ATask) -> Date? {
@@ -83,11 +94,16 @@ nonisolated struct A2AChatListUseCase: Sendable {
         return historyTimestamps.max() ?? task.status.timestamp
     }
 
-    private static func taskOrder(_ lhs: A2ATask, _ rhs: A2ATask) -> Bool {
-        let left = orderTimestamp(for: lhs) ?? .distantPast
-        let right = orderTimestamp(for: rhs) ?? .distantPast
+    nonisolated private struct DatedTask {
+        let task: A2ATask
+        let date: Date?
+    }
+
+    private static func taskOrder(_ lhs: DatedTask, _ rhs: DatedTask) -> Bool {
+        let left = lhs.date ?? .distantPast
+        let right = rhs.date ?? .distantPast
         if left != right { return left > right }
-        return lhs.id > rhs.id
+        return lhs.task.id > rhs.task.id
     }
 
     private static func chatOrder(_ lhs: A2AContextChat, _ rhs: A2AContextChat) -> Bool {

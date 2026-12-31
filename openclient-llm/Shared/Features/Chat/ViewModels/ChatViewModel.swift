@@ -106,6 +106,7 @@ final class ChatViewModel {
     var persistenceTask: Task<PersistenceResult, Never>?
     var persistenceBase: Conversation?
     var queuedPersistenceConversation: Conversation?
+    @ObservationIgnored var waitingPersistence: WaitingPersistence?
     var persistenceGeneration = 0
     var persistenceResetGeneration = 0
     var loadTask: Task<Void, Never>?
@@ -385,6 +386,7 @@ extension ChatViewModel {
         persistenceTask?.cancel()
         persistenceTask = nil
         queuedPersistenceConversation = nil
+        waitingPersistence = nil
         persistenceBase = nil
         initialFolderID = nil
         pendingConversation = nil
