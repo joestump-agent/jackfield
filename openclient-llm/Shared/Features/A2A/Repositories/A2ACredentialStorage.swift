@@ -21,6 +21,17 @@ struct A2ACredentialStorage: Sendable {
     private let refreshTasks = LockedBox<[
         RefreshKey: (id: UUID, task: Task<A2AAgentOIDCCredentials, Error>, snapshot: A2AAuthorizationSnapshot)
     ]>([:])
+    private let credentialsObserver = LockedBox<(@MainActor @Sendable () -> Void)?>(nil)
+
+    /// Names what hears that a sign-in or a refresh settled.
+    func observeCredentials(_ observer: @escaping @MainActor @Sendable () -> Void) {
+        credentialsObserver.withValue { $0 = observer }
+    }
+
+    /// A sign-in or a refresh settled, which may have stored, replaced or dropped a credential.
+    func credentialsMayHaveChanged() {
+        credentialsObserver.withValue { $0 }?()
+    }
 
     func refreshTask(for key: RefreshKey) -> Task<A2AAgentOIDCCredentials, Error>? {
         refreshTasks.withValue { $0[key]?.task }
@@ -46,6 +57,7 @@ struct A2ACredentialStorage: Sendable {
             guard tasks[key]?.id == id else { return }
             tasks.removeValue(forKey: key)
         }
+        credentialsMayHaveChanged()
     }
 
     func migrate(agents: [A2AAgentRecord]) {

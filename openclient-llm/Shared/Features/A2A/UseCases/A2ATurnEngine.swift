@@ -60,7 +60,12 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     enum TranscriptState: Equatable {
         case notLoaded
+        /// The server is asked and the chat has no rows to show meanwhile, or is catching up with
+        /// a turn whose stream closed. Nothing can be sent.
         case loading
+        /// The server is asked while the rows the device saved stay on screen. A message can be
+        /// sent, and is held until the refresh ends.
+        case refreshing
         case loaded
         case failed(String)
     }
@@ -263,6 +268,9 @@ final class A2ATurnEngine: ChatTurnEngine {
     var activeTurn: AgentTurnStream?
     var turnTask: Task<Void, Never>?
     var transcriptTask: Task<Void, Never>?
+    /// The first message the user sent while the transcript was refreshing. Its row and the ones
+    /// after it are the device's alone, so they stay when the server's transcript lands.
+    var refreshSentRowID: String?
     var historyTask: Task<Void, Never>?
     /// The sessions of the History sheet.
     var historySessions: [A2AContextSummary] = []
@@ -320,8 +328,9 @@ final class A2ATurnEngine: ChatTurnEngine {
 
     /// Whether the chat could take the draft, whatever its turn is doing.
     var acceptsDraft: Bool {
-        // A transcript still loading would replace the turn when it arrives, and a turn that
-        // waits for an answer is not over: a new message would leave it parked for good. And a
+        // A transcript loading under no saved rows has nothing to write under yet, and a turn that
+        // waits for an answer is not over: a new message would leave it parked for good. A
+        // refresh under saved rows takes a message and holds it until the refresh ends. And a
         // session whose lifecycle refuses messages, such as one that failed, is not offered a
         // send the server would reject. And a chat still waiting for the session its conversation
         // is bound to waits as well: a send would start a new session under the old transcript.

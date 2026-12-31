@@ -304,7 +304,7 @@ private extension ChatView {
             // section without waiting for the next appearance.
             pickerAgents.load(force: true)
         }
-        .onAppear(perform: markConversationVisible)
+        .onAppear { handleViewAppeared(session) }
         .onDisappear { handleViewDisappeared(session) }
     }
 #endif
@@ -369,7 +369,7 @@ private extension ChatView {
                 session.modelViewModel?.send(.conversationLoaded(conversation))
             }
         }
-        .onAppear(perform: markConversationVisible)
+        .onAppear { handleViewAppeared(session) }
         .onDisappear { handleViewDisappeared(session) }
         .imagePicker(isPresented: $showImagePicker) { images in
             session.modelViewModel?.send(.imagesSelected(images))
@@ -434,7 +434,6 @@ private extension ChatView {
             modelViewModel.onForkCreated = onForkCreated
         }
         pickerAgents.load()
-        session.screenAppeared()
         if let modelViewModel = session.modelViewModel {
             await processShareItemIfNeeded(
                 viewModel: modelViewModel,
@@ -449,9 +448,12 @@ private extension ChatView {
         }
     }
 
-    func markConversationVisible() {
-        guard let conversationID = conversationInput?.conversation.id else { return }
-        ConversationVisibilityTracker.shared.markVisible(conversationID)
+    /// Runs before the first frame, so a chat that is ready to read never shows the loading spinner.
+    func handleViewAppeared(_ session: some ChatSession) {
+        if let conversationID = conversationInput?.conversation.id {
+            ConversationVisibilityTracker.shared.markVisible(conversationID)
+        }
+        session.screenAppeared()
     }
 
     /// Tells the session this view rendered that it is gone off screen. That is the session the

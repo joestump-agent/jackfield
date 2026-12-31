@@ -59,8 +59,9 @@ extension A2ATurnEngine {
         showsTokenUsage = settingsManager.getShowTokenUsage()
         showsDebugDetails = settingsManager.getShowAgentDebugDetails()
         resolveBindingSession()
-        loadTranscriptIfNeverAsked()
+        // The saved rows come first, so that the load refreshes them rather than an empty screen.
         seedBlocksFromMirror()
+        loadTranscriptIfNeverAsked()
         userCameBack()
         if isEmpty && conversationStarters.isEmpty {
             conversationStarters = getConversationStartersUseCase.execute(
@@ -109,7 +110,9 @@ extension A2ATurnEngine {
         turnUsage = nil
         isCancelRequested = false
         isSendHeld = true
-        blocks.append(.userMessage(id: messageID ?? UUID().uuidString, text: text, sentAt: Date()))
+        let rowID = messageID ?? UUID().uuidString
+        blocks.append(.userMessage(id: rowID, text: text, sentAt: Date()))
+        if transcript == .refreshing, refreshSentRowID == nil { refreshSentRowID = rowID }
         turnGeneration += 1
         let generation = turnGeneration
         backgroundUseCase.begin { [weak self] in

@@ -119,6 +119,26 @@ final class ConversationListReloadTests: XCTestCase {
         XCTAssertNotNil(sut.errorMessage)
         XCTAssertEqual(sut.folders, [folder])
     }
+
+    func test_reloadConversations_duringASearch_searchesTheChatsItRead() async {
+        // Given: a search that found nothing in the chats as they were.
+        sut.send(.searchChanged("plan"))
+        await sut.searchTask?.value
+        XCTAssertTrue(sut.filteredConversations.isEmpty)
+
+        // When
+        let reload = Task { await sut.reloadConversations() }
+        await waitUntil { self.load.pending.count == 1 }
+        load.finishNext(with: [
+            Conversation(title: "Launch plan", modelId: "gpt-5"), Conversation(title: "Holiday", modelId: "gpt-5")
+        ])
+        await reload.value
+        await sut.searchTask?.value
+
+        // Then
+        XCTAssertEqual(sut.conversations.count, 2)
+        XCTAssertEqual(sut.filteredConversations.map(\.title), ["Launch plan"])
+    }
 }
 
 // MARK: - Private
@@ -138,6 +158,7 @@ private extension ConversationListReloadTests {
             importConversationsUseCase: MockImportConversationsUseCase(),
             settingsManager: MockSettingsManager(),
             folderRepository: folders,
+            searchDelay: .zero,
             cloudRetryDelays: []
         )
     }

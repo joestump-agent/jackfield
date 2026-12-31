@@ -14,7 +14,8 @@ extension ChatViewModel {
         mcpResult: MCPDiscoveryResult? = nil,
         pending: Conversation?,
         errorMessage: String? = nil,
-        localOnly: Bool = false
+        localOnly: Bool = false,
+        isCatalogPending: Bool = false
     ) -> LoadedState {
         let mcpTools = mcpResult?.tools ?? []
         let mcpServers = mcpResult?.servers ?? []
@@ -47,6 +48,7 @@ extension ChatViewModel {
             mcpToolPermissions: mcpToolPermissions(for: mcpTools)
         )
         loadedState.showAgentDebugDetails = getChatPreferencesUseCase.getShowAgentDebugDetails()
+        loadedState.isModelCatalogPending = isCatalogPending
         resolveInitialSelection(in: &loadedState)
         refreshContextUsage(in: &loadedState)
         return loadedState
@@ -313,7 +315,10 @@ extension ChatViewModel {
                     if scopeChanged { reloadServerCatalogAwaitingSelection() }
                     continue
                 }
-                if scopeChanged { cancelActiveStreaming() }
+                if scopeChanged {
+                    cancelActiveStreaming()
+                    if loadTask != nil { restartServerCatalog() }
+                }
                 let needsRefresh = scopeChanged || mcpConfigurationNeedsRefresh()
                 if needsRefresh {
                     refreshMCPTools(replacingCurrent: true)

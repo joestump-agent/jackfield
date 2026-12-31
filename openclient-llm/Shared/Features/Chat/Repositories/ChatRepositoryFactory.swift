@@ -39,6 +39,7 @@ struct ChatRepositoryFactory: Sendable {
         )
     }
 
+    /// The repository remembers the attachments it encoded, so make one for each turn and drop it with the turn.
     func makeChatRepository(
         chatID: UUID, generatesImages: Bool = false, includesSkills: Bool = true
     ) -> ChatRepository {
@@ -49,6 +50,7 @@ struct ChatRepositoryFactory: Sendable {
         return ChatRepository(
             apiClient: makeAPIClient(chatID: chatID, streamTimeoutInterval: timeoutInterval),
             attachmentRepository: attachmentRepository,
+            attachmentParts: AttachmentPartCache(),
             responseModalities: generatesImages ? ["image", "text"] : nil,
             enabledSkillIds: skillIds,
             requestTimeoutInterval: timeoutInterval

@@ -171,9 +171,13 @@ final class A2AOpenChatsViewModelTests: XCTestCase, @unchecked Sendable {
     }
 
     func test_activity_anOpenChatWaitingForAnAnswer_isInputRequired() async {
-        // Given: the open chat is parked on a question.
+        // Given: the open chat is parked on a question. The stream says so before it ends: one that
+        // closes without a state is a lost turn, whose reload would drop the question.
         let chatRepository = ScriptedA2ARepository()
-        chatRepository.willStream(events: [.taskStarted(id: "task-1", contextID: "task-1"), .questionAsked(KagentTurnFixtures.request)])
+        chatRepository.willStream(events: [
+            .taskStarted(id: "task-1", contextID: "task-1"), .questionAsked(KagentTurnFixtures.request),
+            .finished(.inputRequired)
+        ])
         let sut = makeSUT(makeChat: { agent, _, _ in
             Self.makeChat(agent: agent, session: Self.session(agent: agent), repository: chatRepository)
         })

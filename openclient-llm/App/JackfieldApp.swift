@@ -27,6 +27,7 @@ struct JackfieldApp: App {
         PerformanceSignpost.begin(.launch)
         AppTips.configure()
         SettingsManager().removeLegacyKagentData()
+        A2AAgentStore.shared.refreshAgents()
     }
 
     // MARK: - View

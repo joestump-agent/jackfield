@@ -50,7 +50,8 @@ extension ConversationListViewModel {
             showError(error.localizedDescription)
         }
         showFolders(foldersRead)
-        applySearchFilter()
+        // Searches again, because the chats that match may have changed. Without a search this only filters.
+        runSearch()
         reloadAgentChatsState()
     }
 
