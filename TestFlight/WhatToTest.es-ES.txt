@@ -1,5 +1,11 @@
 ¡Hola! OpenClient ahora es Jackfield, con nuevo nombre, nueva imagen y nuevo responsable.
 
+• Trabaja con tus agentes desde cualquier chat con un modelo: el modelo puede encontrar los agentes A2A que has guardado, enviar un mensaje a uno y usar su respuesta. Te pide permiso antes de cada llamada.
+• Los chats largos se desplazan con fluidez y puedes escribir sin pausas mientras llega una respuesta, y los chats con mucho código o muchas fotos se abren más rápido.
+• Jackfield está listo para escribir nada más abrirse, y un chat guardado se abre al instante.
+• Fijar, renombrar, etiquetar y eliminar un chat se ve al momento, y buscar en el historial ya no frena la escritura.
+• Las tareas largas siguen adelante cuando superan lo que el modelo puede retener, y el chat te avisa cuando un turno está cerca de su límite.
+• Exportar e importar una copia de seguridad muestra el progreso, y puedes cancelarlo.
 • Reorienta a un agente mientras trabaja: envía un mensaje y se detiene, conserva lo que ya ha escrito y toma tu mensaje como el siguiente turno.
 • La lista de tareas del agente queda fija sobre el campo de mensaje y se actualiza a medida que avanza el trabajo.
 • En iPhone y iPad, pega imágenes, PDF y archivos copiados en Archivos directamente en el campo de mensaje.
@@ -9,16 +15,11 @@
 • Los chats con modelos y los chats con agentes comparten una misma pantalla. El selector del título del chat cambia entre los modelos de tu servidor y tus agentes, y Nuevo chat vuelve al último destino.
 • Añade agentes A2A desde Agentes en Configuración y elige un agente en el selector de destino del chat. Inicia sesión con los agentes que piden OpenID Connect desde la página de agentes o desde el selector, y abre la página de detalles de un agente para ver su sesión, su conexión y sus skills. Las llamadas a herramientas, las preguntas y las respuestas aparecen a medida que ocurren, y un chat sigue en marcha mientras estás en otra parte de la app.
 • Al volver a un chat de agente A2A, se pone al día con todo lo que hizo el agente mientras no estabas.
-• Elige un modelo de Personalización en Configuración > Personalización para que escriba el título, las etiquetas y el proyecto de cada chat y sugiera frases iniciales cuando un chat está vacío. Regenerar personalización en el menú de un chat lo repite para ese chat, y tus propios cambios se conservan.
 • Convierte en privado un chat nuevo con el candado de su barra de herramientas antes del primer mensaje.
-• El asistente puede llevar una lista de tareas con la nueva herramienta de seguimiento de tareas mientras avanza por varios pasos, y la actividad del chat muestra el progreso de cada punto.
 • Las llamadas a herramientas ahora aparecen como una fuente de actividad en el chat: una tarjeta por ronda con el razonamiento del modelo y una fila por herramienta, con los argumentos y los resultados al desplegar una fila.
 • Cuando una petición no está clara, el asistente puede hacerte una pregunta, con opciones o con una respuesta escrita. Si la omites, responde con su mejor interpretación.
 • Los chats pueden usar las herramientas de fecha, hora y memoria, programar una petición para que se ejecute una vez o de forma repetida, y crear recordatorios.
-• El asistente puede leer tus recordatorios pendientes, buscar un contacto y usar tu ubicación actual, siempre solo después de que concedas el permiso.
-• Añade tu propio servidor de voz en Configuración para el dictado y la lectura en voz alta, con su propia clave de API, sus modelos y su voz.
 • Explora Skill Hub en Configuración > Skills para encontrar una skill, leer qué hace e instalarla en tu servidor LiteLLM.
-• Desde Configuración puedes elegir entre cinco iconos para la app: Predeterminado, Medianoche, Mono, Océano y Terminal.
 • Hemos retirado las propinas, las suscripciones y el tablón de sugerencias. Todas las funciones son gratuitas y la app ya no contacta con esos servicios.
 • Añade tus propios servidores MCP en la sección MCP personales de Configuración. Jackfield se conecta a ellos directamente, con un token Bearer o con inicio de sesión OAuth si lo necesitan.
 • También hemos corregido errores y pulido pequeños detalles para que la app sea más fiable en el día a día.
