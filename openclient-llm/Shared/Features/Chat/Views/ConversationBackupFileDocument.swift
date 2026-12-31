@@ -9,8 +9,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// An exported backup, offered to the system's save panel as the file it was written to. The panel reads it off the main
-/// thread and the wrapper maps it, so saving does not load the backup into memory either.
+/// An exported backup, offered to the system's save panel as the file it was written to. The panel reads it off the
+/// main thread and the wrapper maps it, so saving does not load the backup into memory either.
 nonisolated struct ConversationBackupFileDocument: FileDocument {
     // MARK: - Properties
 

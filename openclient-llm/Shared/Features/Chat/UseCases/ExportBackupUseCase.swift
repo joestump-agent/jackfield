@@ -13,7 +13,7 @@ protocol ExportBackupUseCaseProtocol: Sendable {
     /// Nothing is left behind when the export fails or its task is cancelled.
     @concurrent
     func execute(onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL
-    func discard(_ file: URL)
+    nonisolated func discard(_ file: URL)
 }
 
 nonisolated struct ExportBackupUseCase: ExportBackupUseCaseProtocol {

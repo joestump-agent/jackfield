@@ -9,7 +9,7 @@
 import Foundation
 @testable import openclient_llm
 
-// Safety: Tests set the properties before each awaited execution. `execute` and `discard` only touch what a lock guards.
+// Safety: Tests set the properties before each awaited execution. Later changes go through a lock.
 nonisolated final class MockExportBackupUseCase: ExportBackupUseCaseProtocol, @unchecked Sendable {
     // MARK: - Properties
 
