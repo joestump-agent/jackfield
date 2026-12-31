@@ -29,7 +29,8 @@ extension ConversationListViewModel {
                 .notifications(named: .conversationDidUpdate)
             for await _ in notifications {
                 guard let self else { return }
-                await self.reloadConversations()
+                // Not awaited, so that a burst is taken in while the first reload still runs.
+                self.requestReload()
             }
         }
     }
