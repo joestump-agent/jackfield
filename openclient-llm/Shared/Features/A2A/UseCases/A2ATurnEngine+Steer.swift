@@ -22,6 +22,7 @@ extension A2ATurnEngine {
     /// Sends the draft in place of the turn that is running.
     func steer() {
         guard canSteer else { return }
+        flushText()
         isSteering = true
         steerOnceNamed()
     }

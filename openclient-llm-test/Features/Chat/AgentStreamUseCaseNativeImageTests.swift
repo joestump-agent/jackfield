@@ -84,6 +84,22 @@ final class AgentStreamUseCaseNativeImageTests: XCTestCase {
         guard case .completed = events.last else { return XCTFail("Expected completed after final text") }
     }
 
+    func test_execute_nativeImages_decodesEachOnceOffTheMainThread() async throws {
+        // Given
+        let url = "data:image/gif;base64,\(gifBase64)"
+        let repository = MockChatRepository()
+        repository.agentCompletionResult = .success(try response(imageURLs: [url, url]))
+        let recorder = WorkCounter.Recorder()
+
+        // When
+        let events = try await WorkCounter.$recorder.withValue(recorder) { try await execute(repository) }
+
+        // Then
+        XCTAssertEqual(images(in: events).count, 2)
+        XCTAssertEqual(recorder.count(of: .generatedImageDecode), 2)
+        XCTAssertEqual(recorder.mainThreadCount(of: .generatedImageDecode), 0)
+    }
+
     func test_hasPresentableFinalContent_imageWithPlaceholderText_isPresentable() throws {
         // Given
         let sut = AgentStreamUseCase(repository: MockChatRepository(), chunkDelay: .zero)

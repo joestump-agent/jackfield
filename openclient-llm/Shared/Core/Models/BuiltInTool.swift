@@ -136,6 +136,20 @@ nonisolated enum BuiltInTool: String, CaseIterable, Identifiable, Sendable {
         self == .saveMemory || self == .deleteMemory
     }
 
+    /// Whether the agent may call the tool again only to get its result back. A tool that changes something,
+    /// spends money, runs a command, or interrupts the user must not be repeated for that.
+    var canRepeatToRecoverResult: Bool {
+        switch self {
+        case .currentDatetime, .location, .lookupContact, .webSearch, .analyzeImages, .listImageAttachments,
+             .listConversations, .searchConversations, .getConversation, .getReminders, .cronList, .readFile,
+             .listDirectory, .glob, .grep:
+            true
+        case .saveMemory, .deleteMemory, .generateImage, .editImage, .askUser, .todos, .setReminder, .cronCreate,
+             .cronDelete, .bash, .writeFile, .editFile:
+            false
+        }
+    }
+
     /// Whether the tool delegates work to an image generation specialist.
     var isImageGenerationTool: Bool {
         self == .generateImage || self == .editImage

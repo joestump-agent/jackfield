@@ -13,7 +13,24 @@ import Foundation
 final class ChatViewModel {
     // MARK: - Properties
 
-    var state: State
+    /// What `state` holds. Only streamed text is added here directly; everything else goes through `state`.
+    @ObservationIgnored var storedState: State
+    /// The chat's state. It always has the whole text of a streaming reply, but text that arrives while nothing else
+    /// changes is not announced here: what draws it observes `liveReply`.
+    var state: State {
+        get {
+            access(keyPath: \.state)
+            return storedState
+        }
+        set {
+            withMutation(keyPath: \.state) { storedState = newValue }
+            settlePresentation()
+        }
+    }
+    /// The reply that is streaming, for the row that shows it.
+    let liveReply = ChatLiveReply()
+    /// What the chat's screen draws, in parts that change on their own.
+    let presentation = ChatPresentation()
     /// Whether the manual starter-pool and metadata regeneration is under way.
     var isRegeneratingCustomization = false
 
@@ -32,6 +49,11 @@ final class ChatViewModel {
     var editingText: String?
     @ObservationIgnored var pendingDrafts: [UUID: PendingDraft] = [:]
     @ObservationIgnored var draftSaveTask: Task<Void, Never>?
+    @ObservationIgnored var draftLoadTask: Task<Void, Never>?
+    /// The chat that was opened and whose saved draft is still on its way.
+    @ObservationIgnored var openingDraftID: UUID?
+    /// Marks the draft changes this chat makes, so that it does not read them back.
+    @ObservationIgnored let draftOrigin = UUID()
     /// The folder the chat would have been filed into before it was turned private, so turning
     /// the private state back off restores it.
     @ObservationIgnored private var folderIDBeforePrivateChat: UUID?
@@ -57,6 +79,8 @@ final class ChatViewModel {
     let settingsManager: SettingsManagerProtocol
     let mcpAuthorizationCoordinator: MCPToolAuthorizationCoordinator
     let userQuestionCoordinator = UserQuestionCoordinator()
+    /// Which saved A2A agent runs each task this chat's tool calls started.
+    @ObservationIgnored let a2aTaskLedger = A2AToolTaskLedger()
     /// Builds the chat API clients and repositories this chat's flows run through. It is a
     /// stateless factory rebuilt per access.
     var repositoryFactory: ChatRepositoryFactory {
@@ -89,12 +113,14 @@ final class ChatViewModel {
     var persistenceTask: Task<PersistenceResult, Never>?
     var persistenceBase: Conversation?
     var queuedPersistenceConversation: Conversation?
+    @ObservationIgnored var waitingPersistence: WaitingPersistence?
     var persistenceGeneration = 0
     var persistenceResetGeneration = 0
     var loadTask: Task<Void, Never>?
-    var activeAssistantMessageId: UUID?
+    var activeAssistantMessageId: UUID? { didSet { settlePresentation() } }
     var activeModelConfiguration: ChatModelConfiguration?
     var modelConfigurationObservationTask: Task<Void, Never>?
+    @ObservationIgnored var appDataResetObservationTask: Task<Void, Never>?
     var backgroundPersistenceCheckpointTask: Task<Void, Never>?
     var backgroundPersistenceFingerprint: Int?
     var errorDismissTask: Task<Void, Never>?
@@ -163,7 +189,7 @@ final class ChatViewModel {
         reminderScheduler: any ReminderScheduling = AppleReminderScheduler(),
         turnEngine: (any ChatTurnEngine)? = nil
     ) {
-        self.state = state
+        self.storedState = state
         self.pendingConversation = conversation
         self.initialFolderID = isPrivateChat ? nil : initialFolderID
         self.persistenceBase = conversation
@@ -216,6 +242,7 @@ final class ChatViewModel {
             getMemoryContextUseCase: memoryContext,
             mcpAuthorizationCoordinator: authorization, userQuestionCoordinator: userQuestionCoordinator
         )
+        settlePresentation()
         startObservingChanges()
     }
 
@@ -230,6 +257,7 @@ final class ChatViewModel {
         speechTask?.cancel()
         if speechTask != nil { playAudioUseCase.stop() }
         draftSaveTask?.cancel()
+        draftLoadTask?.cancel()
         recordingStartTask?.cancel()
         transcriptionTask?.cancel()
         durationTrackingTask?.cancel()
@@ -240,6 +268,7 @@ final class ChatViewModel {
         if let backgroundPersistenceObserver {
             NotificationCenter.default.removeObserver(backgroundPersistenceObserver)
         }
+        appDataResetObservationTask?.cancel()
         mcpSettingsObservationTask?.cancel()
         builtInToolSettingsObservationTask?.cancel()
         modelConfigurationObservationTask?.cancel()
@@ -343,7 +372,7 @@ extension ChatViewModel {
                     isAutomaticRun: false
                 ) {
                     self.applyPersistedConversation(updated, submittedConversation: conversation)
-                    NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+                    NotificationCenter.default.postConversationDidUpdate(updated.id)
                     self.onConversationUpdated?()
                 }
             }
@@ -358,6 +387,8 @@ extension ChatViewModel {
 
     func resetAfterAppDataReset() {
         draftSaveTask?.cancel()
+        draftLoadTask?.cancel()
+        openingDraftID = nil
         pendingDrafts.removeAll()
         editingText = nil
         cancelActiveStreaming(shouldPersist: false)
@@ -365,6 +396,7 @@ extension ChatViewModel {
         persistenceTask?.cancel()
         persistenceTask = nil
         queuedPersistenceConversation = nil
+        waitingPersistence = nil
         persistenceBase = nil
         initialFolderID = nil
         pendingConversation = nil
@@ -412,6 +444,7 @@ private extension ChatViewModel {
         cancelMCPDiscovery()
         loadTask?.cancel()
         state = .loading
+        publishSavedChat()
         loadTask = Task { await fetchAndBuildInitialState() }
     }
 
@@ -427,20 +460,6 @@ private extension ChatViewModel {
 }
 
 extension ChatViewModel {
-    func handleConfigurationEvent(_ event: Event) {
-        switch event {
-        case .modelSelected(let model): selectModel(model)
-        case .systemPromptChanged(let prompt): updateSystemPrompt(prompt)
-        case .attachmentAdded(let data, let fileName, let type):
-            addAttachment(data: data, fileName: fileName, type: type)
-        case .attachmentRemoved(let id): removeAttachment(id)
-        case .modelParametersChanged(let parameters): updateModelParameters(parameters)
-        case .contextWindowChanged(let tokens): updateContextWindow(tokens)
-        case .modelConfigurationChanged(let configuration): updateModelConfiguration(configuration)
-        default: break
-        }
-    }
-
     func selectModel(_ model: LLMModel) {
         guard case .loaded(var loadedState) = state else { return }
         let wasAwaitingSelection = loadedState.awaitingModelSelection
@@ -465,19 +484,8 @@ extension ChatViewModel {
         onChatLoaded?()
     }
 
-    func updateSystemPrompt(_ prompt: String) {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.systemPrompt = prompt
-        if loadedState.conversation != nil {
-            loadedState.conversation?.systemPrompt = prompt
-        }
-        refreshContextUsage(in: &loadedState)
-        state = .loaded(loadedState)
-        scheduleConversationPersistence()
-    }
-
     func observeAppDataReset() {
-        Task { [weak self] in
+        appDataResetObservationTask = Task { [weak self] in
             let notifications = NotificationCenter.default
                 .notifications(named: .appDataDidReset)
             for await _ in notifications {

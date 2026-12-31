@@ -22,33 +22,51 @@ private struct A2ACleanupSnapshot {
     let metadataRead: SettingsRead<A2AAgentOAuthMetadata>
 }
 
+/// The stored sign-ins one sign-out, removal or replacement takes away, read and checked. Nothing has been deleted yet.
+struct A2ACredentialCleanup {
+    let ids: [String]
+    fileprivate let retryKey: String
+    fileprivate let snapshots: [A2ACleanupSnapshot]
+    /// The ids whose tokens the server has revoked, which are never written back.
+    fileprivate var revoked: Set<String> = []
+
+    /// Whether a token has to be revoked on its server before the entries may be deleted.
+    var needsRevocation: Bool {
+        snapshots.contains { snapshot in
+            if case .found = snapshot.oidcRead { return true }
+            return false
+        }
+    }
+}
+
 @MainActor
 extension A2AAgentStore {
-    @discardableResult
-    func cleanupRemovedAgent(
+    /// The cleanup for a record that is being removed. `nil` when its sign-in cannot be taken away now, in which case
+    /// the ids are kept for a retry.
+    func removalCleanup(
         _ agent: A2AAgentRecord,
         remaining: [A2AAgentRecord],
         affected: [A2AAgentRecord]
-    ) -> Bool {
+    ) -> A2ACredentialCleanup? {
         guard let identity = agent.credentialIdentity else {
-            return discardLegacySignIn(agent: agent)
+            return legacySignInCleanup(agent: agent)
         }
         guard remaining.contains(where: { $0.credentialIdentity == identity }) else {
             let legacyAgents = affected.contains(agent) ? affected : affected + [agent]
-            return discardSharedSignIn(identity: identity, legacyAgents: legacyAgents)
+            return sharedSignInCleanup(identity: identity, legacyAgents: legacyAgents)
         }
-        return cleanupExclusiveLegacyCredentials(identity: identity, removed: agent, remaining: remaining)
+        return exclusiveLegacyCleanup(identity: identity, removed: agent, remaining: remaining)
     }
 
-    private func cleanupExclusiveLegacyCredentials(
+    private func exclusiveLegacyCleanup(
         identity: A2ACredentialIdentity,
         removed: A2AAgentRecord,
         remaining: [A2AAgentRecord]
-    ) -> Bool {
+    ) -> A2ACredentialCleanup? {
         let credentialKey = identity.storageKey
         let agentsForCleanup = remaining + [removed]
         guard let knownIDs = knownCredentialIDs(identity: identity, agents: agentsForCleanup) else {
-            return false
+            return nil
         }
         let sameIdentityRemaining = remaining.filter { $0.credentialIdentity == identity }
         let remainingAliases = Set(sameIdentityRemaining.flatMap(agentAliases))
@@ -73,12 +91,11 @@ extension A2AAgentStore {
             $0 != credentialKey && !remainingAliases.contains($0) &&
                 !remainingIDs.contains($0) && knownIDs.contains($0)
         }
-        return cleanupIDs(
+        return cleanup(
             exclusive,
             identity: identity,
             agent: nil,
             agents: agentsForCleanup,
-            revokeCredentials: true,
             retryKey: credentialKey
         )
     }
@@ -98,14 +115,13 @@ extension A2AAgentStore {
         return result
     }
 
-    @discardableResult
-    func discardSharedSignIn(
+    func sharedSignInCleanup(
         identity: A2ACredentialIdentity,
         legacyAgents: [A2AAgentRecord]
-    ) -> Bool {
+    ) -> A2ACredentialCleanup? {
         let credentialKey = identity.storageKey
         let agents = settingsManager.getA2AAgents() + legacyAgents
-        guard let knownIDs = knownCredentialIDs(identity: identity, agents: agents) else { return false }
+        guard let knownIDs = knownCredentialIDs(identity: identity, agents: agents) else { return nil }
         let ids = mergeIDs(
             [credentialKey],
             Array(knownIDs),
@@ -116,46 +132,42 @@ extension A2AAgentStore {
             ),
             readCredentialProvenanceState()?.retired[credentialKey] ?? []
         )
-        return cleanupIDs(
+        return cleanup(
             ids,
             identity: identity,
             agent: nil,
             agents: agents,
-            revokeCredentials: true,
             retryKey: credentialKey
         )
     }
 
-    @discardableResult
-    func discardLegacySignIn(agent: A2AAgentRecord) -> Bool {
+    func legacySignInCleanup(agent: A2AAgentRecord) -> A2ACredentialCleanup? {
         let ids = mergeIDs([agent.id, agent.derivedID], agent.legacyIDs)
-        return cleanupIDs(
+        return cleanup(
             ids,
             identity: nil,
             agent: agent,
             agents: settingsManager.getA2AAgents() + [agent],
-            revokeCredentials: true,
             retryKey: agent.id
         )
     }
 
-    /// A cleanup is a transaction: validate and revoke everything first, then delete and verify
-    /// everything. Any failure restores the snapshots, except a token the server already revoked,
-    /// and leaves every id available for retry.
-    private func cleanupIDs(
+    /// A cleanup is a transaction: read and validate everything here, revoke every token, then
+    /// delete and verify everything. Any failure restores the snapshots, except a token the server
+    /// already revoked, and leaves every id available for retry.
+    private func cleanup(
         _ ids: [String],
         identity: A2ACredentialIdentity?,
         agent: A2AAgentRecord?,
         agents: [A2AAgentRecord],
-        revokeCredentials: Bool,
         retryKey: String
-    ) -> Bool {
+    ) -> A2ACredentialCleanup? {
         let ids = mergeIDs(ids)
-        guard !ids.isEmpty else { return setRetiredCredentialIDs([], for: retryKey) }
         if let identity {
             let conflicting = conflictingCleanupAliases(identity: identity, agents: agents)
             guard ids.allSatisfy({ !conflicting.contains($0) }) else {
-                return failCleanup(ids, retryKey: retryKey)
+                failCleanup(ids, retryKey: retryKey)
+                return nil
             }
         }
         let snapshots = ids.map { id in
@@ -167,37 +179,42 @@ extension A2AAgentStore {
             )
         }
         guard snapshots.allSatisfy({
-            validateCleanupSnapshot($0, identity: identity, agent: agent, revokeCredentials: revokeCredentials)
+            validateCleanupSnapshot($0, identity: identity, agent: agent)
         }) else {
-            return failCleanup(ids, retryKey: retryKey)
+            failCleanup(ids, retryKey: retryKey)
+            return nil
         }
+        return A2ACredentialCleanup(ids: ids, retryKey: retryKey, snapshots: snapshots)
+    }
 
-        // No local deletion occurs until every required revocation has completed successfully.
-        var revoked: Set<String> = []
-        for snapshot in snapshots {
+    /// Revokes every token of a cleanup, without holding up the main actor while the server answers.
+    /// - returns: The cleanup, ready to finish. `nil` when a token was not revoked: nothing was
+    ///   deleted, and every id is kept for a retry.
+    func revokingTokens(of cleanup: A2ACredentialCleanup) async -> A2ACredentialCleanup? {
+        var cleanup = cleanup
+        for snapshot in cleanup.snapshots {
             if case .found(let credentials) = snapshot.oidcRead {
-                guard revokeCredentials,
-                      case .found(let metadata) = snapshot.metadataRead,
-                      revoke(credentials, metadata: metadata) else {
-                    return failCleanup(ids, retryKey: retryKey)
+                guard case .found(let metadata) = snapshot.metadataRead,
+                      await revoke(credentials, metadata: metadata) else {
+                    failCleanup(cleanup.ids, retryKey: cleanup.retryKey)
+                    return nil
                 }
-                revoked.insert(snapshot.id)
+                cleanup.revoked.insert(snapshot.id)
             }
         }
+        return cleanup
+    }
 
-        for snapshot in snapshots {
-            guard deleteSnapshotCredentials(snapshot), deleteSnapshotMetadata(snapshot) else {
-                _ = restoreCleanupSnapshots(snapshots, revoked: revoked)
-                return failCleanup(ids, retryKey: retryKey)
-            }
-        }
-        guard snapshots.allSatisfy(credentialsAndMetadataAreMissing) else {
-            _ = restoreCleanupSnapshots(snapshots, revoked: revoked)
-            return failCleanup(ids, retryKey: retryKey)
-        }
-        guard setRetiredCredentialIDs([], for: retryKey) else {
-            _ = restoreCleanupSnapshots(snapshots, revoked: revoked)
-            return failCleanup(ids, retryKey: retryKey)
+    /// Deletes the entries of a cleanup whose tokens are revoked. An entry that changed since the
+    /// cleanup was read is not deleted, and fails it.
+    func finish(_ cleanup: A2ACredentialCleanup) -> Bool {
+        let snapshots = cleanup.snapshots
+        guard snapshots.allSatisfy({ deleteSnapshotCredentials($0) && deleteSnapshotMetadata($0) }),
+              snapshots.allSatisfy(credentialsAndMetadataAreMissing),
+              setRetiredCredentialIDs([], for: cleanup.retryKey) else {
+            _ = restoreCleanupSnapshots(snapshots, revoked: cleanup.revoked)
+            failCleanup(cleanup.ids, retryKey: cleanup.retryKey)
+            return false
         }
         return true
     }
@@ -205,8 +222,7 @@ extension A2AAgentStore {
     private func validateCleanupSnapshot(
         _ snapshot: A2ACleanupSnapshot,
         identity: A2ACredentialIdentity?,
-        agent: A2AAgentRecord?,
-        revokeCredentials: Bool
+        agent: A2AAgentRecord?
     ) -> Bool {
         if case .failed = snapshot.staticRead { return false }
         if case .failed = snapshot.oidcRead { return false }
@@ -225,7 +241,7 @@ extension A2AAgentStore {
                 guard case .openIDConnect = identity.scheme,
                       credentialStorage.metadataIsUsable(metadata, identity: identity) else { return false }
             }
-            if revokeCredentials, case .found = snapshot.oidcRead {
+            if case .found = snapshot.oidcRead {
                 guard case .found = snapshot.metadataRead else { return false }
             }
             return true
@@ -234,13 +250,12 @@ extension A2AAgentStore {
             return staticCredentialIsAbsent(snapshot.staticRead) &&
                 oidcCredentialsAreAbsent(snapshot.oidcRead) && metadataIsAbsent(snapshot.metadataRead)
         }
-        return validateLegacySnapshot(snapshot, agent: agent, revokeCredentials: revokeCredentials)
+        return validateLegacySnapshot(snapshot, agent: agent)
     }
 
     private func validateLegacySnapshot(
         _ snapshot: A2ACleanupSnapshot,
-        agent: A2AAgentRecord,
-        revokeCredentials: Bool
+        agent: A2AAgentRecord
     ) -> Bool {
         switch agent.authentication {
         case .none:
@@ -272,7 +287,7 @@ extension A2AAgentStore {
                       credentialStorage.usableURL(metadata.tokenEndpoint),
                       metadata.revocationEndpoint.map(credentialStorage.usableURL) != false else { return false }
             }
-            if revokeCredentials, case .found = snapshot.oidcRead {
+            if case .found = snapshot.oidcRead {
                 guard case .found = snapshot.metadataRead else { return false }
             }
             return true
@@ -422,15 +437,13 @@ extension A2AAgentStore {
         }
     }
 
-    private func failCleanup(_ ids: [String], retryKey: String) -> Bool {
-        guard var state = readCredentialProvenanceState() else { return false }
+    /// Keeps the ids of a cleanup that failed, so the next attempt finds them.
+    private func failCleanup(_ ids: [String], retryKey: String) {
+        guard var state = readCredentialProvenanceState() else { return }
         var retained = Set(state.retired[retryKey] ?? [])
         retained.formUnion(ids)
         state.retired[retryKey] = Array(retained)
-        guard settingsManager.writeA2ACredentialProvenanceState(state),
-              case .found(let stored) = settingsManager.readA2ACredentialProvenanceState(),
-              stored == state else { return false }
-        return false
+        settingsManager.writeA2ACredentialProvenanceState(state)
     }
 
     private func staticCredentialIsAbsent(_ read: KeychainRead<A2AAgentCredential>) -> Bool {
@@ -477,20 +490,21 @@ extension A2AAgentStore {
             if let agent = agents.first(where: {
                 $0.credentialIdentity == nil && agentAliases($0).contains(credentialKey)
             }) {
-                if !discardLegacySignIn(agent: agent) { succeeded = false }
+                if !finishWithoutRevoking(legacySignInCleanup(agent: agent)) { succeeded = false }
                 continue
             }
             // Without an identity or a record, only entries proven absent may be retired. A found
             // credential is retained rather than deleting an unknown or different identity's token.
-            if !cleanupIDs(
-                ids,
-                identity: nil,
-                agent: nil,
-                agents: agents,
-                revokeCredentials: true,
-                retryKey: credentialKey
-            ) { succeeded = false }
+            let cleanup = cleanup(ids, identity: nil, agent: nil, agents: agents, retryKey: credentialKey)
+            if !finishWithoutRevoking(cleanup) { succeeded = false }
         }
         return succeeded
+    }
+
+    /// Finishes a cleanup during a refresh of the agents, which does not wait for a server. Tokens
+    /// are only ever revoked for a credential identity, so one that needs it is left alone here.
+    private func finishWithoutRevoking(_ cleanup: A2ACredentialCleanup?) -> Bool {
+        guard let cleanup, !cleanup.needsRevocation else { return false }
+        return finish(cleanup)
     }
 }

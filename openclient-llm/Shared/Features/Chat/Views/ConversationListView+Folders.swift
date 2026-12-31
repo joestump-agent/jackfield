@@ -97,14 +97,13 @@ struct ConversationFolderIssueView: View {
 /// list cannot be pulled for.
 struct ConversationListOverflowMenu: View {
     let viewModel: ConversationListViewModel
-    let loaded: ConversationListViewModel.LoadedState
     @Binding var isImporting: Bool
 
     var body: some View {
         Menu {
             Button("Select Chats to Move", systemImage: "checklist") { viewModel.moveSelection = [] }
                 .disabled(viewModel.moveSelection != nil || viewModel.isSavingFolderChange
-                          || !loaded.hasLoadedFolders || loaded.filteredConversations.isEmpty)
+                          || !viewModel.hasLoadedFolders || viewModel.filteredConversations.isEmpty)
             Divider()
             #if os(macOS)
             Button {
@@ -120,11 +119,13 @@ struct ConversationListOverflowMenu: View {
             } label: {
                 Label(String(localized: "Export Backup"), systemImage: "archivebox")
             }
+            .disabled(viewModel.backupActivity != nil)
             Button {
                 isImporting = true
             } label: {
                 Label(String(localized: "Import Conversations"), systemImage: "square.and.arrow.down")
             }
+            .disabled(viewModel.backupActivity != nil)
         } label: {
             Image(systemName: "ellipsis.circle")
                 .frame(minWidth: 44, minHeight: 44)

@@ -14,6 +14,7 @@ import UIKit
 
 extension ChatViewModel {
     func cancelActiveStreaming(shouldPersist: Bool = true) {
+        PerformanceSignpost.cancel(.firstToken)
         turnEngine.stopTurn()
         if let activeAssistantMessageId {
             flushStreamingTextUpdates(for: activeAssistantMessageId)
@@ -121,7 +122,6 @@ extension ChatViewModel {
     private func persistBackgroundCheckpoint(for assistantMessageId: UUID) {
         #if os(iOS)
         guard isActiveStream(assistantMessageId), UIApplication.shared.applicationState == .background else { return }
-        guard persistenceTask == nil else { return }
         flushStreamingTextUpdates(for: assistantMessageId)
         guard case .loaded(let loadedState) = state else { return }
         let fingerprint = backgroundCheckpointFingerprint(for: loadedState)

@@ -30,6 +30,7 @@ extension ChatViewModel {
 
     /// Starts one chat turn through the turn engine and folds its events into the transcript.
     func performTurn(_ context: SendMessageContext) async {
+        await refreshWorkspaceEnvironment(chatID: context.chatID)
         guard !Task.isCancelled, isActiveStream(context.assistantId),
               case .loaded(let loadedState) = state, loadedState.chatID == context.chatID else { return }
         let request = makeChatTurnRequest(context, loadedState: loadedState)
@@ -69,6 +70,11 @@ extension ChatViewModel {
     /// background phase, and runs the turn through the engine off the current task.
     func startTurn(_ context: SendMessageContext) {
         streamTask?.cancel()
+        if case .loaded(var loadedState) = state {
+            loadedState.agentNotices = []
+            loadedState.didReportBudgetExhaustion = false
+            state = .loaded(loadedState)
+        }
         activeAssistantMessageId = context.assistantId
         beginStreamingBackground(for: context.assistantId)
         streamingBackgroundUseCase.update(
@@ -158,6 +164,8 @@ extension ChatViewModel {
         let assistantMessage = ChatMessage(role: .assistant, content: "")
         loadedState.messages.append(assistantMessage)
         loadedState.agentRoundUsages = [:]
+        loadedState.agentNotices = []
+        loadedState.didReportBudgetExhaustion = false
         loadedState.pendingAgentRoundUsage = nil
         loadedState.responseRevision += 1
         refreshContextUsage(in: &loadedState)
@@ -175,6 +183,7 @@ extension ChatViewModel {
     }
 
     private func performSend(text: String, model: LLMModel, loadedState: inout LoadedState) {
+        PerformanceSignpost.begin(.firstToken)
         LogManager.info("sendMessage model=\(model.id) attachments=\(loadedState.pendingAttachments.count)")
 
         let configuration = captureModelConfiguration(for: loadedState)
@@ -216,6 +225,10 @@ private extension ChatViewModel {
         guard !Task.isCancelled, isActiveStream(assistantMessageId) else { return }
         flushStreamingTextUpdates(for: assistantMessageId)
         guard case .loaded(var currentState) = state else { return }
+        if currentState.didReportBudgetExhaustion {
+            await handleTurnSuccess(assistantMessageId, modelId: modelId, reportedPromptTokens: nil)
+            return
+        }
         LogManager.error("performTurn failed type=\(type(of: error))")
         if let index = currentState.messages.firstIndex(where: { $0.id == assistantMessageId }),
            currentState.messages[index].content.isEmpty,
@@ -264,7 +277,8 @@ private extension ChatViewModel {
         if checkpointsTranscript {
             switch event {
             case .transcriptAppended, .generatedImage, .image, .skillGeneratedFiles:
-                await persistConversation()
+                // The turn goes on while this saves and waits for the last save when it ends.
+                scheduleConversationPersistence()
             default:
                 break
             }

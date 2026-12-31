@@ -19,6 +19,8 @@ struct ScrollTriggerModifier: ViewModifier {
 
     let proxy: ScrollViewProxy
     let snapshot: ChatScrollState.Snapshot
+    /// Read here rather than by the scroll view, so that streamed text scrolls it without drawing it again.
+    let liveReply: ChatLiveReply?
     let renderedMessageRevision: Int
 
     func body(content: Content) -> some View {
@@ -29,6 +31,10 @@ struct ScrollTriggerModifier: ViewModifier {
                     || previousSnapshot.responseRevision != snapshot.responseRevision
                 if !isInitial, !startsResponse, !scrollState.isFollowingBottom { return }
                 guard scrollState.update(from: isInitial ? nil : previousSnapshot, to: snapshot) else { return }
+                scrollToBottom()
+            }
+            .onChange(of: liveReply?.revision) {
+                guard scrollState.isFollowingBottom else { return }
                 scrollToBottom()
             }
             .onChange(of: renderedMessageRevision) {

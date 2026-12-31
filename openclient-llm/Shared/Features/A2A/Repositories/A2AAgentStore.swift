@@ -16,11 +16,24 @@ typealias A2AStoredOIDCCredentials = A2AAgentOIDCCredentials
 
 @MainActor
 protocol A2AAgentStoreProtocol: Sendable {
+    /// The saved agents, as the store last read them. Cheap enough to call while a view renders.
     func listAgents() -> [A2AAgentRecord]
-    @discardableResult func save(_ agent: A2AAgentRecord) -> A2AAgentRecord
+    /// Reads the stored agents and their sign-ins again, which is not for a view's body.
+    @discardableResult func refreshAgents() -> [A2AAgentRecord]
+    /// Saves an agent. One that replaces an agent with another sign-in ends the old sign-in first, and leaves the old
+    /// agent in place when that fails.
+    @discardableResult func save(_ agent: A2AAgentRecord) async -> A2AAgentRecord
     func setCredential(for agent: A2AAgentRecord, token: String) -> Bool
-    func delete(agentID: String)
-    @discardableResult func signOut(agentID: String) -> [A2AAgentRecord]
+    /// Revokes the agent's sign-in, unless another agent shares it, and removes the agent.
+    /// - returns: Whether the agent is gone. An agent whose sign-in could not be ended is kept.
+    @discardableResult func delete(agentID: String) async -> Bool
+    /// Revokes the agent's sign-in and deletes it.
+    /// - returns: The agents that were signed out, which share the sign-in; none when it failed.
+    @discardableResult func signOut(agentID: String) async -> [A2AAgentRecord]
+    /// Whether a chat with the agent can send: an agent that needs no credential always can,
+    /// and any other needs the credential its requests are sent with. Views read this one.
+    func isSignedIn(_ agent: A2AAgentRecord) -> Bool
+    /// Reads the credential itself, which is not for a view's body.
     func hasValidCredential(for agent: A2AAgentRecord) -> Bool
     /// Who the agent's OpenID Connect sign-in is for, when it is signed in and that is known.
     func signedInPrincipal(for agent: A2AAgentRecord) -> String?
@@ -32,8 +45,6 @@ protocol A2AAgentStoreProtocol: Sendable {
 }
 
 extension A2AAgentStoreProtocol {
-    /// Whether a chat with the agent can send: an agent that needs no credential always can,
-    /// and any other needs the credential its requests are sent with.
     func isSignedIn(_ agent: A2AAgentRecord) -> Bool {
         agent.authentication == .none || hasValidCredential(for: agent)
     }
@@ -45,12 +56,20 @@ extension A2AAgentStoreProtocol {
 final class A2AAgentStore: A2AAgentStoreProtocol {
     static let shared = A2AAgentStore()
 
+    /// What the store last read, which every view reads instead of the Keychain.
+    let snapshot = A2AAgentSnapshot()
     internal let settingsManager: SettingsManagerProtocol
     internal let keychainManager: KeychainManagerProtocol
     private let transportFactory: @Sendable () -> any A2ATransport
     private let oidcDiscovery: any A2AOIDCDiscovering
     private let oidcPresentationProvider: any AppAuthOIDCPresentationProviding
-    private let revokeSession: URLSession
+    internal let revokeSession: URLSession
+    internal let revocationTimeout: Duration
+    /// The last change that ends sign-ins, which the next one waits for.
+    internal var changeUnderWay: Task<Void, Never>?
+    /// The credential keys whose tokens are being revoked. No request is sent with them meanwhile, because a request
+    /// can refresh the tokens and store new ones.
+    internal var endingCredentialKeys: Set<String> = []
     internal let credentialStorage: A2ACredentialStorage
     private let oidcManagers: LockedBox<[OIDCManagerKey: OIDCManagerEntry]>
     internal var retiredCredentialIDs: [String: [String]] {
@@ -129,7 +148,8 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         transportFactory: @escaping @Sendable () -> any A2ATransport = { URLSessionA2ATransport() },
         oidcDiscovery: any A2AOIDCDiscovering = A2AOIDCDiscovery(),
         oidcPresentationProvider: any AppAuthOIDCPresentationProviding = DefaultAppAuthOIDCPresentationProvider(),
-        revokeSession: URLSession = .shared
+        revokeSession: URLSession = .shared,
+        revocationTimeout: Duration = .seconds(12)
     ) {
         self.settingsManager = settingsManager
         self.keychainManager = keychainManager
@@ -137,14 +157,17 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         self.oidcDiscovery = oidcDiscovery
         self.oidcPresentationProvider = oidcPresentationProvider
         self.revokeSession = revokeSession
+        self.revocationTimeout = revocationTimeout
         credentialStorage = A2ACredentialStorage(
             settingsManager: settingsManager,
             keychainManager: keychainManager
         )
         oidcManagers = LockedBox([:])
+        credentialStorage.observeCredentials { [weak self] in self?.publishSnapshot() }
     }
 
-    func listAgents() -> [A2AAgentRecord] {
+    /// Finishes the migrations and cleanups an earlier read or change left waiting.
+    func reconcileStoredAgents() -> [A2AAgentRecord] {
         let agents = normalizeStoredAgents()
         credentialStorage.migrate(agents: agents)
         retryRetiredCredentialCleanups(agents: agents)
@@ -159,48 +182,8 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             A2AAgentCredential(token: token, origin: origin, credentialKey: credentialKey),
             agentID: credentialKey
         ) else { return false }
-        _ = listAgents()
+        refreshAgents()
         return true
-    }
-
-    func delete(agentID: String) {
-        let agents = listAgents()
-        guard let agent = agents.record(named: agentID) else { return }
-        let remaining = agents.filter { $0.id != agent.id }
-        let affected = agent.credentialIdentity.map { identity in
-            agents.filter { $0.credentialIdentity == identity }
-        } ?? [agent]
-        guard persistAgents(remaining, previous: agents) else {
-            reconcileOIDCManagers(agents: agents)
-            return
-        }
-        guard cleanupRemovedAgent(agent, remaining: remaining, affected: affected) else {
-            // Keep the record and its retry IDs when cleanup or revocation did not complete. No
-            // deletion notification is posted until both the record and credentials are durable.
-            _ = persistAgents(agents, previous: remaining)
-            let current = settingsManager.getA2AAgents()
-            credentialStorage.migrate(agents: current)
-            reconcileOIDCManagers(agents: current)
-            return
-        }
-        credentialStorage.migrate(agents: remaining)
-        reconcileOIDCManagers(agents: remaining)
-        NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
-    }
-
-    @discardableResult
-    func signOut(agentID: String) -> [A2AAgentRecord] {
-        let agents = listAgents()
-        guard let agent = agents.record(named: agentID) else { return [] }
-        guard let identity = agent.credentialIdentity else {
-            guard discardLegacySignIn(agent: agent) else { return [] }
-            reconcileOIDCManagers(agents: agents.filter { $0.id != agent.id })
-            return [agent]
-        }
-        let affected = agents.filter { $0.credentialIdentity == identity }
-        guard discardSharedSignIn(identity: identity, legacyAgents: affected) else { return [] }
-        reconcileOIDCManagers(agents: agents.filter { $0.credentialIdentity != identity })
-        return affected
     }
 
     func hasValidCredential(for agent: A2AAgentRecord) -> Bool {
@@ -219,12 +202,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                 identity: identity,
                 credentialKey: credentialKey
             ) else { return false }
-            if agent.signInToken == .idToken {
-                guard let idToken = credentials.idToken,
-                      !idToken.isEmpty,
-                      credentials.idTokenExpirationDate != nil else { return false }
-            }
-            return true
+            return Self.credentials(credentials, serve: agent)
         }
     }
 
@@ -245,7 +223,13 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             origin: A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")),
             headerProvider: { [weak self] in
                 guard let self else { return nil }
-                return try await self.header(for: agent)
+                do {
+                    return try await self.header(for: agent)
+                } catch {
+                    // The credential the snapshot counted on may be gone.
+                    await self.publishSnapshot()
+                    throw error
+                }
             }
         )
         let endpoint = A2AAgentEndpoint(
@@ -285,6 +269,9 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                   ) else { throw A2AError.authenticationRequired }
             return A2ARequestHeader(name: "Authorization", value: "Bearer \(credential.token)")
         case .openIDConnect:
+            guard agent.credentialKey.map(endingCredentialKeys.contains) != true else {
+                throw A2AError.authenticationRequired
+            }
             guard let current = settingsManager.getA2AAgents().record(named: agent.id),
                   current.credentialIdentity == agent.credentialIdentity,
                   current.endpointURL == agent.endpointURL,
@@ -501,47 +488,6 @@ extension A2AAgentStore {
             entry.source.signInToken == source.signInToken &&
             A2AOIDCScopes.effective(entry.source.scopes) == A2AOIDCScopes.effective(source.scopes) &&
             entry.aliases == Set(agentAliases(source))
-    }
-
-    @discardableResult
-    internal func revoke(_ credentials: A2AAgentOIDCCredentials?, metadata: A2AAgentOAuthMetadata?) -> Bool {
-        guard let revocationEndpoint = metadata?.revocationEndpoint.flatMap(URL.init(string:)) else {
-            // OIDC discovery does not require a revocation endpoint. There is no server-side
-            // revocation to wait for in that case.
-            return true
-        }
-        let refreshToken = credentials?.refreshToken
-        let accessToken = credentials?.accessToken
-        guard let token = refreshToken?.isEmpty == false ? refreshToken : accessToken,
-              !token.isEmpty else { return true }
-
-        // The public store API is synchronous. Run the checked request off the main actor and wait
-        // for a definite result so a failed revocation cannot be mistaken for a successful delete.
-        let result = LockedBox<Bool?>(nil)
-        let semaphore = DispatchSemaphore(value: 0)
-        let session = revokeSession
-        Task.detached {
-            let succeeded: Bool
-            if let refreshToken, !refreshToken.isEmpty {
-                succeeded = await AppAuthOIDCManager.revokeChecked(
-                    endpoint: revocationEndpoint,
-                    clientID: A2AAgentOIDCAuthManager.clientID,
-                    token: refreshToken,
-                    session: session
-                )
-            } else {
-                succeeded = await AppAuthOIDCManager.revokeAccessTokenChecked(
-                    endpoint: revocationEndpoint,
-                    clientID: A2AAgentOIDCAuthManager.clientID,
-                    accessToken: accessToken ?? "",
-                    session: session
-                )
-            }
-            result.swap(with: succeeded)
-            semaphore.signal()
-        }
-        if semaphore.wait(timeout: .now() + 12) == .timedOut { return false }
-        return result.withValue { $0 } ?? false
     }
 
     internal func dropOIDCManagers(agentID: String) {

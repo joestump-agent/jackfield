@@ -81,6 +81,52 @@ final class A2ATransportRedirectTests: XCTestCase {
         await fulfillment(of: [stopped], timeout: 5)
     }
 
+    func test_bytes_droppedUnread_closesTheConnection() async throws {
+        // Given: a stream that stays open.
+        let stopped = expectation(description: "The connection closed")
+        A2ARedirectFixtureURLProtocol.stopped = stopped
+
+        // When: the only reference goes away without a cancel, as after a refused stream's error body.
+        do {
+            let (stream, _) = try await transport.bytes(for: Self.request(route: "open"))
+            for try await _ in stream.bytes { break }
+        }
+
+        // Then
+        await fulfillment(of: [stopped], timeout: 5)
+    }
+
+    func test_bytes_wholeBody_arrivesInOrderAndEnds() async throws {
+        // When
+        let (stream, _) = try await transport.bytes(for: Self.request(route: "same"))
+        var body: [UInt8] = []
+        for try await byte in stream.bytes { body.append(byte) }
+
+        // Then
+        XCTAssertEqual(String(bytes: body, encoding: .utf8), "secret")
+    }
+
+    func test_bytes_readerCancelled_stopsReadingAnOpenStream() async throws {
+        // Given: a reader waiting for the next byte of a stream that stays open.
+        let (stream, _) = try await transport.bytes(for: Self.request(route: "open"))
+        let reading = expectation(description: "The first bytes were read")
+        let reader = Task {
+            var count = 0
+            for try await _ in stream.bytes {
+                count += 1
+                if count == 1 { reading.fulfill() }
+            }
+        }
+        await fulfillment(of: [reading], timeout: 5)
+
+        // When
+        reader.cancel()
+
+        // Then: the wait ends, whether as an end or as a cancellation.
+        _ = await reader.result
+        XCTAssertTrue(reader.isCancelled)
+    }
+
     private static func request(route: String) -> URLRequest {
         let url = URL(string: "https://source.invalid/\(route)/rpc") ?? URL(fileURLWithPath: "/")
         var request = URLRequest(url: url)

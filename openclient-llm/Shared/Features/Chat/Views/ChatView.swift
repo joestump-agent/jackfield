@@ -72,6 +72,9 @@ struct ChatView: View {
     ///   is what the agent's repository is built from. With one, the chat is an agent chat and
     ///   `agentSession` reopens one of its earlier sessions; without, or for an agent the store no
     ///   longer holds, it is a model chat.
+    /// - parameter modelChat: The model chat the root's `ModelChatOwner` holds, rendered as it is.
+    ///   Without it, or one of the other chats, each call to this initializer makes a chat of its
+    ///   own, which only the first one uses.
     /// - parameter agentChat: An agent chat the owner of the open chats already holds, which the
     ///   shell renders as it is so the same chat is the one when it is opened again.
     init(
@@ -83,6 +86,7 @@ struct ChatView: View {
         isMenuBarPresentation: Bool = false,
         presentsMCPAuthorization: Bool = true,
         viewModel: ChatViewModel? = nil,
+        modelChat: ModelChatSession? = nil,
         agent: A2AAgentSummary? = nil,
         agentSession: A2AContextSummary? = nil,
         agentChat: AgentChatSession? = nil,
@@ -99,6 +103,8 @@ struct ChatView: View {
     ) {
         if let agentChat {
             _session = State(initialValue: .agent(agentChat))
+        } else if let modelChat {
+            _session = State(initialValue: .model(modelChat))
         } else if let agent,
                   let engine = Self.agentEngine(for: agent, session: agentSession, conversation: conversation) {
             let chat = viewModel ?? ChatViewModel(conversation: conversation, turnEngine: engine)
@@ -298,7 +304,7 @@ private extension ChatView {
             // section without waiting for the next appearance.
             pickerAgents.load(force: true)
         }
-        .onAppear(perform: markConversationVisible)
+        .onAppear { handleViewAppeared(session) }
         .onDisappear { handleViewDisappeared(session) }
     }
 #endif
@@ -363,7 +369,7 @@ private extension ChatView {
                 session.modelViewModel?.send(.conversationLoaded(conversation))
             }
         }
-        .onAppear(perform: markConversationVisible)
+        .onAppear { handleViewAppeared(session) }
         .onDisappear { handleViewDisappeared(session) }
         .imagePicker(isPresented: $showImagePicker) { images in
             session.modelViewModel?.send(.imagesSelected(images))
@@ -428,7 +434,6 @@ private extension ChatView {
             modelViewModel.onForkCreated = onForkCreated
         }
         pickerAgents.load()
-        session.screenAppeared()
         if let modelViewModel = session.modelViewModel {
             await processShareItemIfNeeded(
                 viewModel: modelViewModel,
@@ -443,9 +448,12 @@ private extension ChatView {
         }
     }
 
-    func markConversationVisible() {
-        guard let conversationID = conversationInput?.conversation.id else { return }
-        ConversationVisibilityTracker.shared.markVisible(conversationID)
+    /// Runs before the first frame, so a chat that is ready to read never shows the loading spinner.
+    func handleViewAppeared(_ session: some ChatSession) {
+        if let conversationID = conversationInput?.conversation.id {
+            ConversationVisibilityTracker.shared.markVisible(conversationID)
+        }
+        session.screenAppeared()
     }
 
     /// Tells the session this view rendered that it is gone off screen. That is the session the

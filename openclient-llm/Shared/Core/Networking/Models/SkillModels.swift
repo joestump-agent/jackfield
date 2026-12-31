@@ -197,10 +197,28 @@ nonisolated enum SkillIdPrefixes {
 nonisolated struct SkillGeneratedFile: Decodable, Sendable {
     let name: String
     let mimeType: String?
-    let contentBase64: String
+    /// The file's bytes, decoded once with the reply that carries them. Nil when the base64 text is invalid.
+    let data: Data?
 
-    var data: Data? {
-        Data(base64Encoded: contentBase64)
+    init(name: String, mimeType: String?, contentBase64: String) {
+        self.name = name
+        self.mimeType = mimeType
+        data = Data(base64Encoded: contentBase64)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            name: try container.decode(String.self, forKey: .name),
+            mimeType: try container.decodeIfPresent(String.self, forKey: .mimeType),
+            contentBase64: try container.decode(String.self, forKey: .contentBase64)
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case mimeType
+        case contentBase64
     }
 
     /// Size limits for sandbox-generated files, shared by attachment building and context encoding.

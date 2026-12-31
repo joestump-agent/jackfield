@@ -22,10 +22,10 @@ extension ChatRepository {
 
     /// Builds the completion messages and, when the request offers `read_skill`, appends the compact
     /// prompt-only skill section to the system prompt: names and descriptions, never SKILL.md text.
-    func buildCompletionMessages(
-        _ messages: [ChatMessage], advertising tools: [ToolDefinition]?
-    ) async -> [ChatCompletionMessage] {
-        var completionMessages = buildCompletionMessages(messages)
+    func makeCompletionMessages(
+        from messages: [ChatMessage], advertising tools: [ToolDefinition]?
+    ) async throws -> [ChatCompletionMessage] {
+        var completionMessages = try await makeCompletionMessages(from: messages)
         guard Self.advertisesReadSkill(tools), let section = await promptSkillSection() else {
             return completionMessages
         }

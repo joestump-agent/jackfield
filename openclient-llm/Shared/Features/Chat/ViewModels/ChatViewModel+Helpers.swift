@@ -39,6 +39,7 @@ extension ChatViewModel {
 
     func completeActiveStream(_ assistantMessageId: UUID) {
         guard isActiveStream(assistantMessageId) else { return }
+        PerformanceSignpost.cancel(.firstToken)
         stopBackgroundPersistenceCheckpoints()
         resetStreamingTextUpdates()
         activeAssistantMessageId = nil
@@ -125,14 +126,39 @@ extension ChatViewModel {
     }
 
     struct PersistenceResult {
+        /// Whether the newest snapshot of the save was stored, and with it every one it replaced.
         let didPersist: Bool
         let durableConversation: Conversation?
+        let conversationID: UUID
+        /// What the next snapshot in the queue changed: the stored one, or after a failure the one it started from.
+        let base: Conversation?
     }
 
-    private struct PersistenceSnapshot {
+    struct PersistenceSnapshot {
         let conversation: Conversation
         let expectedBase: Conversation?
         let initialFolderID: UUID?
+    }
+
+    /// A save that waits for its turn. Until it starts, it takes in newer snapshots of its chat, so a burst of
+    /// changes is written once and everyone who asked gets the answer of that one save.
+    final class WaitingPersistence {
+        /// Oldest first. An older snapshot is stored only when every newer one fails.
+        private(set) var snapshots: [PersistenceSnapshot]
+
+        init(_ snapshot: PersistenceSnapshot) {
+            snapshots = [snapshot]
+        }
+
+        func replace(with snapshot: PersistenceSnapshot) -> Bool {
+            guard let first = snapshots.first, first.conversation.id == snapshot.conversation.id else { return false }
+            snapshots.append(PersistenceSnapshot(
+                conversation: snapshot.conversation,
+                expectedBase: first.expectedBase,
+                initialFolderID: first.initialFolderID
+            ))
+            return true
+        }
     }
 
     private func conversationForPersistence() -> PersistenceSnapshot? {
@@ -166,46 +192,76 @@ extension ChatViewModel {
     private func enqueuePersistence(
         of snapshot: PersistenceSnapshot
     ) -> Task<PersistenceResult, Never> {
+        queuedPersistenceConversation = snapshot.conversation
+        if let persistenceTask, waitingPersistence?.replace(with: snapshot) == true { return persistenceTask }
         let previousTask = persistenceTask
         persistenceGeneration += 1
         let generation = persistenceGeneration
         let resetGeneration = persistenceResetGeneration
-        queuedPersistenceConversation = snapshot.conversation
-        let task = Task { [weak self] in
+        let waiting = WaitingPersistence(snapshot)
+        waitingPersistence = waiting
+        // Holds the chat until its save has run: switching chats releases it right after its last edit.
+        let task = Task {
             let previousResult = await withTaskCancellationHandler {
                 await previousTask?.value
             } onCancel: {
                 previousTask?.cancel()
             }
-            guard !Task.isCancelled, let self,
-                  resetGeneration == persistenceResetGeneration else {
-                return PersistenceResult(didPersist: false, durableConversation: nil)
-            }
-            return await persistSnapshot(
-                snapshot,
+            if waitingPersistence === waiting { waitingPersistence = nil }
+            let result = await persistNewest(
+                of: waiting.snapshots,
+                conversationID: snapshot.conversation.id,
                 previousResult: previousResult,
-                generation: generation,
                 resetGeneration: resetGeneration
             )
+            finishPersistenceIfCurrent(generation)
+            return result
         }
         persistenceTask = task
         return task
     }
 
-    private func persistSnapshot(
-        _ snapshot: PersistenceSnapshot,
+    private func persistNewest(
+        of snapshots: [PersistenceSnapshot],
+        conversationID: UUID,
         previousResult: PersistenceResult?,
-        generation: Int,
         resetGeneration: Int
     ) async -> PersistenceResult {
+        let previous = previousResult?.conversationID == conversationID ? previousResult : nil
+        let localBase = if let previous { previous.base } else { snapshots.first?.expectedBase }
+        let durableBase = previous?.durableConversation
+            ?? (persistenceBase?.id == conversationID ? persistenceBase : localBase)
+        for (index, snapshot) in snapshots.enumerated().reversed() {
+            guard !Task.isCancelled, resetGeneration == persistenceResetGeneration else { break }
+            guard let durable = await persistSnapshot(
+                snapshot,
+                localBase: localBase,
+                durableBase: durableBase,
+                isFirstSave: previous?.durableConversation == nil,
+                resetGeneration: resetGeneration
+            ) else { continue }
+            return PersistenceResult(
+                didPersist: index == snapshots.count - 1,
+                durableConversation: durable,
+                conversationID: conversationID,
+                base: snapshot.conversation
+            )
+        }
+        return PersistenceResult(
+            didPersist: false, durableConversation: nil, conversationID: conversationID, base: localBase
+        )
+    }
+
+    private func persistSnapshot(
+        _ snapshot: PersistenceSnapshot,
+        localBase: Conversation?,
+        durableBase: Conversation?,
+        isFirstSave: Bool,
+        resetGeneration: Int
+    ) async -> Conversation? {
         do {
-            let durableBase = previousResult?.durableConversation?.id == snapshot.conversation.id
-                ? previousResult?.durableConversation
-                : persistenceBase?.id == snapshot.conversation.id
-                    ? persistenceBase
-                    : snapshot.expectedBase
             let submittedConversation: Conversation
-            if let localBase = snapshot.expectedBase, let durableBase, localBase != durableBase {
+            if let localBase, let durableBase, localBase != durableBase {
                 submittedConversation = try rebasePersistenceConversation(
                     snapshot.conversation,
                     base: localBase,
@@ -217,21 +273,17 @@ extension ChatViewModel {
             let persisted = try await saveConversationUseCase.execute(
                 submittedConversation,
                 expectedBase: durableBase,
-                creationPlacement: previousResult?.durableConversation?.id == submittedConversation.id
-                    ? nil : snapshot.initialFolderID.map(ConversationCreationPlacement.folder)
+                creationPlacement: isFirstSave
+                    ? snapshot.initialFolderID.map(ConversationCreationPlacement.folder) : nil
             )
-            guard !Task.isCancelled, resetGeneration == persistenceResetGeneration else {
-                return PersistenceResult(didPersist: false, durableConversation: nil)
-            }
+            guard !Task.isCancelled, resetGeneration == persistenceResetGeneration else { return nil }
             applyPersistedConversation(persisted, submittedConversation: submittedConversation)
-            NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+            NotificationCenter.default.postConversationDidUpdate(persisted.id)
             onConversationUpdated?()
-            finishPersistenceIfCurrent(generation)
-            return PersistenceResult(didPersist: true, durableConversation: persisted)
+            return persisted
         } catch {
             LogManager.error("persistConversation failed: \(error)")
-            finishPersistenceIfCurrent(generation)
-            return PersistenceResult(didPersist: false, durableConversation: nil)
+            return nil
         }
     }
 
@@ -300,10 +352,12 @@ extension ChatViewModel {
         var normalizedIncoming = incoming
         var normalizedBase = base
         var normalizedCurrent = current
+        let incomingIndices = messageIndices(incoming.messages)
+        let currentIndices = messageIndices(current.messages)
         for baseIndex in normalizedBase.messages.indices {
             let baseMessage = normalizedBase.messages[baseIndex]
-            guard let incomingIndex = normalizedIncoming.messages.firstIndex(where: { $0.id == baseMessage.id }),
-                  let currentIndex = normalizedCurrent.messages.firstIndex(where: { $0.id == baseMessage.id }) else {
+            guard let incomingIndex = incomingIndices[baseMessage.id],
+                  let currentIndex = currentIndices[baseMessage.id] else {
                 continue
             }
             let incomingMessage = normalizedIncoming.messages[incomingIndex]
@@ -323,6 +377,10 @@ extension ChatViewModel {
         )
         rebased.updatedAt = max(incoming.updatedAt, current.updatedAt)
         return rebased
+    }
+
+    private func messageIndices(_ messages: [ChatMessage]) -> [UUID: Int] {
+        Dictionary(messages.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     func contextTools(for loadedState: LoadedState) -> [ToolDefinition] {

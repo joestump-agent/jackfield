@@ -1,5 +1,11 @@
 Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
+• Work with your agents from any model chat: the model can find the A2A agents you saved, send one a message and use its answer. It asks you before each call.
+• Long chats scroll and type smoothly while a reply arrives, and chats with a lot of code or photos open faster.
+• Jackfield is ready for typing right after launch, and a saved chat opens at once.
+• Pinning, renaming, tagging and deleting a chat show right away, and searching your history no longer slows your typing.
+• Long tasks keep going when they outgrow what the model can hold, and the chat tells you when a turn is close to its limit.
+• Exporting and importing a backup shows its progress, and you can cancel it.
 • Steer an agent while it works: send a message and it stops, keeps what it has written so far, and takes your message as the next turn.
 • The agent's task list is pinned above the message field and updates as the work moves along.
 • On iPhone and iPad, paste images, PDFs and files copied in Files straight into the message field.
@@ -9,16 +15,11 @@ Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new ma
 • Model chats and agent chats share one chat screen. The picker in the chat's title switches between your server's models and your agents, and New Chat reopens the last target.
 • Add A2A agents under Agents in Settings, then pick an agent from the chat's target picker. Sign in to agents that ask for OpenID Connect from the Agents page or from the picker, and open an agent's details page to see its sign-in, connection and skills. Tool calls, questions and replies appear as they happen, and a chat keeps running while you are elsewhere in the app.
 • When you come back to an A2A agent chat, it catches up on everything the agent did while you were away.
-• Choose a Customization model under Settings > Personalization to write each chat's title, tags and project and to suggest starters when a chat is empty. Regenerate Customization in a chat's menu runs it again for that chat, and your own edits are kept.
 • Turn a new model chat private with the lock in its toolbar before the first message.
-• The assistant can keep a checklist with the new Track Tasks tool while it works through several steps, and the chat's activity shows the progress of each item.
 • Tool calls now appear as an activity feed in the chat: a card for each round with the model's thinking and one row for each tool, with arguments and results when you expand a row.
 • When a request is unclear, the assistant can ask you a question, with choices or a typed answer. Skip it and the assistant answers with its best guess.
 • Chats can use the date, time and memory tools, schedule a prompt to run once or on a repeating schedule, and set reminders.
-• The assistant can read your incomplete Reminders, look up a contact, and use your current location, each only after you grant permission.
-• Add your own speech server in Settings for dictation and read aloud, with its own API key, models and voice.
 • Browse the Skill Hub in Settings > Skills to find a skill, read what it does, and install it to your LiteLLM server.
-• Choose from five app icons in Settings: Default, Midnight, Mono, Ocean, and Terminal.
 • Tips, subscriptions, and the feedback board are gone. Every feature is free, and the app no longer contacts those services.
 • Add your own MCP servers under Personal MCPs in Settings. Jackfield connects to them directly, with a bearer token or OAuth sign-in if they need one.
 • We’ve also fixed bugs and refined a few details to make the app more reliable in everyday use.

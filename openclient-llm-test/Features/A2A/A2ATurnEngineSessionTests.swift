@@ -297,7 +297,8 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         repository.willStream(events: [
             .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.taskID),
             .toolCall(call),
-            .questionAsked(KagentTurnFixtures.request)
+            .questionAsked(KagentTurnFixtures.request),
+            .finished(.inputRequired)
         ])
         sut.setComposerText("Ask me")
         sut.submit()
@@ -319,7 +320,8 @@ final class A2ATurnEngineSessionTests: XCTestCase {
         repository.willStream(events: [
             .taskStarted(id: KagentTurnFixtures.taskID, contextID: KagentTurnFixtures.taskID),
             .toolCall(call),
-            .questionAsked(KagentTurnFixtures.singleRequest)
+            .questionAsked(KagentTurnFixtures.singleRequest),
+            .finished(.inputRequired)
         ])
         sut.setComposerText("Ask me")
         sut.submit()

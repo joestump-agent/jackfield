@@ -24,7 +24,7 @@ extension ChatRepository {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let completionMessages = await buildCompletionMessages(messages, advertising: tools)
+                    let completionMessages = try await makeCompletionMessages(from: messages, advertising: tools)
                     try Task.checkCancellation()
                     let request = ChatCompletionRequest(
                         model: LLMModel.serverWireID(for: model),
@@ -49,6 +49,8 @@ extension ChatRepository {
         }
     }
 
+    /// Decodes and assembles the round away from the main actor.
+    @concurrent
     private func receiveAgentStream(
         _ dataStream: AsyncThrowingStream<Data, Error>,
         continuation: AsyncThrowingStream<AgentCompletionEvent, Error>.Continuation

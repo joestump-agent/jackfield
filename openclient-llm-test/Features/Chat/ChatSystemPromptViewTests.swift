@@ -19,6 +19,7 @@ final class ChatSystemPromptViewTests: XCTestCase {
     private var saveConversation: MockSaveConversationUseCase!
     private var chat: ChatViewModel!
     private var window: UIWindow!
+    private var scene: SceneState!
 
     // MARK: - Setup
 
@@ -34,17 +35,15 @@ final class ChatSystemPromptViewTests: XCTestCase {
             settingsManager: MockSettingsManager(),
             reminderScheduler: MockReminderScheduler()
         )
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(
-            rootView: ChatSystemPromptView(viewModel: chat, isPresented: .constant(true))
-        )
-        window.makeKeyAndVisible()
+        let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: windowScene)
+        scene = SceneState()
     }
 
     override func tearDown() async throws {
         window.isHidden = true
         window = nil
+        scene = nil
         chat = nil
         saveConversation = nil
         try await super.tearDown()
@@ -54,13 +53,12 @@ final class ChatSystemPromptViewTests: XCTestCase {
 
     func test_typing_reachesTheChatOnceTheTypingPauses() async throws {
         // Given
+        showEditor(saveDelay: .seconds(1))
         let textView = try await editorTextView()
         XCTAssertEqual(textView.text, "Original")
-        textView.becomeFirstResponder()
-        textView.selectedRange = NSRange(location: textView.text.utf16.count, length: 0)
 
         // When
-        for character in ", and brief" { textView.insertText(String(character)) }
+        type(", and brief", into: textView)
         let savesWhileTyping = saveConversation.savedConversations.count
         await wait { !self.saveConversation.savedConversations.isEmpty }
 
@@ -70,8 +68,37 @@ final class ChatSystemPromptViewTests: XCTestCase {
         XCTAssertEqual(textView.text, "Original, and brief")
     }
 
+    func test_typing_thenSwitchingChats_savesTheLastText() async throws {
+        // Given
+        showEditor()
+        type(", and brief", into: try await editorTextView())
+
+        // When: the chat's view goes away and nothing else holds the chat.
+        window.rootViewController = UIViewController()
+        chat = nil
+        await wait { !self.saveConversation.savedConversations.isEmpty }
+
+        // Then
+        XCTAssertEqual(saveConversation.savedConversations.map(\.systemPrompt), ["Original, and brief"])
+    }
+
+    func test_typing_thenLeavingTheForeground_savesTheLastText() async throws {
+        // Given
+        showEditor()
+        type(", and brief", into: try await editorTextView())
+
+        // When
+        scene.phase = .inactive
+        await wait { !self.saveConversation.savedConversations.isEmpty }
+        scene.phase = .background
+
+        // Then
+        XCTAssertEqual(saveConversation.savedConversations.map(\.systemPrompt), ["Original, and brief"])
+    }
+
     func test_chatPromptChange_showsInTheEditor() async throws {
         // Given
+        showEditor()
         let textView = try await editorTextView()
 
         // When
@@ -85,7 +112,39 @@ final class ChatSystemPromptViewTests: XCTestCase {
 
 // MARK: - Private
 
+/// Stands in for the scene, whose phase a test cannot change.
+@Observable
+@MainActor
+private final class SceneState {
+    var phase: ScenePhase = .active
+}
+
+private struct EditorHost: View {
+    let chat: ChatViewModel
+    let saveDelay: Duration
+    let scene: SceneState
+
+    var body: some View {
+        ChatSystemPromptView(viewModel: chat, isPresented: .constant(true), saveDelay: saveDelay)
+            .environment(\.scenePhase, scene.phase)
+    }
+}
+
 private extension ChatSystemPromptViewTests {
+    /// The default delay outlasts the test, so a save comes from the exit under test and not from a pause.
+    func showEditor(saveDelay: Duration = .seconds(600)) {
+        window.rootViewController = UIHostingController(
+            rootView: EditorHost(chat: chat, saveDelay: saveDelay, scene: scene)
+        )
+        window.makeKeyAndVisible()
+    }
+
+    func type(_ text: String, into textView: UITextView) {
+        textView.becomeFirstResponder()
+        textView.selectedRange = NSRange(location: textView.text.utf16.count, length: 0)
+        for character in text { textView.insertText(String(character)) }
+    }
+
     func editorTextView() async throws -> UITextView {
         await wait { self.window.rootViewController.flatMap { Self.textView(in: $0.view) } != nil }
         return try XCTUnwrap(window.rootViewController.flatMap { Self.textView(in: $0.view) })

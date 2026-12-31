@@ -30,7 +30,6 @@ struct ConversationListView: View {
     @State var folderNameDraft = ""
     @State var idsForNewFolder: [UUID] = []
     @State var isShowingBackupExporter = false
-    @State var backupFileDocument: ConversationBackupFileDocument?
     let settingsManager: SettingsManagerProtocol = SettingsManager()
     let appReviewManager: AppReviewManagerProtocol = AppReviewManager()
 

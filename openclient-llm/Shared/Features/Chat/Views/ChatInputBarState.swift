@@ -38,7 +38,7 @@ struct ChatInputBarState: Equatable {
     let canChangeAttachedWorkspace: Bool
     /// Whether the attached folder can no longer be found on this Mac.
     let isAttachedWorkspaceMissing: Bool
-    /// Whether the attached folder's `AGENTS.md` is sent to the model.
+    /// Whether the attached folder's project instructions are sent to the model.
     let hasWorkspaceInstructions: Bool
     let canAttachFolder: Bool
 

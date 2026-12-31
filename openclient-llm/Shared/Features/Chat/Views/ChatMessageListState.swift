@@ -28,37 +28,20 @@ struct ChatMessageListState: Equatable {
     /// The transcript as the shared chat transcript shows it, in order.
     let items: [ChatTranscriptItem<ChatMessage>]
 
-    init(loadedState: ChatViewModel.LoadedState, activeID: UUID? = nil) {
-        let lastMessageId = loadedState.messages.last?.id
-        let mcpTools = loadedState.availableMCPTools.reduce(into: [:]) { tools, tool in
-            tools[tool.prefixedName] = tool
-        }
-        let builtRounds = AgentRoundCardState.rounds(
-            in: loadedState.messages,
-            usages: loadedState.agentRoundUsages,
-            mcpTools: mcpTools,
-            showsDebugDetails: loadedState.showAgentDebugDetails
-        )
-        let rounds = builtRounds.byMessage
-        agentRounds = rounds
-        liveAgentRound = AgentRoundCardState.live(
-            from: loadedState.liveAgentToolCalls,
-            roundIndex: builtRounds.countInLatestTurn + 1,
-            usage: loadedState.pendingAgentRoundUsage,
-            mcpTools: mcpTools,
-            showsDebugDetails: loadedState.showAgentDebugDetails
-        )
-        messages = loadedState.messages.filter { message in
-            guard message.role != .tool else { return false }
-            if rounds[message.id] != nil { return true }
-            let isEmptyAssistant = message.role == .assistant
-                && (message.toolCalls?.isEmpty ?? true)
-                && message.content.isEmpty
-                && (message.reasoningContent ?? "").isEmpty
-                && message.attachments.isEmpty
-            return !isEmptyAssistant || message.isInterruptedResponse
-                || (loadedState.isStreaming && message.id == lastMessageId)
-        }
+    /// The reply as it was when the reader began to scroll, which its row shows until they stop. `nil` while the row
+    /// follows the live reply.
+    var frozenReply: ChatLiveReply.Snapshot?
+
+    init(
+        loadedState: ChatViewModel.LoadedState,
+        activeID: UUID? = nil,
+        builder: ChatTranscriptBuilder = ChatTranscriptBuilder()
+    ) {
+        let content = builder.content(for: ChatTranscriptContent.Source(loadedState: loadedState))
+        messages = content.messages
+        agentRounds = content.agentRounds
+        liveAgentRound = content.liveAgentRound
+        items = content.items
         selectedModel = loadedState.selectedModel
         canAttachImages = loadedState.canAttachImages
         blocksRemoteImages = loadedState.awaitingModelSelection
@@ -72,7 +55,6 @@ struct ChatMessageListState: Equatable {
         canFork = loadedState.conversation != nil
         canRetryInterruptedResponse = loadedState.canRetryInterruptedResponse
         scrollSnapshot = ChatScrollState.Snapshot(loadedState: loadedState)
-        items = Self.items(messages: messages, rounds: rounds, liveRound: liveAgentRound, isStreaming: isStreaming)
     }
 
     // MARK: - Transcript
@@ -83,11 +65,14 @@ struct ChatMessageListState: Equatable {
         messages: [ChatMessage],
         rounds: [UUID: AgentRoundCardState],
         liveRound: AgentRoundCardState?,
-        isStreaming: Bool
+        isStreaming: Bool,
+        notices: [AgentTranscriptNotice] = []
     ) -> [ChatTranscriptItem<ChatMessage>] {
         let lastMessageID = messages.last?.id
         var items: [ChatTranscriptItem<ChatMessage>] = []
+        var messageIDs: Set<UUID> = []
         for message in messages {
+            messageIDs.insert(message.id)
             let id = message.id.uuidString
             let isStreamingMessage = isStreaming && message.id == lastMessageID && message.role == .assistant
             if isStreamingMessage, let liveRound {
@@ -99,8 +84,18 @@ struct ChatMessageListState: Equatable {
                 let opensWithThinking = message.role != .user && !(message.reasoningContent ?? "").isEmpty
                 items.append(.message(id: id, message, opensWithActivity: opensWithThinking))
             }
+            items.append(contentsOf: notices.filter { $0.afterMessageID == message.id }.map { noticeItem($0) })
         }
+        let unanchoredNotices = notices.filter { notice in
+            guard let anchor = notice.afterMessageID else { return true }
+            return !messageIDs.contains(anchor)
+        }
+        items.append(contentsOf: unanchoredNotices.map { noticeItem($0) })
         return items
+    }
+
+    private static func noticeItem(_ notice: AgentTranscriptNotice) -> ChatTranscriptItem<ChatMessage> {
+        .notice(id: notice.id.uuidString, text: notice.text, symbolName: notice.symbolName)
     }
 
     /// Whether the list renders a message. An empty assistant message renders only while it streams or once it was

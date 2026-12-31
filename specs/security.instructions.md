@@ -13,6 +13,14 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
   `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
   build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
+- `KeychainManager` keeps the values it read in `KeychainCache`, one lock-protected cache in process memory that every
+  instance shares, so a check that runs for each streamed token does not query the Keychain. The cache holds only what a
+  successful read returned: a failed read and an absent item are never kept, and nothing in it reaches disk or logs.
+  Every write and delete goes through `KeychainManager`, which drops the item before the change and keeps no read that
+  overlaps it, so a value read back to confirm a write comes from the Keychain and a slow read cannot restore a replaced
+  or deleted credential. Resetting the app's data drops every item of the service. OAuth and OpenID Connect sign-ins
+  bypass the cache, because a refresh token can be single use. No item is synchronizable or shared with another target;
+  caching one that is needs a way to notice outside changes first.
 - When credentials move between Keychain entries — from legacy agent ids to a shared credential key, for example — the
   destination credential and its sign-in metadata are stored before a selected source entry is deleted. A failed write is
   retried on the next read rather than losing the credential. A failed read is told apart from a genuinely absent entry;
@@ -50,8 +58,12 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - The desktop coding tools run only in the macOS `MACOS_DMG` build, which the DMG workflow builds without the App
   Sandbox; the App Store build stays sandboxed and never registers them. They are advertised only after the user
   attaches a folder to a chat before its first message. That explicit action is the trust boundary for loading the
-  folder's `AGENTS.md`: the file is resolved inside the folder through `DesktopWorkspace`, bounded to 1 MB and
-  32,768 characters, sent to the configured chat server as part of the system prompt, and never logged. The attached
+  folder's `AGENTS.md`, or its `CLAUDE.md` as a fallback: the file is resolved inside the folder through
+  `DesktopWorkspace`, bounded to 1 MB and 32,768 characters, sent to the configured chat server as part of the system
+  prompt, and never logged. The folder's path, the macOS version, architecture, shell, date, time zone, git branch and
+  whether files have uncommitted changes go with it; no file listing, remote, environment variable or credential does.
+  The app reads the git state itself, with every program a repository can configure turned off or refused
+  (`DesktopGitStateReader`). The attached
   folder's path stays on that Mac (`DesktopWorkspaceStore`) and never enters a conversation, a backup, or iCloud Sync;
   Private Chat keeps it in memory. File tools resolve every path through `DesktopWorkspace` so a model-supplied path cannot
   reach outside that folder, even through symlinks or `..`. `bash` is not confined to the folder: it runs with the

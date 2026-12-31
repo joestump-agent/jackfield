@@ -110,31 +110,16 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
     let isInputSchemaSupported: Bool
     /// The icon of the server a personal configuration describes, or `nil` for a server resolved by name.
     let serverIconReference: MCPServerIconReference?
+    private let derived: DerivedNames
 
-    var prefixedName: String {
-        let digest = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
-        return "mcp_\(digest.prefix(60))"
-    }
+    /// The function name sent to the model.
+    var prefixedName: String { derived.prefixedName }
     var legacyPrefixedName: String { "\(serverName)-\(name)" }
-    var id: String { Self.identifier(serverId: serverId, name: name) }
+    var id: String { derived.id }
     var legacyId: String { "\(serverId)-\(name)" }
-    var displayName: String {
-        MCPDisplayText.sanitize(
-            name,
-            fallback: String(localized: "External MCP tool"),
-            maximumLength: 160
-        )
-    }
-    var displayDescription: String? {
-        description.map {
-            MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 500)
-        }
-    }
-    var displayTitle: String? {
-        title.map {
-            MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 160)
-        }
-    }
+    var displayName: String { derived.displayName }
+    var displayDescription: String? { derived.displayDescription }
+    var displayTitle: String? { derived.displayTitle }
     /// Whether the server publishes a title that differs from the tool name.
     var hasDisplayTitle: Bool {
         guard let displayTitle else { return false }
@@ -219,6 +204,7 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
         serverId = ""
         serverName = ""
         serverIconReference = nil
+        derived = DerivedNames(serverId: serverId, name: name, title: title, description: description)
     }
 
     init(
@@ -247,6 +233,36 @@ nonisolated struct MCPToolInfo: Codable, Equatable, Identifiable, Sendable {
             self.isInputSchemaSupported = inputSchema.map { Self.isSupportedSchema($0, depth: 0) } ?? true
         }
         self.serverIconReference = serverIconReference
+        derived = DerivedNames(serverId: serverId, name: name, title: title, description: description)
+    }
+
+    /// The names worked out from what the server published. The chat reads them for every tool whenever it draws, so
+    /// they are hashed and sanitized once, when the tool is made.
+    private nonisolated struct DerivedNames: Equatable, Sendable {
+        let id: String
+        let prefixedName: String
+        let displayName: String
+        let displayDescription: String?
+        let displayTitle: String?
+
+        init(serverId: String, name: String, title: String?, description: String?) {
+            let id = MCPToolInfo.identifier(serverId: serverId, name: name)
+            let digest = SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
+            let displayName = MCPDisplayText.sanitize(
+                name,
+                fallback: String(localized: "External MCP tool"),
+                maximumLength: 160
+            )
+            self.id = id
+            prefixedName = "mcp_\(digest.prefix(60))"
+            self.displayName = displayName
+            displayDescription = description.map {
+                MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 500)
+            }
+            displayTitle = title.map {
+                MCPDisplayText.sanitize($0, fallback: displayName, maximumLength: 160)
+            }
+        }
     }
 
     private nonisolated static func canonicalData<T: Encodable>(_ value: T) -> Data? {
