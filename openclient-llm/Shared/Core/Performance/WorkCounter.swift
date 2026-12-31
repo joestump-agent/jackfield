@@ -20,18 +20,27 @@ nonisolated enum WorkCounter {
         case keychainRead
         case conversationDecode
         case toolRegistryBuild
+        case generatedImageDecode
     }
 
 #if DEBUG
     final class Recorder: Sendable {
         private let counts = LockedBox<[Work: Int]>([:])
+        private let mainThreadCounts = LockedBox<[Work: Int]>([:])
 
         func count(of work: Work) -> Int {
             counts.withValue { $0[work, default: 0] }
         }
 
+        /// How much of `work` ran on the main thread.
+        func mainThreadCount(of work: Work) -> Int {
+            mainThreadCounts.withValue { $0[work, default: 0] }
+        }
+
         fileprivate func add(_ work: Work) {
             counts.withValue { $0[work, default: 0] += 1 }
+            guard Thread.isMainThread else { return }
+            mainThreadCounts.withValue { $0[work, default: 0] += 1 }
         }
     }
 

@@ -295,7 +295,9 @@ extension ChatRepository {
             continuation.yield(.token(content))
         }
         for item in choice?.message.images ?? [] {
-            guard let image = try? GeneratedImageDecoder.decode(dataURL: item.imageUrl.url) else { continue }
+            guard let image = try? await GeneratedImageDecoder.decodeInBackground(dataURL: item.imageUrl.url) else {
+                continue
+            }
             continuation.yield(.image(image.data))
         }
         if let usage = response.usage {
