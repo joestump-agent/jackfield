@@ -4,12 +4,15 @@
 //
 //  Created by Arturo Carretero Calvo on 13/12/2026.
 //  Copyright © 2026 Arturo Carretero Calvo. All rights reserved.
+//  Copyright © 2026 Joe Stump. All rights reserved.
 //
 
 import Foundation
 
 struct MCPToolSearchTool: ChatToolProtocol {
     static let name = "search_mcp_tools"
+    private static let maximumServiceOverviewScalars = 4_096
+    private static let maximumDisplayedMatches = 16
 
     static func guidance(for tools: [ToolDefinition]) -> String {
         guard tools.contains(where: { $0.function.name == name }) else { return "" }
@@ -80,32 +83,81 @@ struct MCPToolSearchTool: ChatToolProtocol {
             if $0.nameMatches != $1.nameMatches { return $0.nameMatches > $1.nameMatches }
             return $0.name < $1.name
         }
-        return ToolExecutionResult(text: "Matches: see supplied tools.", mcpMatches: matches.map(\.name))
+        let displayed = matches.prefix(Self.maximumDisplayedMatches)
+        let lines = displayed.map { match in
+            let name = MCPDisplayText.sanitize(
+                match.name, fallback: "External MCP tool", maximumLength: 160
+            )
+            let description = MCPDisplayText.sanitize(
+                match.description, fallback: "No description available", maximumLength: 160
+            )
+            return neutralizingMarkup("- \(name): \(description)")
+        }
+        let heading = matches.count > displayed.count
+            ? "Matches (showing \(displayed.count) of \(matches.count)):" : "Matches:"
+        return ToolExecutionResult(
+            text: ([heading] + lines).joined(separator: "\n"),
+            mcpMatches: matches.map(\.name)
+        )
     }
 }
 
 private extension MCPToolSearchTool {
     struct Match {
         let name: String
+        let description: String
         let coverage: Int
         let exactName: Bool
         let nameMatches: Int
     }
 
     var services: String {
-        var byID: [String: String] = [:]
-        for tool in catalog where byID[tool.serverId] == nil && tool.isAvailableForAdvertisement {
-            byID[tool.serverId] = tool.serviceName
+        var names: [String: String] = [:]
+        var summaries: [String: String] = [:]
+        for tool in catalog where names[tool.serverId] == nil && tool.isAvailableForAdvertisement {
+            names[tool.serverId] = tool.serviceName
         }
-        for server in servers where byID[server.serverId] != nil {
+        for server in servers where names[server.serverId] != nil {
+            names[server.serverId] = server.displayName
             if let summary = server.displayDescription {
-                byID[server.serverId] = "\(server.displayName): \(summary.prefix(160))"
+                summaries[server.serverId] = String(summary.prefix(160))
             }
         }
-        let text = byID.values.sorted().joined(separator: "; ")
-        return String(text.unicodeScalars.prefix(512))
-            .replacingOccurrences(of: "<", with: "‹")
-            .replacingOccurrences(of: ">", with: "›")
+        let ids = names.keys.sorted { leftID, rightID in
+            let left = names[leftID] ?? leftID
+            let right = names[rightID] ?? rightID
+            if left != right { return left < right }
+            return leftID < rightID
+        }
+        let detailed = ids.map { id in
+            let name = names[id] ?? id
+            guard let summary = summaries[id] else { return name }
+            return "\(name): \(summary)"
+        }.joined(separator: "; ")
+        let text = detailed.unicodeScalars.count <= Self.maximumServiceOverviewScalars
+            ? detailed : boundedOverview(ids.map { names[$0] ?? $0 })
+        return neutralizingMarkup(text)
+    }
+
+    /// Whole names while they fit, then a count, so the model knows that more services can be searched.
+    func boundedOverview(_ names: [String]) -> String {
+        let limit = Self.maximumServiceOverviewScalars
+        let full = names.joined(separator: "; ")
+        guard full.unicodeScalars.count > limit else { return full }
+        var listed: [String] = []
+        // Room for the closing note.
+        var remaining = limit - 64
+        for name in names {
+            let cost = name.unicodeScalars.count + 2
+            guard cost <= remaining else { break }
+            listed.append(name)
+            remaining -= cost
+        }
+        return (listed + ["and \(names.count - listed.count) more searchable services"]).joined(separator: "; ")
+    }
+
+    func neutralizingMarkup(_ text: String) -> String {
+        text.replacingOccurrences(of: "<", with: "‹").replacingOccurrences(of: ">", with: "›")
     }
 
     func match(_ tool: MCPTool, keywords: Set<String>) -> Match? {
@@ -122,8 +174,9 @@ private extension MCPToolSearchTool {
         let coverage = matched.count + keywords.intersection(service).count
         let exactName = keywords == original || action == original || keywords == split || action == split
         return Match(
-            name: tool.toolName, coverage: coverage, exactName: exactName,
-            nameMatches: action.intersection(name).count
+            name: tool.toolName,
+            description: "\(tool.serviceName) / \(tool.rawName): \(tool.description)",
+            coverage: coverage, exactName: exactName, nameMatches: action.intersection(name).count
         )
     }
 
