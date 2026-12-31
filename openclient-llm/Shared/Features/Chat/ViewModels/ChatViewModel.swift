@@ -13,7 +13,24 @@ import Foundation
 final class ChatViewModel {
     // MARK: - Properties
 
-    var state: State
+    /// What `state` holds. Only streamed text is added here directly; everything else goes through `state`.
+    @ObservationIgnored var storedState: State
+    /// The chat's state. It always has the whole text of a streaming reply, but text that arrives while nothing else
+    /// changes is not announced here: what draws it observes `liveReply`.
+    var state: State {
+        get {
+            access(keyPath: \.state)
+            return storedState
+        }
+        set {
+            withMutation(keyPath: \.state) { storedState = newValue }
+            settlePresentation()
+        }
+    }
+    /// The reply that is streaming, for the row that shows it.
+    let liveReply = ChatLiveReply()
+    /// What the chat's screen draws, in parts that change on their own.
+    let presentation = ChatPresentation()
     /// Whether the manual starter-pool and metadata regeneration is under way.
     var isRegeneratingCustomization = false
 
@@ -92,7 +109,7 @@ final class ChatViewModel {
     var persistenceGeneration = 0
     var persistenceResetGeneration = 0
     var loadTask: Task<Void, Never>?
-    var activeAssistantMessageId: UUID?
+    var activeAssistantMessageId: UUID? { didSet { settlePresentation() } }
     var activeModelConfiguration: ChatModelConfiguration?
     var modelConfigurationObservationTask: Task<Void, Never>?
     @ObservationIgnored var appDataResetObservationTask: Task<Void, Never>?
@@ -164,7 +181,7 @@ final class ChatViewModel {
         reminderScheduler: any ReminderScheduling = AppleReminderScheduler(),
         turnEngine: (any ChatTurnEngine)? = nil
     ) {
-        self.state = state
+        self.storedState = state
         self.pendingConversation = conversation
         self.initialFolderID = isPrivateChat ? nil : initialFolderID
         self.persistenceBase = conversation
@@ -217,6 +234,7 @@ final class ChatViewModel {
             getMemoryContextUseCase: memoryContext,
             mcpAuthorizationCoordinator: authorization, userQuestionCoordinator: userQuestionCoordinator
         )
+        settlePresentation()
         startObservingChanges()
     }
 
@@ -430,20 +448,6 @@ private extension ChatViewModel {
 }
 
 extension ChatViewModel {
-    func handleConfigurationEvent(_ event: Event) {
-        switch event {
-        case .modelSelected(let model): selectModel(model)
-        case .systemPromptChanged(let prompt): updateSystemPrompt(prompt)
-        case .attachmentAdded(let data, let fileName, let type):
-            addAttachment(data: data, fileName: fileName, type: type)
-        case .attachmentRemoved(let id): removeAttachment(id)
-        case .modelParametersChanged(let parameters): updateModelParameters(parameters)
-        case .contextWindowChanged(let tokens): updateContextWindow(tokens)
-        case .modelConfigurationChanged(let configuration): updateModelConfiguration(configuration)
-        default: break
-        }
-    }
-
     func selectModel(_ model: LLMModel) {
         guard case .loaded(var loadedState) = state else { return }
         let wasAwaitingSelection = loadedState.awaitingModelSelection
@@ -466,17 +470,6 @@ extension ChatViewModel {
         }
         if wasAwaitingSelection { refreshToolsAfterModelChange(in: loadedState) }
         onChatLoaded?()
-    }
-
-    func updateSystemPrompt(_ prompt: String) {
-        guard case .loaded(var loadedState) = state else { return }
-        loadedState.systemPrompt = prompt
-        if loadedState.conversation != nil {
-            loadedState.conversation?.systemPrompt = prompt
-        }
-        refreshContextUsage(in: &loadedState)
-        state = .loaded(loadedState)
-        scheduleConversationPersistence()
     }
 
     func observeAppDataReset() {

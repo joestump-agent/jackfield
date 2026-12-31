@@ -62,6 +62,37 @@ extension ChatViewModelTests {
         XCTAssertTrue(ModelChatSession(sut).canSend)
     }
 
+    func test_session_catalogArrivesLate_firstFrameShowsTheChatAndThePickerFollows() async throws {
+        // Given
+        let gate = TestAsyncGate()
+        mockFetchModels.gate = gate
+        mockFetchModels.result = .success([LLMModel(id: "first"), LLMModel(id: "gpt-4")])
+        let session = ModelChatSession(sut)
+        sut.send(.conversationLoaded(savedChat(modelId: "gpt-4")))
+        XCTAssertTrue(session.isScreenLoading)
+
+        // When
+        session.screenAppeared()
+
+        // Then: what the screen draws from is settled before anything is awaited.
+        XCTAssertFalse(session.isScreenLoading)
+        XCTAssertEqual(session.navigationTitle, "Saved question")
+        XCTAssertEqual(session.transcriptValue.messages.map(\.content), ["Saved question"])
+        XCTAssertTrue(session.availableModels.isEmpty)
+        XCTAssertNil(session.selectedModel)
+        let question = try XCTUnwrap(session.transcriptValue.messages.first)
+        XCTAssertFalse(session.row(for: question, in: session.transcriptValue, showsTip: false).content.canEdit)
+
+        // When
+        await gate.open()
+        await sut.loadTask?.value
+
+        // Then
+        XCTAssertEqual(session.availableModels.map(\.id), ["first", "gpt-4"])
+        XCTAssertEqual(session.selectedModel?.id, "gpt-4")
+        XCTAssertTrue(session.row(for: question, in: session.transcriptValue, showsTip: false).content.canEdit)
+    }
+
     func test_send_viewAppeared_knownCatalog_isReadyToSendWithoutWaiting() async throws {
         // Given
         let gate = TestAsyncGate()

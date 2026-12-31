@@ -35,6 +35,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     /// Bumped never: an agent chat's rows report no layout changes of their own.
     var renderedMessageRevision = 0
+    @ObservationIgnored private let toolCallStates = AgentToolCallStateCache()
 
     /// Unused by an agent chat, which has no edit sheet; the protocol requires them.
     var editingMessage: ChatMessage?
@@ -100,11 +101,14 @@ final class AgentChatSession: @MainActor ChatSession {
     // MARK: Transcript
 
     var transcriptValue: [ChatTranscriptItem<AgentChatMessage>] {
-        AgentChatFeed.transcriptItems(
-            for: engine.blocks,
-            isTurnActive: engine.isTurnActive,
-            showsDebugDetails: engine.showsDebugDetails
-        )
+        toolCallStates.pass {
+            AgentChatFeed.transcriptItems(
+                for: engine.blocks,
+                isTurnActive: engine.isTurnActive,
+                showsDebugDetails: engine.showsDebugDetails,
+                callStates: toolCallStates
+            )
+        }
     }
 
     var scrollSnapshot: ChatScrollState.Snapshot { engine.scrollSnapshot }
@@ -269,7 +273,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var composerErrorText: String? { nil }
 
-    var todoList: ChatTodoList? { ChatTodoList.current(blocks: engine.blocks) }
+    var todoList: ChatTodoList? { ChatTodoList.current(blocks: engine.blocks, callStates: toolCallStates) }
 
     @ViewBuilder
     func composerControls(

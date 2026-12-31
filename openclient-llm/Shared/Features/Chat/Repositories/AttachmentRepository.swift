@@ -44,7 +44,7 @@ nonisolated struct AttachmentRepository: AttachmentRepositoryProtocol, @unchecke
 
     init(fileManager: FileManager = .default, baseURL: URL? = nil) {
         self.fileManager = fileManager
-        let baseURL = baseURL ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let baseURL = baseURL ?? AppDataLocation.documentsURL
         self.baseURL = baseURL
         self.fileResolver = AttachmentFileResolver(fileManager: fileManager, baseURL: baseURL)
     }

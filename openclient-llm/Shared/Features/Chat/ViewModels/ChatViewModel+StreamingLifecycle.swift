@@ -14,6 +14,7 @@ import UIKit
 
 extension ChatViewModel {
     func cancelActiveStreaming(shouldPersist: Bool = true) {
+        PerformanceSignpost.cancel(.firstToken)
         turnEngine.stopTurn()
         if let activeAssistantMessageId {
             flushStreamingTextUpdates(for: activeAssistantMessageId)
