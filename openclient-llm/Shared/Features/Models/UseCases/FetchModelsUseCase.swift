@@ -10,11 +10,20 @@ import Foundation
 
 protocol FetchModelsUseCaseProtocol: Sendable {
     var isConfigured: Bool { get }
+    /// The catalog last read from the server configured now with its current credentials, if there is one.
+    var lastKnownModels: [LLMModel]? { get }
     func execute() async throws -> [LLMModel]
+    /// Reads the catalog, and first reports it to `onUsable` when a slower lookup would hold it up.
+    func execute(onUsable: ([LLMModel]) -> Void) async throws -> [LLMModel]
 }
 
 extension FetchModelsUseCaseProtocol {
     var isConfigured: Bool { true }
+    var lastKnownModels: [LLMModel]? { nil }
+
+    func execute(onUsable: ([LLMModel]) -> Void) async throws -> [LLMModel] {
+        try await execute()
+    }
 }
 
 struct FetchModelsUseCase: FetchModelsUseCaseProtocol {
@@ -22,25 +31,84 @@ struct FetchModelsUseCase: FetchModelsUseCaseProtocol {
 
     private let repository: ModelsRepositoryProtocol
     private let settingsManager: SettingsManagerProtocol
+    private let catalog: ModelCatalogStore
     var isConfigured: Bool { settingsManager.hasValidServerConfiguration() }
+    var lastKnownModels: [LLMModel]? {
+        let key = catalogKey
+        return catalog.models(for: key).map { applyingOverrides(to: $0, serverBaseURL: key.serverBaseURL) }
+    }
 
     // MARK: - Init
 
+    /// - parameter catalog: Where the catalog is kept. Only the app's own repository shares the app's catalog
+    ///   by default, so another repository's models never reach it.
     init(
-        repository: ModelsRepositoryProtocol = ModelsRepository(),
-        settingsManager: SettingsManagerProtocol = SettingsManager()
+        repository: ModelsRepositoryProtocol? = nil,
+        settingsManager: SettingsManagerProtocol = SettingsManager(),
+        catalog: ModelCatalogStore? = nil
     ) {
-        self.repository = repository
+        self.repository = repository ?? ModelsRepository()
         self.settingsManager = settingsManager
+        self.catalog = catalog ?? (repository == nil ? .shared : ModelCatalogStore())
     }
 
     // MARK: - Execute
 
     func execute() async throws -> [LLMModel] {
-        let serverBaseURL = settingsManager.getServerBaseURL()
+        try await execute { _ in }
+    }
+
+    /// A catalog of a server or credentials that were replaced meanwhile is dropped, and the one for the
+    /// current configuration is read instead.
+    func execute(onUsable: ([LLMModel]) -> Void) async throws -> [LLMModel] {
+        while true {
+            let key = catalogKey
+            let serverBaseURL = key.serverBaseURL
+            // Without a scope there is no telling whether the credentials changed, so nothing is shared or kept.
+            guard !key.authorizationScope.isEmpty else {
+                let models = try await fetchCatalog(serverBaseURL: serverBaseURL) {
+                    onUsable(applyingOverrides(to: $0, serverBaseURL: serverBaseURL))
+                }
+                return applyingOverrides(to: models, serverBaseURL: serverBaseURL)
+            }
+            do {
+                for try await update in catalog.updates(for: key, fetch: { onUsable in
+                    let models = try await fetchCatalog(serverBaseURL: serverBaseURL) {
+                        if key == catalogKey { onUsable($0) }
+                    }
+                    guard key == catalogKey else { throw CancellationError() }
+                    return models
+                }) {
+                    guard key == catalogKey else { break }
+                    switch update {
+                    case .usable(let models): onUsable(applyingOverrides(to: models, serverBaseURL: serverBaseURL))
+                    case .complete(let models): return applyingOverrides(to: models, serverBaseURL: serverBaseURL)
+                    }
+                }
+            } catch where key != catalogKey {
+                LogManager.info("model catalog dropped: the server configuration changed")
+            }
+            try Task.checkCancellation()
+        }
+    }
+}
+
+// MARK: - Private
+
+private extension FetchModelsUseCase {
+    var catalogKey: ModelCatalogStore.Key {
+        ModelCatalogStore.Key(
+            serverBaseURL: settingsManager.getServerBaseURL(),
+            authorizationScope: settingsManager.getMCPAuthorizationScope()
+        )
+    }
+
+    /// Reads the catalog without the manual capabilities, which can change while it is kept.
+    func fetchCatalog(serverBaseURL: String, onUsable: ([LLMModel]) -> Void) async throws -> [LLMModel] {
+        async let fetchedInfo = repository.fetchModelInfo()
         var models = try await repository.fetchModels()
 
-        if let modelInfoList = try? await repository.fetchModelInfo(), !modelInfoList.isEmpty {
+        if let modelInfoList = try? await fetchedInfo, !modelInfoList.isEmpty {
             let infoByName = Dictionary(
                 modelInfoList.map { ($0.id, $0) },
                 uniquingKeysWith: { _, last in last }
@@ -64,6 +132,11 @@ struct FetchModelsUseCase: FetchModelsUseCaseProtocol {
             }
         } else {
             // LiteLLM /model/info not available — try Ollama /api/show enrichment
+            onUsable(models.map { model in
+                var updated = model.asServerCatalogModel()
+                updated.provider = LLMModel.Provider.from(model.ownedBy)
+                return updated
+            })
             let rootURL = ollamaRootURL(from: serverBaseURL)
             let ollamaDetails = await fetchOllamaDetails(for: models, rootURL: rootURL)
 
@@ -81,19 +154,19 @@ struct FetchModelsUseCase: FetchModelsUseCaseProtocol {
             }
         }
 
-        return models.map { model in
-            var updated = model.asServerCatalogModel()
+        return models.map { $0.asServerCatalogModel() }
+    }
+
+    func applyingOverrides(to models: [LLMModel], serverBaseURL: String) -> [LLMModel] {
+        models.map { model in
+            var updated = model
             updated.capabilityOverride = settingsManager.getModelCapabilityOverride(
-                for: updated.id, serverBaseURL: serverBaseURL
+                for: model.id, serverBaseURL: serverBaseURL
             )
             return updated
         }
     }
-}
 
-// MARK: - Private
-
-private extension FetchModelsUseCase {
     func fetchOllamaDetails(for models: [LLMModel], rootURL: String) async -> [String: OllamaShowResponse] {
         await withTaskGroup(of: (String, OllamaShowResponse?).self) { group in
             for model in models {

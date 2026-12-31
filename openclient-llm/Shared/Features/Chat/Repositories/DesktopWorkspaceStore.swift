@@ -18,7 +18,7 @@ nonisolated struct DesktopWorkspaceStore: @unchecked Sendable {
 
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = AppDataLocation.defaults) {
         self.defaults = defaults
     }
 

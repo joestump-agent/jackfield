@@ -75,7 +75,7 @@ final class SettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     // MARK: - Init
 
     init(
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults = AppDataLocation.defaults,
         keychainManager: KeychainManagerProtocol = KeychainManager()
     ) {
         self.defaults = defaults

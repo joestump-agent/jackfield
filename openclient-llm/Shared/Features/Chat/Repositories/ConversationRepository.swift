@@ -143,7 +143,9 @@ struct ConversationRepository: ConversationRepositoryProtocol {
         expectedBase: Conversation?,
         creationPlacement: ConversationCreationPlacement?
     ) async throws -> Conversation {
-        try await performMutation { synchronize in
+        let span = PerformanceSignpost.start(.conversationSave)
+        defer { span.end() }
+        return try await performMutation { synchronize in
             try await saveSerialized(
                 conversation,
                 expectedBase: expectedBase,
@@ -429,7 +431,7 @@ private extension ConversationRepository {
     }
 
     func clearWidgetSnapshot() {
-        guard AppGroupStore.clearConversations() else { return }
+        guard !AppDataLocation.isSeeded, AppGroupStore.clearConversations() else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.conversationsWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.pinnedConversationsWidgetKind)
         WidgetCenter.shared.reloadTimelines(ofKind: AppGroupStore.latestConversationWidgetKind)
@@ -452,6 +454,7 @@ private extension ConversationRepository {
     }
 
     func updateWidgetSnapshot(conversations: [Conversation]) {
+        guard !AppDataLocation.isSeeded else { return }
         let sorted = conversations.sorted {
             if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
             return $0.id.uuidString < $1.id.uuidString
