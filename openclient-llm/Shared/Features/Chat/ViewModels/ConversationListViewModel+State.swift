@@ -65,6 +65,7 @@ extension ConversationListViewModel {
         availableModels = loaded.availableModels
         errorMessage = loaded.errorMessage
         searchQuery = loaded.searchQuery
+        searchMatches = nil
         filteredConversations = loaded.filteredConversations
         activeTagFilter = loaded.activeTagFilter
         projectScope = loaded.projectScope

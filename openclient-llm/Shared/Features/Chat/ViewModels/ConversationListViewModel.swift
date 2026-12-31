@@ -66,6 +66,7 @@ final class ConversationListViewModel {
     var selectedConversation: Conversation?
     var availableModels: [LLMModel] = []
     var errorMessage: String?
+    /// The search the list shows the results of. What the field holds by now is `requestedQuery`.
     var searchQuery = ""
     var filteredConversations: [Conversation] = []
     var activeTagFilter: String?
@@ -86,6 +87,11 @@ final class ConversationListViewModel {
     private(set) var isRefreshingManually = false
     let folderRepository: any ConversationFolderRepositoryProtocol
     var requestedScope: ConversationProjectScope = .none
+    @ObservationIgnored var requestedQuery = ""
+    @ObservationIgnored var searchMatches: Set<UUID>?
+    @ObservationIgnored var searchTask: Task<Void, Never>?
+    let searchDelay: Duration
+    let findMatches: FindMatches
     var folderLoadID = UUID()
     var folderIssue: FolderIssue?
     var isSavingFolderChange = false
@@ -156,6 +162,10 @@ final class ConversationListViewModel {
         },
         agentConversationRepository: ConversationRepositoryProtocol = ConversationRepository(),
         workspaceStore: DesktopWorkspaceStore = .shared,
+        searchDelay: Duration = .milliseconds(150),
+        findMatches: @escaping FindMatches = { query, conversations in
+            try await query.matchingIDs(in: conversations)
+        },
         cloudRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     ) {
         self.loadConversationsUseCase = loadConversationsUseCase
@@ -173,8 +183,13 @@ final class ConversationListViewModel {
         self.makeA2ARepository = makeA2ARepository
         self.agentConversationRepository = agentConversationRepository
         self.workspaceStore = workspaceStore
+        self.searchDelay = searchDelay
+        self.findMatches = findMatches
         self.cloudRetryDelays = cloudRetryDelays
-        if case .loaded(let loaded) = state { updateLoadedState(loaded) }
+        if case .loaded(let loaded) = state {
+            requestedQuery = loaded.searchQuery
+            updateLoadedState(loaded)
+        }
         observeAppDataReset()
         observeConversationUpdated()
     }
@@ -183,6 +198,7 @@ final class ConversationListViewModel {
         appDataResetObservationTask?.cancel()
         conversationUpdateObservationTask?.cancel()
         errorDismissTask?.cancel()
+        searchTask?.cancel()
     }
 
     /// The A2A repository one agent's chats are read through, built from its saved card record.
@@ -234,7 +250,7 @@ final class ConversationListViewModel {
             do {
                 let conversations = try await loadConversationsUseCase.executeLocally()
                 updateLoadedState(LoadedState(conversations: conversations, projectScope: requestedScope))
-                applySearchFilter()
+                runSearch()
                 await reloadFolders()
                 reloadAgentChatsState()
 
@@ -272,7 +288,7 @@ final class ConversationListViewModel {
             guard isLoaded else { return }
             self.conversations = conversations
             errorMessage = nil
-            applySearchFilter()
+            runSearch()
         } catch {
             showError(error.localizedDescription)
         }
@@ -389,12 +405,6 @@ private extension ConversationListViewModel {
         }
     }
 
-    func updateSearch(_ query: String) {
-        guard isLoaded else { return }
-        searchQuery = query
-        applySearchFilter()
-    }
-
     func togglePin(_ id: UUID) async {
         guard isLoaded, let conversation = conversations.first(where: { $0.id == id }) else { return }
         let newValue = !conversation.isPinned
@@ -413,7 +423,7 @@ private extension ConversationListViewModel {
             let savedTags = try await updateConversationTagsUseCase.execute(id, tags: tags)
             guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
             conversations[index].tags = savedTags
-            applySearchFilter()
+            runSearch()
         } catch {
             showError(error.localizedDescription)
         }
@@ -433,7 +443,7 @@ private extension ConversationListViewModel {
             guard isLoaded, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
             conversations[index].title = trimmed
             conversations[index].updatedAt = Date()
-            applySearchFilter()
+            runSearch()
         } catch {
             showError(error.localizedDescription)
         }
@@ -467,7 +477,7 @@ private extension ConversationListViewModel {
             self.conversations = conversations
             importResult = result
             errorMessage = nil
-            applySearchFilter()
+            runSearch()
             NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
         } catch is CancellationError where Task.isCancelled {
             return

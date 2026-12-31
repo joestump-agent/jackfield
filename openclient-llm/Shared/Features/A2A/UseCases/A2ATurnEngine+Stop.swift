@@ -77,25 +77,31 @@ extension A2ATurnEngine {
 
     // MARK: - Sending after a stop
 
-    /// Holds a message until the server has answered the stop before it. The answer is bounded by
-    /// the request's own timeout, and a stop that failed holds nothing back: the send is then
-    /// refused and retried as any other.
+    /// Holds a message until the server has answered the stop before it, and until a refresh of
+    /// the transcript has ended. Each is bounded by its request's own timeout, and one that failed
+    /// holds nothing back: the send is then refused and retried as any other.
     /// - throws: `CancellationError` when the turn ended during the wait, so nothing is sent.
     func waitForStoppedRun() async throws {
         if let stopTask {
-            // Awaiting the task itself would not end when the turn is stopped; the stream does.
-            let (ended, continuation) = AsyncStream<Void>.makeStream()
-            Task {
-                await stopTask.value
-                continuation.finish()
-            }
-            for await _ in ended {}
+            await Self.awaitUnlessCancelled(stopTask)
             // Another stop may have replaced it during the wait, and that one is still to be
             // waited for. A finished one that stays would be awaited again by every later send.
             if self.stopTask == stopTask { self.stopTask = nil }
         }
+        await waitForRefresh()
         try Task.checkCancellation()
         isSendHeld = false
+    }
+
+    /// Waits for a task to end, or for the caller to be cancelled. Awaiting the task itself would
+    /// not end when the turn is stopped; the stream does.
+    static func awaitUnlessCancelled(_ task: Task<Void, Never>) async {
+        let (ended, continuation) = AsyncStream<Void>.makeStream()
+        Task {
+            await task.value
+            continuation.finish()
+        }
+        for await _ in ended {}
     }
 
     // MARK: - Private

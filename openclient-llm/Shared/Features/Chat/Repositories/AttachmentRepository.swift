@@ -30,6 +30,14 @@ nonisolated protocol AttachmentRepositoryProtocol: Sendable {
     func deleteAll() throws
 }
 
+nonisolated extension AttachmentRepositoryProtocol {
+    /// The bytes of `attachment`, those in memory first, read away from the caller's actor.
+    @concurrent
+    func bytes(of attachment: ChatMessage.Attachment) async throws -> Data {
+        try attachment.transientData ?? load(attachment: attachment)
+    }
+}
+
 // MARK: - AttachmentRepository
 
 // Safety: FileManager is thread-safe per Apple documentation. All stored properties are immutable (`let`).

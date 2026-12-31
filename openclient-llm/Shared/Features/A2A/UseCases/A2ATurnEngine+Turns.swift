@@ -116,6 +116,8 @@ extension A2ATurnEngine {
         blocks = []
         resetSurfaces()
         transcript = .notLoaded
+        // The rows the device saved stay on screen while the server is asked for its own.
+        if keepingConversation { seedBlocksFromMirror() }
         loadTranscript()
         onTargetChanged?()
     }

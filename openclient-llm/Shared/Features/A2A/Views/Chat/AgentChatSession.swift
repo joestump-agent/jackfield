@@ -155,7 +155,7 @@ final class AgentChatSession: @MainActor ChatSession {
     private func populatedTranscriptView(_ items: [ChatTranscriptItem<AgentChatMessage>]) -> some View {
         VStack(spacing: ChatTranscriptLayout.messageSpacing) {
             transcriptFailureView
-            if engine.transcript == .loading {
+            if engine.transcript == .loading || engine.transcript == .refreshing {
                 ProgressView()
                     .tint(.secondary)
                     .frame(maxWidth: .infinity)
@@ -553,6 +553,7 @@ extension AgentChatSession {
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)
+                .disabled(!engine.canRetryTranscript)
             }
         }
     }
