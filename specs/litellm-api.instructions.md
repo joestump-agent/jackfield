@@ -209,15 +209,17 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   not call it, and publishing every skill of a repository is the server operator's job.
 - Enabled LiteLLM server-side sandbox skill IDs (prefix `litellm_skill_`) ride on `POST /chat/completions` as
   `container: {"skills": [{"skill_id": "..."}]}`. LiteLLM converts each entry into a tool, injects its SKILL.md into
-  the system prompt, and executes sandboxed code server-side, so the client registers no skill tools of its own. The
-  sandbox loop and its file collection only run on complete responses, so only a container with LiteLLM server-side
+  the system prompt, and executes sandboxed code server-side, so the client registers no sandbox skill tools of its own.
+  The sandbox loop and its file collection only run on complete responses, so only a container with LiteLLM server-side
   sandbox entries requests `stream: false` and re-emits the result as chunks. Prompt-only Markdown skills keep the
-  normal streaming path and are never sent in the container: the client appends a compact `## Skills` section to the
-  system message with one line per prompt-only skill (display name, description, and the `read_skill(name:)` hint)
-  and no SKILL.md body, so the base prompt never carries skill text. Names and descriptions come from `GET /v1/skills`
-  (cursor pagination, bounded pages), cached per enabled set for the life of the repository so no completion round
-  adds a catalog request; an id missing from the catalog falls back to its id, and an unreachable catalog is cached
-  as empty rather than retried every turn. Files the sandbox produces arrive as top-level
+  normal streaming path. When the request offers `read_skill`, prompt-only skills stay out of the container: the client
+  appends a compact `## Skills` section to the system message with one line per skill (display name, description, and the
+  `read_skill(name:)` hint) and no SKILL.md body. A request without `read_skill` (a model without tools, the tool turned
+  off, or the loop's final answer round) keeps every enabled skill in the container, because the model could not read
+  one otherwise. Names and descriptions come from `GET /v1/skills` (cursor pagination, bounded pages), cached per
+  enabled set for the life of the repository, which is one turn, so completion rounds add no catalog request; an id
+  missing from the catalog falls back to its id, and an unreachable catalog is cached as empty for that turn. Files the
+  sandbox produces arrive as top-level
   `_litellm_generated_files: [{name, mime_type, content_base64}]`; attach them to
   the assistant message like generated images, resolving the real content type from magic bytes before falling back to
   the declared MIME type and the file extension. Enforce the shared size limit and skip oversized files with a warning.
