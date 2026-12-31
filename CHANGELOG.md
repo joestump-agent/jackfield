@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-## [Unreleased]
+## [1.11.0-build-156] - 2026-12-30
 
 ### Added
 - Agent chats can be steered: a message sent while an agent works stops that run, keeps the partial reply, and is sent
@@ -24,6 +24,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - The direct-download Mac app offers an `edit` tool that replaces exact text in a file in the attached folder.
 - The ellipsis menu in model and agent chats includes Info, opening a read-only sheet of session, target, conversation, model, agent, and current-agent-card metadata; credentials, prompts, attachments and raw payloads stay out, token usage follows the existing preference, and model chats keep Info while streaming.
 - The agent's task list is pinned above the composer in model and agent chats, expands and collapses, and updates as the agent works through it.
+- The direct-download Mac app offers an `ls` tool that lists a folder of the coding folder.
+- The direct-download Mac app offers a `glob` tool that finds files in the coding folder by pattern.
+- The direct-download Mac app offers a `grep` tool that searches files in the coding folder for a regular expression.
 
 ### Changed
 - A coding turn runs on a larger agent budget, up to 100 rounds, 250 tool calls and an hour, so a coding task is no longer
@@ -46,6 +49,9 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 - Truncating an oversized tool result no longer ate the tool's own tail: the cut fell on a blind byte slice, so read footers and bash tails disappeared; results are now cut on line boundaries, coding turns keep a 36,000-character result cap, and oversized `bash` output is saved to a temporary file named in the truncation notice.
 - Drawing, scrolling or searching the chat history no longer writes an export of every visible chat to the temporary folder; a chat is exported only when it is shared, and the readable copies earlier versions left behind are removed.
 - Launch no longer waits a fixed second before it opens the app; the splash fades out over the first screen as soon as it is ready.
+- The `glob` and `grep` coding tools no longer walk generated trees like `.build` and `node_modules` or entries hidden
+  by `.gitignore` files unless the call passes `include_ignored`, and a search cut short by its visited cap reports the
+  cut-off instead of reading as no matches.
 - Fetching reminders no longer crashes the app: EventKit's completion ran main-actor-isolated code on its own queue, which trapped as soon as `get_reminders` ran.
 - The cursor at the end of a streaming answer no longer blinks, and a pinned chat's title lines up with the others in the drawer.
 - A question an agent chat is waiting on opens by itself again when the chat is reopened; dismissing its sheet only lowers it, and the transcript's Answer row opens it again.

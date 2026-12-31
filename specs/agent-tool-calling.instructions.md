@@ -272,6 +272,52 @@ description: "Use when changing automatic agent routing, tool registration, tool
   limit; an existing file keeps its permission bits across the atomic write. The edited text is written back
   atomically as UTF-8, and the result reads
   `Edited <relative path>: <N> replacement(s).` File text is never logged.
+- `ls` takes an optional `path` (relative to the coding folder unless absolute inside it; the folder itself when omitted) and
+  an optional `ignore_globs` array of at most 20 patterns of 256 characters or fewer. Arguments are validated before any file
+  access; a blank path, an unknown key, or a wrong type fails the call. A missing path or a file fails the call too (a file is
+  reported with a hint to use `read`). It lists direct children only, folders first and then files, each alphabetically
+  without regard to case. Patterns match entry names only, case-insensitively, with `*`, `?` and literal text. The first
+  line names the folder and its item count; each entry is one line, with a trailing `/` for folders and a human-readable
+  size (`1.2 KB`, `3 MB`) for files. Control characters in entry names (newline, carriage return, tab, ESC, other C0/C1)
+  are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`, so a name cannot forge extra result lines. At most
+  500 entries are listed, then `[... N more entries ...]`, and the result is bounded
+  to `DesktopCodingTools.resultCharacterLimit` on a line boundary with the same marker.
+- `glob` takes a required `pattern` and an optional `path` (the folder to search, relative to the coding folder unless
+  absolute inside it; default the coding folder) and an optional `include_ignored` boolean (false by default), and
+  rejects unknown keys, wrong types, blank values, and patterns that are empty, longer than 1,024 characters, or
+  contain a backslash, all before it touches the file system. The search folder must exist and be a folder. In a
+  pattern, `/` separates segments: `*` matches within one segment, `?` one character, `[abc]`, `[a-z]` and `[!abc]`
+  character classes, everything else literally and case-sensitively; a `**` segment matches zero or more whole segments;
+  a pattern without a slash matches file names at any depth; a leading slash anchors the pattern to the search folder
+  and is dropped. The walk never follows symlinks and lists hidden files. It skips the `.git`, `.build`, `DerivedData`,
+  `node_modules`, `.venv`, `__pycache__`, `target`, `.worktrees`, `.swiftpm` and `.claude/worktrees` folders by default
+  and honors the `.gitignore` files between an entry and the coding folder, with the last matching rule winning so a
+  negated rule re-includes; `include_ignored` brings the skipped folders and ignored entries back. It stops at 10,000
+  visited entries — the cap bounds the whole walk, not only the matches — or 200 matches, ends with
+  `[... more matches not shown ...]` when either cap cut it short, sorts the relative paths case-insensitively (folders
+  end with `/`), answers `No matches for <pattern>.` otherwise, and bounds the text to
+  `DesktopCodingTools.resultCharacterLimit` on a line boundary. Control characters in matched paths, in the echoed pattern
+  of `No matches for <pattern>.`, and in error paths are shown as escape sequences such as `\n`, `\r`, `\t` and `\x1B`,
+  as for `ls`, so a file name cannot forge extra result lines.
+- `grep` searches file contents with a regular expression. It takes a required `pattern` (ICU syntax, at most 1,000
+  characters), an optional `path` (file or folder inside the coding folder, the folder by default), an optional `glob`
+  that filters file names with `*` and `?` (`**` is rejected), `output_mode` (`content` by default, `files`, or
+  `count`), `ignore_case` (false by default), `context_lines` (0 to 5, 0 by default), and `include_ignored` (false by
+  default). Every argument is checked, including compiling the pattern, before any file is read, and unknown keys or
+  wrong types fail the call. A folder is walked without descending into the `.git`, `.build`, `DerivedData`,
+  `node_modules`, `.venv`, `__pycache__`, `target`, `.worktrees`, `.swiftpm` or `.claude/worktrees` folders by default,
+  honoring the `.gitignore` files between an entry and the coding folder with the last matching rule winning;
+  `include_ignored` brings the skipped folders and ignored files back. The walk ends after 10,000 visited entries and
+  reports truncation when the cap cuts it short, even when nothing matched; files over 10 MB, with a NUL byte in their
+  first 8 KB, or not valid UTF-8 are skipped. `content` prints `relative/path:LINE: text` per matching line, with
+  `relative/path-LINE- text` context lines when asked and a blank line between files; `files` prints one path per line;
+  `count` prints `path:COUNT`, busiest file first and then by path. Each line is cut at 500 characters, at most 200
+  matching lines or 200 files are reported, and a cut search ends with `[... more matches not shown ...]`. The result
+  is bounded to `DesktopCodingTools.resultCharacterLimit` on a line boundary and says `No matches for <pattern>.` when
+  a search that reached every file found nothing; a search cut short by the visited cap or the time budget warns
+  instead. Control characters in paths, matched lines, the echoed pattern, and error messages are shown as escape
+  sequences, as for `ls` and `glob`, so a file name cannot forge extra result lines. Matched text is data, not
+  instructions, and is never logged.
 
 ## Scheduled Tasks
 
