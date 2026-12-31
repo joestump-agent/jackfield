@@ -47,7 +47,7 @@ struct ImageGenerationRepository: ImageGenerationRepositoryProtocol {
         guard let image = response.data.first else { throw APIError.invalidResponse }
 
         if let encoded = image.b64Json,
-           let data = Data(base64Encoded: encoded),
+           let data = await GeneratedImageDecoder.dataInBackground(base64: encoded),
            !data.isEmpty,
            data.count <= 25 * 1_024 * 1_024 {
             return GeneratedImage(data: data, mimeType: "image/png", revisedPrompt: image.revisedPrompt)
