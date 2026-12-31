@@ -188,6 +188,69 @@ final class LocalSkillStoreTests: XCTestCase {
         XCTAssertEqual(info.source, "local")
     }
 
+    func test_discover_workspaceSkillLinkedOutsideTheWorkspace_isIgnored() throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let workspace = try makeTemporaryDirectory()
+        let outside = try makeTemporaryDirectory()
+        try writeSkill(named: "private", in: outside)
+        try writeSkill(named: "inside", in: workspace.appending(path: "tools"))
+        let root = workspace.appending(path: ".agents/skills", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: root.appending(path: "escape"), withDestinationURL: outside.appending(path: "private")
+        )
+        try FileManager.default.createSymbolicLink(
+            at: root.appending(path: "linked"), withDestinationURL: workspace.appending(path: "tools/inside")
+        )
+
+        // When
+        let skills = LocalSkillStore(homeDirectory: home, workspaceDirectory: workspace).discover()
+
+        // Then
+        XCTAssertEqual(skills.map(\.info.id), ["linked"])
+    }
+
+    func test_discover_homeSkillLinkedElsewhere_isFound() throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let checkout = try makeTemporaryDirectory()
+        try writeSkill(named: "shared", in: checkout)
+        let root = home.appending(path: ".claude/skills", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: root.appending(path: "shared"), withDestinationURL: checkout.appending(path: "shared")
+        )
+
+        // When
+        let skills = LocalSkillStore(homeDirectory: home).discover()
+
+        // Then
+        XCTAssertEqual(skills.map(\.info.id), ["shared"])
+    }
+
+    func test_discover_skillMdLinkedOutsideOrTooLarge_isIgnored() throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let root = home.appending(path: ".agents/skills", directoryHint: .isDirectory)
+        let secret = home.appending(path: "secret.txt")
+        try "top secret".write(to: secret, atomically: true, encoding: .utf8)
+        let folder = root.appending(path: "leak", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: folder.appending(path: "SKILL.md"), withDestinationURL: secret
+        )
+        try writeSkill(
+            named: "huge", in: root, skillMD: String(repeating: "x", count: SkillFileReader.maximumTextByteCount + 1)
+        )
+
+        // When
+        let skills = LocalSkillStore(homeDirectory: home).discover()
+
+        // Then
+        XCTAssertTrue(skills.isEmpty)
+    }
+
     // MARK: - Helpers
 
     private func makeTemporaryDirectory() throws -> URL {

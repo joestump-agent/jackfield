@@ -46,6 +46,8 @@ nonisolated struct LocalSkillStore: Sendable {
 
     /// Scans every root for direct subfolders with a `SKILL.md` and maps each into a `LocalSkill`.
     /// Missing roots yield nothing, so iOS simply discovers no local skills.
+    /// A folder in the workspace has to stay inside the workspace once its symlinks are resolved: a
+    /// checked-out repository does not get to point a skill at the rest of the disk.
     func discover(fileManager: FileManager = .default) -> [LocalSkill] {
         var skillsByID: [String: LocalSkill] = [:]
         var orderedIDs: [String] = []
@@ -56,7 +58,8 @@ nonisolated struct LocalSkillStore: Sendable {
             for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 var isDirectory: ObjCBool = false
                 guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue,
-                      let skill = Self.skill(in: folder, fileManager: fileManager),
+                      isAllowed(folder, in: root),
+                      let skill = Self.skill(in: folder),
                       skillsByID[skill.info.id] == nil else { continue }
                 skillsByID[skill.info.id] = skill
                 orderedIDs.append(skill.info.id)
@@ -65,10 +68,22 @@ nonisolated struct LocalSkillStore: Sendable {
         return orderedIDs.compactMap { skillsByID[$0] }
     }
 
+    /// `discover()` off the caller's actor, because it reads every skill's `SKILL.md`.
+    @concurrent
+    func loadSkills() async -> [LocalSkill] {
+        discover()
+    }
+
+    private func isAllowed(_ folder: URL, in root: URL) -> Bool {
+        guard let workspaceDirectory, root == roots.last else { return true }
+        return (try? DesktopWorkspace(root: workspaceDirectory).resolve(folder.path)) != nil
+    }
+
     /// Maps one skill folder into a `LocalSkill`, or nil when it has no readable `SKILL.md`.
-    private static func skill(in folder: URL, fileManager: FileManager) -> LocalSkill? {
-        let skillFile = folder.appending(path: "SKILL.md")
-        guard let text = try? String(contentsOf: skillFile, encoding: .utf8) else { return nil }
+    /// The file goes through the same confinement and size limit as a model's read.
+    private static func skill(in folder: URL) -> LocalSkill? {
+        guard let skillFile = try? SkillFileReader.resolve(path: "SKILL.md", in: folder),
+              let text = try? SkillFileReader.readText(from: skillFile) else { return nil }
         let frontMatter = SkillFrontMatter.parse(text)
         let folderName = folder.lastPathComponent
         let name = frontMatter.name ?? folderName

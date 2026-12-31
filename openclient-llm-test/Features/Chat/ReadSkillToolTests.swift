@@ -222,7 +222,78 @@ final class ReadSkillToolTests: XCTestCase {
         XCTAssertEqual(hub.hubContentNames, ["Hub Skill"])
     }
 
+    func test_execute_hubBackedSkillWithPath_failsInsteadOfReturningSkillMd() async throws {
+        // Given
+        let hub = MockFetchSkillsUseCase()
+        let sut = makeHubTool(hub)
+
+        // When
+        do {
+            _ = try await sut.execute(arguments: #"{"name": "hub-skill", "path": "references/guide.md"}"#)
+            XCTFail("Expected an error for a companion file of a server skill")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .onlyMainFileAvailable("hub-skill"))
+        }
+        XCTAssertTrue(hub.hubContentNames.isEmpty)
+    }
+
+    func test_execute_hubNameWithPathSeparators_neverReachesTheServer() async throws {
+        for name in ["../../key/list", "a/b", #"..\\key"#, ".."] {
+            // Given
+            let hub = MockFetchSkillsUseCase()
+            let sut = makeHubTool(hub)
+
+            // When
+            do {
+                _ = try await sut.execute(arguments: #"{"name": "\#(name)"}"#)
+                XCTFail("Expected an error for \(name)")
+            } catch {
+                // Then
+                guard case .skillNotFound = error as? SkillReadError else {
+                    return XCTFail("Unexpected error \(error)")
+                }
+            }
+            XCTAssertTrue(hub.hubContentNames.isEmpty, name)
+        }
+    }
+
+    func test_execute_hubMissingSkill_failsWithSkillNotFound() async throws {
+        // Given
+        let hub = MockFetchSkillsUseCase()
+        hub.hubContentResult = .failure(APIError.httpError(statusCode: 404))
+
+        // When
+        do {
+            _ = try await makeHubTool(hub).execute(arguments: #"{"name": "nope"}"#)
+            XCTFail("Expected an error for an unknown skill")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? SkillReadError, .skillNotFound("nope"))
+        }
+    }
+
+    func test_execute_manyFiles_saysTheListIsPartial() async throws {
+        // Given
+        let home = try makeTemporaryDirectory()
+        let skill = try writeSkill(named: "alpha", in: home.appending(path: ".agents/skills"))
+        for index in 0..<ReadSkillTool.maximumListedFileCount {
+            try "x".write(to: skill.appending(path: "file-\(index).md"), atomically: true, encoding: .utf8)
+        }
+        let sut = ReadSkillTool(store: LocalSkillStore(homeDirectory: home))
+
+        // When
+        let result = try await sut.execute(arguments: #"{"name":"alpha"}"#)
+
+        // Then
+        XCTAssertTrue(result.text.contains("more files than this list shows"))
+    }
+
     // MARK: - Helpers
+
+    private func makeHubTool(_ hub: MockFetchSkillsUseCase) -> ReadSkillTool {
+        ReadSkillTool(store: LocalSkillStore(homeDirectory: FileManager.default.temporaryDirectory), skillHub: hub)
+    }
 
     private func makeSkill(id: String, title: String, description: String? = nil) -> SkillInfo {
         SkillInfo(

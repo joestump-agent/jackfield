@@ -32,9 +32,14 @@ nonisolated enum SkillFileReader {
         }
     }
 
-    /// Reads one regular file as UTF-8 text, bounded by `maximumTextByteCount`.
+    /// `readText(from:)` off the caller's actor.
     @concurrent
     nonisolated static func loadText(from url: URL) async throws -> String {
+        try readText(from: url)
+    }
+
+    /// Reads one regular file as UTF-8 text, bounded by `maximumTextByteCount`.
+    static func readText(from url: URL) throws -> String {
         let fileManager = FileManager.default
         let attributes: [FileAttributeKey: Any]
         do {
@@ -55,7 +60,7 @@ nonisolated enum SkillFileReader {
             throw SkillReadError.notReadable(url.lastPathComponent)
         }
         defer { try? handle.close() }
-        let data = try handle.readToEnd() ?? Data()
+        let data = try handle.read(upToCount: maximumTextByteCount + 1) ?? Data()
         guard data.count <= maximumTextByteCount else { throw SkillReadError.tooLarge(url.lastPathComponent) }
         return Self.decodeText(data)
     }
@@ -83,6 +88,7 @@ nonisolated enum SkillReadError: LocalizedError, Equatable, Sendable {
     case fileNotFound(String)
     case notReadable(String)
     case tooLarge(String)
+    case onlyMainFileAvailable(String)
 
     var errorDescription: String? {
         switch self {
@@ -96,6 +102,8 @@ nonisolated enum SkillReadError: LocalizedError, Equatable, Sendable {
             "\"\(name)\" is not a readable file in the skill folder."
         case let .tooLarge(name):
             "\"\(name)\" is larger than 256 KB and cannot be read."
+        case let .onlyMainFileAvailable(name):
+            "\"\(name)\" is a server skill, and only its SKILL.md can be read. Leave out `path`."
         }
     }
 }
