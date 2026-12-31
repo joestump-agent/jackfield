@@ -20,11 +20,12 @@ struct ChatSystemPromptView: View {
 
     // MARK: - Init
 
-    init(viewModel: ChatViewModel, isPresented: Binding<Bool>) {
+    init(viewModel: ChatViewModel, isPresented: Binding<Bool>, saveDelay: Duration = .seconds(1)) {
         self.viewModel = viewModel
         _isPresented = isPresented
         _editorViewModel = State(initialValue: ChatSystemPromptEditorViewModel(
             text: Self.systemPrompt(of: viewModel) ?? "",
+            saveDelay: saveDelay,
             save: { viewModel.send(.systemPromptChanged($0)) }
         ))
     }

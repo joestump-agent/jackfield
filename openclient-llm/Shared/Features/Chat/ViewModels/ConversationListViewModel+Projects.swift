@@ -18,14 +18,6 @@ nonisolated struct ConversationProjectScope: Hashable {
 }
 
 extension ConversationListViewModel.LoadedState {
-    var scopedConversations: [Conversation] {
-        if projectScope.projectIDs.isEmpty { return conversations }
-        guard hasLoadedFolders else { return [] }
-        return conversations.filter {
-            $0.isPinned || projectScope.projectIDs.contains(folderIDs[$0.id] ?? UUID())
-        }
-    }
-
     func folderName(for conversationID: UUID) -> String? {
         guard let id = folderIDs[conversationID] else { return nil }
         return folders.first { $0.id == id }?.name
@@ -65,14 +57,21 @@ extension ConversationListViewModel {
         }
     }
 
+    var scopedConversations: [Conversation] {
+        if projectScope.projectIDs.isEmpty { return conversations }
+        guard hasLoadedFolders else { return [] }
+        return conversations.filter {
+            $0.isPinned || projectScope.projectIDs.contains(folderIDs[$0.id] ?? UUID())
+        }
+    }
+
     func setProjectScope(_ scope: ConversationProjectScope) {
         let scope = ConversationProjectScope(projectIDs: scope.projectIDs)
         requestedScope = scope
-        guard case .loaded(var loaded) = state, loaded.projectScope != scope else { return }
-        loaded.projectScope = scope
+        guard isLoaded, projectScope != scope else { return }
+        projectScope = scope
         moveSelection = nil
-        applySearchFilter(&loaded)
-        updateLoadedState(loaded)
+        applySearchFilter()
     }
 
     /// Turns one project on or off, leaving the others as they are.
@@ -86,20 +85,15 @@ extension ConversationListViewModel {
         setProjectScope(ConversationProjectScope(projectIDs: ids))
     }
 
-    var loadedState: LoadedState? {
-        guard case .loaded(let loaded) = state else { return nil }
-        return loaded
-    }
-
     /// A new chat with the saved model, or the first model when none is saved and one is needed.
     /// The chat is filed into `soleProjectID`.
     func newConversation() -> Conversation? {
-        guard case .loaded(let loadedState) = state else { return nil }
+        guard isLoaded else { return nil }
 
         let savedModelId = settingsManager.getSelectedModelId()
-        let fallback = settingsManager.requiresModelSelection ? nil : loadedState.availableModels.first?.id
+        let fallback = settingsManager.requiresModelSelection ? nil : availableModels.first?.id
         let modelId = savedModelId.flatMap { LLMModel.isDeviceID($0) ? $0 : nil }
-            ?? loadedState.availableModels.first(where: { $0.id == savedModelId })?.id
+            ?? availableModels.first(where: { $0.id == savedModelId })?.id
             ?? fallback
             ?? savedModelId
             ?? ""
@@ -134,27 +128,26 @@ extension ConversationListViewModel {
         folderLoadID = id
         do {
             let snapshot = try await folderRepository.load()
-            guard folderLoadID == id, case .loaded(var loaded) = state else { return }
-            loaded.folders = snapshot.folders.sorted {
+            guard folderLoadID == id, isLoaded else { return }
+            folders = snapshot.folders.sorted {
                 let order = $0.name.localizedStandardCompare($1.name)
                 return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
             }
-            let validIDs = Set(loaded.folders.map(\.id))
-            loaded.folderIDs = snapshot.memberships.reduce(into: [:]) { assignments, membership in
+            let validIDs = Set(folders.map(\.id))
+            folderIDs = snapshot.memberships.reduce(into: [:]) { assignments, membership in
                 if let folderID = membership.folderId, validIDs.contains(folderID) {
                     assignments[membership.conversationId] = folderID
                 }
             }
-            loaded.hasLoadedFolders = true
+            hasLoadedFolders = true
             let kept = requestedScope.projectIDs.intersection(validIDs)
             if kept != requestedScope.projectIDs {
                 requestedScope = ConversationProjectScope(projectIDs: kept)
-                loaded.projectScope = requestedScope
-                loaded.activeTagFilter = nil
+                projectScope = requestedScope
+                activeTagFilter = nil
                 moveSelection = nil
             }
-            applySearchFilter(&loaded)
-            updateLoadedState(loaded)
+            applySearchFilter()
             if folderIssue == .loading { folderIssue = nil }
         } catch is CancellationError {
             return
@@ -219,11 +212,11 @@ extension ConversationListViewModel {
     /// Files the dragged chats in `destination`, or unfiles them with `nil`. Whether the drop is
     /// taken is returned, so a drop that changes nothing is refused.
     func moveChats(_ items: [ChatFolderDrag], to destination: UUID?) -> Bool {
-        guard let loaded = loadedState, loaded.hasLoadedFolders, !isSavingFolderChange else { return false }
-        if let destination, !loaded.folders.contains(where: { $0.id == destination }) { return false }
+        guard isLoaded, hasLoadedFolders, !isSavingFolderChange else { return false }
+        if let destination, !folders.contains(where: { $0.id == destination }) { return false }
         let ids = Set(items.flatMap(\.ids))
-        guard !ids.isEmpty, ids.isSubset(of: loaded.conversations.map(\.id)),
-              ids.contains(where: { loaded.folderIDs[$0] != destination }) else { return false }
+        guard !ids.isEmpty, ids.isSubset(of: conversations.map(\.id)),
+              ids.contains(where: { folderIDs[$0] != destination }) else { return false }
         return changeFolders(.move(Array(ids), destination)) != nil
     }
 }
