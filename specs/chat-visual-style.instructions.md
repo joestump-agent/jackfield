@@ -152,6 +152,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Keep code and other horizontally constrained content readable and selectable without widening the conversation column.
 - Present attachments as part of their message or pending composer state. Preserve aspect ratio, recognizable previews,
   loading/failure feedback, and accessible descriptions.
+- Images are read and decoded only by `ImageLoader`, off the main actor. A thumbnail is decoded at the size and scale it
+  is shown at, upright, into a cache with a limit in bytes, and its placeholder has the thumbnail's size. Thumbnails of
+  transient attachments, such as those in Private Chat, are not cached. The preview decodes the full resolution once,
+  before it opens; saving, copying, and requests to the model use the original bytes. A remote Markdown image is downloaded
+  only by a view that is allowed to show it, and is reused from that cache instead of being downloaded again.
 - Do not invent attachment types, previews, or controls that the current capabilities do not support.
 - Pending image attachments show actual thumbnails, previews, filenames, and removal controls. Photo Library selection
   accepts multiple images in selection order; load and prepare them sequentially, block sending until preparation finishes,
