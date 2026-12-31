@@ -136,16 +136,20 @@
       <p>That version offers coding tools for models: <code>bash</code>, <code>read</code>, <code>write</code>,
         <code>edit</code>, <code>ls</code>, <code>glob</code> and <code>grep</code>. They let the model run shell
         commands and read, search and change files on your Mac.</p>
-      <p>The tools are offered only after you choose a folder under Settings &rarr; Tools (the "Coding folder"). The
-        file tools (<code>read</code>, <code>write</code>, <code>edit</code>, <code>ls</code>, <code>glob</code>,
-        <code>grep</code>) act only on files inside that folder. <code>bash</code> runs commands with your own
-        privileges and is not restricted to the folder; you can turn it off separately.</p>
+      <p>The tools are offered only in a chat that you attach a folder to, from the attachment menu in the chat or by
+        dropping the folder on it. The file tools (<code>read</code>, <code>write</code>, <code>edit</code>,
+        <code>ls</code>, <code>glob</code>, <code>grep</code>) act only on files inside that folder. <code>bash</code>
+        runs commands with your own privileges and is not restricted to the folder; you can turn it off separately.</p>
       <p>Nothing runs until the model calls a tool. Commands and file changes ask for your approval first, unless you
         set the tool to Always Allow; read-only tools run without asking.</p>
       <p>The tool results (command output, file contents) are sent to the chat server you configured as part of the
         conversation, the same as a typed message. Jackfield itself does not send them anywhere else.</p>
-      <p>You can turn each tool off, or remove the coding folder, under Settings &rarr; Tools. Jackfield does not log
-        command output or file contents.</p>
+      <p>If the attached folder contains an <code>AGENTS.md</code> file, Jackfield reads it and sends its text, up to
+        32,768 characters, to the chat server you configured with every message in that chat, without asking first. The
+        folder's path is sent as well. Jackfield remembers which folder a chat uses on that Mac only; it is not part of
+        backups or iCloud Sync, and Private Chat does not store it.</p>
+      <p>You can turn each tool off under Settings &rarr; Tools, and remove the folder from a chat before its first
+        message. Jackfield does not log command output or file contents.</p>
 
       <h2>Changes to This Policy</h2>
       <p>If this policy is updated, the changes will be published on this page with an updated revision date.</p>
@@ -156,7 +160,7 @@
         so do not post credentials, identifiers, or personal data there.</p>
     </div>
 
-    <p class="legal-updated">Last updated: December 29, 2026</p>
+    <p class="legal-updated">Last updated: December 30, 2026</p>
   </div>
 </body>
 
