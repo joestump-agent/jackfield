@@ -132,6 +132,21 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   `ollama/<model>` uses legacy generate/JSON emulation; remove `.functionCalling` and
   `.parallelFunctionCalling` from that route even when metadata advertises them.
 
+## Model Catalog Sharing
+
+- `ModelCatalogStore` keeps one catalog in memory, for one server base URL and MCP authorization scope, and every screen
+  reads it through `FetchModelsUseCase`. It is never written to disk. Changing the server, its key or its headers changes
+  the scope, so a catalog read before the change is neither shown nor kept for the new configuration.
+- Requests for the same server and scope share the one under way. The store owns that request: a caller that is cancelled
+  returns at once and leaves it running for the others. Without a readable scope nothing is shared or kept.
+- Request `/models` and `/model/info` in parallel. When enrichment falls back to Ollama `/api/show`, report the catalog as
+  usable first and complete it afterwards, unless a complete catalog is already known.
+- The stored catalog has no manual capabilities; they are applied each time it is read.
+- A model chat with messages is shown at once, with the last known catalog or without one, and the server's answer is
+  merged into it. A chat without messages waits for the first catalog. While the answer is pending, a saved or default
+  model that is missing from the last known catalog stays unresolved instead of being replaced by another model.
+- Send stays disabled until a model is resolved, and the composer says why. A failed refresh keeps the last known catalog.
+
 ## Manual Model Capabilities
 
 - Model details can replace automatic capabilities with a complete manual selection, including an empty selection.
