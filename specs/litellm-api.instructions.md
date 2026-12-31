@@ -14,6 +14,14 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   `v1/memory`, `v1/skills`, `v1/search/*`, and `v1/mcp/server`. Every other base URL keeps plain path appending byte for
   byte, including JSON and multipart requests and requests with query items. Add `Authorization: Bearer <key>` only when the
   Keychain value is nonempty; never hardcode credentials.
+- Building a chat request never blocks the main actor: `ChatRepository.makeCompletionMessages` reads files, encodes images
+  and extracts document text in a `@concurrent` function, and `APIClient` encodes every JSON body in another. Settings are
+  read before the body is encoded, so one request never mixes two configurations. Cancelling while a request is being
+  built sends nothing.
+- `ChatRepositoryFactory` gives each repository an `AttachmentPartCache`, so the rounds of a turn read and encode an
+  attachment once. The cache holds at most 64 MiB of encoded text and ends with the turn's repository; attachments beyond
+  the limit are read again each round. A file that changes or disappears after its first round keeps the content the turn
+  first sent. A file that cannot be read is left out of that round and tried again in the next one.
 - `APIClient` owns HTTP construction, decoding, SSE transport, multipart uploads, downloads, and typed `APIError` mapping.
   Repositories map endpoint DTOs, UseCases apply business rules, and ViewModels coordinate them.
 - Use `.convertFromSnakeCase` for API response decoding. Keep request models `Encodable` and transport values `Sendable`.

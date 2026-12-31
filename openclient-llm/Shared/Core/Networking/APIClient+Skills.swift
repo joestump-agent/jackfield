@@ -120,7 +120,7 @@ extension APIClient {
     func getSkillHubSkillContent(name: String) async throws -> String {
         let endpoint = "skill-hub/skills/\(name)/content"
         LogManager.network("→ GET /\(endpoint)")
-        let prepared = try buildRequest(endpoint: endpoint, method: .get, body: nil)
+        let prepared = try await buildRequest(endpoint: endpoint, method: .get, body: nil)
         let (data, response) = try await performRequest(prepared)
         try validateResponse(response)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -134,7 +134,7 @@ extension APIClient {
     func getSkillHubSkillArchive(name: String) async throws -> Data {
         let endpoint = "skill-hub/skills/\(name)/archive"
         LogManager.network("→ GET /\(endpoint)")
-        let prepared = try buildRequest(endpoint: endpoint, method: .get, body: nil, timeoutInterval: 120)
+        let prepared = try await buildRequest(endpoint: endpoint, method: .get, body: nil, timeoutInterval: 120)
         let (data, response) = try await performRequest(prepared)
         try validateResponse(response)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
