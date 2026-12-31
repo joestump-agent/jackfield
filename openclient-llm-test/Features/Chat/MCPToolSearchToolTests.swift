@@ -67,7 +67,7 @@ final class MCPToolSearchToolTests: XCTestCase {
         let names = try XCTUnwrap(repository.toolRequests.last ?? nil).map(\.function.name)
         XCTAssertEqual(Set(names).count, names.count)
         XCTAssertTrue(names.contains(other.toolName))
-        XCTAssertEqual(names.count, 9) // Search plus one round's worth of MCP calls.
+        XCTAssertEqual(names.count, 17) // Search plus the conversation LRU's 16 MCP definitions.
         XCTAssertEqual(repository.requests.last?.suffix(3).map(\.toolCallId), calls.map(\.id))
     }
 
