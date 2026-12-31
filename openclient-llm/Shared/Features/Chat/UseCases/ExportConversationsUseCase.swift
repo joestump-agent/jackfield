@@ -38,10 +38,15 @@ nonisolated struct ExportConversationsUseCase: ExportConversationsUseCaseProtoco
             organization: organization,
             agentBindings: agentBindings
         )
+        return try Self.makeEncoder().encode(document)
+    }
+
+    /// The encoder of every exported document. `ConversationBackupWriter` writes the same bytes with it.
+    static func makeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(document)
+        return encoder
     }
 
     // MARK: - Private
@@ -57,15 +62,7 @@ nonisolated struct ExportConversationsUseCase: ExportConversationsUseCaseProtoco
     ) -> [ConversationExportDocument.ExportedAttachment] {
         conversation.messages.flatMap { message in
             message.attachments.compactMap { attachment in
-                let data: Data?
-                if let transientData = attachment.transientData {
-                    data = transientData
-                } else if !attachment.fileRelativePath.isEmpty {
-                    data = try? attachmentRepository.load(attachment: attachment)
-                } else {
-                    data = nil
-                }
-                guard let data else { return nil }
+                guard let data = attachmentRepository.exportedData(for: attachment) else { return nil }
                 return .init(
                     messageId: message.id,
                     attachmentId: attachment.id,
@@ -73,5 +70,14 @@ nonisolated struct ExportConversationsUseCase: ExportConversationsUseCaseProtoco
                 )
             }
         }
+    }
+}
+
+extension AttachmentRepositoryProtocol {
+    /// The bytes a document carries for `attachment`, or `nil` when they cannot be read, which leaves it out.
+    nonisolated func exportedData(for attachment: ChatMessage.Attachment) -> Data? {
+        if let transientData = attachment.transientData { return transientData }
+        guard !attachment.fileRelativePath.isEmpty else { return nil }
+        return try? load(attachment: attachment)
     }
 }
