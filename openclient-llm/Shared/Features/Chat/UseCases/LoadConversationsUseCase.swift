@@ -11,6 +11,8 @@ import Foundation
 protocol LoadConversationsUseCaseProtocol: Sendable {
     func execute() async throws -> [Conversation]
     func executeLocally() async throws -> [Conversation]
+    /// One chat, or `nil` when the store no longer holds it.
+    func executeLocally(id: UUID) async throws -> Conversation?
     func executeForBackup() async throws -> ConversationBackupSnapshot
 }
 
@@ -29,24 +31,29 @@ struct LoadConversationsUseCase: LoadConversationsUseCaseProtocol {
 
     func execute() async throws -> [Conversation] {
         let conversations = try await repository.loadAll()
-        return normalizeTags(in: conversations)
+        return Self.normalizeTags(in: conversations)
     }
 
     func executeLocally() async throws -> [Conversation] {
         let conversations = try await repository.loadLocal()
-        return normalizeTags(in: conversations)
+        return Self.normalizeTags(in: conversations)
+    }
+
+    func executeLocally(id: UUID) async throws -> Conversation? {
+        try await repository.loadLocal(id: id)
     }
 
     func executeForBackup() async throws -> ConversationBackupSnapshot {
         let snapshot = try await repository.loadBackupSnapshot()
-        return (normalizeTags(in: snapshot.conversations), snapshot.organization, snapshot.agentBindings)
+        return (Self.normalizeTags(in: snapshot.conversations), snapshot.organization, snapshot.agentBindings)
     }
 }
 
-// MARK: - Private
+// MARK: - Tags
 
-private extension LoadConversationsUseCase {
-    func normalizeTags(in conversations: [Conversation]) -> [Conversation] {
+extension LoadConversationsUseCase {
+    /// Gives a tag one color in every chat: the one it has in the first chat that carries it.
+    static func normalizeTags(in conversations: [Conversation]) -> [Conversation] {
         var conversations = conversations
         let colorsByName = conversations.flatMap(\.tags).reduce(into: [String: TagColor]()) { colors, tag in
             if colors[tag.name] == nil {
