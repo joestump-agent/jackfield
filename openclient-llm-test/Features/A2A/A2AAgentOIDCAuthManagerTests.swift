@@ -156,7 +156,7 @@ final class A2AAgentOIDCAuthManagerTests: XCTestCase {
             authentication: .openIDConnect,
             cardOpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"
         )
-        store.save(agent)
+        await store.save(agent)
         // Saving re-keys the record to the id its card derives, so the store now holds it under
         // that id and the id it carried before stays on the record as a legacy id.
         let stored = try XCTUnwrap(store.listAgents().first)
@@ -167,7 +167,7 @@ final class A2AAgentOIDCAuthManagerTests: XCTestCase {
         RevokeRecordingURLProtocol.requests.removeAll()
 
         // When
-        store.delete(agentID: stored.id)
+        await store.delete(agentID: stored.id)
 
         // Then: the agent and its tokens are gone from the device...
         XCTAssertTrue(settings.getA2AAgents().isEmpty)
