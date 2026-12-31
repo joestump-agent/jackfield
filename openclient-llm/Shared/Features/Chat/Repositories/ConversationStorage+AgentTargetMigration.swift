@@ -41,7 +41,10 @@ extension ConversationStorage {
             return
         }
 
-        let transaction = try ConversationLocalTransaction(fileManager: fileManager, documentsURL: documentsURL)
+        let transaction = try beginTransaction(changing: migrationPaths(
+            conversationIDs: conversations.filter { $0.legacyKagentAgentID != nil }.map(\.id),
+            pendingIDs: pending.values.filter { $0.legacyKagentAgentID != nil }.map(\.id)
+        ))
         do {
             var verification = ConversationLocalTransaction.Verification()
             let migratedIDs = try migrateConversations(
@@ -166,7 +169,10 @@ extension ConversationStorage {
         guard !migratedChats.conversations.isEmpty || !migratedChats.pendingBases.isEmpty
                 || !migratedBindings.isEmpty else { return }
 
-        let transaction = try ConversationLocalTransaction(fileManager: fileManager, documentsURL: documentsURL)
+        let transaction = try beginTransaction(changing: migrationPaths(
+            conversationIDs: migratedChats.conversations.keys,
+            pendingIDs: migratedChats.pendingBases.keys
+        ))
         do {
             var verification = ConversationLocalTransaction.Verification()
             for (_, canonical) in migratedChats.conversations {
