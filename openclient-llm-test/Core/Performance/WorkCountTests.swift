@@ -77,6 +77,25 @@ final class WorkCountTests: XCTestCase {
         XCTAssertEqual(recorder.count(of: .conversationDecode), loaded.count)
     }
 
+    func test_historyUpdate_afterASave_decodesOneConversation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (repository, content) = try makeRepository(libraryCount: 10, in: directory)
+        let list = makeListViewModel(load: LoadConversationsUseCase(repository: repository))
+        await list.reloadConversations()
+        var conversation = try XCTUnwrap(content.conversations().last)
+        conversation.title = "Renamed"
+        conversation.updatedAt = Date()
+        let saved = try await repository.save(conversation)
+        let recorder = WorkCounter.Recorder()
+
+        await WorkCounter.$recorder.withValue(recorder) { await list.requestReload(of: saved.id)?.value }
+
+        XCTAssertEqual(list.conversations.first?.title, "Renamed")
+        XCTAssertGreaterThanOrEqual(list.conversations.count, 10)
+        XCTAssertEqual(recorder.count(of: .conversationDecode), 1)
+    }
+
     // MARK: - Tests — Known issues
 
     func test_turnWithTenToolRounds_buildsTheToolRegistryOnce() async throws {
@@ -112,7 +131,7 @@ final class WorkCountTests: XCTestCase {
             }
         }, evaluatedWith: nil)], timeout: 10)
         expectKnownIssue("#419: the turn saves, and the history reloads, after every tool round") {
-            XCTAssertLessThanOrEqual(load.executeLocallyCallCount, 3)
+            XCTAssertLessThanOrEqual(load.executeLocallyCallCount + load.executeByIDCallCount, 3)
         }
     }
 }
@@ -260,7 +279,7 @@ private extension WorkCountTests {
         ]
     }
 
-    func makeListViewModel(load: MockLoadConversationsUseCase) -> ConversationListViewModel {
+    func makeListViewModel(load: any LoadConversationsUseCaseProtocol) -> ConversationListViewModel {
         ConversationListViewModel(
             state: .loaded(.init()),
             loadConversationsUseCase: load,

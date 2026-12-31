@@ -225,7 +225,7 @@ extension ChatViewModel {
                 return PersistenceResult(didPersist: false, durableConversation: nil)
             }
             applyPersistedConversation(persisted, submittedConversation: submittedConversation)
-            NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+            NotificationCenter.default.postConversationDidUpdate(persisted.id)
             onConversationUpdated?()
             finishPersistenceIfCurrent(generation)
             return PersistenceResult(didPersist: true, durableConversation: persisted)

@@ -79,6 +79,64 @@ final class ConversationListReloadTests: XCTestCase {
         XCTAssertEqual(titlesAtReturn, ["Saved"])
     }
 
+    // MARK: - Tests — One chat
+
+    func test_conversationDidUpdate_withID_updatesOnlyThatRow() async {
+        // Given
+        let start = Date(timeIntervalSince1970: 1_766_188_800)
+        let newer = Conversation(title: "Newer", modelId: "gpt-5", updatedAt: start.addingTimeInterval(20))
+        var older = Conversation(title: "Older", modelId: "gpt-5", updatedAt: start)
+        let oldest = Conversation(title: "Oldest", modelId: "gpt-5", updatedAt: start.addingTimeInterval(-20))
+        sut.updateLoadedState(.init(conversations: [newer, older, oldest]))
+
+        // When: the chat in the middle gets a reply.
+        older.title = "Answered"
+        older.updatedAt = start.addingTimeInterval(30)
+        load.stored = [older]
+        NotificationCenter.default.postConversationDidUpdate(older.id)
+        await waitUntil { self.sut.conversations.first?.title == "Answered" }
+
+        // Then
+        XCTAssertEqual(sut.conversations.map(\.title), ["Answered", "Newer", "Oldest"])
+        XCTAssertEqual(sut.filteredConversations.map(\.title), ["Answered", "Newer", "Oldest"])
+        XCTAssertEqual(load.readIDs, [older.id])
+        XCTAssertEqual(load.callCount, 0)
+    }
+
+    func test_conversationDidUpdate_withIDOfADeletedChat_removesItsRow() async {
+        // Given
+        let kept = Conversation(title: "Kept", modelId: "gpt-5")
+        let deleted = Conversation(title: "Deleted", modelId: "gpt-5")
+        sut.updateLoadedState(.init(conversations: [kept, deleted]))
+
+        // When
+        NotificationCenter.default.postConversationDidUpdate(deleted.id)
+        await waitUntil { self.sut.conversations.count == 1 }
+
+        // Then
+        XCTAssertEqual(sut.conversations.map(\.id), [kept.id])
+    }
+
+    func test_conversationDidUpdate_withAndWithoutIDDuringReload_readsEverythingOnce() async {
+        // Given
+        postUpdate()
+        await waitUntil { self.load.pending.count == 1 }
+
+        // When: any poster without an id still reloads the whole history.
+        NotificationCenter.default.postConversationDidUpdate(UUID())
+        postUpdate()
+        NotificationCenter.default.postConversationDidUpdate(UUID())
+        await settle()
+        load.finishNext(with: [])
+        await waitUntil { self.load.pending.count == 1 }
+        load.finishNext(with: [])
+        await settle()
+
+        // Then
+        XCTAssertEqual(load.callCount, 2)
+        XCTAssertTrue(load.readIDs.isEmpty)
+    }
+
     // MARK: - Tests — Publishing
 
     func test_reloadConversations_showsChatsAndFoldersTogether() async {
@@ -187,12 +245,20 @@ private extension ConversationListReloadTests {
 private final class GatedLoadConversationsUseCase: LoadConversationsUseCaseProtocol {
     private(set) var callCount = 0
     private(set) var pending: [CheckedContinuation<[Conversation], any Error>] = []
+    /// What a read of one chat finds, which is not held.
+    var stored: [Conversation] = []
+    private(set) var readIDs: [UUID] = []
 
     func execute() async throws -> [Conversation] { try await executeLocally() }
 
     func executeLocally() async throws -> [Conversation] {
         callCount += 1
         return try await withCheckedThrowingContinuation { pending.append($0) }
+    }
+
+    func executeLocally(id: UUID) async throws -> Conversation? {
+        readIDs.append(id)
+        return stored.first { $0.id == id }
     }
 
     func executeForBackup() async throws -> ConversationBackupSnapshot { throw CocoaError(.featureUnsupported) }

@@ -363,7 +363,7 @@ extension ChatViewModel {
                     isAutomaticRun: false
                 ) {
                     self.applyPersistedConversation(updated, submittedConversation: conversation)
-                    NotificationCenter.default.post(name: .conversationDidUpdate, object: nil)
+                    NotificationCenter.default.postConversationDidUpdate(updated.id)
                     self.onConversationUpdated?()
                 }
             }
