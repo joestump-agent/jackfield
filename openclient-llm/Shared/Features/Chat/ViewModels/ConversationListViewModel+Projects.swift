@@ -86,10 +86,9 @@ extension ConversationListViewModel {
     }
 
     /// A new chat with the saved model, or the first model when none is saved and one is needed.
-    /// The chat is filed into `soleProjectID`.
-    func newConversation() -> Conversation? {
-        guard isLoaded else { return nil }
-
+    /// The chat is filed into `soleProjectID`. It takes nothing from the history, so the composer is
+    /// there before the saved chats are read.
+    func newConversation() -> Conversation {
         let savedModelId = settingsManager.getSelectedModelId()
         let fallback = settingsManager.requiresModelSelection ? nil : availableModels.first?.id
         let modelId = savedModelId.flatMap { LLMModel.isDeviceID($0) ? $0 : nil }
