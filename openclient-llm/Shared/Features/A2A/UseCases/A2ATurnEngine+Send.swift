@@ -150,12 +150,17 @@ extension A2ATurnEngine {
     /// the composer gets the draft again, and a notice says why the send did not land.
     private func giveUpSend(_ send: PendingSend, failingWith failure: AgentChatError) {
         clearTurn(succeeded: false)
+        returnToComposer(send)
+        appendFailure(failure.localizedDescription)
+    }
+
+    /// Takes the row of a message the server never took, and gives the composer its draft again.
+    func returnToComposer(_ send: PendingSend) {
         blocks.removeAll { $0.id == send.messageID }
         // What the user typed while the send was tried stays, after the message that came back.
         let typedSince = draft
         draft = typedSince.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? send.draft : send.draft + "\n\n" + typedSince
-        appendFailure(failure.localizedDescription)
     }
 }
 
@@ -247,6 +252,7 @@ extension A2ATurnEngine {
         automaticResumeCount = 0
         beginTurn(messageID: messageID)
         blocks.append(.userMessage(id: messageID, text: text, sentAt: userMessage?.timestamp ?? Date()))
+        if transcript == .refreshing, refreshSentRowID == nil { refreshSentRowID = messageID }
         sendRetry = PendingSend(draft: userMessage?.content ?? text, text: text, messageID: messageID)
         let generation = turnGeneration
         isSendHeld = true

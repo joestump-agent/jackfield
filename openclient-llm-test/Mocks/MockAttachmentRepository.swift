@@ -26,6 +26,7 @@ final class MockAttachmentRepository: AttachmentRepositoryProtocol, @unchecked S
     var saveResult: Result<String, Error> = .success("Attachments/test-conv/test-att.jpg")
     var saveHandler: ((ChatMessage.Attachment, UUID) throws -> String)?
     var loadedData: Data = Data()
+    /// Called on the main thread, where the tests that install it keep their state, even for a background read.
     var loadHandler: ((ChatMessage.Attachment) throws -> Data)?
     var loadError: Error?
     var deletedAttachments: [ChatMessage.Attachment] = []
@@ -56,7 +57,11 @@ final class MockAttachmentRepository: AttachmentRepositoryProtocol, @unchecked S
 
     func load(attachment: ChatMessage.Attachment) throws -> Data {
         if let error = loadError { throw error }
-        if let loadHandler { return try loadHandler(attachment) }
+        if let loadHandler {
+            return Thread.isMainThread
+                ? try loadHandler(attachment)
+                : try DispatchQueue.main.sync { try loadHandler(attachment) }
+        }
         return loadedData
     }
 

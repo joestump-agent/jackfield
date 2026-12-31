@@ -153,6 +153,32 @@ extension A2AOpenChatsViewModelTests {
         XCTAssertEqual(chats.map(\.isInForeground), [true, true])
     }
 
+    func test_sceneBecameActive_refreshesTheAgentsBeforeTheChatsHearOfIt() {
+        // Given: an open chat in the background.
+        var chat: AgentChatSession?
+        var chatWasInForeground: [Bool] = []
+        let sut = A2AOpenChatsViewModel(
+            makeRepositories: { [] },
+            makeChat: { agent, _, conversation in Self.makeChat(agent: agent, conversation: conversation) },
+            refreshAgents: { chatWasInForeground.append(chat?.isInForeground ?? true) },
+            conversationRepository: MockConversationRepository(),
+            connectivity: MockA2AConnectivityMonitor()
+        )
+        let opened = sut.chat(
+            for: Conversation(title: "Chat", modelId: Conversation.agentModelID(for: agent.id)), agent: agent
+        )
+        chat = opened
+        opened.send(.draftChanged("Draft"))
+        sut.send(.sceneEnteredBackground)
+
+        // When
+        sut.send(.sceneBecameActive)
+
+        // Then: the agents were read again once, while the chat still thought it was away.
+        XCTAssertEqual(chatWasInForeground, [false])
+        XCTAssertTrue(opened.isInForeground)
+    }
+
     func test_streamCap_theVisibleChatKeepsItsStreamWhenItIsTheOldest() async throws {
         // Given: four conversations, each opened as its own chat, the first one on screen.
         let viewModel = makeOpenChats()

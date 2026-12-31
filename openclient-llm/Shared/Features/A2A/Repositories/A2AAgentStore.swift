@@ -16,11 +16,18 @@ typealias A2AStoredOIDCCredentials = A2AAgentOIDCCredentials
 
 @MainActor
 protocol A2AAgentStoreProtocol: Sendable {
+    /// The saved agents, as the store last read them. Cheap enough to call while a view renders.
     func listAgents() -> [A2AAgentRecord]
+    /// Reads the stored agents and their sign-ins again, which is not for a view's body.
+    @discardableResult func refreshAgents() -> [A2AAgentRecord]
     @discardableResult func save(_ agent: A2AAgentRecord) -> A2AAgentRecord
     func setCredential(for agent: A2AAgentRecord, token: String) -> Bool
     func delete(agentID: String)
     @discardableResult func signOut(agentID: String) -> [A2AAgentRecord]
+    /// Whether a chat with the agent can send: an agent that needs no credential always can,
+    /// and any other needs the credential its requests are sent with. Views read this one.
+    func isSignedIn(_ agent: A2AAgentRecord) -> Bool
+    /// Reads the credential itself, which is not for a view's body.
     func hasValidCredential(for agent: A2AAgentRecord) -> Bool
     /// Who the agent's OpenID Connect sign-in is for, when it is signed in and that is known.
     func signedInPrincipal(for agent: A2AAgentRecord) -> String?
@@ -32,8 +39,6 @@ protocol A2AAgentStoreProtocol: Sendable {
 }
 
 extension A2AAgentStoreProtocol {
-    /// Whether a chat with the agent can send: an agent that needs no credential always can,
-    /// and any other needs the credential its requests are sent with.
     func isSignedIn(_ agent: A2AAgentRecord) -> Bool {
         agent.authentication == .none || hasValidCredential(for: agent)
     }
@@ -45,6 +50,8 @@ extension A2AAgentStoreProtocol {
 final class A2AAgentStore: A2AAgentStoreProtocol {
     static let shared = A2AAgentStore()
 
+    /// What the store last read, which every view reads instead of the Keychain.
+    let snapshot = A2AAgentSnapshot()
     internal let settingsManager: SettingsManagerProtocol
     internal let keychainManager: KeychainManagerProtocol
     private let transportFactory: @Sendable () -> any A2ATransport
@@ -142,9 +149,11 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             keychainManager: keychainManager
         )
         oidcManagers = LockedBox([:])
+        credentialStorage.observeCredentials { [weak self] in self?.publishSnapshot() }
     }
 
-    func listAgents() -> [A2AAgentRecord] {
+    /// Finishes the migrations and cleanups an earlier read or change left waiting.
+    func reconcileStoredAgents() -> [A2AAgentRecord] {
         let agents = normalizeStoredAgents()
         credentialStorage.migrate(agents: agents)
         retryRetiredCredentialCleanups(agents: agents)
@@ -159,12 +168,13 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             A2AAgentCredential(token: token, origin: origin, credentialKey: credentialKey),
             agentID: credentialKey
         ) else { return false }
-        _ = listAgents()
+        refreshAgents()
         return true
     }
 
     func delete(agentID: String) {
-        let agents = listAgents()
+        let agents = refreshAgents()
+        defer { publishSnapshot() }
         guard let agent = agents.record(named: agentID) else { return }
         let remaining = agents.filter { $0.id != agent.id }
         let affected = agent.credentialIdentity.map { identity in
@@ -185,12 +195,15 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
         }
         credentialStorage.migrate(agents: remaining)
         reconcileOIDCManagers(agents: remaining)
+        // What hears of the deletion reads the agents left.
+        publishSnapshot()
         NotificationCenter.default.post(name: .a2aAgentDidDelete, object: agentID)
     }
 
     @discardableResult
     func signOut(agentID: String) -> [A2AAgentRecord] {
-        let agents = listAgents()
+        let agents = refreshAgents()
+        defer { publishSnapshot() }
         guard let agent = agents.record(named: agentID) else { return [] }
         guard let identity = agent.credentialIdentity else {
             guard discardLegacySignIn(agent: agent) else { return [] }
@@ -219,12 +232,7 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
                 identity: identity,
                 credentialKey: credentialKey
             ) else { return false }
-            if agent.signInToken == .idToken {
-                guard let idToken = credentials.idToken,
-                      !idToken.isEmpty,
-                      credentials.idTokenExpirationDate != nil else { return false }
-            }
-            return true
+            return Self.credentials(credentials, serve: agent)
         }
     }
 
@@ -245,7 +253,13 @@ final class A2AAgentStore: A2AAgentStoreProtocol {
             origin: A2AAgentOrigin.originString(from: URL(string: agent.endpointURL) ?? URL(fileURLWithPath: "/")),
             headerProvider: { [weak self] in
                 guard let self else { return nil }
-                return try await self.header(for: agent)
+                do {
+                    return try await self.header(for: agent)
+                } catch {
+                    // The credential the snapshot counted on may be gone.
+                    await self.publishSnapshot()
+                    throw error
+                }
             }
         )
         let endpoint = A2AAgentEndpoint(

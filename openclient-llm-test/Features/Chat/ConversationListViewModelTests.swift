@@ -59,6 +59,7 @@ final class ConversationListViewModelTests: XCTestCase {
             importConversationsUseCase: mockImportConversations,
             settingsManager: mockSettingsManager,
             folderRepository: mockFolders,
+            searchDelay: .zero,
             cloudRetryDelays: [.zero]
         )
     }
@@ -307,6 +308,7 @@ final class ConversationListViewModelTests: XCTestCase {
 
         // When
         sut.send(.searchChanged("Swift"))
+        await sut.searchTask?.value
 
         // Then
         guard case .loaded(let loadedState) = sut.state else {
@@ -338,6 +340,7 @@ final class ConversationListViewModelTests: XCTestCase {
 
         // When
         sut.send(.searchChanged("quantum"))
+        await sut.searchTask?.value
 
         // Then
         guard case .loaded(let loadedState) = sut.state else {
@@ -360,9 +363,11 @@ final class ConversationListViewModelTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
 
         sut.send(.searchChanged("Chat 1"))
+        await sut.searchTask?.value
 
         // When
         sut.send(.searchChanged(""))
+        await sut.searchTask?.value
 
         // Then
         guard case .loaded(let loadedState) = sut.state else {
@@ -385,6 +390,7 @@ final class ConversationListViewModelTests: XCTestCase {
 
         // When
         sut.send(.searchChanged("nonexistent"))
+        await sut.searchTask?.value
 
         // Then
         guard case .loaded(let loadedState) = sut.state else {
