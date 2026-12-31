@@ -31,6 +31,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
     private let categoryOperationGate: CloudCategoryOperationGate
     private let mutationGate: CloudSynchronizationMutationGate
     private let scheduledTaskStore: ScheduledTaskStore
+    private let a2aAgentStore: A2AAgentStoreProtocol
 
     // MARK: - Init
 
@@ -42,7 +43,8 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
         promptTemplateRepository: PromptTemplateRepositoryProtocol = PromptTemplateRepository(),
         categoryOperationGate: CloudCategoryOperationGate = .shared,
         mutationGate: CloudSynchronizationMutationGate = .shared,
-        scheduledTaskStore: ScheduledTaskStore = .shared
+        scheduledTaskStore: ScheduledTaskStore = .shared,
+        a2aAgentStore: A2AAgentStoreProtocol = A2AAgentStore.shared
     ) {
         self.settingsManager = settingsManager
         self.conversationRepository = conversationRepository
@@ -52,6 +54,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
         self.categoryOperationGate = categoryOperationGate
         self.mutationGate = mutationGate
         self.scheduledTaskStore = scheduledTaskStore
+        self.a2aAgentStore = a2aAgentStore
     }
 
     // MARK: - Execute
@@ -70,6 +73,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
                 try await self.memoryManager.deleteLocalData()
                 try await self.promptTemplateRepository.deleteAllLocal()
                 await self.settingsManager.deleteAll()
+                await self.a2aAgentStore.refreshAgents()
                 try? await self.scheduledTaskStore.deleteAll()
             }
         }
@@ -87,6 +91,7 @@ struct ResetAppDataUseCase: ResetAppDataUseCaseProtocol {
                 try await self.promptTemplateRepository.validateLocalReset()
 
                 let settingsDeleted = await self.settingsManager.deleteAllChecked()
+                await self.a2aAgentStore.refreshAgents()
                 guard settingsDeleted else { return false }
 
                 Self.removeLegacyDeviceModelStorage()

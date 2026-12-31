@@ -110,6 +110,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
   Shortcuts Search action opens the drawer and focuses its field.
+- The search field never waits for the list. The chats are read off the main actor once the typing pauses, a newer search
+  replaces one still under way, and the list keeps the last results until the new ones are in. Emptying the field shows
+  every chat at once. Turning a project or a tag on narrows the results already found, without another search.
 - The tag filter is a menu on the search field, offered while the field is focused, holds text, or a tag already
   filters, and while the scoped chats have tags. It offers All Tags and the tags of the chats in scope; a tag no scoped
   chat has clears the filter. A search with no match shows the system no-results state, and a tag filter with no match

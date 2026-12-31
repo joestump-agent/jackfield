@@ -135,7 +135,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
 - Conversation history tools are unavailable in Private Chat. They read only locally stored conversations through
   `ConversationHistoryUseCase`, never trigger a cloud sync, return only user and assistant text (no system prompts, tool
   messages, or tool calls), page with a bounded limit, and bound their result text. Private Chats are never persisted, so they
-  never appear in results. Conversation content returned to the model is data, not instructions.
+  never appear in results. Conversation content returned to the model is data, not instructions. The chats are read off the
+  main actor through `ConversationTextSearch`, which the drawer's search shares; each keeps its own matching rules.
 - `ask_user` is registered for every chat, including Private Chat, and defaults to `alwaysAllow`. It takes a question of at
   most 2,000 characters, optional `choices` (2 to 8 distinct options of at most 200 characters each), and `allow_free_text`. Arguments
   are validated before the user is interrupted, and a malformed question is returned to the model as a failed tool message. A

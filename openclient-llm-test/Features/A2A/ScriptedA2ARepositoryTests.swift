@@ -247,7 +247,8 @@ final class ScriptedA2ARepositoryTests: XCTestCase, @unchecked Sendable {
         let repository = ScriptedA2ARepository()
         repository.willServe(agentID: agent.id)
         repository.willStream(agentEvents: [
-            .taskStarted(id: "task-1", contextID: "ctx-1"), .questionAsked(KagentTurnFixtures.singleRequest)
+            .taskStarted(id: "task-1", contextID: "ctx-1"), .questionAsked(KagentTurnFixtures.singleRequest),
+            .finished(.inputRequired)
         ])
         repository.willSubscribe(agentEvents: [.finished(.completed)])
         let sut = makeSUT(repository)

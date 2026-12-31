@@ -35,20 +35,10 @@ extension ConversationStorage {
     }
 
     func loadLocalConversationFiles() throws -> ConversationFiles {
-        let fileURLs = try fileManager.contentsOfDirectory(
-            at: directoryURL,
-            includingPropertiesForKeys: nil,
-            options: .skipsHiddenFiles
-        )
         var files = ConversationFiles()
-        for url in fileURLs where url.pathExtension == "json" {
-            let data = try Data(contentsOf: url)
-            let conversation = try makeDecoder().decode(Conversation.self, from: data)
-            try conversation.validateContextMetadata()
-            guard UUID(uuidString: url.deletingPathExtension().lastPathComponent) == conversation.id,
-                  files.values[conversation.id] == nil else {
-                throw CloudSyncError.invalidConversationData
-            }
+        for url in try localConversationURLs() {
+            let (conversation, data) = try readConversation(at: url)
+            guard files.values[conversation.id] == nil else { throw CloudSyncError.invalidConversationData }
             files.values[conversation.id] = conversation
             files.data[conversation.id] = data
         }
@@ -58,10 +48,7 @@ extension ConversationStorage {
     func loadLocalConversation(id: UUID) throws -> Conversation? {
         let url = conversationFileURL(for: id)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
-        let conversation = try makeDecoder().decode(Conversation.self, from: Data(contentsOf: url))
-        try conversation.validateContextMetadata()
-        guard conversation.id == id else { throw CloudSyncError.invalidConversationData }
-        return conversation
+        return try readConversation(at: url).conversation
     }
 
     func saveLocal(_ conversation: Conversation) throws {

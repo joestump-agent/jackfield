@@ -351,7 +351,8 @@ extension A2AAgentStore {
 
     @discardableResult
     func save(_ agent: A2AAgentRecord) -> A2AAgentRecord {
-        let agents = listAgents()
+        let agents = refreshAgents()
+        defer { publishSnapshot() }
         let replaced = agents.first {
             $0.id == agent.derivedID || $0.id == agent.id || $0.legacyIDs.contains(agent.id)
         }

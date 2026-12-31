@@ -56,19 +56,28 @@ final class WorkCountTests: XCTestCase {
         XCTAssertEqual(long, short)
     }
 
-    // MARK: - Tests — Known issues
-
     func test_save_decodedConversations_doNotGrowWithTheLibrary() async throws {
         let small = try await decodesPerSave(libraryCount: 10)
         let large = try await decodesPerSave(libraryCount: 40)
 
+        // The saved chat itself is decoded, so a count of zero means the counter is not reached.
         XCTAssertGreaterThan(large, 0)
-        // The save itself reads no other chat (#420), which leaves one decode of each for the widgets.
-        XCTAssertLessThanOrEqual(large - small, 30)
-        expectKnownIssue("#422: every save decodes the whole library for the widget snapshot") {
-            XCTAssertEqual(large, small)
-        }
+        XCTAssertEqual(large, small)
     }
+
+    func test_loadLocal_decodesEachConversationOnce() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (repository, _) = try makeRepository(libraryCount: 10, in: directory)
+        let recorder = WorkCounter.Recorder()
+
+        let loaded = try await WorkCounter.$recorder.withValue(recorder) { try await repository.loadLocal() }
+
+        XCTAssertGreaterThanOrEqual(loaded.count, 10)
+        XCTAssertEqual(recorder.count(of: .conversationDecode), loaded.count)
+    }
+
+    // MARK: - Tests — Known issues
 
     func test_turnWithTenToolRounds_buildsTheToolRegistryOnce() async throws {
         let sut = try makeViewModel(toolRounds: 10)
@@ -166,15 +175,9 @@ private extension WorkCountTests {
     func decodesPerSave(libraryCount: Int) async throws -> Int {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        var content = SeededLibraryContent()
-        content.chatCount = libraryCount
-        content.photoCount = 0
-        try content.write(to: directory)
-        let storage = ConversationStorage(
-            cloudSyncManager: MockCloudSyncManager(),
-            attachmentRepository: AttachmentRepository(baseURL: directory), baseDirectory: directory
-        )
-        let repository = ConversationRepository(settingsManager: MockSettingsManager(), storage: storage)
+        let (repository, content) = try makeRepository(libraryCount: libraryCount, in: directory)
+        // The app reads its history before it saves a chat.
+        _ = try await repository.loadLocal()
         var conversation = try XCTUnwrap(content.conversations().last)
         let base = conversation
         conversation.title = "Renamed"
@@ -186,6 +189,20 @@ private extension WorkCountTests {
         }
         XCTAssertEqual(saved.title, "Renamed")
         return recorder.count(of: .conversationDecode)
+    }
+
+    func makeRepository(
+        libraryCount: Int, in directory: URL
+    ) throws -> (repository: ConversationRepository, content: SeededLibraryContent) {
+        var content = SeededLibraryContent()
+        content.chatCount = libraryCount
+        content.photoCount = 0
+        try content.write(to: directory)
+        let storage = ConversationStorage(
+            cloudSyncManager: MockCloudSyncManager(),
+            attachmentRepository: AttachmentRepository(baseURL: directory), baseDirectory: directory
+        )
+        return (ConversationRepository(settingsManager: MockSettingsManager(), storage: storage), content)
     }
 
     func send(_ sut: ChatViewModel) async throws {

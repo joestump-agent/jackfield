@@ -23,6 +23,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("#work"))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertEqual(loadedTitles, ["Invoice"])
@@ -39,6 +40,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("invoice #Work"))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertEqual(loadedTitles, ["Invoice"])
@@ -54,6 +56,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("#\"Interface review\""))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertEqual(loadedTitles, ["Review"])
@@ -71,6 +74,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("#Work #Urgent"))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertEqual(loadedTitles, ["Both"])
@@ -85,6 +89,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("C#"))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertEqual(loadedTitles, ["C# notes"])
@@ -99,6 +104,7 @@ extension ConversationListViewModelTests {
 
         // When
         sut.send(.searchChanged("#"))
+        await sut.searchTask?.value
 
         // Then
         XCTAssertEqual(loadedTitles, ["Plain"])

@@ -62,7 +62,7 @@ struct APIClient: APIClientProtocol, Sendable {
         body: (any Encodable & Sendable)?,
         timeoutInterval: TimeInterval
     ) async throws -> T {
-        let prepared = try buildRequest(
+        let prepared = try await buildRequest(
             endpoint: endpoint,
             method: method,
             body: body,
@@ -101,7 +101,7 @@ struct APIClient: APIClientProtocol, Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let prepared = try buildRequest(
+                    let prepared = try await buildRequest(
                         endpoint: endpoint,
                         method: .post,
                         body: body,
@@ -156,7 +156,7 @@ struct APIClient: APIClientProtocol, Sendable {
         timeoutInterval: TimeInterval
     ) async throws -> T {
         LogManager.network("→ MULTIPART POST /\(endpoint) files=\(files.count)")
-        var prepared = try buildRequest(
+        var prepared = try await buildRequest(
             endpoint: endpoint,
             method: .post,
             body: nil,
@@ -281,7 +281,7 @@ struct APIClient: APIClientProtocol, Sendable {
         endpoint: String,
         body: any Encodable & Sendable
     ) async throws -> Data {
-        let prepared = try buildRequest(endpoint: endpoint, method: .post, body: body)
+        let prepared = try await buildRequest(endpoint: endpoint, method: .post, body: body)
         LogManager.network("→ POST /\(endpoint) (raw data)")
 
         do {
@@ -321,7 +321,7 @@ extension APIClient {
         body: (any Encodable & Sendable)?,
         queryItems: [URLQueryItem]? = nil,
         timeoutInterval: TimeInterval = 60
-    ) throws -> (request: URLRequest, redirectDelegate: ServerRequestRedirectDelegate?) {
+    ) async throws -> (request: URLRequest, redirectDelegate: ServerRequestRedirectDelegate?) {
         let baseURL = serverBaseURLProvider()
         let customHeaders = customHeadersProvider()
         let chatIDHeaderName = chatIDHeaderNameProvider()
@@ -359,7 +359,7 @@ extension APIClient {
 
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
+            request.httpBody = try await Self.encode(body)
         }
 
         let hasServerHeaders = !customHeaders.isEmpty || (chatIDHeaderName != nil && chatID != nil)
@@ -372,7 +372,7 @@ extension APIClient {
         body: (any Encodable & Sendable)?,
         queryItems: [URLQueryItem]?
     ) async throws -> T {
-        let prepared = try buildRequest(endpoint: endpoint, method: method, body: body, queryItems: queryItems)
+        let prepared = try await buildRequest(endpoint: endpoint, method: method, body: body, queryItems: queryItems)
         LogManager.network("→ \(method.rawValue) /\(endpoint)")
 
         do {
@@ -397,6 +397,12 @@ extension APIClient {
             LogManager.error("Request failed /\(endpoint): \(error.localizedDescription)")
             throw error
         }
+    }
+
+    /// A chat request carries its images as base64 text, so its encoding never runs on the main actor.
+    @concurrent
+    private static func encode(_ body: any Encodable & Sendable) async throws -> Data {
+        try JSONEncoder().encode(body)
     }
 
     // Model servers such as Ollama and vLLM expose OpenAI-compatible routes under a base URL that already ends

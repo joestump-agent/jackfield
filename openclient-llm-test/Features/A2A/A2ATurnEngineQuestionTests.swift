@@ -171,7 +171,7 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
         sut.send(.submitted(["   "]))
 
         // Then: the empty answer changes nothing, and the question still stands.
-        XCTAssertEqual(repository.recordedCalls, ["startTurn", "listTasks"])
+        XCTAssertEqual(repository.recordedCalls, ["startTurn"])
         XCTAssertEqual(sut.pendingQuestion, KagentTurnFixtures.singleRequest)
     }
 
@@ -473,15 +473,16 @@ final class A2ATurnEngineQuestionTests: XCTestCase, @unchecked Sendable {
 
     // MARK: - Helpers
 
-    /// Runs a turn that calls `ask_user` and parks on `request`. The catch-up load of the turn's
-    /// stream has settled by the time it returns, so the rows the chat holds are the ones the
-    /// test goes on with.
+    /// Runs a turn that calls `ask_user` and parks on `request`. The stream says so before it ends:
+    /// one that closes without a state is a lost turn, whose reload would drop the question.
     private func ask(_ request: KagentQuestionRequest, in sut: A2ATurnEngine) async {
-        repository.willStream(events: [.taskStarted(id: request.taskID, contextID: request.taskID), .toolCall(call), .questionAsked(request)])
+        repository.willStream(events: [
+            .taskStarted(id: request.taskID, contextID: request.taskID), .toolCall(call), .questionAsked(request),
+            .finished(.inputRequired)
+        ])
         sut.send(.draftChanged("Ask me"))
         sut.send(.sendTapped)
         await waitUntil { sut.phase == .idle && sut.pendingQuestion != nil }
-        await waitUntil { sut.transcript == .loaded }
     }
 
     private func makeSUT(session: A2AContextSummary? = nil) -> A2ATurnEngine {
