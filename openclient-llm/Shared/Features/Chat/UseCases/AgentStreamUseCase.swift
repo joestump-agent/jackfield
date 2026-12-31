@@ -62,6 +62,7 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
     // MARK: - Properties
 
     let repository: ChatRepositoryProtocol
+    let compactionUseCase: (any CompactConversationUseCaseProtocol)?
     private let timeout: Duration
     private let chunkDelay: Duration
     private let loadedMCPToolStore: MCPLoadedToolStore
@@ -70,11 +71,13 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
 
     init(
         repository: ChatRepositoryProtocol = ChatRepository(),
+        compactionUseCase: (any CompactConversationUseCaseProtocol)? = nil,
         timeout: Duration = .seconds(300),
         chunkDelay: Duration = .milliseconds(20),
         loadedMCPToolStore: MCPLoadedToolStore = MCPLoadedToolStore()
     ) {
         self.repository = repository
+        self.compactionUseCase = compactionUseCase
         self.timeout = timeout
         self.chunkDelay = chunkDelay
         self.loadedMCPToolStore = loadedMCPToolStore
@@ -98,6 +101,7 @@ struct AgentStreamUseCase: AgentStreamUseCaseProtocol {
                 contextWindowTokens: contextWindowTokens,
                 toolRegistry: toolContext.toolRegistry,
                 loopBudget: toolContext.loopBudget,
+                maxOutputTokens: toolContext.maxOutputTokens,
                 isConfigurationCurrent: toolContext.isConfigurationCurrent,
                 userQuestionResponder: toolContext.userQuestionResponder,
                 conversationID: toolContext.conversationID,
@@ -138,6 +142,7 @@ nonisolated struct AgentLoopContext: Sendable {
     let contextWindowTokens: Int?
     let toolRegistry: ToolRegistry
     let loopBudget: AgentLoopBudget
+    let maxOutputTokens: Int?
     let isConfigurationCurrent: @MainActor @Sendable () -> Bool
     let userQuestionResponder: (any UserQuestionResponding)?
     let conversationID: UUID?
@@ -151,7 +156,7 @@ nonisolated struct AgentLoopContext: Sendable {
     }
 }
 
-private nonisolated struct AgentRoundContext: Sendable {
+nonisolated struct AgentRoundContext: Sendable {
     let requestMessages: [ChatMessage]
     let promptTokens: Int?
     let advertised: [ToolDefinition]
@@ -163,7 +168,7 @@ private nonisolated struct AgentRoundContext: Sendable {
 
 private extension AgentStreamUseCase {
     func runAgentLoop(messages: [ChatMessage], context: AgentLoopContext) async throws {
-        var conversationMessages = messages
+        var conversation = AgentLoopConversation(messages: messages)
         var toolCallCount = 0
         var aggregateUsage = TokenUsage()
         var forceFinalResponse = false
@@ -171,10 +176,11 @@ private extension AgentStreamUseCase {
 
         for iteration in 1...context.loopBudget.maxIterations {
             try Task.checkCancellation()
-            LogManager.debug("agentLoop iteration=\(iteration) messages=\(conversationMessages.count)")
+            LogManager.debug("agentLoop iteration=\(iteration) messages=\(conversation.messages.count)")
             let tools = forceFinalResponse ? [] : context.toolRegistry.definitions(loadingMCP: loadedMCP)
+            conversation = try await prunedLoopContext(conversation, limits: context.pruningLimits, tools: tools)
             let requestMessages = try rebudgetedMessages(
-                conversationMessages, contextWindowTokens: context.contextWindowTokens, tools: tools
+                conversation, contextWindowTokens: context.contextWindowTokens, tools: tools
             )
             let guided = MCPToolSearchTool.guidedMessages(requestMessages, tools: tools)
             let round = try await request(context: context, messages: guided, tools: tools)
@@ -195,7 +201,7 @@ private extension AgentStreamUseCase {
                 guard !forceFinalResponse else { throw AgentStreamError.iterationLimitReached }
                 forceFinalResponse = try await completeToolRound(
                     choice: choice,
-                    conversationMessages: &conversationMessages,
+                    conversation: &conversation,
                     toolCallCount: &toolCallCount,
                     loadedMCP: &loadedMCP,
                     context: AgentRoundContext(
@@ -230,7 +236,7 @@ private extension AgentStreamUseCase {
 
     func completeToolRound(
         choice: ChatCompletionResponse.Choice,
-        conversationMessages: inout [ChatMessage],
+        conversation: inout AgentLoopConversation,
         toolCallCount: inout Int,
         loadedMCP: inout [String],
         context: AgentRoundContext
@@ -253,13 +259,8 @@ private extension AgentStreamUseCase {
         let toolPlaceholders = toolCalls.map {
             ChatMessage(role: .tool, content: "", toolCallId: $0.id, toolName: $0.function.name)
         }
-        let toolBudget = toolRoundBudget(
-            requestMessages: context.requestMessages, promptTokens: context.promptTokens,
-            contextWindowTokens: context.loop.contextWindowTokens,
-            tools: nextTools
-        )
-        let resultLimit = try toolResultCharacterLimit(
-            budget: toolBudget, transcript: [assistant] + toolPlaceholders, tools: nextTools, resultCount: toolCalls.count
+        let (toolBudget, resultLimit) = try await toolResultRoom(
+            for: [assistant] + toolPlaceholders, conversation: &conversation, context: context, tools: nextTools
         )
         let executedResults = try await authorizedToolResults(
             executable,
@@ -283,7 +284,7 @@ private extension AgentStreamUseCase {
             )
             updateSearchResults(in: &transcript, results: results, loaded: loadedMCP, maximumBytes: resultLimit)
         }
-        conversationMessages.append(contentsOf: transcript)
+        conversation.messages.append(contentsOf: transcript)
         context.loop.continuation.yield(.transcriptAppended(transcript))
         return willForceFinal
     }
@@ -470,25 +471,5 @@ private extension AgentStreamUseCase {
     ) {
         guard let files, !files.isEmpty else { return }
         continuation.yield(.skillGeneratedFiles(files))
-    }
-
-    func rebudgetedMessages(
-        _ messages: [ChatMessage],
-        contextWindowTokens: Int?,
-        tools: [ToolDefinition]
-    ) throws -> [ChatMessage] {
-        guard let contextWindowTokens, contextWindowTokens > 0 else { return messages }
-        let systemPrompt = messages.first(where: { $0.role == .system })?.content ?? ""
-        let conversation = messages.filter { $0.role != .system }
-        let context = ContextWindowBuilder(checksTokenizedPrompt: repository.checksTokenizedPrompt).build(
-            messages: conversation,
-            systemPrompt: systemPrompt,
-            summary: nil,
-            model: LLMModel(id: "agent", maxInputTokens: contextWindowTokens),
-            tools: tools
-        )
-        guard !context.isLatestTurnOverBudget else { throw ChatContextError.latestTurnExceedsContextWindow }
-        if systemPrompt.isEmpty { return context.messages }
-        return [ChatMessage(role: .system, content: systemPrompt)] + context.messages
     }
 }

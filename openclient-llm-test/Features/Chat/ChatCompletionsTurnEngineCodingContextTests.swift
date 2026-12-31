@@ -36,17 +36,45 @@ final class ChatCompletionsTurnEngineCodingContextTests: XCTestCase {
         XCTAssertEqual(context.additionalExecutionTime, .zero)
     }
 
-    private func makeEngine() throws -> ChatCompletionsTurnEngine {
-        let viewModel = ChatViewModel(state: .loaded(ChatViewModel.LoadedState()), settingsManager: MockSettingsManager())
+    func test_agentToolContext_carriesTheModelOutputLimit() throws {
+        let request = makeRequest(tools: [GetCurrentDatetimeTool()], maxOutputTokens: 700)
+
+        XCTAssertEqual(try makeEngine().agentToolContext(for: request).maxOutputTokens, 700)
+    }
+
+    func test_makeAgentStreamUseCase_enabledSkills_summarizesMidTurnWithoutThem() throws {
+        // Given
+        let settings = MockSettingsManager()
+        settings.enabledSkillIds = ["skill"]
+
+        // When
+        let useCase = try makeEngine(settings: settings).makeAgentStreamUseCase(for: makeRequest(tools: []))
+
+        // Then
+        let agent = try XCTUnwrap(useCase as? AgentStreamUseCase)
+        let compaction = try XCTUnwrap(agent.compactionUseCase as? CompactConversationUseCase)
+        let summaryRepository = try XCTUnwrap(child("repository", of: compaction))
+        XCTAssertEqual(child("enabledSkillIds", of: agent.repository) as? [String], ["skill"])
+        XCTAssertEqual(child("enabledSkillIds", of: summaryRepository) as? [String], [])
+    }
+
+    private func child(_ label: String, of value: Any) -> Any? {
+        Mirror(reflecting: value).children.first { $0.label == label }?.value
+    }
+
+    private func makeEngine(
+        settings: MockSettingsManager = MockSettingsManager()
+    ) throws -> ChatCompletionsTurnEngine {
+        let viewModel = ChatViewModel(state: .loaded(ChatViewModel.LoadedState()), settingsManager: settings)
         return try XCTUnwrap(viewModel.turnEngine as? ChatCompletionsTurnEngine)
     }
 
-    private func makeRequest(tools: [any ChatToolProtocol]) -> ChatTurnRequest {
+    private func makeRequest(tools: [any ChatToolProtocol], maxOutputTokens: Int? = nil) -> ChatTurnRequest {
         ChatTurnRequest(
             chatID: UUID(),
             assistantMessageID: UUID(),
             messages: [ChatMessage(role: .user, content: "Run the tests")],
-            model: LLMModel(id: "gpt-4", capabilities: [.functionCalling]),
+            model: LLMModel(id: "gpt-4", capabilities: [.functionCalling], maxOutputTokens: maxOutputTokens),
             parameters: .default,
             systemPrompt: "",
             contextWindowTokens: nil,

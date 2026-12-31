@@ -140,6 +140,24 @@ final class CompactConversationUseCaseTests: XCTestCase {
         XCTAssertEqual(repository.lastParameters?.maxTokens, 32)
     }
 
+    func test_execute_retainedMessages_capsTheSummaryAtHalfOfTheFreeInput() async throws {
+        // Given
+        let repository = RecordingChatRepository()
+        let sut = CompactConversationUseCase(repository: repository)
+        let retained = makeMessages(count: 2, characters: 600)
+        var limits = configuration(contextWindowTokens: 2_000)
+        limits.retainedMessages = retained
+        let free = try XCTUnwrap(ContextWindowBuilder().remainingInputTokens(
+            messages: retained, systemPrompt: "", model: LLMModel(id: "test", maxInputTokens: 2_000)
+        ))
+
+        // When
+        _ = try await sut.execute(messages: makeMessages(count: 1, characters: 600), configuration: limits)
+
+        // Then
+        XCTAssertEqual(repository.lastParameters?.maxTokens, free / 2 - 64)
+    }
+
     func test_execute_existingSummary_sendsItAsUntrustedUserData() async throws {
         // Given
         let repository = RecordingChatRepository()
