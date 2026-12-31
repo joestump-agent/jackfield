@@ -155,7 +155,7 @@ final class A2AToolsTests: XCTestCase {
 
         // Then
         XCTAssertEqual(
-            Set(registry.definitions.map(\.function.name)),
+            registry.definitions.map(\.function.name),
             ["list_a2a_agents", "call_a2a_agent", "a2a_task_status", "a2a_cancel_task"]
         )
         XCTAssertTrue(empty.definitions.isEmpty)

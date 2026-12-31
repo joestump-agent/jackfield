@@ -130,10 +130,16 @@ struct ToolRegistry: Sendable {
             if !order.contains(MCPToolSearchTool.name) { order.append(MCPToolSearchTool.name) }
         }
         if let a2a, !a2a.agents.isEmpty {
-            registered[A2AToolName.listAgents.rawValue] = A2AListAgentsTool(context: a2a)
-            registered[A2AToolName.callAgent.rawValue] = A2ACallAgentTool(context: a2a)
-            registered[A2AToolName.taskStatus.rawValue] = A2ATaskStatusTool(context: a2a)
-            registered[A2AToolName.cancelTask.rawValue] = A2ACancelTaskTool(context: a2a)
+            let agentTools: [(A2AToolName, any ChatToolProtocol)] = [
+                (.listAgents, A2AListAgentsTool(context: a2a)),
+                (.callAgent, A2ACallAgentTool(context: a2a)),
+                (.taskStatus, A2ATaskStatusTool(context: a2a)),
+                (.cancelTask, A2ACancelTaskTool(context: a2a))
+            ]
+            for (name, tool) in agentTools {
+                registered[name.rawValue] = tool
+                if !order.contains(name.rawValue) { order.append(name.rawValue) }
+            }
         }
         self.tools = registered
         self.definitionOrder = order
