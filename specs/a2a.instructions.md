@@ -416,6 +416,15 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   (`textFlushInterval`). A tool call or result, an A2UI batch, a question, a stop, a steer, and the end of the turn show
   the waiting text first, and a write of the local copy includes it. Everything that is not text is handled as each
   event arrives: `streamFrameCount` and `streamStatusAt` above all, which the watchdog, stop, and steer depend on.
+- **Live reply.** `A2ATurnEngine.blocks` always holds the whole transcript, but text that only adds to the last row
+  of a running turn is not announced through it: the row and the bottom-follow read it from the engine's
+  `ChatLiveReply`, as in a model chat. A new row, a replacement that takes text back, any other event, and the end of
+  the turn are announced, and hand the text so far to the transcript. The live row is a reply, or thinking nothing has
+  followed yet. Work on one flush must not depend on how many rows the chat has.
+- `AgentChatTranscriptBuilder` keeps the mapped rows until the blocks, the turn, or the debug details setting change. A
+  reply is searched for a compaction checkpoint once, when it is done, so a checkpoint shows as an ordinary reply while
+  it arrives. An `AgentChatBlockView` is skipped while it is equal to the one on screen, so everything it draws belongs
+  in its comparison.
 - **Stop.** `stopTurn` closes the stream and calls `cancelTask(id:)`. A turn parked on a question is stopped the same
   way. The chat is idle at once, but the next message leaves only when the server has answered the cancel
   (`waitForStoppedRun()`), since the context refuses it before that; stopping such a held message sends nothing.
@@ -441,6 +450,7 @@ resume, transcript, mirror, input, turns, turn lifecycle, binding, A2A, watchdog
   `A2ATurnEngineRefreshTests` cover the saved rows during a read, offline, and a message sent meanwhile.
 - **History.** The History sheet is `listTasks` with no context, grouped by context id, newest first.
 - `A2ATurnEngineTextBatchTests` cover how streamed text is batched, and everything that shows it at once.
+  `AgentChatLiveReplyTests` cover what a flush draws, the live row, and what is kept between two of them.
 - `A2ATurnEngineStopTests` cover a message sent after a stop, a refusal as busy, and a stop before the task is named.
   `A2ATurnEngineSteerTests` cover a message that replaces a running turn, one that waits for the task's name, for a
   stop, or for the turn's end, and one Stop takes back.
