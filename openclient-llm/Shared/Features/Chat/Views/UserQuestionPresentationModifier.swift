@@ -85,6 +85,9 @@ private extension UserQuestionPresentationModifier {
             onSubmit: { text in
                 viewModel.send(.userQuestionSubmitted(questionId: question.id, text: text))
             },
+            onSubmitSelection: { values in
+                viewModel.send(.userQuestionSubmitted(questionId: question.id, text: values.joined(separator: "\n")))
+            },
             onDismiss: { viewModel.send(.userQuestionDismissed(questionId: question.id)) },
             onStop: { viewModel.send(.stopStreamingTapped) }
         )
