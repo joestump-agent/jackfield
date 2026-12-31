@@ -336,6 +336,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   exist only for calls that were authorized and started; denied and budget-rejected calls appear when the transcript lands.
 - Derive round cards only from persisted messages, so reopening a conversation rebuilds the feed identically and existing
   conversations gain it without migration. After an interruption, stop, or regeneration, show whatever transcript exists.
+- Work out what a call's row shows (outcome, title, checklist, recognized command or file operation) once for its
+  arguments and result, and reuse it through `AgentToolCallStateCache`: a finished call is never parsed again while a
+  reply streams. Everything a state is made from is part of its `Source`, so a new result or a discovered MCP tool
+  always makes a new one. Text that is only copied is built when it is copied.
 - Round cards carry no message actions and are never read by Read Aloud. Web search sources keep merging into the final
   message's sources disclosure.
 - With `Show Agent Debug Details` enabled in Settings, rows additionally show the tool call ID and raw argument JSON, the

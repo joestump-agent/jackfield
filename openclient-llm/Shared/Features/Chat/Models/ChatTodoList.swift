@@ -32,15 +32,14 @@ struct ChatTodoList: Equatable {
     // MARK: - Build
 
     /// The current checklist of a model chat: its persisted messages, then the calls of the round executing now.
-    static func current(messages: [ChatMessage], liveCalls: [AgentLiveToolCall]) -> ChatTodoList? {
-        for call in liveCalls.reversed() {
-            if let update = update(
-                toolName: call.toolCall.function.name,
-                arguments: call.toolCall.function.arguments,
-                result: call.result
-            ) {
-                return update.list
-            }
+    static func current(
+        messages: [ChatMessage],
+        liveCalls: [AgentLiveToolCall],
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
+    ) -> ChatTodoList? {
+        for call in liveCalls.reversed() where isTodosCall(call.toolCall.function.name) {
+            let source = AgentToolCallState.Source(call.toolCall, result: call.result, mcpTools: [:])
+            if let update = update(from: callStates.state(for: source)) { return update.list }
         }
 
         var userSpokeSince = false
@@ -53,12 +52,9 @@ struct ChatTodoList: Equatable {
             case .tool:
                 if let toolCallId = message.toolCallId { results[toolCallId] = message.content }
             case .assistant:
-                for toolCall in (message.toolCalls ?? []).reversed() {
-                    if let update = update(
-                        toolName: toolCall.function.name,
-                        arguments: toolCall.function.arguments,
-                        result: results[toolCall.id]
-                    ) {
+                for toolCall in (message.toolCalls ?? []).reversed() where isTodosCall(toolCall.function.name) {
+                    let source = AgentToolCallState.Source(toolCall, result: results[toolCall.id], mcpTools: [:])
+                    if let update = update(from: callStates.state(for: source)) {
                         return update.visibleList(userSpokeSince: userSpokeSince)
                     }
                 }
@@ -71,18 +67,18 @@ struct ChatTodoList: Equatable {
     }
 
     /// The current checklist of an agent chat, whose agent runs its own `todos` tool.
-    static func current(blocks: [AgentChatBlock]) -> ChatTodoList? {
+    static func current(
+        blocks: [AgentChatBlock],
+        callStates: AgentToolCallStateCache = AgentToolCallStateCache()
+    ) -> ChatTodoList? {
         var userSpokeSince = false
         for block in blocks.reversed() {
             switch block {
             case .userMessage:
                 userSpokeSince = true
             case .tool(let row):
-                if let update = update(
-                    toolName: row.activity.name,
-                    arguments: row.activity.arguments,
-                    result: row.activity.response
-                ) {
+                guard isTodosCall(row.activity.name) else { continue }
+                if let update = update(from: callStates.state(for: row.callSource)) {
                     return update.visibleList(userSpokeSince: userSpokeSince)
                 }
             case .agentText, .thought, .a2ui, .notice:
@@ -106,13 +102,15 @@ struct ChatTodoList: Equatable {
         }
     }
 
-    /// The update a call made, or `nil` for a call to another tool and for one still running, refused, or denied,
-    /// which leaves the checklist before it in place.
-    private static func update(toolName: String, arguments: String, result: String?) -> Update? {
-        guard BuiltInTool(rawValue: toolName) == .todos,
-              AgentToolCallState.outcome(forResult: result) == .completed else { return nil }
+    private static func isTodosCall(_ toolName: String) -> Bool {
+        BuiltInTool(rawValue: toolName) == .todos
+    }
+
+    /// The update a `todos` call made, or `nil` for one still running, refused, or denied, which leaves the checklist
+    /// before it in place.
+    private static func update(from call: AgentToolCallState) -> Update? {
+        guard call.outcome == .completed else { return nil }
         // An agent's own tool may accept a list this app cannot read. Showing the one before it would be wrong.
-        guard let items = try? TodosTool.items(from: arguments), !items.isEmpty else { return Update(list: nil) }
-        return Update(list: ChatTodoList(items: items))
+        return Update(list: call.todosChecklist.map(ChatTodoList.init))
     }
 }
