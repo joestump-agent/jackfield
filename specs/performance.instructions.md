@@ -18,7 +18,7 @@ and `Performance` as category, and stay on in Release. Names are fixed strings: 
 | `Chat Open` | Another chat tapped in the drawer | Its transcript appears |
 | `First Token` | Send in a model chat | The first text or reasoning is in the chat's state |
 | `Stream Flush` | A batch of streamed text | The chat's state holds it and the live reply announces it |
-| `History Reload` | `reloadConversations` starts | The list, folders, and agent chats state are updated |
+| `History Reload` | A reload of the history or of the chats that changed starts | The list, folders, and agent chats state are updated |
 | `Conversation Save` | `ConversationRepository.save` starts | The chat and the widget snapshot are written |
 | `iCloud Sync` | A library sync starts | It ends |
 
