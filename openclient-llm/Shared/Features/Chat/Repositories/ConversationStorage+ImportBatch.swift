@@ -66,7 +66,8 @@ extension ConversationStorage {
         return canonical.map(\.conversation)
     }
 
-    /// Its last check is the last point at which a cancelled import leaves nothing behind. Once committed, all of it stays.
+    /// The check at the end is the last point at which a cancelled import leaves nothing behind. Once committed, all of
+    /// it stays.
     private func storeImported(_ items: [(Conversation, [CloudAttachmentKey: Data])]) throws {
         for (conversation, attachmentData) in items {
             try Task.checkCancellation()
