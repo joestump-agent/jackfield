@@ -57,6 +57,25 @@ final class ImageGenerationRepositoryTests: XCTestCase {
         XCTAssertNil(fields["response_format"])
     }
 
+    func test_generateImage_withBase64Response_decodesOffTheMainThread() async throws {
+        // Given
+        let apiClient = MockAPIClient()
+        apiClient.requestResult = ImageGenerationResponse(data: [
+            .init(url: nil, b64Json: Data([1, 2, 3]).base64EncodedString(), revisedPrompt: nil)
+        ])
+        let sut = ImageGenerationRepository(apiClient: apiClient)
+        let recorder = WorkCounter.Recorder()
+
+        // When
+        _ = try await WorkCounter.$recorder.withValue(recorder) {
+            try await sut.generateImage(prompt: "A cat", model: "gpt-image-2", images: [])
+        }
+
+        // Then
+        XCTAssertEqual(recorder.count(of: .generatedImageDecode), 1)
+        XCTAssertEqual(recorder.mainThreadCount(of: .generatedImageDecode), 0)
+    }
+
     func test_generateImage_gptImageAndAlias_omitUnsupportedResponseFormat() async throws {
         for model in ["gpt-image-1.5", "custom-image-alias"] {
             // Given

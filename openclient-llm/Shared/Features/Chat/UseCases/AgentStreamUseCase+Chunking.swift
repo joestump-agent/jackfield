@@ -19,7 +19,7 @@ nonisolated extension AgentStreamUseCase {
         let content = choice.message.content ?? ""
         let reasoning = choice.message.reasoningContent
         guard hasPresentableFinalContent(choice) || hasGeneratedFiles else { return true }
-        guard try yieldNativeImages(choice, continuation: continuation) else { return false }
+        guard try await yieldNativeImages(choice, continuation: continuation) else { return false }
         guard !hasStreamedText else { return false }
         if let reasoning, !reasoning.isEmpty {
             try await yieldChunked(
@@ -43,10 +43,11 @@ nonisolated extension AgentStreamUseCase {
     func yieldNativeImages(
         _ choice: ChatCompletionResponse.Choice,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
-    ) throws -> Bool {
+    ) async throws -> Bool {
         for item in choice.message.images ?? [] {
             try Task.checkCancellation()
-            let image = try GeneratedImageDecoder.decode(dataURL: item.imageUrl.url)
+            let image = try await GeneratedImageDecoder.decodeInBackground(dataURL: item.imageUrl.url)
+            try Task.checkCancellation()
             if case .terminated = continuation.yield(.generatedImage(image)) { return false }
         }
         return true
