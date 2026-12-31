@@ -53,6 +53,8 @@ extension ChatViewModel {
         var attachedWorkspacePath: String?
         /// The attached folder's project instructions, loaded when the folder is attached or restored.
         var workspaceInstructions: DesktopWorkspaceInstructions?
+        /// The attached folder's environment. Its git state is read when a turn starts.
+        var workspaceEnvironment: DesktopWorkspaceEnvironment?
         var pendingSessionId: UUID = UUID()
         var modelParameters: ModelParameters = .default
         var contextWindowTokens: Int?
