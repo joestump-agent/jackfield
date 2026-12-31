@@ -181,7 +181,9 @@ extension A2ATurnEngine {
 
     /// Replaces the transcript with what the server stored for the session. A user message the
     /// server did not date is shown as read now.
-    func load(_ entries: [AgentTranscriptEntry]) {
+    /// - parameter sentRows: The rows of a message sent while the transcript was read, which the
+    ///   server does not have yet. They follow what it stored.
+    func load(_ entries: [AgentTranscriptEntry], keeping sentRows: [AgentChatBlock] = []) {
         let loadedAt = Date()
         let previousQuestionID = pendingQuestion?.id
         let wasQuestionPresented = isQuestionPresented
@@ -216,6 +218,7 @@ extension A2ATurnEngine {
             && previousQuestionID == pendingQuestion?.id
             && !wasQuestionPresented
         isQuestionPresented = isWaitingForAnswer && !keepQuestionLowered
+        blocks += sentRows
         // As at a turn's end, a transcript with no rows writes nothing: a copy the device already
         // holds is not emptied by a load that came back bare.
         if !blocks.isEmpty { scheduleMirrorPersistence() }
