@@ -57,19 +57,23 @@ extension ConversationStorage {
                 importAgentBindingsList(agentBindings, minimumRevision: minimumRevision),
                 conversationIDs: Set(importedIds)
             )
-            for item in canonical {
-                try Task.checkCancellation()
-                try persistLocalAttachments(item.attachmentData)
-                try saveLocal(item.conversation)
-            }
-            // The last point at which a cancelled import leaves nothing behind. Once committed, all of it stays.
-            try Task.checkCancellation()
+            try storeImported(canonical.map { ($0.conversation, $0.attachmentData) })
             try transaction.commit(verifying: verification)
         } catch {
             try transaction.rollback()
             throw error
         }
         return canonical.map(\.conversation)
+    }
+
+    /// Its last check is the last point at which a cancelled import leaves nothing behind. Once committed, all of it stays.
+    private func storeImported(_ items: [(Conversation, [CloudAttachmentKey: Data])]) throws {
+        for (conversation, attachmentData) in items {
+            try Task.checkCancellation()
+            try persistLocalAttachments(attachmentData)
+            try saveLocal(conversation)
+        }
+        try Task.checkCancellation()
     }
 
     private func importOrganization(

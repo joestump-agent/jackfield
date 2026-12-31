@@ -50,4 +50,9 @@ extension ConversationListViewModel {
         isCancellingBackup = true
         backupTask.cancel()
     }
+
+    func discardBackupFile() {
+        if let backupFile { exportBackupUseCase.discard(backupFile) }
+        backupFile = nil
+    }
 }

@@ -107,7 +107,7 @@ final class ConversationListViewModel {
     private let renameConversationUseCase: RenameConversationUseCaseProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
     private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
-    private let exportBackupUseCase: ExportBackupUseCaseProtocol
+    let exportBackupUseCase: ExportBackupUseCaseProtocol
     private let importConversationsUseCase: ImportConversationsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
     private let cloudRetryDelays: [Duration]
@@ -461,11 +461,6 @@ private extension ConversationListViewModel {
         } catch {
             showError(error.localizedDescription)
         }
-    }
-
-    func discardBackupFile() {
-        if let backupFile { exportBackupUseCase.discard(backupFile) }
-        backupFile = nil
     }
 
     func importBackup(_ file: URL, onProgress: @escaping @Sendable (Double) -> Void) async {
