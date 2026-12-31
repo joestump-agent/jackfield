@@ -42,10 +42,10 @@ extension ConversationStorage {
                 data.merge(item.attachmentData) { _, imported in imported }
             }
         )
-        let transaction = try ConversationLocalTransaction(
-            fileManager: fileManager,
-            documentsURL: documentsURL,
-            attachmentKeys: attachmentKeys
+        let transaction = try beginTransaction(
+            changing: ConversationLocalTransaction.attachmentPaths(attachmentKeys)
+                .union(importedIds.map(ConversationLocalTransaction.conversationPath))
+                .union([ConversationFolderState.fileName, ConversationAgentBinding.fileName])
         )
         do {
             try importFolderState(

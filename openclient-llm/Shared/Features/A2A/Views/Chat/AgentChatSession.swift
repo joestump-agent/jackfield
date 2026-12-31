@@ -35,6 +35,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     /// Bumped never: an agent chat's rows report no layout changes of their own.
     var renderedMessageRevision = 0
+    @ObservationIgnored private let toolCallStates = AgentToolCallStateCache()
 
     /// Unused by an agent chat, which has no edit sheet; the protocol requires them.
     var editingMessage: ChatMessage?
@@ -63,10 +64,10 @@ final class AgentChatSession: @MainActor ChatSession {
 
     private func loadCatalog() {
         catalogTask?.cancel()
+        availableModels = (fetchModelsUseCase.lastKnownModels ?? []).filter(\.isChatChoice)
         catalogTask = Task { [weak self] in
-            guard let self else { return }
-            let models = (try? await self.fetchModelsUseCase.execute()) ?? []
-            guard !Task.isCancelled else { return }
+            guard let self, let models = try? await self.fetchModelsUseCase.execute(),
+                  !Task.isCancelled else { return }
             self.availableModels = models.filter(\.isChatChoice)
         }
     }
@@ -100,11 +101,14 @@ final class AgentChatSession: @MainActor ChatSession {
     // MARK: Transcript
 
     var transcriptValue: [ChatTranscriptItem<AgentChatMessage>] {
-        AgentChatFeed.transcriptItems(
-            for: engine.blocks,
-            isTurnActive: engine.isTurnActive,
-            showsDebugDetails: engine.showsDebugDetails
-        )
+        toolCallStates.pass {
+            AgentChatFeed.transcriptItems(
+                for: engine.blocks,
+                isTurnActive: engine.isTurnActive,
+                showsDebugDetails: engine.showsDebugDetails,
+                callStates: toolCallStates
+            )
+        }
     }
 
     var scrollSnapshot: ChatScrollState.Snapshot { engine.scrollSnapshot }
@@ -151,7 +155,7 @@ final class AgentChatSession: @MainActor ChatSession {
     private func populatedTranscriptView(_ items: [ChatTranscriptItem<AgentChatMessage>]) -> some View {
         VStack(spacing: ChatTranscriptLayout.messageSpacing) {
             transcriptFailureView
-            if engine.transcript == .loading {
+            if engine.transcript == .loading || engine.transcript == .refreshing {
                 ProgressView()
                     .tint(.secondary)
                     .frame(maxWidth: .infinity)
@@ -269,7 +273,7 @@ final class AgentChatSession: @MainActor ChatSession {
 
     var composerErrorText: String? { nil }
 
-    var todoList: ChatTodoList? { ChatTodoList.current(blocks: engine.blocks) }
+    var todoList: ChatTodoList? { ChatTodoList.current(blocks: engine.blocks, callStates: toolCallStates) }
 
     @ViewBuilder
     func composerControls(
@@ -549,6 +553,7 @@ extension AgentChatSession {
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)
+                .disabled(!engine.canRetryTranscript)
             }
         }
     }

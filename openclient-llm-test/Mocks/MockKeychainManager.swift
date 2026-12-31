@@ -44,6 +44,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     var mcpServerOAuthClients: [String: MCPServerOAuthClient] = [:]
     var a2aAgentCredentials: [String: A2AAgentCredential] = [:]
     var a2aAgentOIDCCredentials: [String: A2AAgentOIDCCredentials] = [:]
+    var a2aReadCount = 0
 
     // MARK: - Public
 
@@ -183,6 +184,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func readA2AAgentCredential(agentID: String) -> KeychainRead<A2AAgentCredential> {
+        a2aReadCount += 1
         if failsA2AAgentCredentialReads { return .failed }
         guard let credential = a2aAgentCredentials[agentID] else { return .notFound }
         return .found(credential)
@@ -209,6 +211,7 @@ final class MockKeychainManager: KeychainManagerProtocol, @unchecked Sendable {
     }
 
     func readA2AAgentOIDCCredentials(agentID: String) -> KeychainRead<A2AAgentOIDCCredentials> {
+        a2aReadCount += 1
         if failsA2AAgentOIDCCredentialReads { return .failed }
         guard let credentials = a2aAgentOIDCCredentials[agentID] else { return .notFound }
         return .found(credentials)

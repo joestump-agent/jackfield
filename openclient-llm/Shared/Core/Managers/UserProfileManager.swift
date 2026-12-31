@@ -78,7 +78,7 @@ final class UserProfileManager: UserProfileManagerProtocol, @unchecked Sendable 
     init(
         settingsManager: SettingsManagerProtocol = SettingsManager(),
         cloudSyncManager: CloudSyncManagerProtocol = CloudSyncManager(),
-        defaults: UserDefaults = .standard,
+        defaults: UserDefaults = AppDataLocation.defaults,
         legacyCloudStore: LegacyUserProfileCloudStore = UbiquitousLegacyUserProfileCloudStore(),
         documentsURL: URL? = nil,
         mutationGate: CloudSynchronizationMutationGate = .shared
@@ -88,8 +88,7 @@ final class UserProfileManager: UserProfileManagerProtocol, @unchecked Sendable 
         self.mutationGate = mutationGate
         self.defaults = defaults
         self.legacyCloudStore = legacyCloudStore
-        let resolvedDocumentsURL = documentsURL
-            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        let resolvedDocumentsURL: URL? = documentsURL ?? AppDataLocation.documentsURL
         self.localFileURL = resolvedDocumentsURL?.appendingPathComponent(Self.fileName)
         self.localDeletionFileURL = resolvedDocumentsURL?.appendingPathComponent("UserProfileDeletion.json")
         self.recoveryDirectoryURL = resolvedDocumentsURL?.appendingPathComponent("ProfileRecovery", isDirectory: true)

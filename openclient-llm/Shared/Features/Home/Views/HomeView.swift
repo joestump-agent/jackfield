@@ -375,6 +375,7 @@ extension HomeView {
 
     /// A chat chosen from the drawer, which closes the compact drawer over it.
     func openDrawerConversation(_ conversation: Conversation) {
+        if conversation.id != selectedConversation?.id { PerformanceSignpost.begin(.chatOpen) }
         openConversation(conversation)
         closeDrawer()
     }

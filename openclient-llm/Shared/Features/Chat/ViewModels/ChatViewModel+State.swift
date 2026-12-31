@@ -43,6 +43,10 @@ extension ChatViewModel {
         var awaitingModelSelection = false
         var availableModels: [LLMModel] = []
         var modelCatalogScope: String?
+        /// The server has not answered yet: the models are the last known ones, or none.
+        var isModelCatalogPending = false
+        /// Why the server's models could not be loaded when they were last asked for.
+        var modelCatalogError: String?
         var conversationStarters: [ConversationStarter] = []
         var errorMessage: String?
         var systemPrompt: String = ""
@@ -121,6 +125,17 @@ extension ChatViewModel.LoadedState {
         return selectedModel?.mode != .imageGeneration || selectedModel?.supportsNativeVision == true
     }
 
+    /// Why the chat can be read but not written to: none of the server's models is ready for it.
+    var modelUnavailableReason: String? {
+        guard selectedModel == nil, !awaitingModelSelection else { return nil }
+        if isModelCatalogPending {
+            return String(localized: "Loading models. You can send a message once they are loaded.")
+        }
+        return modelCatalogError.map {
+            String(localized: "You can't send a message because the models couldn't be loaded. \($0)")
+        }
+    }
+
     mutating func resolveSelection(preferred: String?, requiresSelection: Bool = false) {
         let saved = conversation?.modelId ?? ""
         let desired = saved.isEmpty ? preferred ?? "" : saved
@@ -130,8 +145,18 @@ extension ChatViewModel.LoadedState {
             return
         }
         selectedModel = availableModels.first { $0.id == desired }
-            ?? availableModels.first { $0.id == preferred }
-            ?? availableModels.first
+        // The last known models may be out of date: only the server's answer can say that this one is gone.
+        guard selectedModel == nil, !isModelCatalogPending || desired.isEmpty else { return }
+        selectedModel = availableModels.first { $0.id == preferred } ?? availableModels.first
+    }
+
+    /// Selects the model a chat was saved with, or keeps the current one when the server does not list it.
+    mutating func selectSavedModel(id: String) {
+        if let model = availableModels.first(where: { $0.id == id }) {
+            selectedModel = model
+        } else if isModelCatalogPending {
+            selectedModel = nil
+        }
     }
 }
 
@@ -170,8 +195,8 @@ extension ChatViewModel {
             loadedState.resolveSelection(preferred: getChatPreferencesUseCase.getSelectedModelId())
         } else if wasAwaitingSelection {
             loadedState.resolveSelection(preferred: nil)
-        } else if let model = loadedState.availableModels.first(where: { $0.id == conversation.modelId }) {
-            loadedState.selectedModel = model
+        } else {
+            loadedState.selectSavedModel(id: conversation.modelId)
         }
         if wasAwaitingSelection || loadedState.awaitingModelSelection {
             cancelMCPDiscovery()

@@ -182,6 +182,7 @@ extension ChatViewModel {
     }
 
     private func performSend(text: String, model: LLMModel, loadedState: inout LoadedState) {
+        PerformanceSignpost.begin(.firstToken)
         LogManager.info("sendMessage model=\(model.id) attachments=\(loadedState.pendingAttachments.count)")
 
         let configuration = captureModelConfiguration(for: loadedState)

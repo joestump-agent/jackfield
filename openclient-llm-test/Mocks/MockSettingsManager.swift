@@ -48,12 +48,14 @@ final class MockSettingsManager: SettingsManagerProtocol, @unchecked Sendable {
     var enabledMCPToolIds: [String] = []
     var enabledMCPToolWriteCount = 0
     var personalMCPServers: [MCPServerConfiguration] = []
+    private(set) var personalMCPServersReadCount = 0
     var personalMCPServerOAuthMetadata: [String: MCPServerOAuthMetadata] = [:]
     var a2aAgents: [A2AAgentRecord] = []
     var a2aHostSignIns: [A2AHostSignIn] = []
     var a2aAgentOAuthMetadata: [String: A2AAgentOAuthMetadata] = [:]
     var a2aCredentialProvenanceState = A2ACredentialProvenanceState()
     var a2aAgentsReadOverride: SettingsRead<[A2AAgentRecord]>?
+    var a2aAgentsReadCount = 0
     var a2aAgentOAuthMetadataReadOverrides: [String: SettingsRead<A2AAgentOAuthMetadata>] = [:]
     var a2aCredentialProvenanceReadOverride: SettingsRead<A2ACredentialProvenanceState>?
     var failsA2ASettingsWrites = false
@@ -342,7 +344,8 @@ extension MockSettingsManager {
     }
 
     func readA2AAgents() -> SettingsRead<[A2AAgentRecord]> {
-        a2aAgentsReadOverride ?? .found(a2aAgents)
+        a2aAgentsReadCount += 1
+        return a2aAgentsReadOverride ?? .found(a2aAgents)
     }
 
     func setA2AAgents(_ agents: [A2AAgentRecord]) {
@@ -500,7 +503,8 @@ extension MockSettingsManager {
     }
 
     func getPersonalMCPServers() -> [MCPServerConfiguration] {
-        personalMCPServers
+        personalMCPServersReadCount += 1
+        return personalMCPServers
     }
 
     func setPersonalMCPServers(_ servers: [MCPServerConfiguration]) {

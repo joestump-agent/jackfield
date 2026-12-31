@@ -72,6 +72,7 @@ struct FetchMCPToolsUseCase: FetchMCPToolsUseCaseProtocol {
     // MARK: - Execute
 
     func execute() async -> MCPDiscoveryResult {
+        if let seeded = AppDataLocation.seededMCPDiscovery { return seeded }
         let empty = MCPDiscoveryResult(servers: [], tools: [])
         let serverBaseURL = settingsManager.getServerBaseURL()
         let apiKey = settingsManager.getAPIKey()

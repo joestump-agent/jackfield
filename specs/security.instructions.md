@@ -13,6 +13,14 @@ Apply these rules to new or materially changed paths while keeping reviews and e
 - `KeychainManager` uses the data protection keychain on every platform. The macOS app declares a
   `keychain-access-groups` entitlement for its own app identifier so that keychain stays available to any team-signed
   build; ad-hoc builds get `errSecMissingEntitlement`. Keychain failures log only the operation and its status code.
+- `KeychainManager` keeps the values it read in `KeychainCache`, one lock-protected cache in process memory that every
+  instance shares, so a check that runs for each streamed token does not query the Keychain. The cache holds only what a
+  successful read returned: a failed read and an absent item are never kept, and nothing in it reaches disk or logs.
+  Every write and delete goes through `KeychainManager`, which drops the item before the change and keeps no read that
+  overlaps it, so a value read back to confirm a write comes from the Keychain and a slow read cannot restore a replaced
+  or deleted credential. Resetting the app's data drops every item of the service. OAuth and OpenID Connect sign-ins
+  bypass the cache, because a refresh token can be single use. No item is synchronizable or shared with another target;
+  caching one that is needs a way to notice outside changes first.
 - When credentials move between Keychain entries — from legacy agent ids to a shared credential key, for example — the
   destination credential and its sign-in metadata are stored before a selected source entry is deleted. A failed write is
   retried on the next read rather than losing the credential. A failed read is told apart from a genuinely absent entry;

@@ -196,6 +196,22 @@ extension ScriptedA2ARepository {
         Task { await gate?.release() }
     }
 
+    /// Keeps the next transcript read in flight until `releaseTranscript()` or its caller's
+    /// cancellation.
+    func willHoldTranscript() {
+        lock.withLock { transcriptGate = ListTasksGate() }
+    }
+
+    func releaseTranscript() {
+        let gate = lock.withLock {
+            let held = transcriptGate ?? heldTranscriptGate
+            transcriptGate = nil
+            heldTranscriptGate = nil
+            return held
+        }
+        Task { await gate?.release() }
+    }
+
     func willFailListTasks(with error: A2AError) {
         lock.withLock { listTasksError = error }
     }
