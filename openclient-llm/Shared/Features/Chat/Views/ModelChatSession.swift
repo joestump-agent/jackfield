@@ -216,6 +216,7 @@ final class ModelChatSession: @MainActor ChatSession {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            modelUnavailableHint(loadedState)
             attachmentPreview(loadedState.pendingAttachments, send: { self.viewModel.send($0) })
             ChatInputBarView(
                 showImagePicker: showImagePicker,
@@ -424,6 +425,23 @@ final class ModelChatSession: @MainActor ChatSession {
 
     func refreshDraft(for changedID: UUID?) {
         viewModel.refreshDraft(for: changedID)
+    }
+}
+
+// MARK: - Composer hint
+
+private extension ModelChatSession {
+    /// Says why Send is off while no model is ready. The error banner already says it while it shows.
+    @ViewBuilder
+    func modelUnavailableHint(_ loadedState: ChatViewModel.LoadedState) -> some View {
+        if loadedState.errorMessage == nil, let reason = loadedState.modelUnavailableReason {
+            Label(reason, systemImage: loadedState.isModelCatalogPending ? "hourglass" : "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+        }
     }
 }
 

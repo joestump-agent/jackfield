@@ -414,6 +414,7 @@ private extension ChatViewModel {
         cancelMCPDiscovery()
         loadTask?.cancel()
         state = .loading
+        publishSavedChat()
         loadTask = Task { await fetchAndBuildInitialState() }
     }
 
