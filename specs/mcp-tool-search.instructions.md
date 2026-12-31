@@ -37,8 +37,9 @@ applyTo: "openclient-llm/Shared/Features/Chat/{Models/{MCPTool*,ToolRegistry,Cha
 - Give new matches priority, interleave parallel searches and deduplicate. Keep a per-conversation in-memory LRU of at
   most 16 loaded MCP tools across sends, regenerations, edits and retries. Existing entries retain their wire order
   where possible; new matches are appended and least-recently-used entries are evicted. Forced-final requests advertise
-  no tools and do not overwrite the saved selection. Do not write the candidate list or active selection to conversation
-  history, sync, or disk; recheck current availability, schema and authorization for every request.
+  no tools and do not overwrite the saved selection. Do not write the typed candidate list or active selection to
+  conversation history, sync, or disk. The matches displayed in the tool message are ordinary transcript text and stay
+  with it, but never restore a selection. Recheck current availability, schema and authorization for every request.
 - Keep ordinary tool transcripts, usage, cancellation, approval batching, call and iteration limits and forced-final
   behavior as specified in `agent-tool-calling.instructions.md`.
 
