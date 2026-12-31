@@ -28,8 +28,12 @@ final class HomeViewTests: XCTestCase {
         try await super.setUp()
         openedChats = []
         shortcuts = ShortcutManager()
+    }
+
+    private func showHome(historyGate: TestAsyncGate? = nil) throws {
         let loadConversations = MockLoadConversationsUseCase()
         loadConversations.result = .success([chat])
+        loadConversations.gate = historyGate
         history = ConversationListViewModel(
             loadConversationsUseCase: loadConversations,
             fetchModelsUseCase: MockFetchModelsUseCase(),
@@ -73,8 +77,8 @@ final class HomeViewTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        window.isHidden = true
-        window.rootViewController = nil
+        window?.isHidden = true
+        window?.rootViewController = nil
         window = nil
         history = nil
         shortcuts = nil
@@ -83,8 +87,32 @@ final class HomeViewTests: XCTestCase {
 
     // MARK: - Tests
 
+    func test_launch_showsAChatBeforeTheHistoryIsLoaded() async throws {
+        // Given: a history that is not read until the test is over.
+        let gate = TestAsyncGate()
+        try showHome(historyGate: gate)
+
+        // When
+        await wait { !self.openedChats.isEmpty }
+
+        // Then
+        XCTAssertFalse(history.isLoaded)
+        XCTAssertEqual(openedChats.count, 1)
+        XCTAssertNotNil(openedChats.first ?? nil)
+        let opened = openedChats
+
+        // When: the history arrives, the chat on screen stays.
+        await gate.open()
+        await wait { self.history.isLoaded }
+        try await Task.sleep(for: .milliseconds(200))
+
+        // Then
+        XCTAssertEqual(openedChats, opened)
+    }
+
     func test_drawerSearchAndHistoryChanges_makeNoChat() async throws {
         // Given: a chat opened from the history fills the root.
+        try showHome()
         await wait { self.history.isLoaded && self.history.onConversationSelected != nil }
         history.send(.conversationTapped(chat))
         await wait { self.openedChats.last == self.chat.id }
