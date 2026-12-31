@@ -42,6 +42,38 @@ final class AgentStreamUseCaseFoldingTests: XCTestCase {
         XCTAssertEqual(last.filter { $0.role == .tool }.compactMap(\.toolCallId), keptIDs)
     }
 
+    func test_execute_roundFoldsAndCrossesARunwayThreshold_nextRequestCarriesSummaryAndNoticeOnce() async throws {
+        // Given — the eighth round needs a fold and reaches 75% of ten rounds; the ninth reaches 90%
+        let repository = makeRepository(rounds: 9)
+        let summaries = MockChatRepository()
+        summaries.sendMessageResult = .success((Self.summary, nil))
+        let sut = AgentStreamUseCase(
+            repository: repository,
+            compactionUseCase: CompactConversationUseCase(repository: summaries),
+            chunkDelay: .zero
+        )
+        var warnings: [String] = []
+
+        // When
+        let completed = try await run(
+            sut, budget: AgentLoopBudget(maxIterations: 10, maxToolCalls: 100, maxToolCallsPerIteration: 8),
+            onWarning: { warnings.append($0) }
+        )
+
+        // Then
+        XCTAssertTrue(completed)
+        XCTAssertEqual(warnings.count, 2)
+        XCTAssertEqual(repository.requests.count, 10)
+        let prompts = repository.requests.compactMap { $0.first?.content }
+        XCTAssertTrue(repository.requests.allSatisfy { $0.filter { $0.role == .system }.count == 1 })
+        XCTAssertTrue(prompts.allSatisfy { $0.hasPrefix("You are a test agent.") })
+        XCTAssertEqual(prompts.map { $0.contains("finish the last file") }, prompts.indices.map { $0 >= 8 })
+        for (offset, warning) in warnings.enumerated() {
+            XCTAssertEqual(prompts.indices.filter { prompts[$0].contains(warning) }, [8 + offset])
+        }
+        XCTAssertFalse(summaries.lastSendMessageMessages.contains { $0.content.contains("Agent loop runway") })
+    }
+
     func test_execute_smallWindowFoldsForALargeResult_leavesTheResultAUsefulSize() async throws {
         // Given — the fifth round needs a fold, and the model writes the longest summary that it may
         let repository = makeRepository(rounds: 5, argumentCharacters: 4_500)
@@ -154,7 +186,9 @@ private extension AgentStreamUseCaseFoldingTests {
     func run(
         _ sut: AgentStreamUseCase,
         maxOutputTokens: Int? = nil,
-        tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()]
+        tools: [any ChatToolProtocol] = [GetCurrentDatetimeTool()],
+        budget: AgentLoopBudget = .standard,
+        onWarning: (String) -> Void = { _ in }
     ) async throws -> Bool {
         var completed = false
         for try await event in sut.execute(
@@ -166,10 +200,11 @@ private extension AgentStreamUseCaseFoldingTests {
             parameters: .default,
             contextWindowTokens: 8_000,
             toolContext: AgentToolContext(
-                toolRegistry: ToolRegistry(tools: tools), maxOutputTokens: maxOutputTokens
+                toolRegistry: ToolRegistry(tools: tools), loopBudget: budget, maxOutputTokens: maxOutputTokens
             )
         ) {
             if case .completed = event { completed = true }
+            if case .budgetWarning(let message) = event { onWarning(message) }
         }
         return completed
     }
