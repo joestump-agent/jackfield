@@ -1,5 +1,6 @@
 Hi there! OpenClient is now Jackfield, with a new name, a new look, and a new maintainer.
 
+• On iPhone and iPad, tapping the message field no longer freezes the app.
 • Work with your agents from any model chat: the model can find the A2A agents you saved, send one a message and use its answer. It asks you before each call.
 • Long chats scroll and type smoothly while a reply arrives, and chats with a lot of code or photos open faster.
 • Jackfield is ready for typing right after launch, and a saved chat opens at once.

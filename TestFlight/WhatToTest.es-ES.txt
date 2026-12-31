@@ -1,5 +1,6 @@
 ¡Hola! OpenClient ahora es Jackfield, con nuevo nombre, nueva imagen y nuevo responsable.
 
+• En iPhone y iPad, tocar el campo de mensaje ya no bloquea la app.
 • Trabaja con tus agentes desde cualquier chat con un modelo: el modelo puede encontrar los agentes A2A que has guardado, enviar un mensaje a uno y usar su respuesta. Te pide permiso antes de cada llamada.
 • Los chats largos se desplazan con fluidez y puedes escribir sin pausas mientras llega una respuesta, y los chats con mucho código o muchas fotos se abren más rápido.
 • Jackfield está listo para escribir nada más abrirse, y un chat guardado se abre al instante.
