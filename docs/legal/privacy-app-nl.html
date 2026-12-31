@@ -148,6 +148,11 @@
       <p>Er wordt niets uitgevoerd totdat het model een tool aanroept. Commando's en bestandswijzigingen vragen eerst
         uw goedkeuring, tenzij u de tool instelt op "Always Allow"; tools die alleen lezen worden zonder vragen
         uitgevoerd.</p>
+      <p>De app zelf bekijkt de map ook. Bij elk bericht in een chat met een map voert Jackfield <code>git</code> uit
+        om de huidige branch te lezen en of bestanden niet-gecommitte wijzigingen hebben, en stuurt dat naar de chatserver
+        die u hebt ingesteld, samen met het pad van de map, de macOS-versie, het processortype, de shell, de datum en de
+        tijdzone. Heeft de map geen <code>AGENTS.md</code>, dan wordt de tekst van de <code>CLAUDE.md</code> op dezelfde
+        manier verstuurd.</p>
       <p>De toolresultaten (commando-uitvoer, bestandsinhoud) worden als onderdeel van het gesprek naar de chatserver
         gestuurd die u hebt ingesteld, net als een getypt bericht. Jackfield zelf stuurt ze nergens anders
         naartoe.</p>

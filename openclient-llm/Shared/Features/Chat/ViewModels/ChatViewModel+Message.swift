@@ -30,6 +30,7 @@ extension ChatViewModel {
 
     /// Starts one chat turn through the turn engine and folds its events into the transcript.
     func performTurn(_ context: SendMessageContext) async {
+        await refreshWorkspaceEnvironment(chatID: context.chatID)
         guard !Task.isCancelled, isActiveStream(context.assistantId),
               case .loaded(let loadedState) = state, loadedState.chatID == context.chatID else { return }
         let request = makeChatTurnRequest(context, loadedState: loadedState)

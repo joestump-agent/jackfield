@@ -86,7 +86,7 @@ func attachmentThumbnail(_ attachment: ChatMessage.Attachment, onRemove: @escapi
 }
 
 /// The folder a chat attached for coding tools: its name, its full path as help, a mark when the
-/// folder's `AGENTS.md` is sent to the model, and a warning when the folder has gone missing.
+/// folder's project instructions are sent to the model, and a warning when the folder has gone missing.
 /// Before the chat's first message the chip can be removed; after that it is read-only.
 func attachedWorkspaceChip(
     path: String,
