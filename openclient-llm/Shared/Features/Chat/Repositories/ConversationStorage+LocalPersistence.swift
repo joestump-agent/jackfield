@@ -478,7 +478,7 @@ extension ConversationStorage {
         SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func attachmentFileResolver() -> AttachmentFileResolver {
+    func attachmentFileResolver() -> AttachmentFileResolver {
         AttachmentFileResolver(fileManager: fileManager, baseURL: documentsURL)
     }
 }
