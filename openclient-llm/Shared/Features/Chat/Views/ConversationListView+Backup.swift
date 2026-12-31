@@ -11,20 +11,11 @@ import Foundation
 extension ConversationListView {
     // MARK: - Backup
 
-    var backupData: Data? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState.backupData
-    }
+    var backupData: Data? { viewModel.backupData }
 
-    var importResult: ImportConversationsResult? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState.importResult
-    }
+    var importResult: ImportConversationsResult? { viewModel.importResult }
 
-    var errorMessage: String? {
-        guard case .loaded(let loadedState) = viewModel.state else { return nil }
-        return loadedState.errorMessage
-    }
+    var errorMessage: String? { viewModel.errorMessage }
 
     var importResultMessage: String {
         guard let importResult else { return "" }

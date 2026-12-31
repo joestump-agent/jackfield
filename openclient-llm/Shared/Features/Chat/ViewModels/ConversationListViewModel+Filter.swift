@@ -17,14 +17,14 @@ extension ConversationListViewModel {
 
     /// Narrows the scoped chats by the tag filter and then by the search: its `#tag` terms match a
     /// chat's tags, and its other text matches the title or the text of any of its messages.
-    func applySearchFilter(_ loadedState: inout LoadedState) {
-        let query = ConversationSearchQuery(loadedState.searchQuery)
-        var base = loadedState.scopedConversations
-        if let tag = loadedState.activeTagFilter {
+    func applySearchFilter() {
+        let query = ConversationSearchQuery(searchQuery)
+        var base = scopedConversations
+        if let tag = activeTagFilter {
             if base.contains(where: { $0.tags.contains { $0.name == tag } }) {
                 base = base.filter { $0.tags.contains { $0.name == tag } }
             } else {
-                loadedState.activeTagFilter = nil
+                activeTagFilter = nil
             }
         }
         if !query.tagNames.isEmpty {
@@ -40,7 +40,7 @@ extension ConversationListViewModel {
                     || conversation.messages.contains { $0.content.lowercased().contains(query.text) }
             }
         }
-        loadedState.filteredConversations = base
+        filteredConversations = base
         if moveSelection != nil {
             moveSelection?.formIntersection(base.map(\.id))
         }
@@ -101,12 +101,19 @@ struct ConversationSearchQuery: Equatable {
     }
 }
 
+extension ConversationListViewModel {
+    var allTags: [ConversationTag] { ConversationTag.distinct(in: conversations) }
+    /// The tags the tag filter offers: those of the chats in the projects on.
+    var scopedTags: [ConversationTag] { ConversationTag.distinct(in: scopedConversations) }
+}
+
 extension ConversationListViewModel.LoadedState {
     var groupedConversations: [ConversationSection] { ConversationSection.group(filteredConversations) }
-    var allTags: [ConversationTag] { tags(in: conversations) }
-    var scopedTags: [ConversationTag] { tags(in: scopedConversations) }
+}
 
-    private func tags(in conversations: [Conversation]) -> [ConversationTag] {
+private extension ConversationTag {
+    /// One tag per name, in the order a menu lists them.
+    static func distinct(in conversations: [Conversation]) -> [ConversationTag] {
         let tags = Dictionary(conversations.flatMap(\.tags).map { ($0.name, $0) },
                               uniquingKeysWith: { first, _ in first }).values
         return tags.sorted {
