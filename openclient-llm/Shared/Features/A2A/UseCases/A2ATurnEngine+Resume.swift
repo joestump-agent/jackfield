@@ -20,17 +20,19 @@ extension A2ATurnEngine {
     }
 
     func retryTranscript() {
-        if case .failed = transcript { loadTranscript() }
+        // The transcript would replace the rows of a turn in progress when it lands.
+        if case .failed = transcript, !isTurnActive { loadTranscript() }
     }
 
     /// Replaces the transcript with the server's, and attaches to the session's last turn when its
-    /// run is still going.
+    /// run is still going. Rows the chat already shows stay until then, as a refresh.
     /// - parameter resuming: Whether the chat is catching up with a turn whose stream closed. Its
     ///   rows stay on screen when the load fails, and the chat tries again when it is next in front.
     func loadTranscript(resuming: Bool = false) {
         guard let contextID = session?.id ?? self.agentContextID else { return }
         transcriptTask?.cancel()
-        transcript = .loading
+        // A chat catching up with a lost turn takes no message, which would forget that turn.
+        transcript = blocks.isEmpty || resuming ? .loading : .refreshing
         transcriptTask = Task { [weak self] in
             do {
                 guard let self else { return }
@@ -50,7 +52,10 @@ extension A2ATurnEngine {
                         return
                     }
                 }
-                self.load(loaded.entries)
+                // A session that waits for an answer, or still runs, is not free for the message
+                // held for this refresh, and only the server's copy could say so.
+                if loaded.endsWithOpenTurn { self.takeBackHeldSend() }
+                self.load(loaded.entries, keeping: self.takeRowsSentDuringRefresh())
                 self.transcript = .loaded
                 if case .turnRunning(let taskID)? = loaded.entries.last { self.reattach(to: taskID) }
             } catch {
@@ -59,7 +64,9 @@ extension A2ATurnEngine {
                     return
                 }
                 let failure = AgentChatError(reading: error) ?? .invalidResponse
+                self.refreshSentRowID = nil
                 if Self.invalidatesSession(failure) {
+                    self.takeBackHeldSend()
                     self.discardTranscript()
                     self.appendFailure(failure.localizedDescription)
                 } else if resuming {
@@ -74,6 +81,38 @@ extension A2ATurnEngine {
                 }
             }
         }
+    }
+
+    // MARK: - Sending during a refresh
+
+    /// Holds a message until the refresh under way has ended, so that the server's transcript
+    /// cannot replace the turn the message starts. A refresh that failed holds nothing back.
+    func waitForRefresh() async {
+        var awaited: Task<Void, Never>?
+        while transcript == .refreshing, let refresh = transcriptTask, refresh != awaited, !Task.isCancelled {
+            awaited = refresh
+            await Self.awaitUnlessCancelled(refresh)
+        }
+    }
+
+    /// Hands a message held for the refresh back to the composer, because it cannot be sent. The
+    /// server never had it, so nothing else would hold it.
+    /// - returns: Whether a message was held.
+    @discardableResult
+    func takeBackHeldSend() -> Bool {
+        guard transcript == .refreshing, isSendHeld, !isCancelRequested, let send = sendRetry else { return false }
+        closeTurnStream()
+        returnToComposer(send)
+        return true
+    }
+
+    /// The rows from the first message sent during the refresh on, which the server does not have.
+    private func takeRowsSentDuringRefresh() -> [AgentChatBlock] {
+        defer { refreshSentRowID = nil }
+        guard let refreshSentRowID, let start = blocks.firstIndex(where: { $0.id == refreshSentRowID }) else {
+            return []
+        }
+        return Array(blocks[start...])
     }
 
     // MARK: - Catching up
@@ -219,7 +258,7 @@ extension A2ATurnEngine {
 
     func resumeIfNeeded() {
         guard needsResume, session != nil || agentContextID != nil, !isTurnActive,
-              transcript != .loading else { return }
+              transcript != .loading, transcript != .refreshing else { return }
         needsResume = false
         loadTranscript(resuming: true)
     }
@@ -287,6 +326,7 @@ extension A2ATurnEngine {
         guard isTurnActive else { return }
         // A turn the user stopped is not one to catch up with later: it closes as stopped.
         guard !isCancelRequested else { return stopTurn() }
+        guard !takeBackHeldSend() else { return }
         let runningTaskID = taskID
         let sentMessageID = turnMessageID
         let knowsTheSession = session != nil || agentContextID != nil

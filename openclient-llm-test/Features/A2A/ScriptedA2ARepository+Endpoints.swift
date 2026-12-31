@@ -90,9 +90,14 @@ extension ScriptedA2ARepository {
             calls.append("listTasks")
             // A listing of every context is the chat list's read; one of a single context is a
             // transcript's.
-            let gate = query.contextID.isEmpty ? listTasksGate : nil
-            if query.contextID.isEmpty { listTasksGate = nil }
-            heldListTasksGate = gate
+            let gate = query.contextID.isEmpty ? listTasksGate : transcriptGate
+            if query.contextID.isEmpty {
+                listTasksGate = nil
+                heldListTasksGate = gate
+            } else {
+                transcriptGate = nil
+                heldTranscriptGate = gate
+            }
             return (
                 gate: gate,
                 error: query.contextID.isEmpty ? listTasksError : transcriptError,

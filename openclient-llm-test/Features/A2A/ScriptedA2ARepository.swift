@@ -103,6 +103,9 @@ final class ScriptedA2ARepository: A2ARepository, @unchecked Sendable {
     /// releases.
     var listTasksGate: ListTasksGate?
     var heldListTasksGate: ListTasksGate?
+    /// The same for the next read of one context's transcript, which `releaseTranscript()` ends.
+    var transcriptGate: ListTasksGate?
+    var heldTranscriptGate: ListTasksGate?
     var cancelledListTasks = 0
 
     var recordedCalls: [String] { lock.withLock { calls } }
