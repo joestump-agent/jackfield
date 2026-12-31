@@ -77,6 +77,33 @@ final class WorkCountTests: XCTestCase {
         XCTAssertEqual(recorder.count(of: .conversationDecode), loaded.count)
     }
 
+    func test_launch_decodesTheHistoryOnce() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (repository, _) = try makeRepository(libraryCount: 10, in: directory)
+        let sync = MockSyncConversationsUseCase()
+        let fetchModels = MockFetchModelsUseCase()
+        fetchModels.result = .success([LLMModel(id: "test")])
+        let list = makeListViewModel(
+            state: .loading, load: LoadConversationsUseCase(repository: repository),
+            sync: sync, fetchModels: fetchModels
+        )
+        let recorder = WorkCounter.Recorder()
+
+        WorkCounter.$recorder.withValue(recorder) { list.send(.viewAppeared) }
+        await fulfillment(of: [expectation(for: NSPredicate { _, _ in
+            MainActor.assumeIsolated { !list.availableModels.isEmpty && sync.executeCallCount == 1 }
+        }, evaluatedWith: nil)], timeout: 10)
+        // The reload after the sync, and what else launch reads the history for.
+        try await WorkCounter.$recorder.withValue(recorder) {
+            await list.reloadConversations()
+            _ = try await repository.loadLocal()
+        }
+
+        XCTAssertGreaterThanOrEqual(list.conversations.count, 10)
+        XCTAssertEqual(recorder.count(of: .conversationDecode), list.conversations.count)
+    }
+
     func test_historyUpdate_afterASave_decodesOneConversation() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -279,16 +306,21 @@ private extension WorkCountTests {
         ]
     }
 
-    func makeListViewModel(load: any LoadConversationsUseCaseProtocol) -> ConversationListViewModel {
+    func makeListViewModel(
+        state: ConversationListViewModel.State = .loaded(.init()),
+        load: any LoadConversationsUseCaseProtocol,
+        sync: MockSyncConversationsUseCase = MockSyncConversationsUseCase(),
+        fetchModels: MockFetchModelsUseCase = MockFetchModelsUseCase()
+    ) -> ConversationListViewModel {
         ConversationListViewModel(
-            state: .loaded(.init()),
+            state: state,
             loadConversationsUseCase: load,
             deleteConversationUseCase: MockDeleteConversationUseCase(),
             pinConversationUseCase: MockPinConversationUseCase(),
             updateConversationTagsUseCase: MockUpdateConversationTagsUseCase(),
             renameConversationUseCase: MockRenameConversationUseCase(),
-            fetchModelsUseCase: MockFetchModelsUseCase(),
-            syncConversationsUseCase: MockSyncConversationsUseCase(),
+            fetchModelsUseCase: fetchModels,
+            syncConversationsUseCase: sync,
             exportBackupUseCase: MockExportBackupUseCase(),
             importConversationsUseCase: MockImportConversationsUseCase(),
             settingsManager: MockSettingsManager(),
