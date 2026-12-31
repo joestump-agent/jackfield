@@ -247,10 +247,6 @@ final class ConversationListViewModel {
                 runSearch()
                 await reloadFolders()
                 reloadAgentChatsState()
-
-                // Let SwiftUI render local data before starting iCloud work.
-                await Task.yield()
-                await synchronizeAndReloadConversations()
             } catch {
                 updateLoadedState(
                     LoadedState(errorMessage: error.localizedDescription, projectScope: requestedScope)
@@ -261,16 +257,19 @@ final class ConversationListViewModel {
                 return
             }
 
-            var models: [LLMModel] = []
-            do {
-                models = fetchModelsUseCase.isConfigured ? try await fetchModelsUseCase.execute() : []
-            } catch {
-                // Continue with empty models — user can still view conversations
-            }
-
-            guard isLoaded else { return }
-            availableModels = models
+            // Let SwiftUI render local data before starting iCloud and server work.
+            await Task.yield()
+            async let models: Void = loadModels()
+            await synchronizeAndReloadConversations()
+            await models
         }
+    }
+
+    private func loadModels() async {
+        // Without models the user can still view the chats.
+        let models = fetchModelsUseCase.isConfigured ? (try? await fetchModelsUseCase.execute()) ?? [] : []
+        guard isLoaded else { return }
+        availableModels = models
     }
 }
 
@@ -323,7 +322,7 @@ private extension ConversationListViewModel {
     }
 
     func createNewConversation() {
-        guard let conversation = newConversation() else { return }
+        let conversation = newConversation()
         if let onNewConversation {
             onNewConversation(conversation)
         } else {
