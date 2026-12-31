@@ -42,6 +42,10 @@ final class MockConversationRepository: ConversationRepositoryProtocol, @uncheck
         return conversations
     }
 
+    func loadLocal(id: UUID) async throws -> Conversation? {
+        try await loadLocal().first { $0.id == id }
+    }
+
     func migrateLegacyAgentTargets() async throws {
         if let loadError { throw loadError }
     }

@@ -262,6 +262,8 @@ speech stay off until the user chooses one.
 
 `ConversationListViewModel` displays local history before requesting synchronization. `ConversationRepository`
 shares a `ConversationStorage` actor for local JSON and a `ConversationSyncCoordinator` that coalesces sync requests.
+A load decodes each chat's file once and migrates older records on the way. The store keeps a small summary of every
+chat, made again only when its file changed, and the widget snapshot is built from those.
 `AttachmentRepository` stores attachment files separately, and `ChatDraftStore` saves unsent text for existing chats.
 Private Chat keeps its transcript and draft in memory.
 
@@ -303,7 +305,7 @@ Both paths populate the composer without sending a message.
 
 ```text
 ConversationRepository
-    ├── Builds recent and pinned conversation snapshots plus a list of tag names
+    ├── Builds recent and pinned conversation snapshots plus a list of tag names from the chat summaries
     ├── AppGroupStore → group.wtf.stump.jackfield.shared
     └── WidgetCenter.reloadTimelines(ofKind:)
 
