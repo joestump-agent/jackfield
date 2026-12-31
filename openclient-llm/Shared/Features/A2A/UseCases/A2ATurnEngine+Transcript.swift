@@ -159,10 +159,13 @@ extension A2ATurnEngine {
         // The transcript rebuilds its surfaces from its first A2UI message.
         resetSurfaces()
         resetQuestion()
+        // A user message the server gives no time keeps the one it was first written with, so
+        // reading the same transcript again changes nothing.
+        let writtenTimes = mirrorWrittenTimes()
         for (index, entry) in entries.enumerated() {
             switch entry {
-            case .message:
-                appendLoadedMessage(entry, loadedAt: loadedAt)
+            case .message(let id, _, _, _, _):
+                appendLoadedMessage(entry, loadedAt: writtenTimes[id] ?? loadedAt)
             case .thought(let id, let text):
                 blocks.append(.thought(id: id, text: text))
             case .tool(let activity):
