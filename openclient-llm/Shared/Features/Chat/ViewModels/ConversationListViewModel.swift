@@ -83,7 +83,7 @@ final class ConversationListViewModel {
     var moveSelection: Set<UUID>?
     var onNewConversation: ((Conversation) -> Void)?
 
-    private let loadConversationsUseCase: LoadConversationsUseCaseProtocol
+    let loadConversationsUseCase: LoadConversationsUseCaseProtocol
     private let deleteConversationUseCase: DeleteConversationUseCaseProtocol
     /// Forgets the folder a deleted chat attached for coding tools, which lives only on this Mac.
     private let workspaceStore: DesktopWorkspaceStore
@@ -91,17 +91,20 @@ final class ConversationListViewModel {
     private let updateConversationTagsUseCase: UpdateConversationTagsUseCaseProtocol
     private let renameConversationUseCase: RenameConversationUseCaseProtocol
     private let fetchModelsUseCase: FetchModelsUseCaseProtocol
-    private let syncConversationsUseCase: SyncConversationsUseCaseProtocol
+    let syncConversationsUseCase: SyncConversationsUseCaseProtocol
     private let exportBackupUseCase: ExportBackupUseCaseProtocol
     private let importConversationsUseCase: ImportConversationsUseCaseProtocol
     let settingsManager: SettingsManagerProtocol
-    private let cloudRetryDelays: [Duration]
+    let cloudRetryDelays: [Duration]
     var errorDismissTask: Task<Void, Never>?
     @ObservationIgnored var appDataResetObservationTask: Task<Void, Never>?
     @ObservationIgnored var conversationUpdateObservationTask: Task<Void, Never>?
     var hasStartedInitialLoad = false
 
     var cloudRetryTask: Task<Void, Never>?
+    /// The reload that waits for the one under way, and the newest of the two. See `requestReload`.
+    @ObservationIgnored var queuedReload: Task<Void, Never>?
+    @ObservationIgnored var lastReload: Task<Void, Never>?
     var onConversationSelected: ((Conversation?) -> Void)?
     var onPrivateChatSelected: (() -> Void)?
 
@@ -251,44 +254,6 @@ final class ConversationListViewModel {
 
             guard isLoaded else { return }
             availableModels = models
-        }
-    }
-
-    func reloadConversations() async {
-        guard isLoaded else { return }
-        let span = PerformanceSignpost.start(.historyReload)
-        defer { span.end() }
-        do {
-            let conversations = try await loadConversationsUseCase.executeLocally()
-            guard isLoaded else { return }
-            self.conversations = conversations
-            errorMessage = nil
-            applySearchFilter()
-        } catch {
-            showError(error.localizedDescription)
-        }
-        await reloadFolders()
-        reloadAgentChatsState()
-    }
-
-    func synchronizeAndReloadConversations(retryAttempt: Int = 0) async {
-        let result = await syncConversationsUseCase.execute()
-        await reloadConversations()
-
-        guard result == .pendingDownload, retryAttempt < cloudRetryDelays.count else {
-            if result != .pendingDownload {
-                cloudRetryTask?.cancel()
-                cloudRetryTask = nil
-            }
-            return
-        }
-        cloudRetryTask?.cancel()
-        cloudRetryTask = Task { [weak self] in
-            guard let self else { return }
-            try? await Task.sleep(for: self.cloudRetryDelays[retryAttempt])
-            guard !Task.isCancelled,
-                  self.settingsManager.getIsCloudSyncEnabled() else { return }
-            await self.synchronizeAndReloadConversations(retryAttempt: retryAttempt + 1)
         }
     }
 }
@@ -474,7 +439,11 @@ private extension ConversationListViewModel {
     func showBackupExportWriteError() {
         showError(String(localized: "Unable to save the backup file."))
     }
+}
 
+// MARK: - Errors
+
+extension ConversationListViewModel {
     func showError(_ message: String) {
         guard isLoaded else { return }
         errorMessage = message

@@ -124,35 +124,60 @@ extension ConversationListViewModel {
     }
 
     func reloadFolders() async {
+        if showFolders(await readFolders()) { applySearchFilter() }
+    }
+
+    /// One read of the folders. A newer read makes an older one's result void.
+    struct FoldersRead {
+        let id: UUID
+        let result: Result<ConversationFolderSnapshot, any Error>
+    }
+
+    func readFolders() async -> FoldersRead {
         let id = UUID()
         folderLoadID = id
         do {
-            let snapshot = try await folderRepository.load()
-            guard folderLoadID == id, isLoaded else { return }
-            folders = snapshot.folders.sorted {
-                let order = $0.name.localizedStandardCompare($1.name)
-                return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
-            }
-            let validIDs = Set(folders.map(\.id))
-            folderIDs = snapshot.memberships.reduce(into: [:]) { assignments, membership in
-                if let folderID = membership.folderId, validIDs.contains(folderID) {
-                    assignments[membership.conversationId] = folderID
-                }
-            }
-            hasLoadedFolders = true
-            let kept = requestedScope.projectIDs.intersection(validIDs)
-            if kept != requestedScope.projectIDs {
-                requestedScope = ConversationProjectScope(projectIDs: kept)
-                projectScope = requestedScope
-                activeTagFilter = nil
-                moveSelection = nil
-            }
-            applySearchFilter()
-            if folderIssue == .loading { folderIssue = nil }
-        } catch is CancellationError {
-            return
+            return FoldersRead(id: id, result: .success(try await folderRepository.load()))
         } catch {
-            if folderLoadID == id { folderIssue = .loading }
+            return FoldersRead(id: id, result: .failure(error))
+        }
+    }
+
+    /// Takes in what a read found and leaves filtering the list to the caller.
+    /// - returns: Whether the folders were replaced.
+    @discardableResult
+    func showFolders(_ read: FoldersRead) -> Bool {
+        guard folderLoadID == read.id else { return false }
+        switch read.result {
+        case .success(let snapshot):
+            guard isLoaded else { return false }
+            show(snapshot)
+            if folderIssue == .loading { folderIssue = nil }
+            return true
+        case .failure(let error):
+            if !(error is CancellationError) { folderIssue = .loading }
+            return false
+        }
+    }
+
+    private func show(_ snapshot: ConversationFolderSnapshot) {
+        folders = snapshot.folders.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+        }
+        let validIDs = Set(folders.map(\.id))
+        folderIDs = snapshot.memberships.reduce(into: [:]) { assignments, membership in
+            if let folderID = membership.folderId, validIDs.contains(folderID) {
+                assignments[membership.conversationId] = folderID
+            }
+        }
+        hasLoadedFolders = true
+        let kept = requestedScope.projectIDs.intersection(validIDs)
+        if kept != requestedScope.projectIDs {
+            requestedScope = ConversationProjectScope(projectIDs: kept)
+            projectScope = requestedScope
+            activeTagFilter = nil
+            moveSelection = nil
         }
     }
 
