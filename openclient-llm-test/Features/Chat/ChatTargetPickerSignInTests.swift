@@ -94,8 +94,8 @@ final class ChatTargetPickerSignInTests: XCTestCase {
 
     func test_needsSignIn_idTokenAgent_isOfferedUntilTheSignInLands() async {
         // Given: the records as the store keeps them, under their derived ids.
-        let oidcAgent = store.save(idTokenAgent)
-        let openAgent = store.save(anonymousAgent)
+        let oidcAgent = await store.save(idTokenAgent)
+        let openAgent = await store.save(anonymousAgent)
         let sut = ChatTargetAgentsModel(a2aAgentStore: store)
         sut.load()
 
@@ -117,7 +117,7 @@ final class ChatTargetPickerSignInTests: XCTestCase {
 
     func test_isSignedIn_idTokenAgent_readsTheCredentialTheSignInStored() async throws {
         // Given
-        store.save(idTokenAgent)
+        await store.save(idTokenAgent)
         XCTAssertFalse(store.isSignedIn(idTokenAgent))
 
         // When
@@ -130,7 +130,7 @@ final class ChatTargetPickerSignInTests: XCTestCase {
 
     func test_draftChanged_isObserved_soSendFollowsTheTypedText() async throws {
         // Given: a signed-in agent's chat.
-        store.save(idTokenAgent)
+        await store.save(idTokenAgent)
         try await store.oidcManager(for: idTokenAgent).signIn()
         let agent = idTokenAgent
         let signInStore = try XCTUnwrap(store)
@@ -157,9 +157,9 @@ final class ChatTargetPickerSignInTests: XCTestCase {
         XCTAssertTrue(sut.canSend)
     }
 
-    func test_composerNotice_signedOutAgent_saysSoAndNamesTheAgent() throws {
+    func test_composerNotice_signedOutAgent_saysSoAndNamesTheAgent() async throws {
         // Given: an agent whose sign-in is missing.
-        store.save(idTokenAgent)
+        await store.save(idTokenAgent)
         let agent = idTokenAgent
         let signInStore = try XCTUnwrap(store)
         let summary = A2AAgentSummary(a2a: agent)
