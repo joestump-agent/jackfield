@@ -59,7 +59,8 @@ struct ShellRunnerSmoke {
             ("a command that closes its output is timed out at its deadline", closedOutputTimesOut),
             ("git state follows the branch and the changes", gitStateOfRepository),
             ("a folder outside a repository has no git state", gitStateOutsideRepository),
-            ("git state runs no program a repository names", gitStateRunsNothing)
+            ("git state runs no program a repository names", gitStateRunsNothing),
+            ("a repository with an LFS extension gets no status", gitStateSkipsLFSExtension)
         ]
     }
 
@@ -268,5 +269,13 @@ extension ShellRunnerSmoke {
             try await expectState("trunk", changes, in: repository)
             try expect(!fileManager.fileExists(atPath: ran.path), "the reader ran the repository's program")
         }
+    }
+
+    /// Git LFS need not be installed: only the repository's configuration decides this.
+    static func gitStateSkipsLFSExtension() async throws {
+        let repository = try await makeRepository(
+            "git init -q -b trunk .; git config lfs.extension.x.clean 'touch ran'"
+        )
+        try await expectState("trunk", nil, in: repository)
     }
 }

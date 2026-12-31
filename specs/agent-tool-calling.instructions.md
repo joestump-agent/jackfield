@@ -223,7 +223,8 @@ description: "Use when changing automatic agent routing, tool registration, tool
   `DesktopGitStateReader` reports the branch and whether files have uncommitted changes, and leaves out what it cannot
   read: a folder outside a repository, a Mac without git, or a command over its two-second limit. This runs without
   approval, so the repository must not choose what runs: the file system monitor, hooks and lazy fetching are off,
-  submodules are not entered, and a repository whose own configuration defines a content filter gets no status. It never
+  submodules are not entered, and a repository whose own configuration defines a content filter or a Git LFS extension
+  gets no status. It never
   calls `/usr/bin/git`, which opens an installation dialog on a Mac without the developer tools. The shell runner smoke
   test covers it against real repositories.
 - Every file tool resolves its paths through `DesktopWorkspace.resolve(_:)`: relative paths are relative to the

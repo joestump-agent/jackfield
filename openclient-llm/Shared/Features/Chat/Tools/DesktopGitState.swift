@@ -19,7 +19,8 @@ nonisolated struct DesktopGitState: Sendable, Equatable {
 /// Reads a `DesktopGitState` by running git, without the user's approval, so nothing in the folder may
 /// choose what runs. A repository's own configuration can name programs that `git status` starts: a
 /// file system monitor, content filters, and a transport that fetches missing objects. The first and
-/// the last are turned off, and a repository that defines its own filters gets no status at all.
+/// the last are turned off, and a repository that defines its own filters gets no status at all. Git
+/// LFS extensions count as filters: the user's own LFS filter runs the programs a repository names there.
 nonisolated struct DesktopGitStateReader: Sendable {
     /// Installed copies of git. `/usr/bin/git` is left out: without the developer tools it is a stub
     /// that opens an installation dialog.
@@ -76,7 +77,7 @@ nonisolated struct DesktopGitStateReader: Sendable {
 
     /// Whether every content filter comes from the user's own configuration, not the repository's.
     private func definesNoFilters(_ folder: URL) async -> Bool {
-        let arguments = ["config", "--show-scope", "--name-only", "--get-regexp", #"^filter\."#]
+        let arguments = ["config", "--show-scope", "--name-only", "--get-regexp", #"^(filter|lfs\.extension)\."#]
         guard let filters = await run(arguments, in: folder), filters.truncatedOutputBytes == 0 else { return false }
         switch filters.exitCode {
         case 0:
