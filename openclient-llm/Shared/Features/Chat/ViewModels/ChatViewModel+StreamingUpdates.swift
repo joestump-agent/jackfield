@@ -69,23 +69,33 @@ extension ChatViewModel {
         _ updates: [StreamingTextUpdate],
         assistantMessageId: UUID
     ) {
-        guard case .loaded(var loadedState) = state else { return }
+        guard !updates.isEmpty, case .loaded(var loadedState) = storedState,
+              let index = loadedState.messages.lastIndex(where: { $0.id == assistantMessageId }) else { return }
         let span = PerformanceSignpost.start(.streamFlush)
-        applyStreamingTextUpdates(updates, to: &loadedState, assistantMessageId: assistantMessageId)
-        state = .loaded(loadedState)
-        span.end()
-        PerformanceSignpost.end(.firstToken)
-    }
-
-    func applyStreamingTextUpdates(
-        _ updates: [StreamingTextUpdate],
-        to loadedState: inout LoadedState,
-        assistantMessageId: UUID
-    ) {
-        guard !updates.isEmpty,
-              let index = loadedState.messages.firstIndex(where: { $0.id == assistantMessageId }) else { return }
+        defer {
+            span.end()
+            PerformanceSignpost.end(.firstToken)
+        }
+        // Leaves `loadedState` the only owner of the messages, so that text is added to one in place.
+        storedState = .loading
+        let hadReasoning = !(loadedState.messages[index].reasoningContent ?? "").isEmpty
         applyStreamingTextUpdates(updates, to: &loadedState.messages[index])
         loadedState.streamingRevision += 1
+        let hasReasoning = !(loadedState.messages[index].reasoningContent ?? "").isEmpty
+
+        // The first thinking changes how the transcript lays the reply out, so it is announced like any other change.
+        guard liveReply.itemID == assistantMessageId.uuidString, hadReasoning == hasReasoning else {
+            state = .loaded(loadedState)
+            return
+        }
+        storedState = .loaded(loadedState)
+        liveReply.append(updates)
+    }
+
+    /// Brings what the screen draws up to date with the settled state.
+    func settlePresentation() {
+        presentation.update(from: storedState, activeID: activeAssistantMessageId)
+        liveReply.settle(on: storedState)
     }
 
     func applyStreamingTextUpdates(_ updates: [StreamingTextUpdate], to message: inout ChatMessage) {

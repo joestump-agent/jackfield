@@ -255,6 +255,18 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Group streamed UI updates rather than publishing every token independently; the exact debounce interval is an
   implementation detail. Do not add per-token container animations, repeated Markdown layout, or lazy-row behavior that
   destabilizes scrolling.
+- Streamed text draws its own row and nothing else. `ChatViewModel.state` always holds the whole reply, so stopping,
+  saving, speech, copying and export read it there, but text that arrives while nothing else changes is not announced
+  through it: the live row and the scroll view's bottom-follow read it from `ChatLiveReply`. Any other change, and a
+  reply's first thinking, is announced and settles the text into the transcript. The work of one flush must not depend
+  on how many messages the chat has.
+- `ChatTranscriptView` draws the transcript of either kind of chat, `ChatComposerArea` what sits under it, and
+  `ChatPresentation` gives a model chat's title area, menus, transcript and checklist a value each. Views of the chat
+  shell read those rather than `ChatViewModel.state`, which changes with every part of the chat.
+- `ChatTranscriptBuilder` keeps the rows until one of `ChatTranscriptContent.Source`'s fields changes. A
+  `ChatMessageRow` is skipped while it is equal to the one on screen, so everything it draws belongs in its `Content`,
+  and its actions are one object that lives as long as the chat rather than closures.
+- While the reader scrolls during a reply, the live row holds the text it had when the scroll began.
 - Use one stable streaming cursor for model and agent responses, separated from the last character by a space; do not
   blink or animate it.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
