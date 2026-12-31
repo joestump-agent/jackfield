@@ -33,7 +33,8 @@ while IFS= read -r bundle; do
   info="$bundle/Info.plist"
   [ -f "$info" ] || info="$bundle/Contents/Info.plist"
   codesign --verify --strict "$bundle" || fail "$name has an invalid signature"
-  codesign -dv "$bundle" 2>&1 | grep -qx "TeamIdentifier=$TEAM" || fail "$name is not signed by $TEAM"
+  # Not `grep -q`: it exits at the match, codesign then dies of SIGPIPE, and pipefail reports a mismatch.
+  codesign -dv "$bundle" 2>&1 | grep -x "TeamIdentifier=$TEAM" > /dev/null || fail "$name is not signed by $TEAM"
   [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")" = "$VERSION" ] \
     || fail "$name is not version $VERSION; synchronize MARKETING_VERSION with CHANGELOG.md"
   [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" = "$BUILD" ] || fail "$name is not build $BUILD"
