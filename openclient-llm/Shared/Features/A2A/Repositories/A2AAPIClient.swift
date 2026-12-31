@@ -80,6 +80,8 @@ nonisolated final class A2AWireStream: Sendable {
 
 // MARK: - A2AAPIClient
 
+/// Every request builds its body, reads its answer, and decodes it off the caller's actor: the
+/// chats that call are on the main actor, and a transcript can be tens of megabytes.
 nonisolated struct A2AAPIClient: Sendable {
     nonisolated static let version = "1.0"
     nonisolated static let jsonContentType = "application/json"
@@ -100,6 +102,7 @@ nonisolated struct A2AAPIClient: Sendable {
         self.transport = transport
     }
 
+    @concurrent
     func agentCard(at url: URL) async throws -> A2AAgentCard {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -166,6 +169,7 @@ nonisolated struct A2AAPIClient: Sendable {
         A2AWire.SubscribeParameters(tenant: tenantField, id: id)
     }
 
+    @concurrent
     private func call<Parameters: Encodable & Sendable, Result: Decodable & Sendable>(
         _ method: String,
         parameters: Parameters
@@ -190,6 +194,7 @@ nonisolated struct A2AAPIClient: Sendable {
         return try Self.decodeResult(data, requestID: id)
     }
 
+    @concurrent
     private func stream<Parameters: Encodable & Sendable>(
         _ method: String,
         parameters: Parameters

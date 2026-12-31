@@ -252,7 +252,7 @@ final class A2AAgentCatalog {
         return draft
     }
 
-    func save(_ draft: A2AAgentDraft) -> A2AAgentRecord {
+    func save(_ draft: A2AAgentDraft) async -> A2AAgentRecord {
         if let signIn = draft.hostSignIn,
            draft.authentication == .openIDConnect,
            signIn.origin == draft.endpointOrigin {
@@ -275,11 +275,12 @@ final class A2AAgentCatalog {
             apiKeyLocation: draft.apiKeyLocation,
             signInToken: draft.signInToken
         )
-        return store.save(record)
+        return await store.save(record)
     }
 
-    func delete(agentID: String) {
-        store.delete(agentID: agentID)
+    @discardableResult
+    func delete(agentID: String) async -> Bool {
+        await store.delete(agentID: agentID)
     }
 
     func hasValidCredential(for record: A2AAgentRecord) -> Bool {

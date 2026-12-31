@@ -457,6 +457,7 @@ import Foundation
     }
 
     func signIn() async throws {
+        defer { credentialStorage.credentialsMayHaveChanged() }
         try ensureOperationActive()
         try await ensureSignInAuthorization()
 

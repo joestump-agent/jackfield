@@ -110,6 +110,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   toolbar search: never
   add a search tab, a scope that ignores the projects on, or an expansion to all chats. The search, URL-scheme and
   Shortcuts Search action opens the drawer and focuses its field.
+- The search field never waits for the list. The chats are read off the main actor once the typing pauses, a newer search
+  replaces one still under way, and the list keeps the last results until the new ones are in. Emptying the field shows
+  every chat at once. Turning a project or a tag on narrows the results already found, without another search.
 - The tag filter is a menu on the search field, offered while the field is focused, holds text, or a tag already
   filters, and while the scoped chats have tags. It offers All Tags and the tags of the chats in scope; a tag no scoped
   chat has clears the filter. A search with no match shows the system no-results state, and a tag filter with no match
@@ -152,6 +155,11 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Keep code and other horizontally constrained content readable and selectable without widening the conversation column.
 - Present attachments as part of their message or pending composer state. Preserve aspect ratio, recognizable previews,
   loading/failure feedback, and accessible descriptions.
+- Images are read and decoded only by `ImageLoader`, off the main actor. A thumbnail is decoded at the size and scale it
+  is shown at, upright, into a cache with a limit in bytes, and its placeholder has the thumbnail's size. Thumbnails of
+  transient attachments, such as those in Private Chat, are not cached. The preview decodes the full resolution once,
+  before it opens; saving, copying, and requests to the model use the original bytes. A remote Markdown image is downloaded
+  only by a view that is allowed to show it, and is reused from that cache instead of being downloaded again.
 - Do not invent attachment types, previews, or controls that the current capabilities do not support.
 - Pending image attachments show actual thumbnails, previews, filenames, and removal controls. Photo Library selection
   accepts multiple images in selection order; load and prepare them sequentially, block sending until preparation finishes,
@@ -229,6 +237,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   The chip can be removed only until the first message; after that it is read-only, like the model picker.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
+  Read and write drafts off the main thread, in the order asked for, and keep the app from being suspended or quit before
+  the last write is on disk. A pause in typing saves the text without committing it into the chat's state, and a chat
+  ignores the change notification of its own save. A saved draft that arrives after typing began goes in front of it.
   Clear it on accepted send or explicit erasure; rejected sends retain it. Only text is persisted, separately from
   messages. New chats before their first message and Private Chat keep their composer in memory.
 - Audio recording has a cancellable starting state while microphone authorization is pending. Show the recording
@@ -250,6 +261,18 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Group streamed UI updates rather than publishing every token independently; the exact debounce interval is an
   implementation detail. Do not add per-token container animations, repeated Markdown layout, or lazy-row behavior that
   destabilizes scrolling.
+- Streamed text draws its own row and nothing else. `ChatViewModel.state` always holds the whole reply, so stopping,
+  saving, speech, copying and export read it there, but text that arrives while nothing else changes is not announced
+  through it: the live row and the scroll view's bottom-follow read it from `ChatLiveReply`. Any other change, and a
+  reply's first thinking, is announced and settles the text into the transcript. The work of one flush must not depend
+  on how many messages the chat has. An agent chat does the same with `A2ATurnEngine.blocks`; see `a2a.instructions.md`.
+- `ChatTranscriptView` draws the transcript of either kind of chat, `ChatComposerArea` what sits under it, and
+  `ChatPresentation` gives a model chat's title area, menus, transcript and checklist a value each. Views of the chat
+  shell read those rather than `ChatViewModel.state`, which changes with every part of the chat.
+- `ChatTranscriptBuilder` keeps the rows until one of `ChatTranscriptContent.Source`'s fields changes. A
+  `ChatMessageRow` is skipped while it is equal to the one on screen, so everything it draws belongs in its `Content`,
+  and its actions are one object that lives as long as the chat rather than closures.
+- While the reader scrolls during a reply, the live row holds the text it had when the scroll began.
 - Use one stable streaming cursor for model and agent responses, separated from the last character by a space; do not
   blink or animate it.
 - Keep message identity and row layout stable throughout reasoning, tool execution, answer generation, cancellation, error,
@@ -336,6 +359,10 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   exist only for calls that were authorized and started; denied and budget-rejected calls appear when the transcript lands.
 - Derive round cards only from persisted messages, so reopening a conversation rebuilds the feed identically and existing
   conversations gain it without migration. After an interruption, stop, or regeneration, show whatever transcript exists.
+- Work out what a call's row shows (outcome, title, checklist, recognized command or file operation) once for its
+  arguments and result, and reuse it through `AgentToolCallStateCache`: a finished call is never parsed again while a
+  reply streams. Everything a state is made from is part of its `Source`, so a new result or a discovered MCP tool
+  always makes a new one. Text that is only copied is built when it is copied.
 - Round cards carry no message actions and are never read by Read Aloud. Web search sources keep merging into the final
   message's sources disclosure.
 - With `Show Agent Debug Details` enabled in Settings, rows additionally show the tool call ID and raw argument JSON, the

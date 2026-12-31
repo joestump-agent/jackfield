@@ -19,9 +19,27 @@ import Foundation
 // models needed it, and none can be selected.
 
 extension ChatViewModel {
+    /// Shows the saved chat with the last known models, so it does not wait for the server.
+    ///
+    /// A chat without messages has nothing to read yet, so it keeps waiting when no models are known.
+    func publishSavedChat() {
+        guard fetchModelsUseCase.isConfigured else {
+            publishInitialState(models: [], localOnly: true)
+            return
+        }
+        let knownModels = fetchModelsUseCase.lastKnownModels
+        guard knownModels != nil || pendingConversation?.messages.isEmpty == false else { return }
+        publishInitialState(models: knownModels ?? [], isCatalogPending: true)
+    }
+
     func fetchAndBuildServerCatalog() async {
         guard fetchModelsUseCase.isConfigured else {
-            if case .loading = state { publishInitialState(models: [], localOnly: true) }
+            if case .loaded(var current) = state {
+                current.isModelCatalogPending = false
+                state = .loaded(current)
+            } else {
+                publishInitialState(models: [], localOnly: true)
+            }
             loadTask = nil
             return
         }
@@ -29,31 +47,61 @@ extension ChatViewModel {
         observedMCPAuthorizationScope = catalogScope
         var resolvedModels: [LLMModel] = []
         var modelError: String?
+        var hasUsableCatalog = false
 
         do {
-            resolvedModels = try await fetchModelsUseCase.execute()
+            resolvedModels = try await fetchModelsUseCase.execute { models in
+                guard !Task.isCancelled, catalogScope == settingsManager.getMCPAuthorizationScope() else { return }
+                publishServerCatalog(models, scope: catalogScope, isComplete: false)
+                refreshMCPTools()
+                hasUsableCatalog = true
+            }
         } catch {
             modelError = error.localizedDescription
         }
 
         guard !Task.isCancelled else { return }
         guard catalogScope == settingsManager.getMCPAuthorizationScope() else {
-            loadTask = Task { await fetchAndBuildServerCatalog() }
+            restartServerCatalog()
             return
         }
-        finishServerCatalog(resolvedModels, scope: catalogScope, error: modelError)
+        finishServerCatalog(
+            resolvedModels, scope: catalogScope, error: modelError, refreshesTools: !hasUsableCatalog
+        )
     }
 
-    func finishServerCatalog(_ models: [LLMModel], scope: String, error: String?) {
+    func finishServerCatalog(_ models: [LLMModel], scope: String, error: String?, refreshesTools: Bool = true) {
+        publishServerCatalog(models, scope: scope, error: error)
+        loadTask = nil
+        if refreshesTools { refreshMCPTools() }
+    }
+
+    private func publishServerCatalog(
+        _ models: [LLMModel], scope: String, error: String? = nil, isComplete: Bool = true
+    ) {
         if case .loaded(var current) = state {
+            current.isModelCatalogPending = !isComplete
             mergeServerCatalog(models, scope: scope, error: error, into: &current)
             state = .loaded(current)
             onChatLoaded?()
         } else {
-            publishInitialState(models: models, error: error)
+            publishInitialState(models: models, isCatalogPending: !isComplete, error: error)
         }
-        loadTask = nil
-        refreshMCPTools()
+    }
+
+    /// Asks the server configured now for its models. Nothing that came from the previous one stays.
+    func restartServerCatalog() {
+        if case .loaded(var current) = state {
+            current.availableModels = []
+            current.modelCatalogScope = nil
+            current.isModelCatalogPending = true
+            current.modelCatalogError = nil
+            current.selectedModel = nil
+            applyAudioModels(from: [], to: &current)
+            state = .loaded(current)
+        }
+        loadTask?.cancel()
+        loadTask = Task { await fetchAndBuildServerCatalog() }
     }
 
     func resolveInitialSelection(in current: inout LoadedState) {
@@ -63,14 +111,19 @@ extension ChatViewModel {
         )
     }
 
-    func publishInitialState(models: [LLMModel], localOnly: Bool = false, error: String? = nil) {
+    func publishInitialState(
+        models: [LLMModel], localOnly: Bool = false, isCatalogPending: Bool = false, error: String? = nil
+    ) {
         var current = makeLoadedState(
-            models: models, pending: pendingConversation, errorMessage: error, localOnly: localOnly
+            models: models, pending: pendingConversation, errorMessage: error, localOnly: localOnly,
+            isCatalogPending: isCatalogPending
         )
+        current.modelCatalogError = error
         pendingConversation = nil
         restoreDraft(in: &current)
         restoreAttachedWorkspace(in: &current)
         state = .loaded(current)
+        loadDraft()
         if error != nil { scheduleErrorDismiss() }
         onChatLoaded?()
     }
@@ -87,30 +140,38 @@ extension ChatViewModel {
     func reloadServerCatalogAwaitingSelection() {
         stopSpeaking()
         cancelRecording()
-        guard case .loaded(var current) = state, current.awaitingModelSelection else { return }
-        current.availableModels = []
-        current.modelCatalogScope = nil
-        current.ttsModelId = nil
-        current.transcriptionModelId = resolveAudioModelIdsUseCase.execute(from: []).transcriptionModelId
-        state = .loaded(current)
-        loadTask?.cancel()
-        loadTask = Task { await fetchAndBuildServerCatalog() }
+        guard case .loaded(let current) = state, current.awaitingModelSelection else { return }
+        restartServerCatalog()
     }
 
     func mergeServerCatalog(_ models: [LLMModel], scope: String, error: String?, into current: inout LoadedState) {
-        current.availableModels = models.filter(\.isChatChoice)
         current.modelCatalogScope = scope
-        if current.selectedModel == nil && !current.awaitingModelSelection {
-            resolveInitialSelection(in: &current)
-            current.errorMessage = error
-            if error != nil { scheduleErrorDismiss() }
+        current.modelCatalogError = error
+        guard error == nil else {
+            // The chat keeps the last known models, and only says so when it can't be used without new ones.
+            if current.selectedModel == nil && !current.awaitingModelSelection {
+                current.errorMessage = error
+                scheduleErrorDismiss()
+            }
+            return
         }
+        current.availableModels = models.filter(\.isChatChoice)
+        applyAudioModels(from: models, to: &current)
+        guard !current.awaitingModelSelection else { return }
+        if let listed = current.availableModels.first(where: { $0.id == current.selectedModel?.id }) {
+            current.selectedModel = listed
+        } else if !current.isStreaming {
+            resolveInitialSelection(in: &current)
+        }
+        refreshContextUsage(in: &current)
+    }
+
+    private func applyAudioModels(from models: [LLMModel], to current: inout LoadedState) {
         let audio = resolveAudioModelIdsUseCase.execute(from: models)
         current.ttsModelId = audio.ttsModelId
         if !current.isRecording && !current.isTranscribing && !current.isStartingRecording {
             current.transcriptionModelId = audio.transcriptionModelId
         }
-        if !current.awaitingModelSelection { refreshContextUsage(in: &current) }
     }
 
     // The model that would receive the image is unknown until the user chooses one.

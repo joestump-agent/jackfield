@@ -105,6 +105,31 @@ extension A2ACredentialStorage {
         ))
     }
 
+    /// The sign-in `migrateOIDCGroup` would answer with, read without promoting or removing an
+    /// entry, and whether an entry could not be read.
+    func peekOIDCCredentials(
+        identity: A2ACredentialIdentity
+    ) -> (credentials: A2AAgentOIDCCredentials?, readFailed: Bool) {
+        let canonicalRead = keychainManager.readA2AAgentOIDCCredentials(agentID: identity.storageKey)
+        let canonicalMetadata = settingsManager.getA2AAgentOAuthMetadata(agentID: identity.storageKey)
+        if let canonical = usableCanonicalOIDCCredentials(
+            canonicalRead, identity: identity, metadata: canonicalMetadata
+        ) {
+            return (canonical, false)
+        }
+        let entries = oidcMigrationEntries(legacyIDsProvenance(
+            identity: identity, credentialKey: identity.storageKey, provenanceOnly: true
+        ))
+        let readFailed = oidcMigrationReadFailed(entries: entries, canonicalRead: canonicalRead)
+        let usable = usableOIDCMigrationEntries(entries, identity: identity, canonicalMetadata: canonicalMetadata)
+        guard let selected = selectedOIDCMigrationEntry(usable),
+              case .found(let credentials) = selected.read,
+              !hasConflictingUsableOIDCMetadata(
+                usable, credentials: credentials, canonicalMetadata: canonicalMetadata, identity: identity
+              ) else { return (nil, readFailed) }
+        return (credentials, readFailed)
+    }
+
     private func hasConflictingUsableOIDCMetadata(
         _ entries: [A2AOIDCMigrationEntry],
         credentials: A2AAgentOIDCCredentials,

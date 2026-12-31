@@ -37,7 +37,7 @@ final class A2AAgentStoreTests: XCTestCase {
     func test_save_newEndpointOrigin_neverSendsTheOldToken() async throws {
         // Given: a signed-in agent whose manager has already served a token.
         let old = makeAgent()
-        store.save(old)
+        await store.save(old)
         signIn(old)
         let header = try await store.header(for: old)
         XCTAssertEqual(header?.value, "Bearer access-old")
@@ -45,7 +45,7 @@ final class A2AAgentStoreTests: XCTestCase {
         // When: the same card is added again with an endpoint on another host.
         let new = makeAgent(endpoint: "https://new.example.com/rpc")
         XCTAssertEqual(new.id, old.id)
-        store.save(new)
+        await store.save(new)
 
         // Then
         await assertNeedsSignIn(new)
@@ -56,9 +56,9 @@ final class A2AAgentStoreTests: XCTestCase {
     func test_header_openChatHoldingTheOldRecord_doesNotBringItsManagerBack() async throws {
         // Given: an agent added again on another host, then signed in to there.
         let old = makeAgent()
-        store.save(old)
+        await store.save(old)
         let new = makeAgent(endpoint: "https://new.example.com/rpc")
-        store.save(new)
+        await store.save(new)
         signIn(new, token: "access-new")
 
         // When: a chat opened before the change asks with the record it holds.
@@ -72,12 +72,12 @@ final class A2AAgentStoreTests: XCTestCase {
     func test_save_newPathOnTheSameOrigin_keepsTheSignIn() async throws {
         // Given
         let old = makeAgent()
-        store.save(old)
+        await store.save(old)
         signIn(old)
 
         // When
         let new = makeAgent(endpoint: "https://agent.example.com/v2/rpc")
-        store.save(new)
+        await store.save(new)
 
         // Then
         let header = try await store.header(for: new)
@@ -116,12 +116,12 @@ final class A2AAgentStoreTests: XCTestCase {
     func test_save_newScopes_buildsAManagerThatRequestsThem() async throws {
         // Given
         let old = makeAgent(scopes: ["openid"])
-        store.save(old)
+        await store.save(old)
         let oldManager = store.oidcManager(for: old)
 
         // When
         let new = makeAgent(scopes: ["openid", "tasks"])
-        store.save(new)
+        await store.save(new)
 
         // Then
         XCTAssertFalse(store.oidcManager(for: new) === oldManager)
@@ -131,12 +131,12 @@ final class A2AAgentStoreTests: XCTestCase {
     func test_save_newSignInProvider_dropsTheOldSignIn() async throws {
         // Given
         let old = makeAgent()
-        store.save(old)
+        await store.save(old)
         signIn(old)
 
         // When
         let new = makeAgent(openIDConnectURL: "https://other-id.example.com/.well-known/openid-configuration")
-        store.save(new)
+        await store.save(new)
 
         // Then
         await assertNeedsSignIn(new)
@@ -147,14 +147,14 @@ final class A2AAgentStoreTests: XCTestCase {
     func test_save_newAuthenticationMethod_dropsTheStoredCredential() async throws {
         // Given: an agent that took a bearer token.
         let old = makeAgent(authentication: .bearerToken)
-        store.save(old)
+        await store.save(old)
         keychain.setA2AAgentCredential(
             A2AAgentCredential(token: "bearer-old", origin: "https://agent.example.com"), agentID: old.id
         )
 
         // When: its card now asks for an API key.
         let new = makeAgent(authentication: .apiKey, headerName: "X-Key")
-        store.save(new)
+        await store.save(new)
 
         // Then
         await assertNeedsSignIn(new)
@@ -163,12 +163,12 @@ final class A2AAgentStoreTests: XCTestCase {
 
     // MARK: - Legacy ids
 
-    func test_save_replacingARecord_keepsItsLegacyIDs() throws {
+    func test_save_replacingARecord_keepsItsLegacyIDs() async throws {
         // Given: an agent stored under an id from before ids came from the card.
-        store.save(makeAgent(id: "random-id"))
+        await store.save(makeAgent(id: "random-id"))
 
         // When: the same card is added again.
-        store.save(makeAgent())
+        await store.save(makeAgent())
 
         // Then
         let stored = try XCTUnwrap(store.listAgents().first)
@@ -179,7 +179,7 @@ final class A2AAgentStoreTests: XCTestCase {
 
     // MARK: - Re-key migration
 
-    func test_listAgents_failedMove_keepsTheOldEntryAndRetriesOnTheNextRead() async throws {
+    func test_refreshAgents_failedMove_keepsTheOldEntryAndRetriesOnTheNextRefresh() async throws {
         // Given: an OIDC agent stored under an id from before ids came from the card, holding
         // credentials and sign-in metadata.
         let agent = makeAgent(id: "random-id")
@@ -211,10 +211,10 @@ final class A2AAgentStoreTests: XCTestCase {
                        "https://id.example.com/token")
         XCTAssertNil(settings.getA2AAgentOAuthMetadata(agentID: derived))
 
-        // When: the next read retries and the writes succeed.
+        // When: the next refresh retries and the writes succeed.
         keychain.persistsA2AAgentCredentials = true
         keychain.persistsA2AAgentOIDCCredentials = true
-        let stored = try XCTUnwrap(store.listAgents().first)
+        let stored = try XCTUnwrap(store.refreshAgents().first)
         let sharedKey = stored.credentialKey ?? derived
 
         // Then: the record is re-keyed and both entries moved with it.
@@ -250,9 +250,9 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertEqual(settings.getA2AAgents().first?.id, "random-id")
         XCTAssertEqual(keychain.a2aAgentCredentials["random-id"]?.token, "bearer-old")
         XCTAssertNil(keychain.a2aAgentCredentials[derived])
-        // When: the next read retries and the read succeeds.
+        // When: the next refresh retries and the read succeeds.
         keychain.failsA2AAgentCredentialReads = false
-        let stored = try XCTUnwrap(store.listAgents().first)
+        let stored = try XCTUnwrap(store.refreshAgents().first)
         let sharedKey = stored.credentialKey ?? derived
 
         // Then: the record is re-keyed and the credential moved with it.
@@ -272,7 +272,7 @@ final class A2AAgentStoreTests: XCTestCase {
         keychain.persistsA2AAgentCredentials = false
 
         // When
-        store.save(makeAgent(id: "random-id", authentication: .bearerToken))
+        await store.save(makeAgent(id: "random-id", authentication: .bearerToken))
 
         // Then: the record is stored under its old id, and the credential stays under it.
         let stored = try XCTUnwrap(settings.getA2AAgents().first)
@@ -280,9 +280,9 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertEqual(keychain.getA2AAgentCredential(agentID: "random-id")?.token, "bearer-old")
         XCTAssertNil(keychain.getA2AAgentCredential(agentID: stored.derivedID))
 
-        // When: the Keychain becomes writable and the agent list is read.
+        // When: the Keychain becomes writable and the agents are refreshed.
         keychain.persistsA2AAgentCredentials = true
-        let rekeyed = try XCTUnwrap(store.listAgents().first)
+        let rekeyed = try XCTUnwrap(store.refreshAgents().first)
         let sharedKey = rekeyed.credentialKey ?? rekeyed.derivedID
 
         // Then: the failed move is retried and succeeds.
@@ -294,10 +294,10 @@ final class A2AAgentStoreTests: XCTestCase {
 
     // MARK: - Lifecycle durability
 
-    func test_delete_failedCleanup_retainsRetryIDAndPostsOnlyAfterRetry() throws {
+    func test_delete_failedCleanup_retainsRetryIDAndPostsOnlyAfterRetry() async throws {
         // Given: a signed-in agent whose OIDC read temporarily fails during deletion.
         let agent = makeAgent()
-        store.save(agent)
+        await store.save(agent)
         let stored = try XCTUnwrap(store.listAgents().first)
         let credentialKey = try XCTUnwrap(stored.credentialKey)
         signIn(stored)
@@ -309,7 +309,7 @@ final class A2AAgentStoreTests: XCTestCase {
         keychain.failsA2AAgentOIDCCredentialReads = true
 
         // When: cleanup cannot read the token, deletion is not reported as successful.
-        store.delete(agentID: stored.id)
+        await store.delete(agentID: stored.id)
 
         // Then: the record and token remain, the ID is retained, and no notification is posted.
         XCTAssertEqual(settings.getA2AAgents().count, 1)
@@ -319,7 +319,7 @@ final class A2AAgentStoreTests: XCTestCase {
 
         // When: the next deletion retries the retained ID after the read recovers.
         keychain.failsA2AAgentOIDCCredentialReads = false
-        store.delete(agentID: stored.id)
+        await store.delete(agentID: stored.id)
 
         // Then: cleanup and the record deletion complete once, with one notification.
         XCTAssertTrue(settings.getA2AAgents().isEmpty)
@@ -365,15 +365,15 @@ final class A2AAgentStoreTests: XCTestCase {
             card: "https://agent.example.com/.well-known/second-card.json",
             endpoint: "https://agent.example.com/other"
         )
-        store.save(first)
-        store.save(second)
+        await store.save(first)
+        await store.save(second)
         signIn(first)
         let credentialKey = try XCTUnwrap(first.credentialKey)
         XCTAssertEqual(second.credentialKey, credentialKey)
         XCTAssertTrue(store.hasValidCredential(for: second))
 
         // When: either one is signed out.
-        let affected = store.signOut(agentID: second.id)
+        let affected = await store.signOut(agentID: second.id)
 
         // Then: both lose the sign-in, the entry is gone, and both records remain.
         XCTAssertEqual(Set(affected.map(\.id)), Set([first.id, second.id]))
@@ -384,15 +384,15 @@ final class A2AAgentStoreTests: XCTestCase {
         await assertNeedsSignIn(second)
     }
 
-    func test_delete_lastAgentOfASignIn_removesTheEntry() throws {
+    func test_delete_lastAgentOfASignIn_removesTheEntry() async throws {
         // Given
         let agent = makeAgent()
-        store.save(agent)
+        await store.save(agent)
         signIn(agent)
         let credentialKey = try XCTUnwrap(agent.credentialKey)
 
         // When
-        store.delete(agentID: agent.id)
+        await store.delete(agentID: agent.id)
 
         // Then
         XCTAssertTrue(settings.getA2AAgents().isEmpty)
@@ -407,13 +407,13 @@ final class A2AAgentStoreTests: XCTestCase {
             card: "https://agent.example.com/.well-known/second-card.json",
             endpoint: "https://agent.example.com/other"
         )
-        store.save(removed)
-        store.save(kept)
+        await store.save(removed)
+        await store.save(kept)
         signIn(removed)
         let credentialKey = try XCTUnwrap(removed.credentialKey)
 
         // When
-        store.delete(agentID: removed.id)
+        await store.delete(agentID: removed.id)
 
         // Then: the other agent still sends the token.
         XCTAssertEqual(settings.getA2AAgents().map(\.id), [kept.id])
@@ -422,16 +422,16 @@ final class A2AAgentStoreTests: XCTestCase {
         XCTAssertNotNil(keychain.getA2AAgentOIDCCredentials(agentID: credentialKey))
     }
 
-    func test_signOut_failedRevocation_keepsTheSignInForRetry() throws {
+    func test_signOut_failedRevocation_keepsTheSignInForRetry() async throws {
         // Given: the authorization server refuses the revocation.
         let store = makeStoreWithRevocation(status: 400)
         let agent = makeAgent()
-        store.save(agent)
+        await store.save(agent)
         signIn(agent, revocationEndpoint: "https://id.example.com/revoke")
         let credentialKey = try XCTUnwrap(agent.credentialKey)
 
         // When
-        let affected = store.signOut(agentID: agent.id)
+        let affected = await store.signOut(agentID: agent.id)
 
         // Then: nothing is signed out and the entry is still there.
         XCTAssertTrue(affected.isEmpty)
@@ -442,7 +442,7 @@ final class A2AAgentStoreTests: XCTestCase {
 
         // When: the server accepts it.
         RevocationStubURLProtocol.statusCode = 200
-        let retried = store.signOut(agentID: agent.id)
+        let retried = await store.signOut(agentID: agent.id)
 
         // Then
         XCTAssertEqual(retried.map(\.id), [agent.id])
@@ -453,13 +453,13 @@ final class A2AAgentStoreTests: XCTestCase {
         // Given: the revocation succeeds but the retry bookkeeping cannot be written.
         let store = makeStoreWithRevocation(status: 200)
         let agent = makeAgent()
-        store.save(agent)
+        await store.save(agent)
         signIn(agent, revocationEndpoint: "https://id.example.com/revoke")
         let credentialKey = try XCTUnwrap(agent.credentialKey)
         settings.failsA2AProvenanceStateWrites = true
 
         // When
-        let affected = store.signOut(agentID: agent.id)
+        let affected = await store.signOut(agentID: agent.id)
 
         // Then: sign-out is not reported, the record stays, and the dead tokens are not put back.
         XCTAssertTrue(affected.isEmpty)

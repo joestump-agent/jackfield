@@ -30,25 +30,32 @@ extension ConversationStorage {
         try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     }
 
+    /// Launch asks for the whole history several times: for the list, again after the iCloud sync,
+    /// and for agent chats and starters. Only the files that changed since the last time are
+    /// decoded. The chats kept here share their messages with the ones the list holds.
     func loadLocalConversations() throws -> [Conversation] {
-        Array(try loadLocalConversationFiles().values.values)
+        var current: [UUID: DecodedChat] = [:]
+        for url in try localConversationURLs() {
+            let file = try FileState(url)
+            let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent)
+            let chat: Conversation
+            if let id, let file, let decoded = decodedChats[id], decoded.file == file {
+                chat = decoded.conversation
+            } else {
+                chat = try readConversation(at: url).conversation
+            }
+            guard current[chat.id] == nil else { throw CloudSyncError.invalidConversationData }
+            current[chat.id] = DecodedChat(file: file, conversation: chat)
+        }
+        decodedChats = current
+        return current.values.map(\.conversation)
     }
 
     func loadLocalConversationFiles() throws -> ConversationFiles {
-        let fileURLs = try fileManager.contentsOfDirectory(
-            at: directoryURL,
-            includingPropertiesForKeys: nil,
-            options: .skipsHiddenFiles
-        )
         var files = ConversationFiles()
-        for url in fileURLs where url.pathExtension == "json" {
-            let data = try Data(contentsOf: url)
-            let conversation = try makeDecoder().decode(Conversation.self, from: data)
-            try conversation.validateContextMetadata()
-            guard UUID(uuidString: url.deletingPathExtension().lastPathComponent) == conversation.id,
-                  files.values[conversation.id] == nil else {
-                throw CloudSyncError.invalidConversationData
-            }
+        for url in try localConversationURLs() {
+            let (conversation, data) = try readConversation(at: url)
+            guard files.values[conversation.id] == nil else { throw CloudSyncError.invalidConversationData }
             files.values[conversation.id] = conversation
             files.data[conversation.id] = data
         }
@@ -58,10 +65,7 @@ extension ConversationStorage {
     func loadLocalConversation(id: UUID) throws -> Conversation? {
         let url = conversationFileURL(for: id)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
-        let conversation = try makeDecoder().decode(Conversation.self, from: Data(contentsOf: url))
-        try conversation.validateContextMetadata()
-        guard conversation.id == id else { throw CloudSyncError.invalidConversationData }
-        return conversation
+        return try readConversation(at: url).conversation
     }
 
     func saveLocal(_ conversation: Conversation) throws {

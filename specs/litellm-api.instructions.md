@@ -14,6 +14,14 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   `v1/memory`, `v1/skills`, `v1/search/*`, and `v1/mcp/server`. Every other base URL keeps plain path appending byte for
   byte, including JSON and multipart requests and requests with query items. Add `Authorization: Bearer <key>` only when the
   Keychain value is nonempty; never hardcode credentials.
+- Building a chat request never blocks the main actor: `ChatRepository.makeCompletionMessages` reads files, encodes images
+  and extracts document text in a `@concurrent` function, and `APIClient` encodes every JSON body in another. Settings are
+  read before the body is encoded, so one request never mixes two configurations. Cancelling while a request is being
+  built sends nothing.
+- `ChatRepositoryFactory` gives each repository an `AttachmentPartCache`, so the rounds of a turn read and encode an
+  attachment once. The cache holds at most 64 MiB of encoded text and ends with the turn's repository; attachments beyond
+  the limit are read again each round. A file that changes or disappears after its first round keeps the content the turn
+  first sent. A file that cannot be read is left out of that round and tried again in the next one.
 - `APIClient` owns HTTP construction, decoding, SSE transport, multipart uploads, downloads, and typed `APIError` mapping.
   Repositories map endpoint DTOs, UseCases apply business rules, and ViewModels coordinate them.
 - Use `.convertFromSnakeCase` for API response decoding. Keep request models `Encodable` and transport values `Sendable`.
@@ -72,6 +80,8 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
   join multiple data fields with newlines, and dispatch only at a blank-line event boundary. Support LF, CRLF, and CR line
   endings and an initial UTF-8 BOM; ignore comments and other fields. Discard an unfinished event at EOF. Decode content,
   reasoning, usage, and native image deltas without retaining raw chunks after processing.
+- Read, parse and decode a streamed reply away from the main actor: `APIClient.receiveEvents` and the two stream readers
+  of `ChatRepository` are `@concurrent`. The main actor only receives typed values.
 - Agent requests send OpenAI-compatible `tools`, `tool_choice: "auto"`, assistant `tool_calls`, and `role: "tool"`
   messages as specified in `agent-tool-calling.instructions.md`.
 - Agent streaming requests include usage reporting. Accumulate optional tool-call identity/name/argument deltas by index;
@@ -131,6 +141,21 @@ description: "Use when changing OpenAI-compatible or LiteLLM networking, model d
 - `ollama_chat/<model>` uses Ollama's structured chat tool-call transport and may retain `.functionCalling`.
   `ollama/<model>` uses legacy generate/JSON emulation; remove `.functionCalling` and
   `.parallelFunctionCalling` from that route even when metadata advertises them.
+
+## Model Catalog Sharing
+
+- `ModelCatalogStore` keeps one catalog in memory, for one server base URL and MCP authorization scope, and every screen
+  reads it through `FetchModelsUseCase`. It is never written to disk. Changing the server, its key or its headers changes
+  the scope, so a catalog read before the change is neither shown nor kept for the new configuration.
+- Requests for the same server and scope share the one under way. The store owns that request: a caller that is cancelled
+  returns at once and leaves it running for the others. Without a readable scope nothing is shared or kept.
+- Request `/models` and `/model/info` in parallel. When enrichment falls back to Ollama `/api/show`, report the catalog as
+  usable first and complete it afterwards, unless a complete catalog is already known.
+- The stored catalog has no manual capabilities; they are applied each time it is read.
+- A model chat with messages is shown at once, with the last known catalog or without one, and the server's answer is
+  merged into it. A chat without messages waits for the first catalog. While the answer is pending, a saved or default
+  model that is missing from the last known catalog stays unresolved instead of being replaced by another model.
+- Send stays disabled until a model is resolved, and the composer says why. A failed refresh keeps the last known catalog.
 
 ## Manual Model Capabilities
 

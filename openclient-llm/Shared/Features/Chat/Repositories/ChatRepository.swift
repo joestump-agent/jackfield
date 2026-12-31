@@ -39,7 +39,7 @@ extension ChatRepositoryProtocol {
     var checksTokenizedPrompt: Bool { false }
 }
 
-enum StreamChunk: Sendable {
+nonisolated enum StreamChunk: Sendable {
     case token(String)
     case reasoning(String)
     case usage(TokenUsage)
@@ -52,6 +52,7 @@ struct ChatRepository: ChatRepositoryProtocol {
 
     let apiClient: APIClientProtocol
     private let attachmentRepository: AttachmentRepositoryProtocol
+    private let attachmentParts: AttachmentPartCache?
     let responseModalities: [String]?
     let enabledSkillIds: [String]
     private let requestTimeoutInterval: TimeInterval
@@ -61,12 +62,14 @@ struct ChatRepository: ChatRepositoryProtocol {
     init(
         apiClient: APIClientProtocol = APIClient(),
         attachmentRepository: AttachmentRepositoryProtocol = AttachmentRepository(),
+        attachmentParts: AttachmentPartCache? = nil,
         responseModalities: [String]? = nil,
         enabledSkillIds: [String] = [],
         requestTimeoutInterval: TimeInterval = 60
     ) {
         self.apiClient = apiClient
         self.attachmentRepository = attachmentRepository
+        self.attachmentParts = attachmentParts
         self.responseModalities = responseModalities
         self.enabledSkillIds = enabledSkillIds
         self.requestTimeoutInterval = requestTimeoutInterval
@@ -80,9 +83,10 @@ struct ChatRepository: ChatRepositoryProtocol {
         parameters: ModelParameters
     ) async throws -> (String, TokenUsage?) {
         LogManager.info("sendMessage model=\(model) messages=\(messages.count)")
+        let completionMessages = try await makeCompletionMessages(from: messages)
         let request = ChatCompletionRequest(
             model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
+            messages: completionMessages,
             stream: false,
             temperature: parameters.temperature,
             maxTokens: parameters.maxTokens,
@@ -126,27 +130,29 @@ struct ChatRepository: ChatRepositoryProtocol {
                 messages: messages, model: model, parameters: parameters
             )
         }
-        let request = ChatCompletionRequest(
-            model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
-            stream: true,
-            temperature: parameters.temperature,
-            maxTokens: parameters.maxTokens,
-            topP: parameters.topP,
-            streamOptions: ChatStreamOptions(includeUsage: true),
-            modalities: responseModalities,
-            tools: nil,
-            toolChoice: nil,
-            container: skillContainer
-        )
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
 
         return AsyncThrowingStream { continuation in
             let task = Task {
-                await runStream(dataStream: dataStream, decoder: decoder, continuation: continuation)
+                do {
+                    let completionMessages = try await makeCompletionMessages(from: messages)
+                    let request = ChatCompletionRequest(
+                        model: LLMModel.serverWireID(for: model),
+                        messages: completionMessages,
+                        stream: true,
+                        temperature: parameters.temperature,
+                        maxTokens: parameters.maxTokens,
+                        topP: parameters.topP,
+                        streamOptions: ChatStreamOptions(includeUsage: true),
+                        modalities: responseModalities,
+                        tools: nil,
+                        toolChoice: nil,
+                        container: skillContainer
+                    )
+                    let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
+                    await runStream(dataStream: dataStream, continuation: continuation)
+                } catch {
+                    continuation.finish(throwing: error)
+                }
             }
             continuation.onTermination = { _ in
                 task.cancel()
@@ -161,9 +167,10 @@ struct ChatRepository: ChatRepositoryProtocol {
         tools: [ToolDefinition]?
     ) async throws -> ChatCompletionResponse {
         LogManager.info("agentCompletion model=\(model) messages=\(messages.count) tools=\(tools?.count ?? 0)")
+        let completionMessages = try await makeCompletionMessages(from: messages)
         let request = ChatCompletionRequest(
             model: LLMModel.serverWireID(for: model),
-            messages: buildCompletionMessages(messages),
+            messages: completionMessages,
             stream: false,
             temperature: parameters.temperature,
             maxTokens: parameters.maxTokens,
@@ -201,7 +208,10 @@ extension ChatRepository {
         )
     }
 
-    func makeTokenUsage(_ usage: ChatCompletionStreamResponse.Usage, generationSeconds: Double?) -> TokenUsage {
+    nonisolated func makeTokenUsage(
+        _ usage: ChatCompletionStreamResponse.Usage,
+        generationSeconds: Double?
+    ) -> TokenUsage {
         makeTokenUsage(
             promptTokens: usage.promptTokens,
             completionTokens: usage.completionTokens,
@@ -210,7 +220,7 @@ extension ChatRepository {
         )
     }
 
-    private func makeTokenUsage(
+    private nonisolated func makeTokenUsage(
         promptTokens: Int?,
         completionTokens: Int?,
         totalTokens: Int?,
@@ -235,9 +245,10 @@ extension ChatRepository {
                     try Task.checkCancellation()
                     var generationTimer = GenerationTimer()
                     generationTimer.start()
+                    let completionMessages = try await makeCompletionMessages(from: messages)
                     let request = ChatCompletionRequest(
                         model: LLMModel.serverWireID(for: model),
-                        messages: buildCompletionMessages(messages),
+                        messages: completionMessages,
                         stream: false,
                         temperature: parameters.temperature,
                         maxTokens: parameters.maxTokens,
@@ -295,12 +306,15 @@ extension ChatRepository {
         }
     }
 
+    /// Decodes the reply, images included, away from the main actor.
+    @concurrent
     private func runStream(
         dataStream: AsyncThrowingStream<Data, Error>,
-        decoder: JSONDecoder,
         continuation: AsyncThrowingStream<StreamChunk, Error>.Continuation
     ) async {
         do {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
             var totalChars = 0
             var imageChunks = 0
             var generationTimer = GenerationTimer()
@@ -310,8 +324,7 @@ extension ChatRepository {
                 do {
                     chunk = try decoder.decode(ChatCompletionStreamResponse.self, from: data)
                 } catch {
-                    let preview = String(data: data, encoding: .utf8)?.prefix(200) ?? "<non-utf8>"
-                    LogManager.warning("streamMessage skipping undecodable chunk: \(error) — \(preview)")
+                    LogManager.warning("streamMessage skipping undecodable chunk (\(data.count) bytes)")
                     continue
                 }
                 if let content = chunk.choices.first?.delta.content {
@@ -349,7 +362,7 @@ extension ChatRepository {
         }
     }
 
-    func buildCompletionMessage(_ message: ChatMessage) -> ChatCompletionMessage {
+    nonisolated func buildCompletionMessage(_ message: ChatMessage) -> ChatCompletionMessage {
         // Tool result message: role "tool" with tool_call_id and name
         if message.role == .tool {
             return ChatCompletionMessage(
@@ -384,29 +397,41 @@ extension ChatRepository {
         }
 
         for attachment in message.attachments {
-            guard let data = attachment.transientData ?? (try? attachmentRepository.load(attachment: attachment)) else {
-                LogManager.warning("buildCompletionMessage: could not load attachment \(attachment.id) — skipping")
-                continue
-            }
-            switch attachment.type {
-            case .image:
-                guard data.count <= ImageAttachmentConstraints.maximumBytes else {
-                    LogManager.warning("buildCompletionMessage: image exceeds size limit — skipping")
-                    continue
-                }
-                let base64 = data.base64EncodedString()
-                parts.append(.imageBase64(base64, mimeType: attachment.mimeType))
-            case .pdf:
-                let pdfText = PDFTextExtractor.extract(from: data)
-                if !pdfText.isEmpty {
-                    parts.append(.text("[Document: \(attachment.fileName)]\n\(pdfText)"))
-                }
-            }
+            if case .part(let part)? = contentPart(for: attachment) { parts.append(part) }
         }
 
         return ChatCompletionMessage(
             role: message.role.rawValue,
             content: .multimodal(parts)
         )
+    }
+
+    /// Reads and encodes an attachment unless an earlier round of the turn already did. A file that changes
+    /// or disappears after that keeps the content the turn first sent. Nil when it cannot be read now.
+    private nonisolated func contentPart(for attachment: ChatMessage.Attachment) -> AttachmentPartCache.Entry? {
+        if let entry = attachmentParts?.entry(for: attachment) { return entry }
+        guard let data = attachment.transientData ?? (try? attachmentRepository.load(attachment: attachment)) else {
+            LogManager.warning("buildCompletionMessage: could not load attachment \(attachment.id) — skipping")
+            return nil
+        }
+        let entry = Self.contentPart(for: attachment, data: data)
+        attachmentParts?.store(entry, for: attachment)
+        return entry
+    }
+
+    private nonisolated static func contentPart(
+        for attachment: ChatMessage.Attachment, data: Data
+    ) -> AttachmentPartCache.Entry {
+        switch attachment.type {
+        case .image:
+            guard data.count <= ImageAttachmentConstraints.maximumBytes else {
+                LogManager.warning("buildCompletionMessage: image exceeds size limit — skipping")
+                return .omitted
+            }
+            return .part(.imageBase64(data.base64EncodedString(), mimeType: attachment.mimeType))
+        case .pdf:
+            let pdfText = PDFTextExtractor.extract(from: data)
+            return pdfText.isEmpty ? .omitted : .part(.text("[Document: \(attachment.fileName)]\n\(pdfText)"))
+        }
     }
 }

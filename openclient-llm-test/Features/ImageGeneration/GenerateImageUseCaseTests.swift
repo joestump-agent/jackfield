@@ -205,9 +205,10 @@ final class GenerateImageUseCaseTests: XCTestCase {
         // Given
         let imageData = makePNG(color: .blue)
         var loadCount = 0
+        var request: Task<GeneratedImage, Error>?
         attachmentRepository.loadHandler = { _ in
             loadCount += 1
-            withUnsafeCurrentTask { $0?.cancel() }
+            request?.cancel()
             return imageData
         }
         let sut = sut
@@ -217,6 +218,7 @@ final class GenerateImageUseCaseTests: XCTestCase {
         let task = Task { @MainActor in
             try await sut.execute(prompt: "A cat", model: "gpt-image-2", attachments: [attachment])
         }
+        request = task
         do {
             _ = try await task.value
             XCTFail("Expected cancellation before the repository request")

@@ -18,6 +18,8 @@ struct HomeView: View {
     @State private var viewModel: HomeViewModel
     /// The history the drawer lists, and the one that makes a new chat.
     @State private var history: ConversationListViewModel
+    /// Whether the history's callbacks are set, so that a new chat it makes reaches the root.
+    @State private var isHistoryWired = false
     /// The agent chats that are open, which hear the scene, sign-out and connectivity events here.
     @State private var agentChats: A2AOpenChatsViewModel
     /// The model chat on the root, made when it is opened and not each time this view renders.
@@ -80,7 +82,6 @@ struct HomeView: View {
             }
             .task {
                 viewModel.send(.viewAppeared)
-                history.send(.viewAppeared)
                 // The one place the history's callbacks are wired: New Chat, a chat chosen in the
                 // drawer and the private chat all open the root from here, and New Chat closes the
                 // drawer over it on iPhone.
@@ -93,6 +94,8 @@ struct HomeView: View {
                     openDrawerConversation(conversation)
                 }
                 history.onPrivateChatSelected = startPrivateChat
+                isHistoryWired = true
+                history.send(.viewAppeared)
                 agentChats.send(.viewAppeared)
             }
             // The agent chats stay open while the user is elsewhere, so they hear from here when
@@ -112,9 +115,6 @@ struct HomeView: View {
                 }
             }
             .onChange(of: rootNeedsChat, initial: true) {
-                ensureRootChat()
-            }
-            .onChange(of: history.isLoaded) {
                 ensureRootChat()
             }
             .onChange(of: viewModel.isPrivateChatRequested, initial: true) {
@@ -154,7 +154,7 @@ struct HomeView: View {
     /// Whether nothing is on screen that a chat fills: the app opens on a chat, so an empty one
     /// takes the root until the user opens another.
     private var rootNeedsChat: Bool {
-        selectedConversation == nil && !isPrivateChatActive
+        isHistoryWired && selectedConversation == nil && !isPrivateChatActive
     }
 
     private func ensureRootChat() {
@@ -375,6 +375,7 @@ extension HomeView {
 
     /// A chat chosen from the drawer, which closes the compact drawer over it.
     func openDrawerConversation(_ conversation: Conversation) {
+        if conversation.id != selectedConversation?.id { PerformanceSignpost.begin(.chatOpen) }
         openConversation(conversation)
         closeDrawer()
     }
