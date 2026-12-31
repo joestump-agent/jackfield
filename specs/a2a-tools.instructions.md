@@ -108,7 +108,8 @@ Output has two fields:
 `finalResponse` holds only what the agent answered in this turn. It never contains a user message, the agent's reasoning, or an agent message
 from before the user's latest one, all of which a task's history repeats.
 
-- `completed` and `cancelled`: the text of the artifacts, or the agent's latest message when they hold none.
+- `completed` and `cancelled`: the text of the artifacts, then the agent's latest message, unless that message repeats the artifacts' text or
+  one artifact's. An artifact may come from an earlier turn of the task, so it never hides the message. With only one of the two, that one.
 - `inputRequired` and `failed`: the agent's latest message, which says what it waits on or what went wrong, or the text of the artifacts when
   there is none. The artifacts are still reported in `artifacts`.
 - `working`, and a turn that broke off with an `error`: absent. Partial output is reported in `artifacts`.

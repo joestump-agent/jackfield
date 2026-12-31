@@ -61,6 +61,44 @@ final class A2AToolResultTests: XCTestCase {
         for result in Self.results(for: task) { XCTAssertEqual(result.finalResponse, "Take the A9.") }
     }
 
+    func test_finalResponse_finishedWithAnEarlierArtifact_endsWithTheClosingMessage() {
+        for state in [A2ATaskState.completed, .canceled] {
+            // Given: the first turn left the artifact and asked; the second one only answered.
+            let task = Self.task(
+                state, message: Self.message("a2", .agent, "Booked for 3pm"),
+                history: [
+                    Self.message("u1", .user, "Book a table"), Self.message("a1", .agent, "What time?"),
+                    Self.message("u2", .user, "3pm")
+                ],
+                artifacts: [Self.artifact([Self.text("Draft")])]
+            )
+
+            // When / Then
+            for result in Self.results(for: task) {
+                XCTAssertEqual(result.finalResponse, "Draft\n\nBooked for 3pm")
+                XCTAssertEqual(result.artifacts.map(\.text), ["Draft"])
+            }
+        }
+    }
+
+    func test_finalResponse_closingMessageThatRepeatsAnArtifact_isReportedOnce() {
+        for repeated in ["Take the A9.", "Berlin\n\nTake the A9."] {
+            // Given
+            let task = Self.task(
+                .completed, message: Self.message("a1", .agent, repeated),
+                artifacts: [
+                    Self.artifact([Self.text("Berlin")], id: "city"),
+                    Self.artifact([Self.text("Take the A9.\n")], id: "route")
+                ]
+            )
+
+            // When / Then
+            for result in Self.results(for: task) {
+                XCTAssertEqual(result.finalResponse, "Berlin\n\nTake the A9.")
+            }
+        }
+    }
+
     func test_finalResponse_waitingOrFailedTask_isTheStatusMessageBesideTheArtifact() {
         for state in [A2ATaskState.inputRequired, .failed] {
             // Given
