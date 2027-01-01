@@ -71,10 +71,12 @@ private extension ChatTodoPanelView {
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }
-            .font(.subheadline)
+            .font(.caption)
             .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
+            .padding(.vertical, 6)
+            .frame(minHeight: 32)
+            // The row is as low as the chips, but stays 44 pt tall to the touch.
+            .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Tasks"))

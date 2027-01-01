@@ -16,6 +16,7 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guideli
 ### Changed
 - Skills without a sandbox are named to a model that can use tools and read on demand, instead of sending their full
   text with every message.
+- The task list, the attached folder, attachments and the message field sit at the same distance from each other.
 
 ## [1.12.1-build-158] - 2026-12-31
 

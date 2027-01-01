@@ -42,7 +42,7 @@ func attachmentPreview(
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.bottom, 8)
         }
     }
 }
@@ -80,9 +80,7 @@ func attachmentThumbnail(_ attachment: ChatMessage.Attachment, onRemove: @escapi
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Remove attachment \(attachment.fileName)"))
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 6)
-    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    .composerChip()
 }
 
 /// The folder a chat attached for coding tools: its name, its full path as help, a mark when the
@@ -134,12 +132,20 @@ func attachedWorkspaceChip(
             .accessibilityLabel(Text("Remove folder \(name)"))
         }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 6)
-    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    .composerChip()
     .help(isMissing ? String(localized: "The folder \(path) can no longer be found on this Mac.") : path)
     .accessibilityElement(children: .contain)
     .accessibilityLabel(String(localized: "Folder \(name)"))
+}
+
+/// The small glass pill shared by the pending-attachment chips and the attached-workspace chip, so
+/// everything that floats above the composer reads as one family.
+extension View {
+    func composerChip() -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
 }
 
 #Preview("Pending Images") {
