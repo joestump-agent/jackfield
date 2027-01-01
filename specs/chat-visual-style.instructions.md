@@ -239,9 +239,9 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   when its `AGENTS.md` or `CLAUDE.md` is sent to the model, and a warning icon when the folder can no longer be found.
   The chip can be removed only until the first message; after that it is read-only, like the model picker.
 - The attached-workspace chip and the pending-attachment chips share one chip presentation (`composerChip()`):
-  the same small glass pill, padding, and corner radius. Each strip of chips and the pinned checklist keep a uniform
-  rhythm above the composer rather than each inventing its own vertical padding; the strips align their chips with the
-  composer's 16 pt horizontal inset.
+  the same small glass pill, padding, and corner radius. Everything stacked above the composer, the chip strips and
+  the pinned checklist included, keeps 8 pt below itself and nothing above, so the pieces sit 8 pt apart in any
+  combination; the strips align their chips with the composer's 16 pt horizontal inset.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Read and write drafts off the main thread, in the order asked for, and keep the app from being suspended or quit before

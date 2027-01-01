@@ -42,6 +42,7 @@ func attachmentPreview(
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.bottom, 8)
         }
     }
 }
