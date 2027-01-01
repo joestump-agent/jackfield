@@ -153,6 +153,14 @@
         32,768 characters, to the chat server you configured with every message in that chat, without asking first. The
         folder's path is sent as well. Jackfield remembers which folder a chat uses on that Mac only; it is not part of
         backups or iCloud Sync, and Private Chat does not store it.</p>
+      <p>Skills are folders with instructions for a model. In a chat with a folder attached, Jackfield looks for
+        skills in three places: <code>.agents/skills</code> inside that folder, and <code>.agents/skills</code> and
+        <code>.claude/skills</code> in your home folder, which are outside the folder you attached. With every message
+        in that chat it sends the names and short descriptions of up to 50 of the skills it finds to the chat server you
+        configured, without asking first. When the model calls the <code>read_skill</code> tool, the text of the skill
+        file it asks for and the names of the skill's other files are sent the same way, also without asking unless you
+        set the tool to ask. Without an attached folder, Jackfield does not look in these places. To stop this, turn off
+        Read a Skill under Settings &rarr; Tools.</p>
       <p>You can turn each tool off under Settings &rarr; Tools, and remove the folder from a chat before its first
         message. Jackfield does not log command output or file contents.</p>
 
@@ -165,7 +173,7 @@
         so do not post credentials, identifiers, or personal data there.</p>
     </div>
 
-    <p class="legal-updated">Last updated: December 30, 2026</p>
+    <p class="legal-updated">Last updated: December 31, 2026</p>
   </div>
 </body>
 

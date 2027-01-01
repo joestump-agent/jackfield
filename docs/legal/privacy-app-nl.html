@@ -161,6 +161,14 @@
         vragen. Ook het pad van de map wordt verstuurd. Jackfield onthoudt alleen op die Mac welke map een chat
         gebruikt; dit gegeven maakt geen deel uit van back-ups of iCloud-synchronisatie, en een privéchat slaat het niet
         op.</p>
+      <p>Skills zijn mappen met instructies voor een model. In een chat met een toegevoegde map zoekt Jackfield op
+        drie plaatsen naar skills: in <code>.agents/skills</code> binnen die map, en in <code>.agents/skills</code> en
+        <code>.claude/skills</code> in uw thuismap, die buiten de toegevoegde map liggen. Bij elk bericht in die chat
+        stuurt het de namen en korte beschrijvingen van maximaal 50 van de gevonden skills naar de chatserver die u hebt
+        ingesteld, zonder eerst te vragen. Wanneer het model de tool <code>read_skill</code> aanroept, worden de tekst
+        van het gevraagde skillbestand en de namen van de andere bestanden van de skill op dezelfde manier verstuurd,
+        ook zonder te vragen, tenzij u de tool hebt ingesteld om te vragen. Zonder toegevoegde map kijkt Jackfield niet
+        op deze plaatsen. Schakel ‘Read a Skill’ uit onder Instellingen &rarr; Hulpmiddelen om dit te stoppen.</p>
       <p>U kunt elke tool uitschakelen onder Instellingen &rarr; Hulpmiddelen en de map uit een chat verwijderen vóór
         het eerste bericht. Jackfield logt geen commando-uitvoer of bestandsinhoud.</p>
 
@@ -174,7 +182,7 @@
         inloggegevens, identificatiecodes of persoonsgegevens.</p>
     </div>
 
-    <p class="legal-updated">Laatst bijgewerkt: 30 december 2026</p>
+    <p class="legal-updated">Laatst bijgewerkt: 31 december 2026</p>
   </div>
 </body>
 

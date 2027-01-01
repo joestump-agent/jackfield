@@ -164,6 +164,14 @@
         primeiro. O caminho da pasta também é enviado. O Jackfield memoriza a pasta que uma conversa utiliza apenas
         nesse Mac; esta informação não faz parte das cópias de segurança nem da sincronização do iCloud, e a conversa
         privada não a guarda.</p>
+      <p>As skills são pastas com instruções para um modelo. Numa conversa com uma pasta anexada, o Jackfield procura
+        skills em três locais: <code>.agents/skills</code> dentro dessa pasta, e <code>.agents/skills</code> e
+        <code>.claude/skills</code> na sua pasta pessoal, que ficam fora da pasta que anexou. Com cada mensagem dessa
+        conversa, envia os nomes e as descrições breves de até 50 das skills que encontra para o servidor de conversa
+        que configurou, sem perguntar primeiro. Quando o modelo chama a ferramenta <code>read_skill</code>, o texto do
+        ficheiro da skill que pede e os nomes dos outros ficheiros da skill são enviados da mesma forma, também sem
+        perguntar, a menos que defina a ferramenta para perguntar. Sem uma pasta anexada, o Jackfield não procura nestes
+        locais. Para impedir isto, desative «Read a Skill» em Definições &rarr; Ferramentas.</p>
       <p>Pode desativar cada ferramenta em Definições &rarr; Ferramentas e remover a pasta de uma conversa antes da
         primeira mensagem. O Jackfield não regista a saída de comandos nem o conteúdo de ficheiros.</p>
 
@@ -177,7 +185,7 @@
         publique credenciais, identificadores ou dados pessoais no GitHub.</p>
     </div>
 
-    <p class="legal-updated">Última atualização: 30 de dezembro de 2026</p>
+    <p class="legal-updated">Última atualização: 31 de dezembro de 2026</p>
   </div>
 </body>
 
