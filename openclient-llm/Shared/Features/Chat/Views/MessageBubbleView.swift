@@ -41,7 +41,11 @@ struct MessageBubbleView: View {
     var onFavouriteTapped: (() -> Void)?
     var onImageReattached: ((UUID) -> Void)?
     var onLayoutChanged: (() -> Void)?
+    @Environment(\.renderedMarkdownCache) var markdownCache
+    /// A text that was too long to render while drawing, once it is done.
     @State var renderedMarkdown = RenderedMarkdown.empty
+    /// The finished blocks of the reply while it streams into this message.
+    @State var streamingMarkdown = StreamingMarkdown()
     @State private var reasoningDisclosureState = ReasoningDisclosureState()
 #if os(iOS)
     @State private var isShowingTextSelection = false
@@ -127,6 +131,9 @@ private extension MessageBubbleView {
             if isRunning {
                 reasoningDisclosureState.toolStarted()
             }
+        }
+        .onChange(of: isStreaming) {
+            if !isStreaming { announceReply() }
         }
         .task(id: isStreaming) {
             guard isStreaming else {

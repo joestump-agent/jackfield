@@ -35,11 +35,13 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
 
     @State private var scrollState = ChatScrollState()
     @State private var frozenValue: Value?
+    @State private var window = ChatTranscriptWindow()
 
     // MARK: - View
 
     var body: some View {
         let presented = presentedValue
+        window.prepare(for: snapshot)
         let showsButtons = !scrollState.isFollowingBottom && !scrollState.isUserScrolling
             && snapshot.lastMessageId != nil
         return ScrollViewReader { proxy in
@@ -54,6 +56,7 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
                         .id(ChatScrollAnchor.bottom)
                 }
             }
+            .environment(window)
 #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
 #elseif os(macOS)
@@ -61,11 +64,13 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
 #endif
             .onScrollPhaseChange { _, newPhase in
                 handleScrollPhaseChange(newPhase)
+                window.touchChanged(newPhase == .tracking || newPhase == .interacting)
             }
             .modifier(ScrollTriggerModifier(
                 scrollToMessageId: $scrollToItemID,
                 scrollState: $scrollState,
                 proxy: proxy,
+                window: window,
                 snapshot: snapshot,
                 liveReply: liveReply,
                 renderedMessageRevision: renderedRevision
@@ -78,6 +83,7 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
                 if showsButtons {
                     ChatScrollAnchorButton(isTop: true) {
                         scrollState.detach()
+                        guard window.reveal(.top) else { return }
                         withAnimation(.easeInOut(duration: 0.35)) {
                             proxy.scrollTo(ChatScrollAnchor.top, anchor: .top)
                         }
@@ -88,6 +94,7 @@ struct ChatTranscriptScrollView<Value: Equatable, Content: View>: View {
                 if showsButtons {
                     ChatScrollAnchorButton(isTop: false) {
                         scrollState.followBottom()
+                        guard window.reveal(.bottom) else { return }
                         withAnimation(.easeInOut(duration: 0.35)) {
                             proxy.scrollTo(ChatScrollAnchor.bottom, anchor: .bottom)
                         }

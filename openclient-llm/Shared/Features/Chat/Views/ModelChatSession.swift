@@ -27,6 +27,8 @@ final class ModelChatSession: @MainActor ChatSession {
     /// Bumped when a row's rendered layout changed after it arrived, so a followed bottom stays
     /// in view.
     var renderedMessageRevision = 0
+    /// The rendered Markdown of a private chat, which goes away with the chat.
+    @ObservationIgnored let privateMarkdownCache = RenderedMarkdownCache()
     /// What the title area, menus and picker show. They read this rather than the view model's state, which also
     /// changes with everything the composer does.
     private var screen: ChatScreenState { viewModel.presentation.screen }

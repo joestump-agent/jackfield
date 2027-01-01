@@ -8,8 +8,9 @@
 
 import SwiftUI
 
-/// The rows of a chat transcript, spaced as one feed. Round cards, thinking, and notices are drawn here; messages are
-/// drawn by `messageRow`, because which message actions a chat offers depends on its provider.
+/// The rows of a chat transcript that its `ChatTranscriptWindow` mounts, spaced as one feed. Round cards, thinking, and
+/// notices are drawn here; messages are drawn by `messageRow`, because which message actions a chat offers depends on
+/// its provider.
 struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
     // MARK: - Properties
 
@@ -17,21 +18,32 @@ struct ChatTranscriptList<Message: Equatable, MessageRow: View>: View {
     /// The reply streaming into the transcript, for a provider whose live row can be thinking on its own.
     var liveReply: ChatLiveReply?
     @ViewBuilder let messageRow: (_ id: String, _ message: Message) -> MessageRow
+    @Environment(ChatTranscriptWindow.self) private var window
+
+    private static var stackSpace: String { "transcript" }
 
     // MARK: - View
 
     var body: some View {
         let gaps = ChatTranscriptItem.spacing(for: items)
-        // LazyVStack can fail to converge when upward scrolling overlaps live message layout updates.
+        let range = window.mountedRange(in: items.map(\.id))
         // Each item sets its own top spacing, so adjacent activity rows stay 8 pt apart.
-        VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+        ChatTranscriptStack(placement: window.placement, reservedSpace: window.reservedSpace) {
+            ForEach(Array(items.enumerated())[range], id: \.element.id) { index, item in
                 row(item)
                     .padding(.top, gaps[index])
                     .id(item.id)
                     .transition(.opacity)
+                    .onGeometryChange(for: CGFloat?.self) { proxy in
+                        index == range.lowerBound ? proxy.frame(in: .named(Self.stackSpace)).minY : nil
+                    } action: { space in
+                        if let space { window.spaceChanged(space) }
+                    }
+                    // Last, because the modifiers above do not pass it on.
+                    .layoutValue(key: ChatTranscriptRowID.self, value: item.id)
             }
         }
+        .coordinateSpace(.named(Self.stackSpace))
         .scrollTargetLayout()
     }
 

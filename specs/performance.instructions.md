@@ -30,9 +30,9 @@ and `Performance` as category, and stay on in Release. Names are fixed strings: 
 
 ## Work Counters
 
-- `WorkCounter` counts Keychain reads, decoded chats, built tool registries, and decoded generated images, and tells how
-  much of it ran on the main thread. It records only in Debug builds and only for
-  the task a test runs with a recorder, and the tasks that one starts.
+- `WorkCounter` counts Keychain reads, decoded chats, built tool registries, decoded generated images, and texts rendered
+  as Markdown on the caller's thread, and tells how much of it ran on the main thread. It records only in Debug builds and
+  only for the task a test runs with a recorder, and the tasks that one starts.
 - Count at the lowest level, below any cache, so a cache lowers the count.
 - A count test of behavior that is still wrong uses a non-strict `XCTExpectFailure` that names the issue. The change that
   fixes the issue removes the marker.
