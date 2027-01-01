@@ -71,9 +71,10 @@ private extension ChatTodoPanelView {
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }
-            .font(.subheadline)
+            .font(.caption)
             .padding(.horizontal, 16)
-            .frame(minHeight: 44)
+            .padding(.vertical, 6)
+            .frame(minHeight: 32)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
