@@ -243,7 +243,7 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
   the pinned checklist included, keeps 8 pt below itself and nothing above, so the pieces sit 8 pt apart in any
   combination; the strips align their chips with the composer's 16 pt horizontal inset. The pinned checklist's
   collapsed header uses the chips' caption scale rather than its own larger row height, so the collapsed panel reads
-  as the largest member of the chip family, not as a second kind of row.
+  as the largest member of the chip family, not as a second kind of row. Its tappable area stays 44 pt tall.
 - For existing non-private chats, save unsent composer text verbatim after a short pause and flush pending edits when
   leaving the chat or moving into the background. Restore the draft for the opened chat, including after relaunch.
   Read and write drafts off the main thread, in the order asked for, and keep the app from being suspended or quit before

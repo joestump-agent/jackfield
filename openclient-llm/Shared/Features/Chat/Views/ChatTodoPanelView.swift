@@ -75,7 +75,8 @@ private extension ChatTodoPanelView {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
             .frame(minHeight: 32)
-            .contentShape(.rect)
+            // The row is as low as the chips, but stays 44 pt tall to the touch.
+            .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Tasks"))
