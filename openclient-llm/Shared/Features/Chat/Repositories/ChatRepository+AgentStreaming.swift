@@ -24,7 +24,8 @@ extension ChatRepository {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let completionMessages = try await makeCompletionMessages(from: messages)
+                    let completionMessages = try await makeCompletionMessages(from: messages, advertising: tools)
+                    try Task.checkCancellation()
                     let request = ChatCompletionRequest(
                         model: LLMModel.serverWireID(for: model),
                         messages: completionMessages,
@@ -36,7 +37,7 @@ extension ChatRepository {
                         modalities: responseModalities,
                         tools: tools,
                         toolChoice: tools != nil ? "auto" : nil,
-                        container: skillContainer
+                        container: skillContainer(advertising: tools)
                     )
                     let dataStream = apiClient.streamRequest(endpoint: "chat/completions", body: request)
                     await receiveAgentStream(dataStream, continuation: continuation)

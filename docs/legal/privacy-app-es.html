@@ -163,6 +163,15 @@
         32.768 caracteres, al servidor de chat que configuraste con cada mensaje de ese chat, sin preguntar antes.
         También se envía la ruta de la carpeta. Jackfield recuerda qué carpeta usa un chat solo en ese Mac; el dato no
         forma parte de las copias de seguridad ni de la sincronización con iCloud, y el chat privado no lo guarda.</p>
+      <p>Las skills son carpetas con instrucciones para un modelo. En un chat con una carpeta adjunta, Jackfield busca
+        skills en tres lugares: <code>.agents/skills</code> dentro de esa carpeta, y <code>.agents/skills</code> y
+        <code>.claude/skills</code> en tu carpeta de usuario, que están fuera de la carpeta que adjuntaste. Con cada
+        mensaje de ese chat envía los nombres y las descripciones breves de hasta 50 de las skills que encuentra al
+        servidor de chat que configuraste, sin preguntar antes. Cuando el modelo llama a la herramienta
+        <code>read_skill</code>, el texto del archivo de la skill que pide y los nombres de los demás archivos de la
+        skill se envían del mismo modo, también sin preguntar, salvo que configures la herramienta para que pregunte.
+        Sin una carpeta adjunta, Jackfield no busca en esos lugares. Para evitarlo, desactiva «Read a Skill» en
+        Configuración &rarr; Herramientas.</p>
       <p>Puedes desactivar cada herramienta en Configuración &rarr; Herramientas y quitar la carpeta de un chat antes de
         su primer mensaje. Jackfield no registra la salida de comandos ni el contenido de archivos.</p>
 
@@ -175,7 +184,7 @@
         públicas, así que no publiques allí credenciales, identificadores ni datos personales.</p>
     </div>
 
-    <p class="legal-updated">Última actualización: 30 de diciembre de 2026</p>
+    <p class="legal-updated">Última actualización: 31 de diciembre de 2026</p>
   </div>
 </body>
 

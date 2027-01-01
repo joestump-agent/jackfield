@@ -120,6 +120,12 @@ extension BuiltInTool {
                 Searches files in the coding folder for a regular expression. Only in the direct-download Mac app, \
                 and only while a coding folder is chosen.
                 """)
+        case .readSkill:
+            String(localized: """
+                Reads an installed skill when a task needs it: a skill from your server or, in the \
+                direct-download Mac app and only in a chat with a folder attached, one from your own or the \
+                folder's skill folders.
+                """)
         }
     }
 }

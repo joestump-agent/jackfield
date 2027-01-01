@@ -161,6 +161,15 @@
         32.768 caratteri, al server di chat che hai configurato con ogni messaggio di quella chat, senza chiedere prima.
         Viene inviato anche il percorso della cartella. Jackfield ricorda quale cartella usa una chat solo su quel Mac;
         il dato non fa parte dei backup né della sincronizzazione iCloud, e la chat privata non lo salva.</p>
+      <p>Le skill sono cartelle con istruzioni per un modello. In una chat con una cartella allegata, Jackfield cerca
+        le skill in tre posizioni: <code>.agents/skills</code> all'interno di quella cartella, e
+        <code>.agents/skills</code> e <code>.claude/skills</code> nella tua cartella Inizio, che si trovano fuori dalla
+        cartella che hai allegato. Con ogni messaggio di quella chat invia i nomi e le brevi descrizioni di un massimo
+        di 50 delle skill trovate al server di chat che hai configurato, senza chiedere prima. Quando il modello chiama
+        lo strumento <code>read_skill</code>, il testo del file della skill richiesto e i nomi degli altri file della
+        skill vengono inviati allo stesso modo, anche in questo caso senza chiedere, a meno che tu non abbia impostato
+        lo strumento in modo che chieda. Senza una cartella allegata, Jackfield non cerca in queste posizioni. Per
+        impedirlo, disattiva «Read a Skill» in Impostazioni &rarr; Strumenti.</p>
       <p>Puoi disattivare ogni strumento in Impostazioni &rarr; Strumenti e rimuovere la cartella da una chat prima del
         suo primo messaggio. Jackfield non registra l'output dei comandi né il contenuto dei file.</p>
 
@@ -174,7 +183,7 @@
         pubblicarvi credenziali, identificativi o dati personali.</p>
     </div>
 
-    <p class="legal-updated">Ultimo aggiornamento: 30 dicembre 2026</p>
+    <p class="legal-updated">Ultimo aggiornamento: 31 dicembre 2026</p>
   </div>
 </body>
 

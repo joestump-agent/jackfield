@@ -163,6 +163,15 @@
         zu fragen. Auch der Pfad des Ordners wird gesendet. Welchen Ordner ein Chat verwendet, merkt sich Jackfield nur
         auf diesem Mac; die Angabe ist nicht Teil von Backups oder der iCloud-Synchronisierung, und ein privater Chat
         speichert sie nicht.</p>
+      <p>Skills sind Ordner mit Anweisungen für ein Modell. In einem Chat mit angehängtem Ordner sucht Jackfield an
+        drei Stellen nach Skills: in <code>.agents/skills</code> innerhalb dieses Ordners sowie in
+        <code>.agents/skills</code> und <code>.claude/skills</code> in Ihrem Benutzerordner, also außerhalb des
+        angehängten Ordners. Mit jeder Nachricht in diesem Chat sendet es die Namen und Kurzbeschreibungen von bis zu 50
+        der gefundenen Skills an den von Ihnen konfigurierten Chat-Server, ohne vorher zu fragen. Ruft das Modell das
+        Werkzeug <code>read_skill</code> auf, werden der Text der angeforderten Skill-Datei und die Namen der übrigen
+        Dateien des Skills auf dieselbe Weise gesendet, ebenfalls ohne Nachfrage, sofern Sie das Werkzeug nicht auf
+        Nachfragen gestellt haben. Ohne angehängten Ordner sieht Jackfield an diesen Stellen nicht nach. Um das zu
+        unterbinden, schalten Sie „Read a Skill“ unter Einstellungen &rarr; Werkzeuge ab.</p>
       <p>Sie können jedes Werkzeug unter Einstellungen &rarr; Werkzeuge abschalten und den Ordner vor der ersten
         Nachricht aus einem Chat entfernen. Jackfield protokolliert weder Befehlsausgabe noch Dateiinhalte.</p>
 
@@ -176,7 +185,7 @@
         daher keine Zugangsdaten, Kennungen oder personenbezogenen Daten.</p>
     </div>
 
-    <p class="legal-updated">Zuletzt aktualisiert: 30. Dezember 2026</p>
+    <p class="legal-updated">Zuletzt aktualisiert: 31. Dezember 2026</p>
   </div>
 </body>
 

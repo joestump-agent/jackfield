@@ -43,6 +43,8 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     var lastSkillDisplayTitle: String?
     var lastDeletedSkillId: String?
     var lastListSkillsLimit: Int?
+    var listSkillsCallCount = 0
+    var listSkillsResult: SkillsListResponse?
     var memoryListResponses: [LiteLLMMemoryListResponse] = []
     var memoryListError: Error?
     var memoryEntryResult: LiteLLMMemoryEntry?
@@ -232,8 +234,12 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
 
     func listSkills(limit: Int?, afterId: String?, beforeId: String?) async throws -> SkillsListResponse {
         lastListSkillsLimit = limit
+        listSkillsCallCount += 1
         if let error = requestError {
             throw error
+        }
+        if let listSkillsResult {
+            return listSkillsResult
         }
         guard let result = requestResult as? SkillsListResponse else {
             throw APIError.decodingError

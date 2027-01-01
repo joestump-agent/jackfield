@@ -137,7 +137,11 @@ extension ChatViewModel {
         WorkCounter.record(.toolRegistryBuild)
         var tools: [any ChatToolProtocol] = [
             GetCurrentDatetimeTool(), GetLocationTool(), LookupContactTool(), SetReminderTool(), GetRemindersTool(),
-            AskUserTool(), TodosTool()
+            AskUserTool(), TodosTool(),
+            ReadSkillTool(
+                store: makeLocalSkillStore(for: providedState),
+                skillHub: FetchSkillsUseCase(settingsManager: settingsManager)
+            )
         ]
         if isPrivateChat == false {
             // Scheduled tasks persist their prompt and write their runs to a saved chat, so they
@@ -199,6 +203,16 @@ extension ChatViewModel {
             },
             answerQuestions: { agentName, request in try await asker.answers(to: request, agentName: agentName) },
             taskLedger: a2aTaskLedger
+        )
+    }
+
+    /// Local skills: the user's own skill folders and those of the folder attached to this chat. A chat
+    /// without a folder finds none, and so does a build without the coding tools.
+    func makeLocalSkillStore(
+        for loadedState: LoadedState?, isSupported: Bool = DesktopCodingTools.isSupported
+    ) -> LocalSkillStore {
+        LocalSkillStore(
+            workspaceDirectory: isSupported ? makeDesktopCodingWorkspace(for: loadedState)?.root : nil
         )
     }
 

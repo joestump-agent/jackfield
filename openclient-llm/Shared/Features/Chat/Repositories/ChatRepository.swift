@@ -56,6 +56,7 @@ struct ChatRepository: ChatRepositoryProtocol {
     let responseModalities: [String]?
     let enabledSkillIds: [String]
     private let requestTimeoutInterval: TimeInterval
+    let skillCatalogCache = SkillCatalogCache()
 
     // MARK: - Init
 
@@ -123,7 +124,7 @@ struct ChatRepository: ChatRepositoryProtocol {
         parameters: ModelParameters
     ) -> AsyncThrowingStream<StreamChunk, Error> {
         LogManager.info("streamMessage model=\(model) messages=\(messages.count)")
-        if skillContainer != nil {
+        if skillContainer?.hasServerSideSandboxSkills == true {
             // LiteLLM only runs the skills sandbox loop on complete responses, so skill-enabled
             // chats buffer one completion and re-emit it as stream chunks.
             return bufferedStreamMessage(
@@ -167,7 +168,7 @@ struct ChatRepository: ChatRepositoryProtocol {
         tools: [ToolDefinition]?
     ) async throws -> ChatCompletionResponse {
         LogManager.info("agentCompletion model=\(model) messages=\(messages.count) tools=\(tools?.count ?? 0)")
-        let completionMessages = try await makeCompletionMessages(from: messages)
+        let completionMessages = try await makeCompletionMessages(from: messages, advertising: tools)
         let request = ChatCompletionRequest(
             model: LLMModel.serverWireID(for: model),
             messages: completionMessages,
@@ -179,7 +180,7 @@ struct ChatRepository: ChatRepositoryProtocol {
             modalities: responseModalities,
             tools: tools,
             toolChoice: tools != nil ? "auto" : nil,
-            container: skillContainer
+            container: skillContainer(advertising: tools)
         )
         let response: ChatCompletionResponse = try await apiClient.request(
             endpoint: "chat/completions",
@@ -195,6 +196,7 @@ struct ChatRepository: ChatRepositoryProtocol {
 // MARK: - Private
 
 extension ChatRepository {
+    /// Every enabled skill, for a request that offers no tools: the model has no other way to read one.
     var skillContainer: SkillContainer? {
         enabledSkillIds.isEmpty ? nil : SkillContainer(skillIds: enabledSkillIds)
     }

@@ -19,7 +19,11 @@ extension ChatViewModelImageToolsTests {
         var state = try loadedState(sut)
         state.isWebSearchEnabled = true
         sut.state = .loaded(state)
-        let allNames = Set(BuiltInTool.supportedCases.map(\.rawValue))
+        var allNames = Set(BuiltInTool.supportedCases.map(\.rawValue))
+        // Contacts access state varies per device, and the tool hides itself when denied.
+        if !LookupContactTool.isContactsAvailable {
+            allNames.remove(BuiltInTool.lookupContact.rawValue)
+        }
         XCTAssertEqual(Set(sut.agentToolDefinitions(for: state).map(\.function.name)), allNames)
 
         for tool in BuiltInTool.supportedCases {

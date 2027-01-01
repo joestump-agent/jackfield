@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
+## [Unreleased]
+
+### Added
+- Models can read installed skills when a task needs them, with the new Read a Skill tool; in the direct-download Mac
+  app, a chat with a folder attached also finds the skills in that folder and in your own skill folders.
+
+### Changed
+- Skills without a sandbox are named to a model that can use tools and read on demand, instead of sending their full
+  text with every message.
+
 ## [1.12.1-build-158] - 2026-12-31
 
 ### Fixed

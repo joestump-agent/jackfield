@@ -167,6 +167,15 @@
         sans demander au préalable. Le chemin du dossier est également envoyé. Jackfield ne retient le dossier utilisé
         par une discussion que sur ce Mac ; cette information ne figure ni dans les sauvegardes ni dans la
         synchronisation iCloud, et une discussion privée ne l'enregistre pas.</p>
+      <p>Les skills sont des dossiers contenant des instructions pour un modèle. Dans une discussion avec un dossier
+        joint, Jackfield cherche des skills à trois endroits : <code>.agents/skills</code> dans ce dossier, ainsi que
+        <code>.agents/skills</code> et <code>.claude/skills</code> dans votre dossier de départ, qui se trouvent hors du
+        dossier que vous avez joint. À chaque message de cette discussion, il envoie les noms et les brèves descriptions
+        de 50 au maximum des skills trouvés au serveur de discussion que vous avez configuré, sans demander au
+        préalable. Lorsque le modèle appelle l'outil <code>read_skill</code>, le texte du fichier de skill demandé et
+        les noms des autres fichiers du skill sont envoyés de la même façon, également sans demander, sauf si vous avez
+        réglé l'outil pour qu'il demande. Sans dossier joint, Jackfield ne consulte pas ces emplacements. Pour
+        l'empêcher, désactivez « Read a Skill » dans Paramètres &rarr; Outils.</p>
       <p>Vous pouvez désactiver chaque outil dans Paramètres &rarr; Outils et retirer le dossier d'une discussion avant
         son premier message. Jackfield n'enregistre ni la sortie des commandes ni le contenu des fichiers.</p>
 
@@ -180,7 +189,7 @@
         ni informations de connexion, ni identifiants, ni données personnelles.</p>
     </div>
 
-    <p class="legal-updated">Dernière mise à jour : 30 décembre 2026</p>
+    <p class="legal-updated">Dernière mise à jour : 31 décembre 2026</p>
   </div>
 </body>
 

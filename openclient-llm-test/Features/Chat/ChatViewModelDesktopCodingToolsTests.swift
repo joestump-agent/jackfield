@@ -81,6 +81,17 @@ final class ChatViewModelDesktopCodingToolsTests: XCTestCase {
         XCTAssertEqual(tools.map(\.definition.function.name), ["bash", "read", "write", "edit", "ls", "glob", "grep"])
     }
 
+    func test_makeLocalSkillStore_readsSkillFoldersOnlyWithAnAttachedFolder() throws {
+        // Given
+        let sut = makeViewModel()
+        let attached = makeLoadedState(attachedTo: folder)
+
+        // Then
+        XCTAssertEqual(sut.makeLocalSkillStore(for: attached, isSupported: true).roots.count, 3)
+        XCTAssertTrue(sut.makeLocalSkillStore(for: attached, isSupported: false).roots.isEmpty)
+        XCTAssertTrue(sut.makeLocalSkillStore(for: makeLoadedState(), isSupported: true).roots.isEmpty)
+    }
+
     func test_attachWorkspace_beforeFirstMessage_loadsInstructionsAndRemembersFolderOnThisMac() throws {
         // Given
         try writeInstructions("# Project rules\n")

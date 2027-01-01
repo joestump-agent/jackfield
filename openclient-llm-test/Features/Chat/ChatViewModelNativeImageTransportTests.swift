@@ -122,11 +122,15 @@ final class ChatViewModelNativeImageTransportTests: XCTestCase {
             XCTAssertEqual(request.body.stream, !usesAgent)
             XCTAssertEqual(request.body.model, "native")
             if usesAgent {
-                XCTAssertEqual(
-                    Set(request.body.tools?.map(\.function.name) ?? []),
-                    ["ask_user", "get_current_datetime", "get_location", "lookup_contact", "set_reminder",
-                     "get_reminders", "todos"]
-                )
+                var expectedTools: Set<String> = [
+                    "ask_user", "get_current_datetime", "get_location", "set_reminder",
+                    "get_reminders", "todos", "read_skill"
+                ]
+                // Contacts access state varies per device, and the tool hides itself when denied.
+                if LookupContactTool.isContactsAvailable {
+                    expectedTools.insert("lookup_contact")
+                }
+                XCTAssertEqual(Set(request.body.tools?.map(\.function.name) ?? []), expectedTools)
             } else {
                 XCTAssertNil(request.body.tools)
             }

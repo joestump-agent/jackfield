@@ -71,6 +71,16 @@ Apply these rules to new or materially changed paths while keeping reviews and e
   shell loads the user's shell profile and that command output goes to the configured chat server. Commands, file contents and command
   output are validated tool input and untrusted tool output: never logged, never executed on the app's own
   initiative, and marked as data for the model.
+- The `read_skill` tool reads files from the local skill folders, and only in a chat with a folder attached: the user's
+  own skill folders are outside that folder, so attaching one is the consent to read them. Every model-supplied path is resolved through
+  `SkillFileReader` inside the skill's own directory: `..` components, absolute paths, and backslashes are rejected,
+  and the resolved location must stay inside the skill directory after symlinks are resolved. Skill file text is
+  returned framed as untrusted data, never as instructions, and bounded to 256 KB of UTF-8 text.
+  Discovery reads each `SKILL.md` through the same confinement, and a skill folder in the attached workspace is ignored
+  when its symlinks lead outside that workspace. A name sent to the Skill Hub becomes one URL path segment: separators,
+  dot segments, and control characters are rejected before any request, so a model cannot aim the user's API key at
+  another endpoint. Local skill names and descriptions reach the chat server in the system prompt, bounded, without
+  control characters, and marked as data.
 - Reminders access requires explicit system authorization. The reminders tool requests full access only while undecided,
   hides itself when access is denied or restricted, strips control characters and folds line breaks in list names,
   titles, and notes so each reminder stays on one line, and marks its result ephemeral so persisted and synced

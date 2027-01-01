@@ -106,6 +106,7 @@ extension ChatViewModel {
             isPrivateChat: isPrivateChat,
             toolRegistry: toolRegistry,
             workspaceContext: workspaceContextPrompt(for: loadedState),
+            localSkillStore: makeLocalSkillStore(for: loadedState),
             applyCompaction: { [weak self] compacted, expectedSummary, expectedCursorMessageID in
                 guard let self else { throw CancellationError() }
                 try await self.persistPreflightCompaction(

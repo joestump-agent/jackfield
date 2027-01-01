@@ -157,6 +157,14 @@
         till 32 768 tecken, till chattservern du har konfigurerat med varje meddelande i den chatten, utan att fråga
         först. Mappens sökväg skickas också. Jackfield kommer bara ihåg på den Macen vilken mapp en chatt använder;
         uppgiften ingår inte i säkerhetskopior eller iCloud-synkronisering, och en privat chatt sparar den inte.</p>
+      <p>Skills är mappar med instruktioner för en modell. I en chatt med en bifogad mapp letar Jackfield efter skills
+        på tre platser: <code>.agents/skills</code> i den mappen, samt <code>.agents/skills</code> och
+        <code>.claude/skills</code> i din hemmapp, som ligger utanför mappen du bifogade. Med varje meddelande i den
+        chatten skickar det namnen och de korta beskrivningarna av upp till 50 av de skills det hittar till chattservern
+        du har konfigurerat, utan att fråga först. När modellen anropar verktyget <code>read_skill</code> skickas texten
+        i den skill-fil den ber om och namnen på skillens övriga filer på samma sätt, också utan att fråga om du inte
+        har ställt in verktyget på att fråga. Utan en bifogad mapp tittar Jackfield inte på dessa platser. Stäng av
+        ”Read a Skill” under Inställningar &rarr; Verktyg om du vill stoppa detta.</p>
       <p>Du kan stänga av varje verktyg under Inställningar &rarr; Verktyg och ta bort mappen från en chatt före dess
         första meddelande. Jackfield loggar inte kommandoutdata eller filinnehåll.</p>
 
@@ -169,7 +177,7 @@
         inte inloggningsuppgifter, identifierare eller personuppgifter där.</p>
     </div>
 
-    <p class="legal-updated">Senast uppdaterad: 30 december 2026</p>
+    <p class="legal-updated">Senast uppdaterad: 31 december 2026</p>
   </div>
 </body>
 

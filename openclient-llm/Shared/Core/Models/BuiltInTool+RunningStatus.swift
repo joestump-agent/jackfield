@@ -17,8 +17,9 @@ extension BuiltInTool {
             deviceRunningStatus
         case .analyzeImages, .generateImage, .editImage:
             imageRunningStatus(modelName: modelName)
-        case .listConversations, .searchConversations, .getConversation, .cronCreate, .cronList, .cronDelete:
-            historyRunningStatus
+        case .listConversations, .searchConversations, .getConversation, .cronCreate, .cronList, .cronDelete,
+             .readSkill:
+            storedDataRunningStatus
         case .bash: String(localized: "Running a command...")
         case .readFile: String(localized: "Reading a file...")
         case .writeFile: String(localized: "Writing a file...")
@@ -72,7 +73,7 @@ extension BuiltInTool {
         }
     }
 
-    private var historyRunningStatus: String {
+    private var storedDataRunningStatus: String {
         switch self {
         case .listConversations:
             String(localized: "Listing conversations...")
@@ -84,6 +85,8 @@ extension BuiltInTool {
             String(localized: "Scheduling a task...")
         case .cronList:
             String(localized: "Listing scheduled tasks...")
+        case .readSkill:
+            String(localized: "Reading a skill...")
         default:
             String(localized: "Deleting a scheduled task...")
         }
