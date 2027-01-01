@@ -22,6 +22,19 @@ nonisolated struct RenderedMarkdown: Equatable, Sendable {
 }
 
 nonisolated extension MarkdownParser {
+    static func render(_ source: String) -> RenderedMarkdown {
+        let blocks = parse(source)
+        let references = MarkdownFootnoteReferences(blocks: blocks)
+        var inlineContent: [String: AttributedString] = [:]
+        for content in inlineSources(in: blocks) where inlineContent[content] == nil {
+            inlineContent[content] = attributedString(for: references.replacingReferences(in: content))
+        }
+        return RenderedMarkdown(
+            source: source, blocks: blocks, inlineContent: inlineContent, footnotes: references.notes
+        )
+    }
+
+    /// Renders off the main actor. `nil` when the calling task was cancelled.
     @concurrent
     static func renderConcurrently(_ source: String) async -> RenderedMarkdown? {
         guard !Task.isCancelled else { return nil }

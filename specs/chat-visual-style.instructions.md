@@ -270,6 +270,18 @@ applyTo: "{openclient-llm/Shared/Features/Chat/**/*.swift,openclient-llm/Shared/
 - Group streamed UI updates rather than publishing every token independently; the exact debounce interval is an
   implementation detail. Do not add per-token container animations, repeated Markdown layout, or lazy-row behavior that
   destabilizes scrolling.
+- A transcript mounts part of its rows, which `ChatTranscriptWindow` decides: the newest ones when the chat opens, and
+  more of them while the reader nears an end of what is mounted. Do not use a lazy stack: it guesses the heights of
+  rows it has not built, which moves text, makes jumps miss, and forgets what was opened in a row that left the screen.
+- Rows added above the reader never move the text. `ChatTranscriptStack` lays them out into space it reserved, so there
+  is no scroll offset to correct during a scroll. The reserve is a guess, corrected only while the text stands still.
+  Tell that from the scroll offset: a scroll view does not report the end of every animated scroll.
+- Rows stay mounted while someone reads, so expanded rows and selected text survive scrolling. The window starts over
+  only for another chat, a new response, or a jump to a row that is not mounted. Such a jump goes through
+  `ChatTranscriptWindow.reveal`, which mounts the row first.
+- A message shows formatted in its first frame. `RenderedMarkdownCache` keeps the rendered text by message and content,
+  within a size limit, and renders a text it does not have while the row is drawn, unless the text is too long to wait
+  for. A private chat has a cache of its own, which goes away with it.
 - Streamed text draws its own row and nothing else. `ChatViewModel.state` always holds the whole reply, so stopping,
   saving, speech, copying and export read it there, but text that arrives while nothing else changes is not announced
   through it: the live row and the scroll view's bottom-follow read it from `ChatLiveReply`. Any other change, and a

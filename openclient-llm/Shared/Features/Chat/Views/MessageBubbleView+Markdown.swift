@@ -8,16 +8,21 @@
 
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Where the messages of a chat keep their rendered Markdown.
+    @Entry var renderedMarkdownCache = RenderedMarkdownCache.shared
+}
+
 extension MessageBubbleView {
     @ViewBuilder
     var markdownContent: some View {
-        if isStreaming || renderedMarkdown.source != message.content || renderedMarkdown.blocks.isEmpty {
+        if let markdown = displayedMarkdown {
+            blocksView(markdown)
+        } else {
             unformattedMessageTextView
                 .task(id: isStreaming ? nil : message.content) {
                     await renderMarkdownIfNeeded()
                 }
-        } else {
-            blocksView
         }
     }
 }
@@ -35,14 +40,25 @@ private extension MessageBubbleView {
             .textSelection(.enabled)
     }
 
-    var blocksView: some View {
+    /// The formatted message, `nil` while it has to show as plain text.
+    var displayedMarkdown: RenderedMarkdown? {
+        guard !isStreaming else { return nil }
+        let markdown = renderedMarkdown.source == message.content
+            ? renderedMarkdown
+            : markdownCache.markdown(for: message.id, source: message.content)
+        return markdown?.blocks.isEmpty == false ? markdown : nil
+    }
+
+    func blocksView(_ renderedMarkdown: RenderedMarkdown) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(renderedMarkdown.blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .text(let content):
-                    textBlockView(content)
+                    inlineTextView(renderedMarkdown.attributedString(for: content))
                 case .heading(let text, let level):
-                    headingBlockView(text, level: level)
+                    inlineTextView(renderedMarkdown.attributedString(for: text))
+                        .font(headingFont(level))
+                        .fontWeight(.semibold)
                 case .codeBlock(let code, let language):
                     CodeBlockView(code: code, language: language)
                 case .blockquote(let content):
@@ -87,19 +103,13 @@ private extension MessageBubbleView {
         guard renderedMarkdown.source != source else { return }
         guard let rendered = await MarkdownParser.renderConcurrently(source),
               !Task.isCancelled else { return }
+        markdownCache.insert(rendered, for: message.id)
         renderedMarkdown = rendered
         onLayoutChanged?()
     }
 
-    func textBlockView(_ content: String) -> some View {
-        MarkdownInlineText(renderedMarkdown.attributedString(for: content))
-            .textSelection(.enabled)
-    }
-
-    func headingBlockView(_ text: String, level: Int) -> some View {
-        MarkdownInlineText(renderedMarkdown.attributedString(for: text))
-            .font(headingFont(level))
-            .fontWeight(.semibold)
+    func inlineTextView(_ text: AttributedString) -> some View {
+        MarkdownInlineText(text)
             .textSelection(.enabled)
     }
 

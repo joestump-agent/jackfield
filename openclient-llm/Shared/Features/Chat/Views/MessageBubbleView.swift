@@ -41,6 +41,8 @@ struct MessageBubbleView: View {
     var onFavouriteTapped: (() -> Void)?
     var onImageReattached: ((UUID) -> Void)?
     var onLayoutChanged: (() -> Void)?
+    @Environment(\.renderedMarkdownCache) var markdownCache
+    /// A text that was too long to render while drawing, once it is done.
     @State var renderedMarkdown = RenderedMarkdown.empty
     @State private var reasoningDisclosureState = ReasoningDisclosureState()
 #if os(iOS)
