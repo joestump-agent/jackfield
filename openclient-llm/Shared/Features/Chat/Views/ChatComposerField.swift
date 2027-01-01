@@ -43,7 +43,7 @@ struct ChatComposerField: View {
 
     @ViewBuilder private var field: some View {
 #if os(iOS)
-        ChatComposerTextView(text: $text, isFocused: $isFocused, onPaste: onPaste, onSubmit: onSubmit)
+        ChatComposerTextView(text: $text, onPaste: onPaste, onSubmit: onSubmit)
 #else
         TextField(String(localized: "Message..."), text: $text, axis: .vertical)
             .textFieldStyle(.plain)
@@ -56,18 +56,21 @@ struct ChatComposerField: View {
 #if os(iOS)
 /// The composer's text entry on iOS. SwiftUI's text field offers no way to see a paste before it inserts text, and a
 /// paste of an image or a file inserts nothing, so this text view claims such a paste for the composer first.
+///
+/// The keyboard focus is SwiftUI's alone: `.focused` moves the text view's first responder and follows it. Moving it
+/// from here as well sets the two against each other, and moving it inside `updateUIView` re-enters the update; both
+/// hang the app.
 struct ChatComposerTextView: UIViewRepresentable {
     // MARK: - Properties
 
     @Binding var text: String
-    @FocusState.Binding var isFocused: Bool
     let onPaste: ((Bool) -> Bool)?
     let onSubmit: () -> Void
 
     // MARK: - UIViewRepresentable
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text, isFocused: $isFocused, onSubmit: onSubmit)
+        Coordinator(text: $text, onSubmit: onSubmit)
     }
 
     func makeUIView(context: Context) -> ComposerTextView {
@@ -93,25 +96,16 @@ struct ChatComposerTextView: UIViewRepresentable {
         }
         view.fitHeight()
         view.isPlaceholderHidden = !text.isEmpty
-        if isFocused != view.isFirstResponder {
-            if isFocused {
-                view.becomeFirstResponder()
-            } else {
-                view.resignFirstResponder()
-            }
-        }
     }
 
     // MARK: - Coordinator
 
     final class Coordinator: NSObject, UITextViewDelegate {
         let text: Binding<String>
-        let isFocused: FocusState<Bool>.Binding
         let onSubmit: () -> Void
 
-        init(text: Binding<String>, isFocused: FocusState<Bool>.Binding, onSubmit: @escaping () -> Void) {
+        init(text: Binding<String>, onSubmit: @escaping () -> Void) {
             self.text = text
-            self.isFocused = isFocused
             self.onSubmit = onSubmit
         }
 
@@ -126,14 +120,6 @@ struct ChatComposerTextView: UIViewRepresentable {
             guard text == "\n" else { return true }
             onSubmit()
             return false
-        }
-
-        func textViewDidBeginEditing(_ textView: UITextView) {
-            isFocused.wrappedValue = true
-        }
-
-        func textViewDidEndEditing(_ textView: UITextView) {
-            isFocused.wrappedValue = false
         }
     }
 }
