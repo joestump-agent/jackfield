@@ -198,7 +198,6 @@ final class ModelChatSession: @MainActor ChatSession {
                     Spacer()
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
             }
             modelUnavailableHint(loadedState)
             attachmentPreview(loadedState.pendingAttachments, send: { self.viewModel.send($0) })

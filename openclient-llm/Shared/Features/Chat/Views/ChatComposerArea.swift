@@ -29,7 +29,7 @@ struct ChatComposerArea<Session: ChatSession>: View {
     // MARK: - View
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 4) {
             if let errorText = session.composerErrorText {
                 errorBanner(errorText)
             }
